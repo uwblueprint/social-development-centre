@@ -84,8 +84,9 @@ export interface Member {
   cancelledAt?: string;
   /** False once they unsubscribe from member emails. They are still a member. */
   subscribed: boolean;
+  /** In the order an admin put them (drag in the panel): the list shows the first two. New tags go last. */
   tags: string[];
-  /** When each tag was added (ISO date), by tag name. Optional: without it, the tag activity and then array order decide. */
+  /** When each tag was added (ISO date), by tag name. */
   tagAddedAt?: Record<string, string>;
   note?: Note;
   payments: Payment[];
@@ -151,22 +152,6 @@ export const fullName = (m: Pick<Member, "firstName" | "lastName" | "email">) =>
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-
-/**
- * A member's tags, newest first. A tag's added date is the latest of its `tagAddedAt` entry and its "Tagged X" activity;
- * tags with no date (or the same date) fall back to array order, where the last item is the newest.
- */
-export function tagsByRecency(m: Pick<Member, "tags" | "tagAddedAt" | "activity">): string[] {
-  const dateOf = (t: string) => {
-    const dates = m.activity.filter((a) => a.kind === "tag" && !a.title.startsWith("Removed") && a.title.endsWith(t)).map((a) => a.at);
-    if (m.tagAddedAt?.[t]) dates.push(m.tagAddedAt[t]);
-    return dates.sort().pop() ?? "";
-  };
-  return m.tags
-    .map((t, i) => ({ t, i, at: dateOf(t) }))
-    .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.i - a.i))
-    .map((x) => x.t);
-}
 
 /** Lifetime value: everything they have paid, gifts for other people included. */
 export const totalPaid = (m: Pick<Member, "payments">) => m.payments.reduce((sum, p) => sum + p.amount, 0);

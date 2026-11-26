@@ -28,6 +28,7 @@ import {
   LoaderCircle,
   Mail,
   MailX,
+  MoreHorizontal,
   Pencil,
   Plus,
   Tag as TagIcon,
@@ -41,6 +42,7 @@ import { Tag } from "@/components/ui/Tag";
 import { TagPicker } from "./TagPicker";
 import { Button } from "@/components/ui/Button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/Collapsible";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/DropdownMenu";
 import { Icon } from "@/components/ui/Icon";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/Sheet";
 import { SearchField } from "@/components/ui/SearchField";
@@ -956,6 +958,10 @@ export interface MemberSheetActions {
   onRecordPayment: () => void;
   onEditPayment: (payment: Payment) => void;
   onDelete: () => void;
+  /** Asks to confirm, then stops every email to them. */
+  onUnsubscribe: () => void;
+  /** Asks to confirm, then ends their membership. */
+  onCancelMembership: () => void;
   onSetTags: (tags: string[]) => void;
   /** The admin finished editing tags (pressed Done): the point where one Undo toast is shown. */
   onTagsDone?: () => void;
@@ -1138,6 +1144,7 @@ function MemberPanel({
                   <Icon icon={Pencil} />
                 </IconButton>
               </Tooltip>
+              <MoreActions member={m} disabled={waiting} actions={actions} />
             </PersonActions>
             <ActionsDivider aria-hidden="true" />
           </>
@@ -1257,6 +1264,53 @@ function MemberPanel({
   );
 }
 
+/**
+ * The person's less common actions, after Edit: unsubscribe from emails and cancel membership. Each shows only while it
+ * applies; with neither left, the button goes too. No resubscribe: only the person can, through their own link
+ * (an admin's Undo right after unsubscribing is the one exception).
+ */
+function MoreActions({ member: m, disabled, actions }: { member: Member; disabled: boolean; actions: MemberSheetActions }) {
+  const canCancel = !m.cancelledAt;
+  /* The item picked, run when the menu has closed. */
+  const chosen = React.useRef<(() => void) | null>(null);
+  if (!m.subscribed && !canCancel) return null;
+  return (
+    <DropdownMenu>
+      {/* No pinning on click: a pinned tooltip would stay open over the menu this button opens. */}
+      <Tooltip content="More actions" pinOnClick={false}>
+        <DropdownMenuTrigger asChild>
+          <IconButton type="button" $variant="secondary" $size="sm" aria-label="More actions" disabled={disabled}>
+            <Icon icon={MoreHorizontal} />
+          </IconButton>
+        </DropdownMenuTrigger>
+      </Tooltip>
+      <DropdownMenuContent
+        align="end"
+        onCloseAutoFocus={() => {
+          // Runs once focus is back on the button, so a confirm opened from here returns focus to it when it closes.
+          const run = chosen.current;
+          chosen.current = null;
+          run?.();
+        }}
+      >
+        {m.subscribed && (
+          <DropdownMenuItem onSelect={() => (chosen.current = actions.onUnsubscribe)}>
+            <Icon icon={MailX} size={16} />
+            Unsubscribe from emails
+          </DropdownMenuItem>
+        )}
+        {canCancel && m.subscribed && <DropdownMenuSeparator />}
+        {canCancel && (
+          <DropdownMenuItem $variant="danger" onSelect={() => (chosen.current = actions.onCancelMembership)}>
+            <Icon icon={UserX} size={16} />
+            Cancel membership
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 /** Why a tag change didn't go through. */
 type TagIssue = "failed" | "conflict" | "validation" | "offline" | "session";
 
@@ -1371,6 +1425,7 @@ function TagsRow({
           picker={
             <TagPicker
               autoFocus
+              reorderable
               aria-label="Add a tag"
               value={shown}
               options={allTags}

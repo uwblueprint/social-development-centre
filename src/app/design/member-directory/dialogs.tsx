@@ -14,7 +14,7 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from "@/components/ui/AlertDialog";
-import { BellOff, CreditCard, MailX, Pencil, Plus, Trash2, type LucideIcon } from "lucide-react";
+import { BellOff, CreditCard, MailX, Pencil, Plus, ReceiptText, Trash2, UserX, type LucideIcon } from "lucide-react";
 import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
@@ -516,6 +516,21 @@ const DeleteBody = styled.form`
   margin-top: var(--space-4);
 `;
 
+/* "Abdi Kalinowski, Abdi Sahota and 4 more": up to three names, enough to recognise the group. */
+function listOf(list: Member[]) {
+  const shown = list.slice(0, 3).map(fullName);
+  const rest = list.length - shown.length;
+  if (rest > 0) return `${shown.join(", ")} and ${rest} more`;
+  return shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}` : shown[0];
+}
+
+/** Who of `people` pays: "Priya Shah pays", "Both pay", "All 4 pay", "Priya Shah and Abdi Sahota pay". */
+function whoPays(people: Member[], paying: Member[]) {
+  if (people.length === 1) return `${fullName(people[0])} pays`;
+  if (paying.length === people.length) return paying.length === 2 ? "Both pay" : `All ${paying.length} pay`;
+  return `${listOf(paying)} ${paying.length === 1 ? "pays" : "pay"}`;
+}
+
 /**
  * Deleting people says what else happens: their emails stop and nobody tells them. When anyone being deleted pays for a
  * membership, a warning names them, their payments stop for good (no Undo), and the delete needs "I understand" typed.
@@ -534,22 +549,7 @@ export function DeletePeopleDialog({
   const paying = people.filter(isPaying);
   const needsAck = paying.length > 0;
   const acked = typed.trim().toLowerCase() === ACK.toLowerCase();
-
-  /* "Abdi Kalinowski, Abdi Sahota and 4 more": up to three names, enough to recognise the group. */
-  const listOf = (list: Member[]) => {
-    const shown = list.slice(0, 3).map(fullName);
-    const rest = list.length - shown.length;
-    if (rest > 0) return `${shown.join(", ")} and ${rest} more`;
-    return shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}` : shown[0];
-  };
-  const whoPays = one
-    ? `${fullName(people[0])} pays`
-    : paying.length === people.length
-      ? paying.length === 2
-        ? "Both pay"
-        : `All ${paying.length} pay`
-      : `${listOf(paying)} ${paying.length === 1 ? "pays" : "pay"}`;
-  const payingText = `${whoPays} for a membership. Their payments will be cancelled for good, so you won't receive any more from them.`;
+  const payingText = `${whoPays(people, paying)} for a membership. Their payments will be cancelled for good, so you won't receive any more from them.`;
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -616,6 +616,134 @@ export function DeletePeopleDialog({
             </BusyButton>
           </AlertDialogActions>
         </DeleteBody>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/* ---------- unsubscribing and cancelling ---------- */
+
+/** Selected people left as they are, said after the description: ". 2 people are already unsubscribed". */
+const skippedText = (n: number, one: string, many: string) => (n > 0 ? `. ${n === 1 ? `1 person ${one}` : `${n} people ${many}`}` : "");
+
+/**
+ * An admin stops every email to these people (e.g. they asked by phone or in person). Their membership and payments
+ * carry on. `skipped` counts selected people who were already unsubscribed; they are left as they are.
+ */
+export function UnsubscribePeopleDialog({
+  open,
+  onOpenChange,
+  people,
+  skipped = 0,
+  onConfirm,
+}: DialogBase & { people: Member[]; skipped?: number; onConfirm: () => void }) {
+  const lab = useStateLab({ notApplicable: [...DIALOG_NOT_APPLICABLE, ...NO_ITEMS, ...NO_CONFLICT, "validationError"] });
+  const sub = useSubmit(lab);
+  const one = people.length === 1;
+  const description = one ? "Their membership and payments carry on" : `${listOf(people)} keep their memberships and payments`;
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent
+        onOpenAutoFocus={(event) => {
+          // The dialog itself takes focus, not a button, so nothing looks pre-chosen.
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+      >
+        <WrapTitle>{one ? `Unsubscribe ${fullName(people[0])} from emails?` : `Unsubscribe ${people.length} people from emails?`}</WrapTitle>
+        <WrapDescription>
+          {lab.longText ? `${description} (${LONG_EMAIL})` : description}
+          {skippedText(skipped, "is already unsubscribed", "are already unsubscribed")}
+        </WrapDescription>
+        <Consequences>
+          <li>
+            <Icon icon={MailX} size={16} />
+            <span>Every email to them stops, including automatic ones and any waiting to go out</span>
+          </li>
+          <li>
+            <Icon icon={BellOff} size={16} />
+            <span>They aren&apos;t notified, so tell them yourself if needed</span>
+          </li>
+        </Consequences>
+        {sub.phase === "error" && (
+          <Gap>
+            <SubmitNote submit={sub} />
+          </Gap>
+        )}
+        <AlertDialogActions>
+          <AlertDialogCancel asChild>
+            <CancelButton />
+          </AlertDialogCancel>
+          <BusyButton type="button" $variant="danger" icon={MailX} busy={sub.busy} onClick={() => sub.run(onConfirm)}>
+            {one ? "Unsubscribe" : `Unsubscribe ${people.length} people`}
+          </BusyButton>
+        </AlertDialogActions>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/**
+ * An admin ends these people's memberships. They move to Cancelled and stay findable. Nothing already paid is refunded
+ * (SDC never refunds). When anyone here pays, their payments stop for good: a warning names them and there's no Undo.
+ * The dismiss button says "Keep membership", so it can't be mistaken for the confirm button.
+ */
+export function CancelMembershipDialog({
+  open,
+  onOpenChange,
+  people,
+  skipped = 0,
+  onConfirm,
+}: DialogBase & { people: Member[]; skipped?: number; onConfirm: () => void }) {
+  const lab = useStateLab({ notApplicable: [...DIALOG_NOT_APPLICABLE, ...NO_ITEMS, ...NO_CONFLICT, "validationError"] });
+  const sub = useSubmit(lab);
+  const one = people.length === 1;
+  const paying = people.filter(isPaying);
+  const description = one ? "They move to Cancelled and stay findable there" : `${listOf(people)} move to Cancelled and stay findable there`;
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent
+        onOpenAutoFocus={(event) => {
+          // The dialog itself takes focus, not a button, so nothing looks pre-chosen.
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+      >
+        <WrapTitle>{one ? `Cancel ${fullName(people[0])}'s membership?` : `Cancel ${people.length} memberships?`}</WrapTitle>
+        <WrapDescription>
+          {lab.longText ? `${description} (${LONG_EMAIL})` : description}
+          {skippedText(skipped, "has already cancelled", "have already cancelled")}
+        </WrapDescription>
+        <Consequences>
+          <li>
+            <Icon icon={ReceiptText} size={16} />
+            <span>Nothing they&apos;ve paid is refunded</span>
+          </li>
+          <li>
+            <Icon icon={BellOff} size={16} />
+            <span>They aren&apos;t notified, so tell them yourself if needed</span>
+          </li>
+        </Consequences>
+        {paying.length > 0 && (
+          <Gap>
+            <InlineAlert tone="danger" icon={CreditCard}>
+              {`${whoPays(people, paying)} for a membership. Their payments stop for good, so this can't be undone`}
+            </InlineAlert>
+          </Gap>
+        )}
+        {sub.phase === "error" && (
+          <Gap>
+            <SubmitNote submit={sub} />
+          </Gap>
+        )}
+        <AlertDialogActions>
+          <AlertDialogCancel asChild>
+            <CancelButton>{one ? "Keep membership" : "Keep memberships"}</CancelButton>
+          </AlertDialogCancel>
+          <BusyButton type="button" $variant="danger" icon={UserX} busy={sub.busy} onClick={() => sub.run(onConfirm)}>
+            {one ? "Cancel membership" : `Cancel ${people.length} memberships`}
+          </BusyButton>
+        </AlertDialogActions>
       </AlertDialogContent>
     </AlertDialog>
   );

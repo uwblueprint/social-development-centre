@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { keyframes, styled } from "next-yak";
-import { ChevronDown, Columns3, Copy, Download, FileUp, Link2, ListChecks, Plus, Tag as TagIcon, Tags, Trash2, UsersRound, X } from "lucide-react";
+import { ChevronDown, Columns3, Copy, Download, FileUp, Link2, ListChecks, MailX, MoreHorizontal, Plus, Tag as TagIcon, Tags, Trash2, UserX, UsersRound, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { ListEmptyState, ListPage, ListPageHeader } from "@/components/patterns/ListPage";
 import { Badge } from "@/components/ui/Badge";
@@ -35,7 +35,6 @@ import {
   fullName,
   joinedTitle,
   plural,
-  tagsByRecency,
   totalPaid,
   type Member,
   type Payment,
@@ -54,10 +53,12 @@ import { AccessState, FilterOptionsLoader, ListFailed, ListLoading, StatusBanner
 import {
   AddMemberDialog,
   ConfirmDialog,
+  CancelMembershipDialog,
   DeletePeopleDialog,
   isPaying,
   EditDetailsDialog,
   PaymentDialog,
+  UnsubscribePeopleDialog,
 } from "./dialogs";
 
 /* ---------- layout ---------- */
@@ -570,8 +571,8 @@ const SelectBox = styled.span`
   }
 `;
 
-/* The Tags column: the two newest tags, then how many more. */
-/* One line: the newest tags, then "+N" for the rest. A long tag is cut short rather than wrapping. */
+/* The Tags column: the person's first two tags, then how many more. */
+/* One line: the first tags, then "+N" for the rest. A long tag is cut short rather than wrapping. */
 const TagsCell = styled.div`
   display: flex;
   flex-wrap: nowrap;
@@ -1062,7 +1063,7 @@ function csvColumns(shown: Set<OptionalColumn>): { label: string; value: (m: Mem
     { label: "First name", value: (m) => m.firstName },
     { label: "Last name", value: (m) => m.lastName },
     { label: "Email", value: (m) => m.email },
-    ...(shown.has("tags") ? [{ label: "Tags", value: (m: Member) => tagsByRecency(m).join("; ") }] : []),
+    ...(shown.has("tags") ? [{ label: "Tags", value: (m: Member) => m.tags.join("; ") }] : []),
     ...(shown.has("value") ? [{ label: "Lifetime value", value: (m: Member) => String(totalPaid(m)) }] : []),
     ...(shown.has("joined") ? [{ label: "Joined", value: (m: Member) => m.joinedAt }] : []),
     ...(shown.has("location") ? [{ label: "Location", value: (m: Member) => m.intake?.location ?? "" }] : []),
@@ -1144,6 +1145,9 @@ type DialogState =
   | { kind: "deletePayment"; payment: Payment }
   | { kind: "deletePerson" }
   | { kind: "deleteMany"; people: Member[] }
+  /* `skipped`: selected people the action wouldn't change (already unsubscribed, already cancelled). */
+  | { kind: "unsubscribe"; people: Member[]; skipped: number }
+  | { kind: "cancel"; people: Member[]; skipped: number }
   | null;
 
 let seq = 1000;
@@ -1975,11 +1979,11 @@ function Directory() {
                 },
               },
               render: (m) => {
-                const newest = tagsByRecency(m);
-                const rest = newest.length - 2;
+                /* The person's first two tags, in the order an admin put them in the panel. */
+                const rest = m.tags.length - 2;
                 return (
                   <TagsCell>
-                    {newest.slice(0, 2).map((t) => (
+                    {m.tags.slice(0, 2).map((t) => (
                       <CellTag key={t} color={tagColors[t]}>
                         {t}
                       </CellTag>
@@ -2068,6 +2072,59 @@ function Directory() {
     // Stopping someone's payments can't be taken back, so a delete that includes anyone who pays has no Undo.
     if (people.some(isPaying)) toast({ title: `Deleted ${whom(people)}` });
     else undoable(`Deleted ${whom(people)}`, snap, `Restored ${whom(people)}`);
+  }
+
+  /** Opens the confirm for the people unsubscribing would change; if none, says so instead. */
+  function askUnsubscribe(people: Member[]) {
+    const change = people.filter((p) => p.subscribed);
+    if (!change.length) return toast({ title: people.length === 1 ? `${nameOf(people[0])} is already unsubscribed` : "Everyone selected is already unsubscribed" });
+    setDialog({ kind: "unsubscribe", people: change, skipped: people.length - change.length });
+  }
+
+  /** Opens the confirm for the people cancelling would change; if none, says so instead. */
+  function askCancel(people: Member[]) {
+    const change = people.filter((p) => !p.cancelledAt);
+    if (!change.length) return toast({ title: people.length === 1 ? `${nameOf(people[0])} has already cancelled` : "Everyone selected has already cancelled" });
+    setDialog({ kind: "cancel", people: change, skipped: people.length - change.length });
+  }
+
+  /**
+   * An admin stops every email to them. Logged in Activity with who did it. Undo (right after only) starts their emails
+   * again; after that only the person can, through their own link.
+   */
+  function unsubscribePeople(people: Member[]) {
+    const ids = new Set(people.map((p) => p.id));
+    const snap = snapshotOf(members, ids);
+    setMembers((list) =>
+      list.map((m) =>
+        ids.has(m.id)
+          ? { ...m, subscribed: false, activity: [{ id: newId("a"), kind: "status" as const, title: "Unsubscribed from emails", at: TODAY, detail: "By Suhanya" }, ...m.activity] }
+          : m,
+      ),
+    );
+    setSelected(new Set());
+    undoable(`Unsubscribed ${whom(people)}`, snap, `Resubscribed ${whom(people)}`);
+  }
+
+  /**
+   * Ends their memberships: they move to Cancelled (out of the default view) and stay findable. Nothing is refunded.
+   * Stopping someone's payments can't be taken back, so cancelling anyone who pays has no Undo.
+   */
+  function cancelMemberships(people: Member[]) {
+    const ids = new Set(people.map((p) => p.id));
+    const snap = snapshotOf(members, ids);
+    setMembers((list) =>
+      list.map((m) =>
+        ids.has(m.id)
+          ? { ...m, cancelledAt: TODAY, activity: [{ id: newId("a"), kind: "cancelled" as const, title: "Cancelled membership", at: TODAY, detail: "By Suhanya" }, ...m.activity] }
+          : m,
+      ),
+    );
+    setSelected(new Set());
+    const one = people.length === 1;
+    const title = one ? `Cancelled ${nameOf(people[0])}'s membership` : `Cancelled ${people.length} memberships`;
+    if (people.some(isPaying)) toast({ title });
+    else undoable(title, snap, one ? `Restored ${nameOf(people[0])}'s membership` : `Restored ${people.length} memberships`);
   }
 
   function toggleColumn(key: OptionalColumn, on: boolean) {
@@ -2424,6 +2481,26 @@ function Directory() {
             </BarIconButton>
           </Tooltip>
           <BarDivider aria-hidden="true" />
+          {/* Unsubscribe and cancel sit with Delete: each changes the people for good, after a confirm. */}
+          <DropdownMenu>
+            <Tooltip content="More actions" pinOnClick={false}>
+              <DropdownMenuTrigger asChild>
+                <BarIconButton type="button" $variant="ghost" aria-label="More actions">
+                  <Icon icon={MoreHorizontal} size={16} />
+                </BarIconButton>
+              </DropdownMenuTrigger>
+            </Tooltip>
+            <DropdownMenuContent align="center" side="top">
+              <DropdownMenuItem onSelect={() => askUnsubscribe(target)}>
+                <Icon icon={MailX} size={16} />
+                Unsubscribe from emails
+              </DropdownMenuItem>
+              <DropdownMenuItem $variant="danger" onSelect={() => askCancel(target)}>
+                <Icon icon={UserX} size={16} />
+                Cancel membership
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Tooltip content="Delete">
             <BarIconButton type="button" $variant="ghost" aria-label="Delete" onClick={() => setDialog({ kind: "deleteMany", people: target })}>
               <Icon icon={Trash2} size={16} />
@@ -2455,6 +2532,8 @@ function Directory() {
             update(open.id, (m) => ({ ...m, note: text ? { text, updatedAt: TODAY, by: "Suhanya" } : undefined }));
           },
           onEditDetails: () => setDialog({ kind: "details" }),
+          onUnsubscribe: () => open && askUnsubscribe([open]),
+          onCancelMembership: () => open && askCancel([open]),
           onRecordPayment: () => setDialog({ kind: "payment" }),
           onEditPayment: (payment) => setDialog({ kind: "payment", payment }),
           onDelete: () => setDialog({ kind: "deletePerson" }),
@@ -2581,6 +2660,32 @@ function Directory() {
           people={dialog.people}
           onConfirm={() => {
             deletePeople(dialog.people);
+            close();
+          }}
+        />
+      )}
+
+      {dialog?.kind === "unsubscribe" && (
+        <UnsubscribePeopleDialog
+          open
+          onOpenChange={close}
+          people={dialog.people}
+          skipped={dialog.skipped}
+          onConfirm={() => {
+            unsubscribePeople(dialog.people);
+            close();
+          }}
+        />
+      )}
+
+      {dialog?.kind === "cancel" && (
+        <CancelMembershipDialog
+          open
+          onOpenChange={close}
+          people={dialog.people}
+          skipped={dialog.skipped}
+          onConfirm={() => {
+            cancelMemberships(dialog.people);
             close();
           }}
         />

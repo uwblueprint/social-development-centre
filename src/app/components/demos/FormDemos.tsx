@@ -309,7 +309,7 @@ export function TagComboboxDemo() {
   const [tags, setTags] = React.useState(["Volunteer", "Board"]);
   const [query, setQuery] = React.useState("");
   return (
-    <Field label="Tags" hint="Right-click a tag, or select it with Backspace and press Shift+F10, for its actions.">
+    <Field label="Tags" hint="Drag a tag to reorder it, or select it with Backspace and press Alt+Left or Alt+Right. Right-click a tag, or press Shift+F10 once it's selected, for its actions.">
       {(p) => (
         <TagCombobox
           {...p}
@@ -318,6 +318,7 @@ export function TagComboboxDemo() {
           onValueChange={setTags}
           getColor={(v) => DEMO_TAG_COLORS[v]}
           placeholder="Search tags"
+          reorderable
           pillActions={(v) => [
             { label: "Move to the start", icon: ArrowLeftToLine, onSelect: () => setTags((t) => [v, ...t.filter((x) => x !== v)]) },
             { label: "Remove", icon: Trash2, danger: true, onSelect: () => setTags((t) => t.filter((x) => x !== v)) },

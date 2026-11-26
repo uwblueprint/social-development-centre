@@ -20,7 +20,11 @@ export const tagComboboxCopy = {
   added: (label: string) => `${label} added`,
   removed: (label: string) => `${label} removed`,
   selected: (label: string) => `${label} selected. Press Backspace again to remove it.`,
+  /** `selected` when tags can be reordered: says how to move it too. */
+  selectedMovable: (label: string) => `${label} selected. Press Backspace again to remove it, or Alt with Left or Right to move it.`,
   selectedCount: (n: number) => `${n} ${n === 1 ? "tag" : "tags"} selected`,
+  moved: (label: string, position: number, total: number) => `${label} moved to position ${position} of ${total}`,
+  movedMany: (n: number, position: number, total: number) => `${n} tags moved to positions ${position} to ${position + n - 1} of ${total}`,
   removedMany: (labels: string[]) =>
     `Removed ${labels.length > 1 ? `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]}` : labels[0]}`,
 };
@@ -114,6 +118,12 @@ export interface TagComboboxProps {
   pillIcon?: LucideIcon;
   /** "danger" paints the pill icon red, e.g. the Ban icon on an exclusion list. The tag keeps its own colour. */
   pillIconTone?: "danger";
+  /**
+   * Lets people put the tags in their own order: drag a tag to a new place, or select it (Backspace, or Shift with
+   * Left or Right for several) and press Alt with Left or Right to move it one place. Each move calls
+   * `onValueChange` with the new order. Extra pills don't move and keep their `index`.
+   */
+  reorderable?: boolean;
   /** Called when adding a tag in the middle shifts an extra pill's `index`; store the new one. */
   onExtraMove?: (key: string, index: number) => void;
   /** From `Field`. */
@@ -205,6 +215,38 @@ const Chip = styled.li`
   /* Selected (about to be removed): a stronger fill, no border. */
   &[aria-current="true"] {
     background: var(--pill-bg-strong, var(--color-bg-selected));
+  }
+
+  /* Reorderable: the tag can be picked up. touch-action none keeps a finger drag from scrolling the page. */
+  &[data-movable] {
+    position: relative;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+
+  /* Held: it follows the pointer (a transform set inline), lifted above the others. */
+  &[data-dragging] {
+    z-index: var(--z-raised);
+    box-shadow: var(--shadow-md);
+    cursor: grabbing;
+  }
+
+  /* Where the held tag will land: a 2px line in the gap before (or after) this tag. */
+  &[data-drop]::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    border-radius: var(--radius-sm);
+    background: var(--color-focus);
+  }
+  &[data-drop="before"]::before {
+    left: calc(-1 * var(--space-1) / 2 - 1px);
+  }
+  &[data-drop="after"]::before {
+    right: calc(-1 * var(--space-1) / 2 - 1px);
   }
 `;
 
@@ -376,6 +418,7 @@ export function TagCombobox({
   autoFocus,
   bare,
   extraPills = [],
+  reorderable,
   onExtraMove,
   onQueryChange,
   queryMode,
@@ -410,10 +453,16 @@ export function TagCombobox({
   const announce = (text: string) => setAnnouncement((prev) => ({ id: prev.id + 1, text }));
 
   // Tags and extra pills in the order they are shown.
-  const visual: { key: string; extra?: TagComboboxExtraPill }[] = value.map((v) => ({ key: v }));
-  [...extraPills].sort((x, y) => x.index - y.index).forEach((x, n) => {
-    visual.splice(Math.min(x.index + n, visual.length), 0, { key: `extra:${x.key}`, extra: x });
-  });
+  const visualOf = (tags: string[]) => {
+    const list: { key: string; extra?: TagComboboxExtraPill }[] = tags.map((v) => ({ key: v }));
+    [...extraPills].sort((x, y) => x.index - y.index).forEach((x, n) => {
+      list.splice(Math.min(x.index + n, list.length), 0, { key: `extra:${x.key}`, extra: x });
+    });
+    return list;
+  };
+  const visual = visualOf(value);
+  // Tags can be dragged when there are at least two to put in order.
+  const movable = Boolean(reorderable && !disabled && value.length > 1);
   const selLo = sel ? Math.min(sel.anchor, sel.focus, visual.length) : 0;
   const selHi = sel ? Math.min(Math.max(sel.anchor, sel.focus), visual.length) : 0;
   const selectedKeys = new Set(sel ? visual.slice(selLo, selHi).map((x) => x.key) : []);
@@ -433,14 +482,25 @@ export function TagCombobox({
     onQueryChange?.(next);
   };
 
-  // A change from outside (e.g. undo) leaves no tag selected for removal.
-  const shown = `${value.join("\u0000")}|${extraPills.map((x) => x.key + x.index).join(",")}`;
+  // A change from outside (e.g. undo) leaves no tag selected for removal. A keyboard move keeps the moved tags
+  // selected, so Alt+Left can be pressed again: `kept` is the order it made and the selection to keep with it.
+  const shownOf = (tags: string[]) => `${tags.join("\u0000")}|${extraPills.map((x) => x.key + x.index).join(",")}`;
+  const shown = shownOf(value);
   const [lastShown, setLastShown] = React.useState(shown);
+  const [kept, setKept] = React.useState<{ shown: string; pending: string | null; sel: { anchor: number; focus: number } | null } | null>(null);
   if (lastShown !== shown) {
     setLastShown(shown);
-    setPending(null);
-    setSel(null);
+    const keep = kept && kept.shown === shown ? kept : null;
+    setPending(keep ? keep.pending : null);
+    setSel(keep ? keep.sel : null);
+    setKept(null);
   }
+
+  // A tag being dragged: which, where it will land among the other tags, and how far it has moved.
+  const [drag, setDrag] = React.useState<{ key: string; to: number; dx: number; dy: number } | null>(null);
+  const press = React.useRef<{ key: string; x: number; y: number; pointerId: number; started: boolean } | null>(null);
+  // A move re-places the field among the pills, which can blur it for a moment: keep the selection through that.
+  const moving = React.useRef(false);
 
   React.useEffect(() => {
     // Focusing the field opens the list (onFocus).
@@ -464,8 +524,15 @@ export function TagCombobox({
   React.useEffect(() => {
     if (refocus.current) {
       refocus.current = false;
-      inputRef.current?.focus();
+      const input = inputRef.current;
+      if (input && document.activeElement !== input) {
+        // Coming back to the field after a move doesn't open the list.
+        if (moving.current) skipOpen.current = true;
+        input.focus();
+        skipOpen.current = false;
+      }
     }
+    moving.current = false;
   });
   const nameOf = (key: string) => (key.startsWith("extra:") ? key.slice(6) : labelOf(key));
 
@@ -544,8 +611,114 @@ export function TagCombobox({
       lastDelete.current = event.timeStamp;
     } else {
       setPending(target);
-      announce(copy.selected(nameOf(target)));
+      announce((reorderable && !target.startsWith("extra:") ? copy.selectedMovable : copy.selected)(nameOf(target)));
     }
+  }
+
+  /**
+   * Alt+Left or Alt+Right: moves the selected tags (or the one Backspace selected) one place among the tags, and keeps
+   * them selected with the field beside them, so the keys can be pressed again. Returns false when nothing movable is selected.
+   */
+  function moveSelected(event: React.KeyboardEvent<HTMLInputElement>, step: -1 | 1) {
+    let lo: number;
+    let hi: number;
+    if (sel && selHi > selLo) {
+      lo = selLo;
+      hi = selHi;
+    } else if (pending) {
+      lo = visual.findIndex((x) => x.key === pending);
+      hi = lo + 1;
+    } else return false;
+    const block = visual.slice(lo, hi);
+    if (lo < 0 || block.some((x) => x.extra)) return false;
+    event.preventDefault();
+    const keys = block.map((x) => x.key);
+    const first = value.indexOf(keys[0]);
+    const to = first + step;
+    if (to < 0 || to + keys.length > value.length) return true;
+    const next = value.filter((v) => !keys.includes(v));
+    next.splice(to, 0, ...keys);
+    const after = visualOf(next);
+    const nlo = after.findIndex((x) => x.key === keys[0]);
+    const nhi = nlo + keys.length;
+    const fieldBefore = at <= lo;
+    const field = fieldBefore ? nlo : nhi;
+    setCaret(field === after.length ? null : field);
+    setKept({
+      shown: shownOf(next),
+      pending: sel ? null : pending,
+      sel: sel ? (fieldBefore ? { anchor: nlo, focus: nhi } : { anchor: nhi, focus: nlo }) : null,
+    });
+    moving.current = true;
+    refocus.current = true;
+    onValueChange(next);
+    announce(keys.length === 1 ? copy.moved(labelOf(keys[0]), to + 1, value.length) : copy.movedMany(keys.length, to + 1, value.length));
+    return true;
+  }
+
+  /** Where a dragged tag would land among the other tags (0 is first), from the pointer's position. */
+  function dropIndex(key: string, x: number, y: number, list: Element) {
+    const others = [...list.querySelectorAll<HTMLElement>("[data-pill-key]")].filter((el) => el.dataset.pillKey !== key);
+    return others.filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.bottom <= y || (y >= r.top && r.left + r.width / 2 < x);
+    }).length;
+  }
+
+  function startPress(event: React.PointerEvent<HTMLElement>, key: string) {
+    if (event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return;
+    if ((event.target as HTMLElement).closest("[data-remove]")) return;
+    press.current = { key, x: event.clientX, y: event.clientY, pointerId: event.pointerId, started: false };
+  }
+
+  /** A press becomes a drag once the pointer has moved a few pixels, so a plain click still places the field. */
+  function trackPress(event: React.PointerEvent<HTMLElement>) {
+    const p = press.current;
+    if (!p || p.pointerId !== event.pointerId) return;
+    const dx = event.clientX - p.x;
+    const dy = event.clientY - p.y;
+    if (!p.started) {
+      if (Math.hypot(dx, dy) < 4) return;
+      p.started = true;
+      // Keeps the moves coming when the pointer leaves the tag. Throws if the pointer is already gone; the drag still works.
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {}
+      setOpen(false);
+      setPending(null);
+      setSel(null);
+    }
+    const list = event.currentTarget.parentElement;
+    if (list) setDrag({ key: p.key, to: dropIndex(p.key, event.clientX, event.clientY, list), dx, dy });
+  }
+
+  function endPress(event: React.PointerEvent<HTMLElement>) {
+    const p = press.current;
+    press.current = null;
+    const list = event.currentTarget.parentElement;
+    setDrag(null);
+    if (!p?.started || !list) return;
+    const to = dropIndex(p.key, event.clientX, event.clientY, list);
+    moving.current = true;
+    refocus.current = true;
+    if (to === value.indexOf(p.key)) return;
+    const next = value.filter((v) => v !== p.key);
+    next.splice(to, 0, p.key);
+    onValueChange(next);
+    announce(copy.moved(labelOf(p.key), to + 1, value.length));
+  }
+
+  function cancelPress() {
+    press.current = null;
+    setDrag(null);
+  }
+
+  /** The line showing where the dragged tag will land: before the tag now at its new place, or after the last one. */
+  function dropMark(key: string): "before" | "after" | undefined {
+    if (!drag || drag.to === value.indexOf(drag.key)) return undefined;
+    const others = value.filter((v) => v !== drag.key);
+    if (drag.to < others.length) return others[drag.to] === key ? "before" : undefined;
+    return others[others.length - 1] === key ? "after" : undefined;
   }
 
   function setSelection(anchor: number, focus: number) {
@@ -593,6 +766,9 @@ export function TagCombobox({
       return;
     }
     const mod = event.ctrlKey || event.metaKey;
+    if (reorderable && event.altKey && !mod && !event.shiftKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+      if (moveSelected(event, event.key === "ArrowLeft" ? -1 : 1)) return;
+    }
     const emptyText = input.value === "";
     const anchor = sel ? sel.anchor : at;
     const from = sel ? sel.focus : at;
@@ -744,6 +920,8 @@ export function TagCombobox({
             }}
             onClick={() => setOpen(true)}
             onBlur={() => {
+              // A move re-places the field among the pills; the moved tags stay selected.
+              if (moving.current) return;
               setPending(null);
               setSel(null);
             }}
@@ -789,8 +967,15 @@ export function TagCombobox({
                     data-pill=""
                     data-pill-key={v}
                     data-colored={getColor?.(v) ? "" : undefined}
-                    style={tagColorStyle(getColor?.(v))}
+                    data-movable={movable ? "" : undefined}
+                    data-dragging={drag?.key === v ? "" : undefined}
+                    data-drop={dropMark(v)}
+                    style={{ ...tagColorStyle(getColor?.(v)), ...(drag?.key === v ? { transform: `translate(${drag.dx}px, ${drag.dy}px)` } : null) }}
                     aria-current={pending === v || selectedKeys.has(v) ? "true" : undefined}
+                    onPointerDown={movable ? (event) => startPress(event, v) : undefined}
+                    onPointerMove={movable ? trackPress : undefined}
+                    onPointerUp={movable ? endPress : undefined}
+                    onPointerCancel={movable ? cancelPress : undefined}
                     onContextMenu={(event) => {
                       if (openMenu(v, event.clientX, event.clientY)) event.preventDefault();
                     }}
