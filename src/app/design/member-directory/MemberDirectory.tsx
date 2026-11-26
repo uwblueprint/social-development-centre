@@ -630,16 +630,25 @@ function joinedMatches(j: Filters["joined"], joinedAt: string) {
   return (!a || joinedAt >= a) && (!b || joinedAt <= b);
 }
 
-/** Where someone stands. Someone who cancelled counts as cancelled, whether or not they were subscribed. */
-type Membership = "subscribed" | "unsubscribed" | "cancelled";
+/**
+ * Where someone stands. Someone who cancelled counts as cancelled, whether or not they were subscribed. "Added without
+ * payment" sits on top of that (PM, 26 Nov): an admin added them by hand and no payment is recorded, so they are also
+ * subscribed or unsubscribed.
+ */
+type Membership = "subscribed" | "unsubscribed" | "cancelled" | "unpaid";
 
 const membershipLabels: Record<Membership, string> = {
   subscribed: "Subscribed",
   unsubscribed: "Unsubscribed",
   cancelled: "Cancelled",
+  unpaid: "Added without payment",
 };
 
 const membershipOf = (m: Member): Membership => (m.cancelledAt ? "cancelled" : m.subscribed ? "subscribed" : "unsubscribed");
+
+/** Every Membership option that fits them: where they stand, plus "unpaid" when an admin added them and nobody has paid. */
+const membershipsOf = (m: Member): Membership[] =>
+  !m.cancelledAt && m.howJoined === "Added by an admin" && m.payments.length === 0 ? [membershipOf(m), "unpaid"] : [membershipOf(m)];
 
 /* The default view is subscribed members only (owner, Nov 2026): unsubscribed and cancelled people are a tick away. */
 const DEFAULT_MEMBERSHIP: Membership[] = ["subscribed"];
@@ -686,7 +695,7 @@ type CheckKey = "membership" | "interests" | "ways" | "location" | "time";
 
 /** The values one person has for a checkbox filter. */
 function valuesOf(m: Member, key: CheckKey): string[] {
-  if (key === "membership") return [membershipOf(m)];
+  if (key === "membership") return membershipsOf(m);
   if (key === "interests" || key === "ways") return answersOf(m, key);
   const v = m.intake?.[key];
   return v ? [v] : [];
@@ -714,7 +723,8 @@ const has = (value: string, query: string) => value.toLowerCase().includes(query
 
 function matches(m: Member, f: Filters, q: string) {
   if (q.trim() && !has(`${fullName(m)} ${m.email} ${m.tags.join(" ")}`, q)) return false;
-  if (!(f.membership.length ? f.membership : DEFAULT_MEMBERSHIP).includes(membershipOf(m))) return false;
+  const shown = f.membership.length ? f.membership : DEFAULT_MEMBERSHIP;
+  if (!membershipsOf(m).some((v) => shown.includes(v))) return false;
   if (f.tags.length) {
     const hasTag = (t: string) => m.tags.some((x) => x.toLowerCase() === t.toLowerCase());
     if (f.tagMode === "all" && !f.tags.every(hasTag)) return false;
@@ -2393,7 +2403,7 @@ function Directory() {
                     title: "No one is subscribed",
                     description: "Unsubscribed and cancelled people are hidden",
                     action: (
-                      <Button type="button" $variant="secondary" onClick={() => setFilter("membership", ["subscribed", "unsubscribed", "cancelled"])}>
+                      <Button type="button" $variant="secondary" onClick={() => setFilter("membership", ["subscribed", "unsubscribed", "cancelled", "unpaid"])}>
                         Show everyone
                       </Button>
                     ),

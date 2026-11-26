@@ -12,6 +12,9 @@ Items marked **new** don't exist in the PR #40 schema yet.
   and no status: someone is a member until they cancel.
 - **Cancelled (new):** a member can cancel. Cancelled people leave the list (and the title count) by default but stay
   findable by ticking Cancelled in the Membership filter. Needs `cancelled_at` on the member.
+- **Added without payment (new):** a fourth Membership filter option for people an admin added by hand who have no
+  payment recorded (and haven't cancelled). It overlaps the others: they're also subscribed or unsubscribed. Needs
+  how they joined (`member_events` `joined` with "Added by an admin") and whether any payment is recorded, per person.
 - Unsubscribed people are still members. The default view shows subscribed members only (the Membership filter adds unsubscribed and cancelled people); an unsubscribed person shows an "Unsubscribed" badge beside their name.
 - Search across name, email and tag names.
 - Filters: tags, cancelled, subscription (everyone / subscribed only / unsubscribed only), joined date, plus the
