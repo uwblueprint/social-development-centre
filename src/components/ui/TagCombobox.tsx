@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { styled } from "next-yak";
 import { overlayMotion } from "./overlayMotion";
 import { Popover as PopoverPrimitive } from "radix-ui";
@@ -225,29 +226,28 @@ const Chip = styled.li`
     user-select: none;
   }
 
-  /* Held: it follows the pointer (a transform set inline), lifted above the others. */
+  /* Held: its place in the row is an empty slot the same size, with a dashed edge, where it will land. */
   &[data-dragging] {
-    z-index: var(--z-raised);
-    box-shadow: var(--shadow-md);
+    background: transparent;
+    outline: 1px dashed var(--color-border-strong);
+    outline-offset: -1px;
     cursor: grabbing;
   }
+  &[data-dragging] > * {
+    visibility: hidden;
+  }
+`;
 
-  /* Where the held tag will land: a 2px line in the gap before (or after) this tag. */
-  &[data-drop]::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 2px;
-    border-radius: var(--radius-sm);
-    background: var(--color-focus);
-  }
-  &[data-drop="before"]::before {
-    left: calc(-1 * var(--space-1) / 2 - 1px);
-  }
-  &[data-drop="after"]::before {
-    right: calc(-1 * var(--space-1) / 2 - 1px);
-  }
+/* The held tag's copy, under the pointer: lifted above everything, even the sheet it sits in. */
+const DragChip = styled.span`
+  ${tagPill}
+  position: fixed;
+  z-index: var(--z-tooltip);
+  max-width: 100%;
+  padding-right: var(--space-1);
+  box-shadow: var(--shadow-md);
+  cursor: grabbing;
+  pointer-events: none;
 `;
 
 const PillIcon = styled.span`
@@ -460,7 +460,11 @@ export function TagCombobox({
     });
     return list;
   };
-  const visual = visualOf(value);
+  // A tag being dragged: which, the order the tags show in meanwhile, where the pointer is, where on the tag it was
+  // grabbed, and the tag's width (so the copy under the pointer matches it).
+  const [drag, setDrag] = React.useState<{ key: string; order: string[]; x: number; y: number; offsetX: number; offsetY: number; width: number } | null>(null);
+  // While dragging, the tags show in the order they'd drop in, so the others make room.
+  const visual = visualOf(drag ? drag.order : value);
   // Tags can be dragged when there are at least two to put in order.
   const movable = Boolean(reorderable && !disabled && value.length > 1);
   const selLo = sel ? Math.min(sel.anchor, sel.focus, visual.length) : 0;
@@ -496,9 +500,6 @@ export function TagCombobox({
     setKept(null);
   }
 
-  // A tag being dragged: which, where it will land among the other tags, and how far it has moved.
-  const [drag, setDrag] = React.useState<{ key: string; to: number; dx: number; dy: number } | null>(null);
-  const press = React.useRef<{ key: string; x: number; y: number; pointerId: number; started: boolean } | null>(null);
   // A move re-places the field among the pills, which can blur it for a moment: keep the selection through that.
   const moving = React.useRef(false);
 
@@ -656,69 +657,104 @@ export function TagCombobox({
     return true;
   }
 
-  /** Where a dragged tag would land among the other tags (0 is first), from the pointer's position. */
-  function dropIndex(key: string, x: number, y: number, list: Element) {
-    const others = [...list.querySelectorAll<HTMLElement>("[data-pill-key]")].filter((el) => el.dataset.pillKey !== key);
-    return others.filter((el) => {
-      const r = el.getBoundingClientRect();
-      return r.bottom <= y || (y >= r.top && r.left + r.width / 2 < x);
-    }).length;
-  }
+  // The drag runs from window listeners (the held tag moves in the DOM as the others make room), so they read the
+  // latest props through this ref.
+  const latest = React.useRef({ value, onValueChange, labelOf, announce, copy });
+  React.useEffect(() => {
+    latest.current = { value, onValueChange, labelOf, announce, copy };
+  });
 
+  /**
+   * Press a tag, move 4px and it's picked up: a copy follows the pointer and its place in the row becomes a dashed gap.
+   * Moving over another tag swaps the gap to that tag's other side, so the others make room as you go; past the start
+   * or the end of the tags puts it first or last. Release drops it in the gap; Escape puts it back.
+   */
   function startPress(event: React.PointerEvent<HTMLElement>, key: string) {
     if (event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return;
     if ((event.target as HTMLElement).closest("[data-remove]")) return;
-    press.current = { key, x: event.clientX, y: event.clientY, pointerId: event.pointerId, started: false };
-  }
+    const chip = event.currentTarget;
+    const list = chip.parentElement;
+    if (!list) return;
+    const box = chip.getBoundingClientRect();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const pointerId = event.pointerId;
+    let order: string[] | null = null;
+    let lastOver: string | null = null;
 
-  /** A press becomes a drag once the pointer has moved a few pixels, so a plain click still places the field. */
-  function trackPress(event: React.PointerEvent<HTMLElement>) {
-    const p = press.current;
-    if (!p || p.pointerId !== event.pointerId) return;
-    const dx = event.clientX - p.x;
-    const dy = event.clientY - p.y;
-    if (!p.started) {
-      if (Math.hypot(dx, dy) < 4) return;
-      p.started = true;
-      // Keeps the moves coming when the pointer leaves the tag. Throws if the pointer is already gone; the drag still works.
-      try {
-        event.currentTarget.setPointerCapture(event.pointerId);
-      } catch {}
-      setOpen(false);
-      setPending(null);
-      setSel(null);
-    }
-    const list = event.currentTarget.parentElement;
-    if (list) setDrag({ key: p.key, to: dropIndex(p.key, event.clientX, event.clientY, list), dx, dy });
-  }
-
-  function endPress(event: React.PointerEvent<HTMLElement>) {
-    const p = press.current;
-    press.current = null;
-    const list = event.currentTarget.parentElement;
-    setDrag(null);
-    if (!p?.started || !list) return;
-    const to = dropIndex(p.key, event.clientX, event.clientY, list);
-    moving.current = true;
-    refocus.current = true;
-    if (to === value.indexOf(p.key)) return;
-    const next = value.filter((v) => v !== p.key);
-    next.splice(to, 0, p.key);
-    onValueChange(next);
-    announce(copy.moved(labelOf(p.key), to + 1, value.length));
-  }
-
-  function cancelPress() {
-    press.current = null;
-    setDrag(null);
-  }
-
-  /** The line showing where the dragged tag will land: before the tag now at its new place, or after the last one. */
-  function dropMark(key: string): "before" | "after" | undefined {
-    if (!drag || drag.to === value.indexOf(drag.key)) return undefined;
-    const others = value.filter((v) => v !== drag.key);
-    if (drag.to < others.length) return others[drag.to] === key ? "before" : undefined;
-    return others[others.length - 1] === key ? "after" : undefined;
+    const others = () => [...list.querySelectorAll<HTMLElement>("[data-pill-key]")].filter((el) => el.dataset.pillKey !== key);
+    const place = (next: string[]) => {
+      order = next;
+      setDrag((d) => (d ? { ...d, order: next } : d));
+    };
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return;
+      if (!order) {
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) < 4) return;
+        order = [...latest.current.value];
+        setOpen(false);
+        setPending(null);
+        setSel(null);
+        setDrag({ key, order, x: e.clientX, y: e.clientY, offsetX: startX - box.left, offsetY: startY - box.top, width: box.width });
+        return;
+      }
+      setDrag((d) => (d ? { ...d, x: e.clientX, y: e.clientY } : d));
+      const els = others();
+      if (!els.length) return;
+      const rects = els.map((el) => el.getBoundingClientRect());
+      const hit = rects.findIndex((r) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom);
+      if (hit >= 0) {
+        const over = els[hit].dataset.pillKey!;
+        if (over === lastOver) return;
+        lastOver = over;
+        const before = order.indexOf(key) > order.indexOf(over);
+        const rest = order.filter((v) => v !== key);
+        rest.splice(rest.indexOf(over) + (before ? 0 : 1), 0, key);
+        place(rest);
+        return;
+      }
+      lastOver = null;
+      const first = rects[0];
+      const last = rects[rects.length - 1];
+      if (e.clientY < first.top || (e.clientY <= first.bottom && e.clientX < first.left)) {
+        if (order[0] !== key) place([key, ...order.filter((v) => v !== key)]);
+      } else if (e.clientY > last.bottom || (e.clientY >= last.top && e.clientX > last.right)) {
+        if (order[order.length - 1] !== key) place([...order.filter((v) => v !== key), key]);
+      }
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", escape, true);
+      setDrag(null);
+    };
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return;
+      stop();
+      if (!order) return;
+      const { value: now, onValueChange: change, labelOf: nameOf, announce: say, copy: words } = latest.current;
+      moving.current = true;
+      refocus.current = true;
+      if (order.join("\u0000") === now.join("\u0000")) return;
+      change(order);
+      say(words.moved(nameOf(key), order.indexOf(key) + 1, order.length));
+    };
+    const cancel = (e: PointerEvent) => {
+      if (e.pointerId === pointerId) stop();
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !order) return;
+      // Puts the tag back; the panel and the list stay as they were.
+      e.preventDefault();
+      e.stopPropagation();
+      order = null;
+      stop();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", escape, true);
   }
 
   function setSelection(anchor: number, focus: number) {
@@ -969,13 +1005,9 @@ export function TagCombobox({
                     data-colored={getColor?.(v) ? "" : undefined}
                     data-movable={movable ? "" : undefined}
                     data-dragging={drag?.key === v ? "" : undefined}
-                    data-drop={dropMark(v)}
-                    style={{ ...tagColorStyle(getColor?.(v)), ...(drag?.key === v ? { transform: `translate(${drag.dx}px, ${drag.dy}px)` } : null) }}
+                    style={tagColorStyle(getColor?.(v))}
                     aria-current={pending === v || selectedKeys.has(v) ? "true" : undefined}
                     onPointerDown={movable ? (event) => startPress(event, v) : undefined}
-                    onPointerMove={movable ? trackPress : undefined}
-                    onPointerUp={movable ? endPress : undefined}
-                    onPointerCancel={movable ? cancelPress : undefined}
                     onContextMenu={(event) => {
                       if (openMenu(v, event.clientX, event.clientY)) event.preventDefault();
                     }}
@@ -991,6 +1023,21 @@ export function TagCombobox({
             ))}
             {at === visual.length && fieldNode}
           </Tags>
+          {drag &&
+            createPortal(
+              <DragChip
+                aria-hidden
+                data-colored={getColor?.(drag.key) ? "" : undefined}
+                style={{ ...tagColorStyle(getColor?.(drag.key)), left: drag.x - drag.offsetX, top: drag.y - drag.offsetY, width: drag.width }}
+              >
+                {pillIcon && <PillIcon data-tone={pillIconTone}><Icon icon={pillIcon} size={14} /></PillIcon>}
+                <ChipText>{labelOf(drag.key)}</ChipText>
+                <RemoveButton>
+                  <Icon icon={X} size={14} />
+                </RemoveButton>
+              </DragChip>,
+              document.body,
+            )}
         </Box>
       </PopoverPrimitive.Anchor>
       <PopoverPrimitive.Portal>
