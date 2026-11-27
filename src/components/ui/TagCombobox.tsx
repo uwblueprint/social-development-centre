@@ -35,6 +35,16 @@ export interface TagComboboxOption {
   label: string;
   /** Short note shown on the right of the option, e.g. "Moves from Has tag" or a person's name. Typing matches it too. */
   hint?: string;
+  /** Options with the same group are listed together under it as a small heading, after the ungrouped ones' order. */
+  group?: string;
+  /** Draws the option, and its tag, as an outlined pill with this look, for something that isn't a tag (e.g. a tier). */
+  look?: TagComboboxPillLook;
+}
+
+/** An outlined pill, with no tag colour: for values that aren't tags, e.g. a tier among tags. */
+export interface TagComboboxPillLook {
+  icon?: LucideIcon;
+  iconTone?: "danger";
 }
 
 export interface TagComboboxExtraPill {
@@ -119,6 +129,8 @@ export interface TagComboboxProps {
   pillIcon?: LucideIcon;
   /** "danger" paints the pill icon red, e.g. the Ban icon on an exclusion list. The tag keeps its own colour. */
   pillIconTone?: "danger";
+  /** The look of a selected value's tag, when it differs from its option's `look` (e.g. a red Ban on an excluded tier). */
+  getPillLook?: (value: string) => TagComboboxPillLook | undefined;
   /**
    * Lets people put the tags in their own order: drag a tag to a new place, or select it (Backspace, or Shift with
    * Left or Right for several) and press Alt with Left or Right to move it one place. Each move calls
@@ -219,6 +231,16 @@ const Chip = styled.li`
     background: var(--pill-bg-strong, var(--color-bg-selected));
   }
 
+  /* Not a tag (e.g. a tier): outlined, no fill, like a rule pill. */
+  &[data-outlined] {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--color-border);
+    color: var(--color-text-muted);
+  }
+  &[data-outlined][aria-current="true"] {
+    background: var(--color-bg-selected);
+  }
+
   /* Reorderable: the tag can be picked up. touch-action none keeps a finger drag from scrolling the page. */
   &[data-movable] {
     position: relative;
@@ -249,6 +271,11 @@ const DragChip = styled.span`
   box-shadow: var(--shadow-md);
   cursor: grabbing;
   pointer-events: none;
+
+  &[data-outlined] {
+    background: var(--color-bg);
+    color: var(--color-text-muted);
+  }
 `;
 
 const PillIcon = styled.span`
@@ -266,6 +293,12 @@ const OptionPill = styled.span`
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
+
+  &[data-outlined] {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--color-border);
+    color: var(--color-text-muted);
+  }
 `;
 
 const OptionLabel = styled.span`
@@ -428,6 +461,7 @@ export function TagCombobox({
   getColor,
   pillIconTone,
   pillIcon,
+  getPillLook,
   copy: copyOverrides,
   id,
   "aria-describedby": describedBy,
@@ -471,15 +505,27 @@ export function TagCombobox({
   const selHi = sel ? Math.min(Math.max(sel.anchor, sel.focus), visual.length) : 0;
   const selectedKeys = new Set(sel ? visual.slice(selLo, selHi).map((x) => x.key) : []);
   const labelOf = (v: string) => options.find((o) => o.value === v)?.label ?? v;
+  // A tag's own look (outlined, its icon) when it isn't a tag: from getPillLook, else its option's look.
+  const lookOf = (v: string) => getPillLook?.(v) ?? options.find((o) => o.value === v)?.look;
+  const pillIconFor = (v: string) => {
+    const look = lookOf(v);
+    const icon = look ? look.icon : pillIcon;
+    const tone = look ? look.iconTone : pillIconTone;
+    return icon ? <PillIcon data-tone={tone}><Icon icon={icon} size={14} /></PillIcon> : null;
+  };
   const q = query.trim().toLowerCase();
   const mode = queryMode?.(query) ?? null;
   const modeQ = mode ? mode.filter.trim().toLowerCase() : "";
   // Typing matches the label or the hint beside it, e.g. an admin's name next to their email.
   const hits = (o: TagComboboxOption, text: string) =>
     !text || o.label.toLowerCase().includes(text) || !!o.hint?.toLowerCase().includes(text);
-  const matches = mode
-    ? options.filter((o) => !mode.hide?.includes(o.value) && hits(o, modeQ))
-    : options.filter((o) => !value.includes(o.value) && hits(o, q));
+  // Grouped options follow the ungrouped ones, each group together, in the order the groups first appear.
+  const groups = [...new Set(options.map((o) => o.group ?? ""))];
+  const matches = (
+    mode
+      ? options.filter((o) => !mode.hide?.includes(o.value) && hits(o, modeQ))
+      : options.filter((o) => !value.includes(o.value) && hits(o, q))
+  ).sort((x, y) => groups.indexOf(x.group ?? "") - groups.indexOf(y.group ?? ""));
   const leadingOption = !mode && leadingOptionProp && (leadingOptionAlways || query.trim() !== "") ? leadingOptionProp : null;
   const lead = leadingOption ? 1 : 0;
   const count = matches.length + lead;
@@ -911,8 +957,8 @@ export function TagCombobox({
       <Box data-readonly="" data-bare={bare ? "" : undefined} id={id} aria-describedby={describedBy}>
         <Tags aria-label={ariaLabel ?? copy.tagsLabel}>
           {value.map((v) => (
-            <Chip key={v} data-readonly="" data-colored={getColor?.(v) ? "" : undefined} style={tagColorStyle(getColor?.(v))}>
-              {pillIcon && <PillIcon data-tone={pillIconTone}><Icon icon={pillIcon} size={14} /></PillIcon>}
+            <Chip key={v} data-readonly="" data-outlined={lookOf(v) ? "" : undefined} data-colored={getColor?.(v) ? "" : undefined} style={tagColorStyle(getColor?.(v))}>
+              {pillIconFor(v)}
               <ChipText>{labelOf(v)}</ChipText>
             </Chip>
           ))}
@@ -1011,6 +1057,7 @@ export function TagCombobox({
                     data-pill=""
                     data-pill-key={v}
                     data-colored={getColor?.(v) ? "" : undefined}
+                    data-outlined={lookOf(v) ? "" : undefined}
                     data-movable={movable ? "" : undefined}
                     data-dragging={drag?.key === v ? "" : undefined}
                     style={tagColorStyle(getColor?.(v))}
@@ -1020,7 +1067,7 @@ export function TagCombobox({
                       if (openMenu(v, event.clientX, event.clientY)) event.preventDefault();
                     }}
                   >
-                    {pillIcon && <PillIcon data-tone={pillIconTone}><Icon icon={pillIcon} size={14} /></PillIcon>}
+                    {pillIconFor(v)}
                     <ChipText>{labelOf(v)}</ChipText>
                     <RemoveButton aria-hidden data-remove="" onMouseDown={(event) => event.preventDefault()} onClick={() => removeKey(v)}>
                       <Icon icon={X} size={14} />
@@ -1036,9 +1083,10 @@ export function TagCombobox({
               <DragChip
                 aria-hidden
                 data-colored={getColor?.(drag.key) ? "" : undefined}
+                data-outlined={lookOf(drag.key) ? "" : undefined}
                 style={{ ...tagColorStyle(getColor?.(drag.key)), left: drag.x - drag.offsetX, top: drag.y - drag.offsetY, width: drag.width }}
               >
-                {pillIcon && <PillIcon data-tone={pillIconTone}><Icon icon={pillIcon} size={14} /></PillIcon>}
+                {pillIconFor(drag.key)}
                 <ChipText>{labelOf(drag.key)}</ChipText>
                 <RemoveButton>
                   <Icon icon={X} size={14} />
@@ -1092,8 +1140,14 @@ export function TagCombobox({
             leadingOption ? null : <Empty role="option" aria-disabled="true" aria-selected="false">{query.trim() ? copy.noMatches(mode ? mode.filter.trim() || query.trim() : query.trim()) : copy.allAdded}</Empty>
           ) : (
             matches.map((o, n) => (
+              <React.Fragment key={o.value}>
+              {o.group && o.group !== matches[n - 1]?.group && (
+                <>
+                  {n > 0 && <Separator aria-hidden />}
+                  <Heading role="presentation">{o.group}</Heading>
+                </>
+              )}
               <Option
-                key={o.value}
                 id={`${listId}-${n + lead}`}
                 role="option"
                 aria-selected={n + lead === activeIndex}
@@ -1108,10 +1162,20 @@ export function TagCombobox({
                   {mode && (
                     <PillIcon data-tone={mode.iconTone}><Icon icon={mode.icon} size={14} /></PillIcon>
                   )}
-                  {getColor ? <OptionPill style={tagColorStyle(getColor(o.value))}>{o.label}</OptionPill> : o.label}
+                  {o.look ? (
+                    <OptionPill data-outlined="">
+                      {o.look.icon && <PillIcon data-tone={o.look.iconTone}><Icon icon={o.look.icon} size={14} /></PillIcon>}
+                      {o.label}
+                    </OptionPill>
+                  ) : getColor ? (
+                    <OptionPill style={tagColorStyle(getColor(o.value))}>{o.label}</OptionPill>
+                  ) : (
+                    o.label
+                  )}
                 </OptionLabel>
                 {o.hint && <Hint>{o.hint}</Hint>}
               </Option>
+              </React.Fragment>
             ))
           )}
         </List>

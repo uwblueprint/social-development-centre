@@ -431,15 +431,18 @@ const ToBox = styled.div`
 /* The label and divider are one pill row (--pill-height) tall and stay at the top when the tags wrap. */
 const JOINED_HINT = "Only members who joined in this time frame receive this email.";
 const EXCLUDE_HINT ="Members with any of these tags won't receive this email.";
+const EXCLUDE_TAGS_TIERS_HINT = "Members with any of these tags or on any of these tiers won't receive this email.";
 const REQUIRE_HINT = "Members need every one of these tags to get this email.";
-const TIER_HINT = "Only members on any of these tiers receive this email.";
-const EXCLUDE_TIER_HINT = "Members on any of these tiers won't receive this email.";
-/** The tag picker's words, for tiers. */
-const TIER_COPY = {
-  allAdded: "All tiers are added",
-  noMatches: (query: string) => `No tiers match “${query}”`,
-  selectedCount: (n: number) => `${n} ${n === 1 ? "tier" : "tiers"} selected`,
+/** The tag picker's words when it lists tiers too. */
+const TAGS_TIERS_COPY = {
+  allAdded: "All tags and tiers are added",
+  noMatches: (query: string) => `No tags or tiers match “${query}”`,
 };
+/** Send to and Exclude list tiers among the tags. A tier's value is this prefix and its name, so it can't clash with a tag. */
+const TIER = "tier:";
+const isTier = (v: string) => v.startsWith(TIER);
+const tierOf = (v: string) => v.slice(TIER.length);
+const TIERS_GROUP = "Tiers";
 const VisuallyHiddenHint = styled.span`
   position: absolute;
   width: 1px;
@@ -609,7 +612,7 @@ const HISTORY_LIMIT = 50;
 function describeChange(from: AudienceSnap, to: AudienceSnap, dir: "undo" | "redo") {
   const boxOf = (s: AudienceSnap, t: string) =>
     s.audience.only.includes(t) ? "Send to" : s.audience.require.includes(t) ? "Must have" : s.audience.never.includes(t) ? "Exclude" : null;
-  const tierBoxOf = (s: AudienceSnap, t: string) => ((s.audience.tiers ?? []).includes(t) ? "Tier" : (s.audience.notTiers ?? []).includes(t) ? "Exclude tier" : null);
+  const tierBoxOf = (s: AudienceSnap, t: string) => ((s.audience.tiers ?? []).includes(t) ? "Send to" : (s.audience.notTiers ?? []).includes(t) ? "Exclude" : null);
   const tags = new Set([...from.audience.only, ...from.audience.require, ...from.audience.never, ...to.audience.only, ...to.audience.require, ...to.audience.never]);
   const tiers = new Set([...(from.audience.tiers ?? []), ...(from.audience.notTiers ?? []), ...(to.audience.tiers ?? []), ...(to.audience.notTiers ?? [])]);
   const parts: string[] = [];
@@ -647,14 +650,16 @@ function requireQueryRest(query: string) {
   return /^\s*(?:must have\s+|and\s+|\+\s*)(.*)$/i.exec(query)?.[1] ?? null;
 }
 
-/** What the Send to box means, in one sentence, from its tags and its Join date rule. */
-function sendToHint(tags: string[], joined: JoinedRule | null) {
+/** What the Send to box means, in one sentence, from its tags, its tiers and its Join date rule. */
+function sendToHint(tags: string[], joined: JoinedRule | null, tiers: string[] = []) {
   const these = "any of these tags";
   const rule = joined ? formatDateRule(asDateRule(joined), "") : "";
   const when = rule ? rule.charAt(0).toLowerCase() + rule.slice(1) : "";
-  if (!when && !tags.length) return "Sends to every member.";
-  if (!when) return `Sends to members with ${these}.`;
-  return `Sends to members who joined ${when}${tags.length ? ` and have ${these}` : ""}.`;
+  // A person has one tier, so tiers are "on any of these tiers", and narrow the tags (both must hold).
+  const onTier = tiers.length ? "on any of these tiers" : "";
+  if (!when && !tags.length && !onTier) return "Sends to every member.";
+  if (!when) return `Sends to members ${[onTier, tags.length ? `with ${these}` : ""].filter(Boolean).join(" and ")}.`;
+  return `Sends to members who joined ${when}${onTier ? `, are ${onTier}` : ""}${tags.length ? ` and have ${these}` : ""}.`;
 }
 
 /** The stored rule allows "any" (no date filter); the picker always shows a concrete rule. */
@@ -718,21 +723,23 @@ export function EmailEditor({
       setRowOrder({ id: ek, base, added });
     }
   }
-  const orderedRows: CondKind[] = [...(["joined", "require", "never", "tier", "notTier"] as CondKind[]).filter((k) => rowOrder.base.includes(k)), ...rowOrder.added].filter((k) => a.rows.includes(k));
-  const showJoined = a.rows.includes("joined");
-  const showExclude = a.rows.includes("never");
-  const showRequire = a.rows.includes("require");
   // Tiers have no backend yet: only the demo offers them (docs/backend/launch-gaps/automatic-emails.md).
   const tiersOn = DEMO_DATA && !real;
-  const showTier = tiersOn && a.rows.includes("tier");
-  const showNotTier = tiersOn && a.rows.includes("notTier");
+  // Tiers have no rows of their own: "tier" is shown in Send to, "notTier" in the Exclude row.
+  const shownRows = [...(["joined", "require", "never", "tier", "notTier"] as CondKind[]).filter((k) => rowOrder.base.includes(k)), ...rowOrder.added]
+    .filter((k) => a.rows.includes(k))
+    .flatMap((k): CondKind[] => (k === "tier" || (k === "notTier" && !tiersOn) ? [] : k === "notTier" ? ["never"] : [k]));
+  const orderedRows = [...new Set(shownRows)];
+  const showJoined = a.rows.includes("joined");
+  const showExclude = a.rows.includes("never") || (tiersOn && a.rows.includes("notTier"));
+  const showRequire = a.rows.includes("require");
   // Focus moves into a tag box only when it was just added, not when an email opens with one.
   const [focusRow, setFocusRow] = useState<CondKind | null>(null);
   const sendTo = a.only.filter((t) => t !== triggerTag);
   const must = a.require.filter((t) => t !== triggerTag);
   const exclude = a.never.filter((t) => t !== triggerTag);
-  const inTiers = a.tiers ?? [];
-  const notTiers = a.notTiers ?? [];
+  const inTiers = tiersOn ? (a.tiers ?? []) : [];
+  const notTiers = tiersOn ? (a.notTiers ?? []) : [];
   // Every tag list shows in the one tag order (src/lib/sortTags.ts), however the tags were picked.
   const ordered = (list: string[]) => sortTags(list, (t) => t, tags.color);
   // One undo history for the whole audience section: both boxes, the Joined rule and where its pill sits.
@@ -797,38 +804,70 @@ export function EmailEditor({
       never: kind === "never" ? next : keep(a.never),
     });
   }
-  const setSendTo = (next: string[]) => setTagsIn("only", next);
+  const setSendTo = (next: string[]) => setBox("only", next);
   const setMust = (next: string[]) => setTagsIn("require", next);
-  const setExclude = (next: string[]) => setTagsIn("never", next);
-  // A tier lives in one box only, as a tag does.
-  function setTiersIn(kind: "tier" | "notTier", next: string[]) {
-    const rows = next.length && !a.rows.includes(kind) ? [...a.rows, kind] : a.rows;
-    const keep = (list: string[]) => list.filter((t) => !next.includes(t));
-    setAudience({ rows, tiers: kind === "tier" ? next : keep(inTiers), notTiers: kind === "notTier" ? next : keep(notTiers) });
+  const setExclude = (next: string[]) => setBox("never", next);
+  // Send to and Exclude hold tags and tiers in one box. A tier lives in one box only, as a tag does.
+  const tierValues = (list: string[]) => TIERS.filter((t) => list.includes(t)).map((t) => TIER + t);
+  function setBox(kind: "only" | "never", next: string[]) {
+    const nextTags = next.filter((v) => !isTier(v));
+    const nextTiers = next.filter(isTier).map(tierOf);
+    const tierKind: CondKind = kind === "only" ? "tier" : "notTier";
+    const rows = [...a.rows];
+    if (nextTags.length && !rows.includes(kind)) rows.push(kind);
+    if (nextTiers.length && !rows.includes(tierKind)) rows.push(tierKind);
+    const keep = (list: string[]) => list.filter((t) => !nextTags.includes(t));
+    const keepTiers = (list: string[]) => list.filter((t) => !nextTiers.includes(t));
+    setAudience({
+      rows,
+      only: kind === "only" ? nextTags : keep(a.only),
+      require: keep(a.require),
+      never: kind === "never" ? nextTags : keep(a.never),
+      ...(tiersOn && {
+        tiers: kind === "only" ? nextTiers : keepTiers(inTiers),
+        notTiers: kind === "never" ? nextTiers : keepTiers(notTiers),
+      }),
+    });
   }
-  const setInTiers = (next: string[]) => setTiersIn("tier", next);
-  const setNotTiers = (next: string[]) => setTiersIn("notTier", next);
+  /** Moves a tier between Send to and Exclude as one undo step. */
+  function moveTier(tier: string, to: "tier" | "notTier") {
+    const rows = a.rows.includes(to) ? a.rows : [...a.rows, to];
+    const without = (list: string[]) => list.filter((t) => t !== tier);
+    setAudience({ rows, tiers: to === "tier" ? [...without(inTiers), tier] : without(inTiers), notTiers: to === "notTier" ? [...without(notTiers), tier] : without(notTiers) });
+  }
   const tierPillActions = (kind: "tier" | "notTier", tier: string) => {
     if (ro) return [];
-    const other: CondKind = kind === "tier" ? "notTier" : "tier";
-    const current = kind === "tier" ? inTiers : notTiers;
     return [
+      kind === "tier"
+        ? { label: "Move to Exclude", icon: Ban, onSelect: () => moveTier(tier, "notTier") }
+        : { label: "Move to Send to", icon: Users, onSelect: () => moveTier(tier, "tier") },
       {
-        label: kind === "tier" ? "Move to Exclude tier" : "Move to Tier",
-        icon: kind === "tier" ? Ban : Layers,
-        onSelect: () => {
-          const rows = a.rows.includes(other) ? a.rows : [...a.rows, other];
-          const without = (list: string[]) => list.filter((t) => t !== tier);
-          setAudience({ rows, tiers: other === "tier" ? [...without(inTiers), tier] : without(inTiers), notTiers: other === "notTier" ? [...without(notTiers), tier] : without(notTiers) });
-        },
+        label: "Remove",
+        icon: Trash2,
+        danger: true,
+        onSelect: () =>
+          kind === "tier"
+            ? setBox("only", [...sendTo, ...tierValues(inTiers.filter((t) => t !== tier))])
+            : setBox("never", [...exclude, ...tierValues(notTiers.filter((t) => t !== tier))]),
       },
-      { label: "Remove", icon: Trash2, danger: true, onSelect: () => (kind === "tier" ? setInTiers : setNotTiers)(current.filter((t) => t !== tier)) },
     ];
   };
-  const tierHint = (t: string, self: "tier" | "notTier") =>
-    self === "tier" && notTiers.includes(t) ? "Moves from Exclude tier" : self === "notTier" && inTiers.includes(t) ? "Moves from Tier" : undefined;
-  const tierOptions = TIERS.map((t) => ({ value: t, label: t, hint: tierHint(t, "tier") }));
-  const notTierOptions = TIERS.map((t) => ({ value: t, label: t, hint: tierHint(t, "notTier") }));
+  const tierOptionsFor = (self: "tier" | "notTier") =>
+    tiersOn
+      ? TIERS.map((t) => ({
+          value: TIER + t,
+          label: t,
+          group: TIERS_GROUP,
+          look: { icon: Layers },
+          hint: self === "tier" && notTiers.includes(t) ? "Moves from Exclude" : self === "notTier" && inTiers.includes(t) ? "Moves from Send to" : undefined,
+        }))
+      : [];
+  // A tier in Send to has the Layers icon; one in Exclude the red Ban, as on the list page.
+  const sendToLook = (v: string) => (isTier(v) ? { icon: Layers } : undefined);
+  const excludeLook = (v: string) => (isTier(v) ? { icon: Ban, iconTone: "danger" as const } : undefined);
+  const sendToValue = [...tierValues(inTiers), ...ordered(sendTo)];
+  const excludeValue = [...ordered(exclude), ...tierValues(notTiers)];
+  const tierCopy = tiersOn ? TAGS_TIERS_COPY : undefined;
   function setJoined(patch: Partial<JoinedRule>) {
     setAudience({ joined: { ...a.joined, ...patch } });
   }
@@ -839,15 +878,24 @@ export function EmailEditor({
     const where = self !== "only" && sendTo.includes(t) ? "Send to" : self !== "require" && must.includes(t) ? "Must have" : self !== "never" && exclude.includes(t) ? "Exclude" : null;
     return where ? `Moves from ${where}` : undefined;
   };
-  const sendToOptions = tags.names.filter((t) => t !== triggerTag).map((t) => ({ value: t, label: t, hint: movesFrom(t, "only") }));
+  const sendToOptions = [...tags.names.filter((t) => t !== triggerTag).map((t) => ({ value: t, label: t, hint: movesFrom(t, "only") })), ...tierOptionsFor("tier")];
   const hasJoined = a.rows.includes("joined");
   // "-x" / "+x" shortcuts list every matching tag under a heading; picking one moves it to Exclude / Must have.
   const sendToQueryMode = (query: string) => {
     if (ro) return null;
     const out = excludeQueryRest(query);
-    if (out !== null) return { filter: out, heading: "Add to Exclude", icon: Ban, iconTone: "danger" as const, hide: exclude, onPick: (t: string) => moveTag(t, "never") };
+    if (out !== null)
+      return {
+        filter: out,
+        heading: "Add to Exclude",
+        icon: Ban,
+        iconTone: "danger" as const,
+        hide: [...exclude, ...tierValues(notTiers)],
+        onPick: (v: string) => (isTier(v) ? moveTier(tierOf(v), "notTier") : moveTag(v, "never")),
+      };
     const must_ = requireQueryRest(query);
-    if (must_ !== null) return { filter: must_, heading: "Add to Must have", icon: BadgeCheck, hide: must, onPick: (t: string) => moveTag(t, "require") };
+    // Must have is tags only: a person has one tier.
+    if (must_ !== null) return { filter: must_, heading: "Add to Must have", icon: BadgeCheck, hide: [...must, ...tierValues(TIERS)], onPick: (t: string) => moveTag(t, "require") };
     return null;
   };
   const joinedOption =
@@ -903,9 +951,9 @@ export function EmailEditor({
       viewAction(tag),
     ];
   };
-  const sendToPillActions = (tag: string) => pillActionsFor("only", sendTo, setSendTo, tag);
+  const sendToPillActions = (v: string) => (isTier(v) ? tierPillActions("tier", tierOf(v)) : pillActionsFor("only", sendToValue, setSendTo, v));
   const mustPillActions = (tag: string) => pillActionsFor("require", must, setMust, tag);
-  const excludePillActions = (tag: string) => pillActionsFor("never", exclude, setExclude, tag);
+  const excludePillActions = (v: string) => (isTier(v) ? tierPillActions("notTier", tierOf(v)) : pillActionsFor("never", excludeValue, setExclude, v));
   function addRow(kind: CondKind) {
     if (kind === "joined") {
       setJoinedOpenRequest(true);
@@ -919,13 +967,12 @@ export function EmailEditor({
     const rows = a.rows.filter((k) => k !== kind);
     setFocusRow(null);
     if (kind === "joined") setAudience({ rows, joined: EVERYONE.joined });
-    else if (kind === "never") setAudience({ rows, never: [] });
+    // The Exclude row holds excluded tiers too.
+    else if (kind === "never") setAudience({ rows: rows.filter((k) => k !== "notTier"), never: [], notTiers: [] });
     else if (kind === "require") setAudience({ rows, require: [] });
-    else if (kind === "tier") setAudience({ rows, tiers: [] });
-    else if (kind === "notTier") setAudience({ rows, notTiers: [] });
     else setAudience({ rows });
   }
-  const excludeOptions = tags.names.filter((t) => t !== triggerTag).map((t) => ({ value: t, label: t, hint: movesFrom(t, "never") }));
+  const excludeOptions = [...tags.names.filter((t) => t !== triggerTag).map((t) => ({ value: t, label: t, hint: movesFrom(t, "never") })), ...tierOptionsFor("notTier")];
   const mustOptions = tags.names.filter((t) => t !== triggerTag).map((t) => ({ value: t, label: t, hint: movesFrom(t, "require") }));
 
   const sendsRow = (
@@ -989,7 +1036,8 @@ export function EmailEditor({
 
   const whoSentence = audienceSentence(effectiveAudience(e));
   const eligible = real ? (real.eligible ?? []) : upcomingRecipients(e);
-  const sendToText = sendToHint(sendTo, showJoined ? a.joined : null);
+  const sendToText = sendToHint(sendTo, showJoined ? a.joined : null, inTiers);
+  const excludeText = notTiers.length ? EXCLUDE_TAGS_TIERS_HINT : EXCLUDE_HINT;
   const rowNodes: Partial<Record<CondKind, React.ReactNode>> = {};
   rowNodes.joined = showJoined && (
       <ToBox>
@@ -1047,88 +1095,31 @@ export function EmailEditor({
   );
   rowNodes.never = showExclude && (
       <ToBox>
-        <Tooltip content={EXCLUDE_HINT} pinOnClick={false}>
+        <Tooltip content={excludeText} pinOnClick={false}>
           <ToLabel tabIndex={0}><Icon icon={Ban} size={14} />Exclude</ToLabel>
         </Tooltip>
         <ToDivider aria-hidden />
         <ToField>
-          <VisuallyHiddenHint id="exclude-hint">{EXCLUDE_HINT}</VisuallyHiddenHint>
+          <VisuallyHiddenHint id="exclude-hint">{excludeText}</VisuallyHiddenHint>
           <TagCombobox
             bare
             aria-label="Exclude"
             aria-describedby="exclude-hint"
             options={excludeOptions}
-            value={ordered(exclude)}
+            value={excludeValue}
             onValueChange={setExclude}
             autoFocus={focusRow === "never"}
             getColor={tags.color}
             pillIcon={Ban}
             pillIconTone="danger"
+            getPillLook={excludeLook}
+            copy={tierCopy}
             pillActions={excludePillActions}
             readOnly={ro}
           />
         </ToField>
         {!ro && (
           <RowRemove $variant="ghost" $size="sm" aria-label="Remove exclude" onClick={() => removeRow("never")}>
-            <Icon icon={X} />
-          </RowRemove>
-        )}
-      </ToBox>
-  );
-  rowNodes.tier = showTier && (
-      <ToBox>
-        <Tooltip content={TIER_HINT} pinOnClick={false}>
-          <ToLabel tabIndex={0}><Icon icon={Layers} size={14} />Tier</ToLabel>
-        </Tooltip>
-        <ToDivider aria-hidden />
-        <ToField>
-          <VisuallyHiddenHint id="tier-hint">{TIER_HINT}</VisuallyHiddenHint>
-          <TagCombobox
-            bare
-            aria-label="Tier"
-            aria-describedby="tier-hint"
-            options={tierOptions}
-            value={TIERS.filter((t) => inTiers.includes(t))}
-            onValueChange={setInTiers}
-            autoFocus={focusRow === "tier"}
-            pillIcon={Layers}
-            pillActions={(t) => tierPillActions("tier", t)}
-            copy={TIER_COPY}
-            readOnly={ro}
-          />
-        </ToField>
-        {!ro && (
-          <RowRemove $variant="ghost" $size="sm" aria-label="Remove tier" onClick={() => removeRow("tier")}>
-            <Icon icon={X} />
-          </RowRemove>
-        )}
-      </ToBox>
-  );
-  rowNodes.notTier = showNotTier && (
-      <ToBox>
-        <Tooltip content={EXCLUDE_TIER_HINT} pinOnClick={false}>
-          <ToLabel tabIndex={0}><Icon icon={Ban} size={14} />Exclude tier</ToLabel>
-        </Tooltip>
-        <ToDivider aria-hidden />
-        <ToField>
-          <VisuallyHiddenHint id="exclude-tier-hint">{EXCLUDE_TIER_HINT}</VisuallyHiddenHint>
-          <TagCombobox
-            bare
-            aria-label="Exclude tier"
-            aria-describedby="exclude-tier-hint"
-            options={notTierOptions}
-            value={TIERS.filter((t) => notTiers.includes(t))}
-            onValueChange={setNotTiers}
-            autoFocus={focusRow === "notTier"}
-            pillIcon={Ban}
-            pillIconTone="danger"
-            pillActions={(t) => tierPillActions("notTier", t)}
-            copy={TIER_COPY}
-            readOnly={ro}
-          />
-        </ToField>
-        {!ro && (
-          <RowRemove $variant="ghost" $size="sm" aria-label="Remove exclude tier" onClick={() => removeRow("notTier")}>
             <Icon icon={X} />
           </RowRemove>
         )}
@@ -1150,9 +1141,11 @@ export function EmailEditor({
                 aria-label="Send to"
                 aria-describedby="send-to-hint"
                 options={sendToOptions}
-                value={ordered(sendTo)}
+                value={sendToValue}
                 onValueChange={setSendTo}
                 getColor={tags.color}
+                getPillLook={sendToLook}
+                copy={tierCopy}
                 placeholder="Everyone"
                 readOnly={ro}
                 onQueryChange={setSendToQuery}
@@ -1164,7 +1157,7 @@ export function EmailEditor({
           </ToField>
         </ToBox>
         {orderedRows.map((k) => <Fragment key={k}>{rowNodes[k]}</Fragment>)}
-        {!ro && (!showJoined || !showExclude || !showRequire || (tiersOn && (!showTier || !showNotTier))) && (
+        {!ro && (!showJoined || !showExclude || !showRequire) && (
           <AddRow>
             {!showRequire && (
               <Button $variant="secondary" $size="sm" onClick={() => addRow("require")}>
@@ -1182,18 +1175,6 @@ export function EmailEditor({
               <Button $variant="secondary" $size="sm" onClick={() => addRow("joined")}>
                 <Icon icon={Plus} size={14} />
                 Join date
-              </Button>
-            )}
-            {tiersOn && !showTier && (
-              <Button $variant="secondary" $size="sm" onClick={() => addRow("tier")}>
-                <Icon icon={Plus} size={14} />
-                Tier
-              </Button>
-            )}
-            {tiersOn && !showNotTier && (
-              <Button $variant="secondary" $size="sm" onClick={() => addRow("notTier")}>
-                <Icon icon={Plus} size={14} />
-                Exclude tier
               </Button>
             )}
           </AddRow>
