@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ColorSwatchPicker } from "@/components/ui/ColorSwatchPicker";
 import { DisabledReason } from "@/components/ui/DisabledReason";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { ErrorIcon } from "@/components/ui/Field";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/HoverCard";
 import { Icon } from "@/components/ui/Icon";
@@ -729,11 +730,22 @@ export function TagCard({
       </CardMeta>
       <Corner data-reveal="">
         {deleteOff ? (
-          <DisabledReason reason={deleteOff}>
-            <DeleteButton type="button" $variant="ghost" $size="sm" aria-label={deleteLabel} disabled>
+          // Dimmed with the reason on hover or focus, no lock icon (PM). aria-disabled keeps it focusable for keyboards.
+          <Tooltip content={deleteOff}>
+            <DeleteButton
+              type="button"
+              $variant="ghost"
+              $size="sm"
+              aria-label={`${deleteLabel}. Unavailable: ${deleteOff}`}
+              aria-disabled
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              }}
+            >
               <Icon icon={Trash2} size={16} />
             </DeleteButton>
-          </DisabledReason>
+          </Tooltip>
         ) : (
           <DeleteButton
             type="button"
