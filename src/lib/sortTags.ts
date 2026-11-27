@@ -1,4 +1,4 @@
-import { TAG_COLORS, type TagColor } from "@/components/ui/Tag";
+import { TAG_COLORS, type TagColor } from "@/components/ui/tagColors";
 
 /**
  * The one order for tags anywhere they're listed (pickers, popovers, the tag manager, the Tags page): grouped by
