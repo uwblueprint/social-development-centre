@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { styled } from "next-yak";
 import { CircleAlert, Download, FileSpreadsheet, FileUp, X } from "lucide-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Accordion";
@@ -155,6 +156,11 @@ const NewTags = styled.div`
   color: var(--color-text-muted);
 `;
 
+const TagsLink = styled(Link)`
+  color: inherit;
+  text-decoration: underline;
+`;
+
 const Section = styled.div`
   display: flex;
   flex-direction: column;
@@ -167,6 +173,18 @@ const Scroll = styled.div`
   align-self: stretch;
   max-height: 40vh;
   overflow-y: auto;
+  overflow-x: hidden;
+
+  /* Fits the dialog: columns share the width and long text wraps inside its cell. */
+  && table {
+    min-width: 0;
+    table-layout: fixed;
+  }
+
+  && td {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
 
   &:focus-visible {
     outline: none;
@@ -343,8 +361,8 @@ function ImportBody({
   const existing = rows.filter((r) => r.issue === "existing");
   const errors = rows.filter(isError);
   const tagUpdates = addTags && tagsMapped ? existing.filter((r) => r.tags.length) : [];
-  const newTags = [...new Set(ready.flatMap((r) => r.tags).concat(tagUpdates.flatMap((r) => r.tags)))].filter(
-    (t) => !knownTags.some((k) => k.toLowerCase() === t.toLowerCase()),
+  const newTags = [...new Map(ready.flatMap((r) => r.tags).concat(tagUpdates.flatMap((r) => r.tags)).map((t) => [t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""), t])).values()].filter(
+    (t) => !knownTags.includes(t),
   );
 
   function rejectFile(reason: FileRejection) {
@@ -529,10 +547,13 @@ function ImportBody({
               </Lead>
               {newTags.length > 0 && (
                 <NewTags>
-                  <span>New tags:</span>
+                  <span>{plural(newTags.length, "new tag")} will be created:</span>
                   {newTags.map((t) => (
                     <Tag key={t}>{t}</Tag>
                   ))}
+                  <span>
+                    Manage them on the <TagsLink href="/admin/tags" target="_blank" rel="noopener">Tags page</TagsLink>.
+                  </span>
                 </NewTags>
               )}
               <Accordion type="multiple" defaultValue={ready.length ? ["ready"] : errors.length ? ["errors"] : []}>

@@ -91,17 +91,47 @@ export function detectFields(headers: string[]): ImportField[] {
 
 export const validEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.trim());
 
-/** Tags are separated by ; or |. Blanks and repeats are dropped; a name matching a known tag (any case) takes that tag's spelling. */
+/** A tag name reduced for comparing: no case, spaces or punctuation ("Ride-for-Refuge " and "ride for refuge" match). */
+const tagKey = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+/** Edit distance, stopping early once it is past `max`. */
+function within(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/** The existing tag a typed name means: the same name ignoring case, spaces and punctuation, else the one tag within 2 typos (names of 5+ characters). */
+export function matchTag(name: string, known: string[]): string | undefined {
+  const key = tagKey(name);
+  if (!key) return undefined;
+  const exact = known.find((k) => tagKey(k) === key);
+  if (exact) return exact;
+  if (key.length < 5) return undefined;
+  const close = known.filter((k) => {
+    const kk = tagKey(k);
+    return kk.length >= 5 && within(key, kk, 2) <= 2;
+  });
+  return close.length === 1 ? close[0] : undefined;
+}
+
+/** Tags are separated by ; or |. Blanks and repeats are dropped; a name that matches a known tag takes that tag's spelling. */
 export function splitTags(raw: string, known: string[]): string[] {
-  const byLower = new Map(known.map((t) => [t.toLowerCase(), t]));
   const seen = new Set<string>();
   const out: string[] = [];
   for (const part of raw.split(/[;|]/)) {
-    const name = part.trim();
-    const key = name.toLowerCase();
-    if (!name || seen.has(key)) continue;
+    const name = (matchTag(part, known) ?? part.trim().replace(/\s+/g, " "));
+    const key = tagKey(name);
+    if (!key || seen.has(key)) continue;
     seen.add(key);
-    out.push(byLower.get(key) ?? name);
+    out.push(name);
   }
   return out;
 }
@@ -151,8 +181,5 @@ export function checkRows(
   });
 }
 
-export const TEMPLATE_CSV = toCsv([
-  ["Email", "First name", "Last name", "Tags"],
-  ["alex@example.com", "Alex", "Rivera", "Ride for Refuge; Volunteer"],
-  ["sam@example.com", "Sam", "Chen", "Ride for Refuge"],
-]);
+/** Headers only: the template carries no sample people. */
+export const TEMPLATE_CSV = toCsv([["Email", "First name", "Last name", "Tags"]]);

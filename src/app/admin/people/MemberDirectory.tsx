@@ -69,6 +69,7 @@ import { plainSearch, readView, writeView, type QuickResult, type Vocabulary } f
 import { ImportMembersDialog, type NewMember, type TagUpdate } from "./ImportMembersDialog";
 import { BulkTagsPopover } from "./BulkTagsPopover";
 import { downloadCsv, toCsv } from "./csv";
+import { TruncatedText } from "@/components/ui/TruncatedText";
 import { Tag } from "@/components/ui/Tag";
 import { sortTagNames } from "@/lib/sortTags";
 import { SEARCH_FOR, SLOW_SEARCH_FOR, useLabDeferred, useLabLoad, useStateLab } from "@/app/design/_state-lab/useStateLab";
@@ -356,6 +357,8 @@ const WidePopover = styled(PopoverContent)`
 /* A name with the tags that matched the search, so a tag search shows why each row is there. */
 const NameCell = styled.span`
   display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
   align-items: center;
   gap: var(--space-2);
 `;
@@ -572,6 +575,12 @@ const EmailCopy = styled(Button)`
     /* An address reads as one unit: never broken across lines. When the table runs out of room it scrolls
        sideways, with the name column frozen, instead of squeezing the email. */
     white-space: nowrap;
+    max-width: 100%;
+  }
+  & > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   &:is(:hover, :focus-visible) > ${CopyHint} {
     opacity: 1;
@@ -1709,7 +1718,10 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
       }),
     ]);
     close();
-    if (!real) return undoable(`Added ${whom(created)}`, snap, `Removed ${whom(created)}`);
+    /* One toast for the whole import: the people and any tags it created. */
+    const madeTags = new Set(newTags.filter((t) => !(t in tagColors)).map((t) => t.toLowerCase()));
+    const title = `Added ${whom(created)}${madeTags.size ? ` and ${plural(madeTags.size, "new tag")}` : ""}`;
+    if (!real) return undoable(title, snap, `Removed ${whom(created)}`);
     /* Real data: no Undo yet (it would need the import's own ids back); the next read swaps in the stored people.
        If the people were added but a tag step failed, the added people stay and the read drops the unsaved tags. */
     let tagsFailed = false;
@@ -1722,7 +1734,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
       return result;
     }).then((ok) => {
       if (!ok) return;
-      toast({ title: `Added ${whom(created)}` });
+      toast({ title });
       if (!tagsFailed) return;
       toast({ title: SAVE_FAILED, tone: "danger" });
       router.refresh();
@@ -2200,13 +2212,14 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     },
     {
       key: "name",
+      width: "calc(var(--space-8) * 4)",
       header: "Name",
       sortKey: "name",
       render: (m) => {
         return (
           <NameStack>
             <NameCell>
-              <Wrap>{fullName(m) || "No name"}</Wrap>
+              <TruncatedText tooltip>{fullName(m) || "No name"}</TruncatedText>
               {m.cancelledAt ? <Badge>Cancelled</Badge> : !m.subscribed && <Badge>Unsubscribed</Badge>}
             </NameCell>
             <MobileEmail>{m.email || "No email"}</MobileEmail>
@@ -2222,6 +2235,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
           case "email":
             return {
               key,
+              width: "calc(var(--space-8) * 4)",
               header: label,
               sortKey: key,
               /* Clicking an email copies it (the rest of the row still opens the person). */
@@ -2277,10 +2291,11 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
               },
             };
           case "value":
-            return { key, header: label, sortKey: key, align: "right", defaultSortDirection: "desc", render: (m) => <Ends>{formatMoney(totalPaid(m))}</Ends> };
+            return { key, width: "calc(var(--space-8) * 2.75)", header: label, sortKey: key, align: "right", defaultSortDirection: "desc", render: (m) => <Ends>{formatMoney(totalPaid(m))}</Ends> };
           case "tier":
             return {
               key,
+              width: "calc(var(--space-8) * 2.5)",
               header: label,
               sortKey: key,
               /* The same filter as the Tier button above the table. */
@@ -2290,13 +2305,14 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 selected: filters.tier,
                 onChange: (tiers) => setFilter("tier", tiers),
               },
-              render: (m) => <Wrap>{tierLabel(m)}</Wrap>,
+              render: (m) => <TruncatedText tooltip>{tierLabel(m)}</TruncatedText>,
             };
           case "joined":
-            return { key, header: label, sortKey: key, defaultSortDirection: "desc", render: (m) => <Ends>{formatDate(m.joinedAt)}</Ends> };
+            return { key, width: "calc(var(--space-8) * 2)", header: label, sortKey: key, defaultSortDirection: "desc", render: (m) => <Ends>{formatDate(m.joinedAt)}</Ends> };
           case "emailed":
             return {
               key,
+              width: "calc(var(--space-8) * 2)",
               header: label,
               sortKey: key,
               defaultSortDirection: "desc",
@@ -2306,7 +2322,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
               },
             };
           case "referred":
-            return { key, header: label, sortKey: key, render: (m) => <Wrap>{m.referredBy || blank}</Wrap> };
+            return { key, width: "calc(var(--space-8) * 3)", header: label, sortKey: key, render: (m) => <TruncatedText tooltip>{m.referredBy || blank}</TruncatedText> };
         }
       }),
     {
