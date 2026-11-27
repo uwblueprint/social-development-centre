@@ -26,6 +26,8 @@ export function TagPicker({
   createLabel?: (query: string) => string;
   placeholder?: string;
   autoFocus?: boolean;
+  /** Drag tags, or Alt with Left or Right, to put them in order. */
+  reorderable?: boolean;
   "aria-label"?: string;
   id?: string;
   "aria-describedby"?: string;
