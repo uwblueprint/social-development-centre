@@ -3,11 +3,8 @@
 import * as React from "react";
 import { styled } from "next-yak";
 import { Copy, Download, Link2, Plus } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ListPage, ListPageHeader, ListPageToolbar } from "@/components/patterns/ListPage";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
-import { DiscardDialog } from "@/features/community-survey/components/ConfirmDialogs";
-import { JoinPageChangedContext } from "@/features/join-page/changed";
+import { usePathname, useRouter } from "next/navigation";
+import { ListPage, ListPageHeader } from "@/components/patterns/ListPage";
 import { Button } from "@/components/ui/Button";
 import { DisabledReason } from "@/components/ui/DisabledReason";
 import { Dialog } from "@/components/ui/Dialog";
@@ -98,8 +95,6 @@ const NameButton = styled(Button)`
   }
 `;
 
-type Tab = "links" | "join";
-
 function count(n: number, one: string, many: string) {
   return `${n.toLocaleString("en-CA")} ${n === 1 ? one : many}`;
 }
@@ -112,40 +107,11 @@ export function SignupLinksPage({
   links: serverLinks,
   startCreating = false,
   demo = false,
-  joinPage,
 }: {
   links: SignupLink[];
   startCreating?: boolean;
   demo?: boolean;
-  /**
-   * The Join page tab's editor. Only with demo data for now: without it there are no tabs, because the
-   * join page's content has no storage yet (docs/backend/launch-gaps/join-page.md).
-   */
-  joinPage?: React.ReactNode;
 }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-
-  // The open tab is in the URL (?tab=join); Links is the default and stays out of it.
-  const tab: Tab = joinPage && searchParams.get("tab") === "join" ? "join" : "links";
-  const [joinChanged, setJoinChanged] = React.useState(false);
-  const [askDiscard, setAskDiscard] = React.useState(false);
-  function setTabInUrl(next: Tab) {
-    const params = new URLSearchParams(window.location.search);
-    if (next === "join") params.set("tab", "join");
-    else params.delete("tab");
-    const query = params.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  }
-  // Like the Community survey's editor: leaving with unpublished changes asks first.
-  function changeTab(next: string) {
-    const value: Tab = next === "join" ? "join" : "links";
-    if (value === tab) return;
-    if (tab === "join" && joinChanged) setAskDiscard(true);
-    else setTabInUrl(value);
-  }
-
   const copyLink = useCopyLink();
   const [demoLinks, setDemoLinks] = React.useState(serverLinks);
   const links = demo ? demoLinks : serverLinks;
@@ -156,6 +122,8 @@ export function SignupLinksPage({
 
   // The create dialog lives in the URL (?create=1), so other pages can open it: People's "Create sign-up link"
   // comes here with it open. Closing it drops the param without a new history entry.
+  const router = useRouter();
+  const pathname = usePathname();
   function setCreateInUrl(open: boolean) {
     const params = new URLSearchParams(window.location.search);
     if (open) params.set("create", "1");
@@ -234,8 +202,30 @@ export function SignupLinksPage({
     />
   );
 
-  const linksBody = (
-    <>
+  return (
+    <ListPage>
+      <ListPageHeader
+        title="Signup links"
+        actions={
+          <>
+            <DisabledReason reason={links.length === 0 ? "Create a link first." : null}>
+              <Button
+                type="button"
+                $variant="secondary"
+                disabled={links.length === 0}
+                onClick={() => downloadSignupLinksCsv(links)}
+              >
+                <Icon icon={Download} />
+                Export CSV
+              </Button>
+            </DisabledReason>
+            <Button type="button" onClick={openCreate}>
+              <Icon icon={Plus} />
+              Create link
+            </Button>
+          </>
+        }
+      />
       <DesktopOnly>
         <Table
           columns={columns}
@@ -266,63 +256,6 @@ export function SignupLinksPage({
           </List>
         )}
       </MobileOnly>
-    </>
-  );
-
-  return (
-    <ListPage>
-      <ListPageHeader
-        title="Signup links"
-        actions={
-          tab === "links" && (
-          <>
-            <DisabledReason reason={links.length === 0 ? "Create a link first." : null}>
-              <Button
-                type="button"
-                $variant="secondary"
-                disabled={links.length === 0}
-                onClick={() => downloadSignupLinksCsv(links)}
-              >
-                <Icon icon={Download} />
-                Export CSV
-              </Button>
-            </DisabledReason>
-            <Button type="button" onClick={openCreate}>
-              <Icon icon={Plus} />
-              Create link
-            </Button>
-          </>
-          )
-        }
-      />
-      {joinPage ? (
-        <Tabs value={tab} onValueChange={changeTab}>
-          <ListPageToolbar
-            tabs={
-              <TabsList aria-label="Signup links views">
-                <TabsTrigger value="links">Links</TabsTrigger>
-                <TabsTrigger value="join">Join page</TabsTrigger>
-              </TabsList>
-            }
-          />
-          <TabsContent value="links">{linksBody}</TabsContent>
-          {/* Inactive tabs unmount, so leaving this one drops unpublished changes (after asking). */}
-          <TabsContent value="join">
-            <JoinPageChangedContext.Provider value={setJoinChanged}>{joinPage}</JoinPageChangedContext.Provider>
-          </TabsContent>
-        </Tabs>
-      ) : (
-        linksBody
-      )}
-      <DiscardDialog
-        open={askDiscard}
-        onOpenChange={setAskDiscard}
-        onDiscard={() => {
-          setAskDiscard(false);
-          setJoinChanged(false);
-          setTabInUrl("links");
-        }}
-      />
       <CreateLinkDialog
         key={createKey}
         open={createOpen}

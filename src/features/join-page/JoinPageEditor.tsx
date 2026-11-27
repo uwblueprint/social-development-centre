@@ -10,16 +10,15 @@ import { Icon } from "@/components/ui/Icon";
 import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { JoinPageChangedContext } from "./changed";
+import { SidebarOpenButton } from "@/components/patterns/Sidebar";
 import { CountedInput } from "./CountedInput";
 import { IconPicker } from "./IconPicker";
 import { LIMITS, sameContent, toPublish, validate, type ActionResult, type FieldKey, type JoinPageContent, type JoinPageItem } from "./model";
 
 /*
- * Signup links › Join page: the join page's heading, subheading, benefits and "What happens next" steps.
- * Like the Community survey's questions, nothing is saved until Publish, and leaving the tab drops
- * unpublished changes (asking first; SignupLinksPage does that through useJoinPageChanged). One version
- * for everyone: no tiers, no channels.
+ * The Join page section (/admin/join-page): the join page's heading, subheading, benefits and "What happens
+ * next" steps. Like the Community survey's questions, nothing is saved until Publish, and leaving the page
+ * drops unpublished changes. One version for everyone: no tiers, no channels.
  */
 
 /** The PM's words (27 Nov), as given. To confirm: "and memberships" may have meant "and what happens next". */
@@ -57,12 +56,19 @@ const TitleGroup = styled.div`
   min-width: 0;
 `;
 
-const Title = styled.h2`
+/* The page's h1, styled like ListPageHeader's. */
+const Title = styled.h1`
   margin: 0;
-  font-size: var(--text-md);
+  font-size: var(--text-lg);
   font-weight: var(--weight-medium);
   line-height: var(--leading-heading);
+  letter-spacing: var(--tracking-tight);
   color: var(--color-text);
+
+  /* Focused by script only (after a publish, or arriving from the mobile navigation). */
+  &:focus {
+    outline: none;
+  }
 `;
 
 const Quiet = styled.span`
@@ -217,7 +223,10 @@ export function JoinPageEditorLoading({ takingLonger = false }: { takingLonger?:
   return (
     <Wrap aria-busy="true">
       <Bar>
-        <Title>Join page</Title>
+        <TitleGroup>
+          <SidebarOpenButton slot />
+          <Title>Join page</Title>
+        </TitleGroup>
       </Bar>
       <Bars aria-hidden="true">
         <BarLine $width="60%" />
@@ -237,7 +246,10 @@ export function JoinPageEditorFailed({ onRetry }: { onRetry: () => void }) {
   return (
     <Wrap>
       <Bar>
-        <Title>Join page</Title>
+        <TitleGroup>
+          <SidebarOpenButton slot />
+          <Title>Join page</Title>
+        </TitleGroup>
       </Bar>
       <div role="alert">
         <EmptyState
@@ -288,7 +300,6 @@ export interface JoinPageEditorProps {
 
 export function JoinPageEditor({ published: initial, publish, onPublished }: JoinPageEditorProps) {
   const { toast } = useToast();
-  const setChanged = React.useContext(JoinPageChangedContext);
   const [published, setPublished] = React.useState(initial);
   const [content, setContent] = React.useState<JoinPageContent>(() => structuredClone(initial));
   const [tried, setTried] = React.useState(false);
@@ -296,8 +307,6 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
   const [error, setError] = React.useState<string | null>(null);
 
   const changed = !sameContent(content, published);
-  React.useEffect(() => setChanged(changed), [changed, setChanged]);
-  React.useEffect(() => () => setChanged(false), [setChanged]);
 
   const issues = React.useMemo(() => (tried ? validate(content) : []), [tried, content]);
   const issueFor = (key: FieldKey) => issues.find((i) => i.field === key)?.message;
@@ -376,6 +385,7 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
     <Wrap>
       <Bar>
         <TitleGroup>
+          <SidebarOpenButton slot />
           <Title id={TITLE_ID} tabIndex={-1}>
             Join page
           </Title>

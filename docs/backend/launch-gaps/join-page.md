@@ -2,13 +2,13 @@
 
 Admins edit what the member join page says: its heading and subheading, the membership benefits, and the "What happens next" steps on the thank-you page. One version for everyone: no tiers, no channels.
 
-- Editor: Signup links › **Join page** tab, `/admin/signup-links?tab=join`. UI: `src/features/join-page/` (`JoinPageEditor.tsx`, `model.ts` has the types, limits and checks).
+- Editor: the **Join page** section in the sidebar, `/admin/join-page` (`src/app/admin/join-page/`). The old `/admin/signup-links?tab=join` redirects there. UI: `src/features/join-page/` (`JoinPageEditor.tsx`, `model.ts` has the types, limits and checks).
 - Readers: `/join` (heading, subheading, benefits), `/join/thank-you` (steps), and Justin's design at `/design/membership` and `/design/membership/welcome`. All read through `getJoinPage()` in `src/features/join-page/queries.ts`.
 
 ## Today
 
 - **Demo data:** the editor works fully. Publish stores the content in the dev server's memory (`store.ts`) and the join pages show it straight away. A restart forgets it.
-- **Production:** there's no storage, so the **Join page tab is hidden** (`SignupLinksPage` gets no `joinPage`, so there are no tabs) and every join page shows today's copy (`DEFAULT_JOIN_PAGE` in `model.ts`). Nothing is faked.
+- **Production:** there's no storage, so the **section is hidden**: its sidebar entry is `demoOnly` in `adminNav.ts`, and `/admin/join-page` is a 404 without demo data. Every join page shows today's copy (`DEFAULT_JOIN_PAGE` in `model.ts`). Nothing is faked.
 
 ## Needs backend
 
@@ -70,7 +70,8 @@ Icons are lucide-react names (PascalCase, as exported). The database only checks
 
 1. `getJoinPage()` (`queries.ts`): call `get_join_page`, pass `content` to `readContent()` (it falls back to today's copy for a missing or broken row) and return `published_at`. On a read error, log it and return today's copy, so the page people pay on never fails because of this.
 2. `publishJoinPage()` (`actions.ts`): after `requireAdmin()`, call `publish_join_page`. On `22023` return the "invalid" message; on anything else, "Couldn't publish. Your changes are still here". Then `revalidatePath("/join", "layout")` as the demo branch does.
-3. `src/app/admin/signup-links/page.tsx`: in the real branch, load `getJoinPage()` and pass `joinPage={<JoinPageEditor published={content} publish={publishJoinPage} />}` (a small client wrapper calling `router.refresh()` on publish, like `JoinPageDemo`). The tab then shows in production.
+3. `src/app/admin/join-page/page.tsx`: replace the `notFound()` with `requireAdmin()`, load `getJoinPage()` and render `<JoinPageEditor published={content} publish={publishJoinPage} />` (a small client wrapper calling `router.refresh()` on publish, like `JoinPageDemo`).
+4. `src/app/admin/_components/adminNav.ts`: remove `demoOnly` from the Join page entry, so the sidebar shows it in production.
 
 ## How the join pages use it
 
@@ -81,13 +82,13 @@ Icons are lucide-react names (PascalCase, as exported). The database only checks
 
 ## Wiring to check
 
-- Leaving the tab with unpublished changes asks "Discard your changes?" (the Community survey's dialog). Leaving the page by the sidebar or closing the browser tab drops them without asking, like the survey.
+- Leaving the page (the sidebar, Back, closing the browser tab) drops unpublished changes without asking. Nothing is saved until Publish.
 - Two admins publishing at once: the last publish wins. No conflict check for launch.
 
 ## Copy to confirm
 
 - Info tooltip, the PM's words as given: "When a member joins, edit the membership benefits and memberships when they try to join." ("and memberships" may have meant "and what happens next".)
-- Tabs: "Links", "Join page".
+- Sidebar: "Join page", tooltip "What people see when they join SDC."
 - Section hints: "3 to 5 benefits"; "Up to 3 steps, on the page they see after paying. With none, this part is left out".
 - Subheading hint: "The price range follows it".
 - Buttons: "Add benefit", "Add step", "Remove", "Publish" / "Publishing…".
