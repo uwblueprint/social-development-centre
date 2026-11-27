@@ -327,7 +327,6 @@ export interface NewMemberDraft extends PersonDraft {
   method: PaymentMethod;
   joinedAt: string;
   joinEmails: boolean;
-  tags: string[];
 }
 
 export function AddMemberDialog({
@@ -335,16 +334,11 @@ export function AddMemberDialog({
   onOpenChange,
   emailTaken,
   onSave,
-  tagOptions = [],
-  tagColors = {},
-}: DialogBase & {
-  emailTaken: (email: string) => boolean;
-  onSave: (draft: NewMemberDraft) => void;
-  /** Existing tags to pick from. A new name can be created too. */
-  tagOptions?: string[];
-  tagColors?: Record<string, TagColor | undefined>;
-}) {
-  const [d, setD] = React.useState({ firstName: "", lastName: "", email: "", amount: "" });
+  title = "Add person",
+  submit = "Add person",
+}: DialogBase & { emailTaken: (email: string) => boolean; onSave: (draft: NewMemberDraft) => void; title?: string; submit?: string }) {
+  const gift = title !== "Add person";
+  const [d, setD] = React.useState({ firstName: "", lastName: "", email: "", amount: gift ? "25" : "" });
   const [method, setMethod] = React.useState<PaymentMethod>("etransfer");
   // People added here join today (PM, 24 Nov: no join date field).
   const joinedAt = TODAY;
@@ -363,7 +357,7 @@ export function AddMemberDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogTitle>Add person</DialogTitle>
+        <DialogTitle>{title}</DialogTitle>
         <Form
           onSubmit={(e) => {
             e.preventDefault();
@@ -385,7 +379,6 @@ export function AddMemberDialog({
               method,
               joinedAt,
               joinEmails,
-              tags,
               }),
             );
           }}
@@ -408,7 +401,7 @@ export function AddMemberDialog({
           )}
           </Lock>
           <SubmitNote submit={sub} />
-          <SubmitActions submit="Add person" icon={Plus} state={sub} />
+          <SubmitActions submit={submit} icon={Plus} state={sub} />
         </Form>
       </DialogContent>
     </Dialog>

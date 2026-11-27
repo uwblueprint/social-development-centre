@@ -156,7 +156,6 @@ export const fullName = (m: Pick<Member, "firstName" | "lastName" | "email">) =>
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 
-/** Lifetime value: everything they have paid, gifts for other people included. */
 /**
  * The date of the most recent email actually sent to this person (automatic or one-off), or undefined if none.
  * Read from the same send log the person's Activity shows, so the column and the panel always agree.

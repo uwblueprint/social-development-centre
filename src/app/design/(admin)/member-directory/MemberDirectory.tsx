@@ -2653,12 +2653,7 @@ function Directory() {
           open
           onOpenChange={close}
           emailTaken={(e) => emailTaken(e)}
-          tagOptions={allTags}
-          tagColors={tagColors}
           onSave={(d) => {
-            d.tags.forEach((t) => {
-              if (!(t in tagColors)) setTagColors((c) => ({ ...c, [t]: undefined }));
-            });
             const m: Member = {
               id: newId("m"),
               firstName: d.firstName,
@@ -2666,7 +2661,7 @@ function Directory() {
               email: d.email,
               joinedAt: d.joinedAt,
               subscribed: true,
-              tags: d.tags,
+              tags: [],
               payments: d.amount ? [{ id: newId("p"), amount: d.amount, date: d.joinedAt, method: d.method }] : [],
               activity: [{ id: newId("a"), kind: "joined", title: joinedTitle("Added by an admin"), at: d.joinedAt }],
               howJoined: "Added by an admin",
