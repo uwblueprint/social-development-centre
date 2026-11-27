@@ -32,7 +32,6 @@ import {
   formatCount,
   formatDate,
   formatMoney,
-  giftedRaised,
   feesMissing,
   isMoneyBack,
   kept,
@@ -40,7 +39,6 @@ import {
   periodBuckets,
   raisedText,
   received,
-  monthlyIncome,
   payingOn,
   payingPeopleOn,
   ranges,
@@ -471,16 +469,13 @@ export const BoxCard = styled(Card)`
 
 // ---------- the number cards ----------
 
-/* Four equal cards in a row; two by two on tablets; one above the other on phones. */
+/* Three equal cards in a row; one above the other on phones. */
 const Numbers = styled.div`
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-4);
   min-width: 0;
 
-  @media (max-width: 1099px) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   @media (max-width: 599px) {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -608,14 +603,14 @@ export function Refreshing() {
 }
 
 /**
- * Raised, Paying members, Monthly income and Gifted subscriptions for the range, all in the same card. Raised and
+ * Raised, Paying members and Gifted memberships for the range, all in the same card. Raised and
  * Paying members show their change from the period before. Each card loads, fails and retries on its own place,
  * and a number that can't be worked out shows a dash with its reason, never 0 or NaN.
  */
 export function Figures({ view, pl, refreshing }: { view: PaymentsView; pl: PaymentsLab; refreshing: boolean }) {
   const { data, current, previous, period } = view;
   const { lab } = pl;
-  // One request brings all four numbers, so they fail and retry together.
+  // One request brings all three numbers, so they fail and retry together.
   const all = useRetry(lab.is("numbers-failed"));
   const ok = (...n: number[]) => n.every(Number.isFinite);
   const show = (n: number, format: (n: number) => string) => (ok(n) ? format(n) : null);
@@ -631,12 +626,13 @@ export function Figures({ view, pl, refreshing }: { view: PaymentsView; pl: Paym
   const keptNow = kept(paymentsIn(data, current));
   const keptBefore = previous ? kept(paymentsIn(data, previous)) : 0;
   const keptDiff = Math.round(keptNow - keptBefore);
-  const payingNow = payingPeopleOn(data, current.to).length;
+  const payingPeople = payingPeopleOn(data, current.to);
+  const payingNow = payingPeople.length;
   const payingBefore = previous ? payingOn(data, previous.to) : 0;
   const net = payingNow - payingBefore;
-  const income = monthlyIncome(data, current.to);
-  // Net of PayPal's fees, like Raised.
-  const gifted = giftedRaised(data, current);
+  // How many of the people paying at the end of the range also pay for a gifted membership. Gifts go into one
+  // pot for free memberships, never to a person, so this is a count with nobody behind it.
+  const gifted = payingPeople.filter((p) => p.giftsMembership).length;
   // payments.fee_cents is null until PayPal reports the fee: what SDC kept can't be worked out until then.
   const inRange = paymentsIn(data, current);
   const noFee = (n: number) => `PayPal hasn't sent the fee for ${formatCount(n)} ${n === 1 ? "payment" : "payments"} yet`;
@@ -665,8 +661,7 @@ export function Figures({ view, pl, refreshing }: { view: PaymentsView; pl: Paym
         payingCovered,
       ),
     },
-    { key: "monthly", label: "Monthly income", value: show(income, formatMoney), reason: "Some members' costs are missing", note: null, change: null },
-    { key: "gifts", label: "Gifted subscriptions", value: show(gifted, formatMoney), reason: noFee(feesMissing(inRange.filter((p) => p.kind === "gift"))), note: partial, change: null },
+    { key: "gifts", label: "Gifted memberships", value: show(gifted, formatCount), reason: "Some members' payment status is missing", note: null, change: null },
   ];
 
   function body(f: FigureInfo) {

@@ -27,17 +27,16 @@ building around it.
    - **Overview:** a dashboard of boxed cards meant to be screenshotted or exported into grant reports and board
      updates. Payments only (who joined or left belongs to the member directory). Nothing on it has its own filter:
      the header range drives every card.
-     - **Number cards**, four equal cards in a row (two by two on tablets, one above the other on phones), all
+     - **Number cards**, three equal cards in a row (one above the other on phones), all
        formatted the same way: a muted label, a large value and, where there is one, a change mark beside it.
        Values share one baseline across the row. No card has a line under its value.
        - **Raised:** what SDC kept after PayPal fees in the range. The label carries the range: "Raised this month",
          "Raised in October 2026", "Raised in Jan – Mar 2026", "Raised from Nov 2025 to Feb 2026", "Raised in total".
        - **Paying members:** people with an active paid subscription at the end of the range (today if the range
-         runs to today). It is the payer base behind Monthly income.
-       - **Monthly income:** what everyone paying at the end of the range brings in each month: the sum of each
-         paying subscription's own amount (never a tier's cost times its people, because people pay what they
-         signed up at).
-       - **Gifted subscriptions:** money gifted in the range, after PayPal fees like Raised (the value may become a count; open question).
+         runs to today).
+       - **Gifted memberships:** how many people paying at the end of the range also pay for a gifted membership
+         (`gifts_membership` on an active subscription). A count, not money (decided 25 Nov). Gifts go into one pot that
+         covers free memberships for people from SDC's programs; a gift is never tied to a person.
        - Raised and Paying members have a change mark (a filled triangle and the amount, with the full sentence in a
          tooltip, e.g. "$90 less than Oct 1–22" or "8 more paying members than on Oct 22"). Raised compares the
          days so far with the same days of the month before (a past month or several months: the previous equal
@@ -93,8 +92,7 @@ Every amount comes from actual payments, never from a tier's cost:
 
 - **Raised and Earned** are the sum of `amount − fee` for payments in the range (or bucket).
 - **Each subscription has its own amount**, set when the person joins (the tier's cost that day). A cost change
-  applies only to people who join after it, so people on one tier can pay different amounts. **Monthly income** is
-  the sum of those amounts for everyone paying on the range's last day.
+  applies only to people who join after it, so people on one tier can pay different amounts.
 - **Each payment keeps its `tier_id`** (the tier it paid for) and its amount, so renaming, repricing or deleting a
   tier never moves past money. A deleted tier keeps its members paying and its payments counted.
 - **By-tier totals tie to Raised.** Payments not matched to anyone have no tier; the Tiers tab shows them as one
@@ -126,7 +124,7 @@ Buckets are days, months or years in SDC's time zone.
   from the sale's `transaction_fee`, because every number on the page depends on it.
 - **Suggested payers for an unmatched payment** (used by Match). Rank people by a name in the payer's email and the same amount as they pay.
 - **Each subscription's own amount.** `subscriptions.price_cad` (or read from the PayPal plan), set at join and never
-  changed by a tier edit. Monthly income, expected payments and Match use it.
+  changed by a tier edit. Expected payments and Match use it.
 - **Tier and amount on each payment.** `payments.tier_id` (the tier the subscription was on when it paid) next to
   the amount, so by-tier totals don't move when a tier is renamed, repriced or deleted. Matching a payment sets it
   from the person's tier; undoing the match clears it.
@@ -205,7 +203,7 @@ and the spreadsheet types them "Refund" or "Chargeback". The backend needs to ke
 these rows like on the payment, so by-tier and by-link totals stay right.
 
 **PayPal's fee can arrive late** (`fees-missing`). `payments.fee_cents` is null when PayPal sends a sale without its
-fee. Until it arrives, what SDC kept can't be worked out: Raised and Gifted show a dash with "PayPal hasn't sent the
+fee. Until it arrives, what SDC kept can't be worked out: Raised shows a dash with "PayPal hasn't sent the
 fee for 3 payments yet", the charts of kept money say the same in their place, the payment's details say "Not in
 from PayPal yet", and the spreadsheet leaves the fee and net cells empty. The RPCs must return `null` (with the count
 of payments without a fee), never a total that quietly treats the fee as 0. Every other number on the page is the

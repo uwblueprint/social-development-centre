@@ -222,7 +222,7 @@ const OverviewSection = styled.section`
   container-type: inline-size;
 `;
 
-/* Earned and Monthly income full width; the two breakdowns share a row when there's room. */
+/* Earned full width; the two breakdowns share a row when there's room. */
 const ChartGrid = styled.div`
   display: grid;
   grid-template-columns: minmax(0, 1fr);
