@@ -912,23 +912,30 @@ const Backdrop = styled.div`
 
 /** Full height, square, flush with the sidebar: an edge-to-edge sheet rather than a floating card. */
 const Panel = styled(PopoverContent)`
-  /* One inset for the header and every row (the kit's Sheet does the same). */
-  --inset: var(--space-5);
-  /* The row's icon circle; the title's first line and the time centre on it. */
-  --glyph: 28px;
+  /*
+   * Every rule here is doubled (&&) so it beats the kit popover's own (width 280px, padding, rounded corners, its
+   * fade and nudge) whichever stylesheet loads last. At equal weight the load order decided, and when the kit's came
+   * second the panel shrank to a 280px popover with padding and rounded corners (PM, 27 Nov).
+   */
+  && {
+    /* One inset for the header and every row (the kit's Sheet does the same). */
+    --inset: var(--space-5);
+    /* The row's icon circle; the title's first line and the time centre on it. */
+    --glyph: 28px;
 
-  width: 400px;
-  height: 100dvh;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  border-radius: 0;
-  /* No border or shadow on the left, where it meets the sidebar; a soft shadow onto the page on the right. */
-  border-width: 0 1px 0 0;
-  box-shadow: var(--shadow-edge);
+    width: 400px;
+    height: 100dvh;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    border-radius: 0;
+    /* No border or shadow on the left, where it meets the sidebar; a soft shadow onto the page on the right. */
+    border-width: 0 1px 0 0;
+    box-shadow: var(--shadow-edge);
+  }
 
   /* Beside the floating sidebar card: the same height, outline, corners and shadow, sliding out from it. */
-  &[data-floating] {
+  &&[data-floating] {
     height: var(--panel-height);
     border-width: 1px;
     border-radius: var(--radius-lg);
@@ -937,14 +944,14 @@ const Panel = styled(PopoverContent)`
   }
 
   /* Slides in, and back out on close (leaving is quicker). */
-  &&[data-state="open"] {
+  &&&[data-state="open"] {
     animation: ${slideFromNav} var(--duration) var(--ease-out);
   }
-  &&[data-state="closed"] {
+  &&&[data-state="closed"] {
     animation: ${slideBehindNav} var(--duration-fast) var(--ease-in) forwards;
   }
 
-  &[data-phone] {
+  &&[data-phone] {
     --inset: var(--space-4);
     width: 100vw;
     border-width: 0;
