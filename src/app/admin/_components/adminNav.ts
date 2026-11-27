@@ -1,4 +1,4 @@
-import { BookOpen, CreditCard, Link2, Mail, Send, Settings, UserCog, UsersRound } from "lucide-react";
+import { BookOpen, ClipboardList, CreditCard, Link2, Mail, Send, Settings, UserCog, UsersRound } from "lucide-react";
 import type { SidebarNavItem } from "@/components/patterns/Sidebar";
 import type { AdminSection } from "../_data/types";
 import type { SearchPage } from "@/features/search/SearchPalette";
@@ -63,6 +63,15 @@ const sections: {
     icon: Link2,
     designHref: "/design/signup-links",
     keywords: ["join", "sign up", "invite"],
+  },
+  {
+    key: "community-survey",
+    label: "Community survey",
+    description: "Learn more about your community.",
+    icon: ClipboardList,
+    href: "/admin/community-survey",
+    designHref: "/design/community-survey",
+    keywords: ["intake form", "questions", "responses", "answers", "survey", "form"],
   },
   {
     key: "admins",

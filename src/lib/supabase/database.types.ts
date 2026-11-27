@@ -1179,6 +1179,367 @@ export type Database = {
         }
         Relationships: []
       }
+      survey_answers: {
+        Row: {
+          answered_at: string
+          labels: Json
+          question_id: string
+          response_id: string
+          value: Json | null
+        }
+        Insert: {
+          answered_at?: string
+          labels?: Json
+          question_id: string
+          response_id: string
+          value?: Json | null
+        }
+        Update: {
+          answered_at?: string
+          labels?: Json
+          question_id?: string
+          response_id?: string
+          value?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "survey_answers_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: false
+            referencedRelation: "survey_questions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "survey_answers_response_id_fkey"
+            columns: ["response_id"]
+            isOneToOne: false
+            referencedRelation: "survey_responses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      survey_drafts: {
+        Row: {
+          based_on: number | null
+          questions: Json
+          survey_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          based_on?: number | null
+          questions?: Json
+          survey_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          based_on?: number | null
+          questions?: Json
+          survey_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "survey_drafts_survey_id_fkey"
+            columns: ["survey_id"]
+            isOneToOne: true
+            referencedRelation: "surveys"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "survey_drafts_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      survey_events: {
+        Row: {
+          at: string
+          id: number
+          invite_id: string | null
+          kind: string
+          ms: number | null
+          question_id: string | null
+          response_id: string | null
+        }
+        Insert: {
+          at?: string
+          id?: number
+          invite_id?: string | null
+          kind: string
+          ms?: number | null
+          question_id?: string | null
+          response_id?: string | null
+        }
+        Update: {
+          at?: string
+          id?: number
+          invite_id?: string | null
+          kind?: string
+          ms?: number | null
+          question_id?: string | null
+          response_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "survey_events_invite_id_fkey"
+            columns: ["invite_id"]
+            isOneToOne: false
+            referencedRelation: "survey_invites"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "survey_events_response_id_fkey"
+            columns: ["response_id"]
+            isOneToOne: false
+            referencedRelation: "survey_responses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      survey_invites: {
+        Row: {
+          created_at: string
+          id: string
+          person_id: string
+          rate_count: number
+          rate_window_at: string | null
+          send_id: string | null
+          survey_id: string
+          token: string
+          version_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          person_id: string
+          rate_count?: number
+          rate_window_at?: string | null
+          send_id?: string | null
+          survey_id: string
+          token?: string
+          version_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          person_id?: string
+          rate_count?: number
+          rate_window_at?: string | null
+          send_id?: string | null
+          survey_id?: string
+          token?: string
+          version_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "survey_invites_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "survey_invites_send_id_fkey"
+            columns: ["send_id"]
+            isOneToOne: true
+            referencedRelation: "email_sends"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "survey_invites_survey_id_fkey"
+            columns: ["survey_id"]
+            isOneToOne: false
+            referencedRelation: "surveys"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "survey_invites_version_id_fkey"
+            columns: ["version_id"]
+            isOneToOne: false
+            referencedRelation: "survey_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      survey_questions: {
+        Row: {
+          created_at: string
+          id: string
+          survey_id: string
+          type: string
+        }
+        Insert: {
+          created_at?: string
+          id: string
+          survey_id: string
+          type: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          survey_id?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "survey_questions_survey_id_fkey"
+            columns: ["survey_id"]
+            isOneToOne: false
+            referencedRelation: "surveys"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      survey_responses: {
+        Row: {
+          completed_at: string | null
+          email: string | null
+          first_name: string | null
+          id: string
+          intake_submission_id: string | null
+          invite_id: string | null
+          last_activity_at: string
+          last_name: string | null
+          person_id: string | null
+          source: string
+          started_at: string
+          survey_id: string
+          version_id: string
+        }
+        Insert: {
+          completed_at?: string | null
+          email?: string | null
+          first_name?: string | null
+          id?: string
+          intake_submission_id?: string | null
+          invite_id?: string | null
+          last_activity_at?: string
+          last_name?: string | null
+          person_id?: string | null
+          source: string
+          started_at?: string
+          survey_id: string
+          version_id: string
+        }
+        Update: {
+          completed_at?: string | null
+          email?: string | null
+          first_name?: string | null
+          id?: string
+          intake_submission_id?: string | null
+          invite_id?: string | null
+          last_activity_at?: string
+          last_name?: string | null
+          person_id?: string | null
+          source?: string
+          started_at?: string
+          survey_id?: string
+          version_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "survey_responses_intake_submission_id_fkey"
+            columns: ["intake_submission_id"]
+            isOneToOne: true
+            referencedRelation: "intake_submissions"
+            referencedColumns: ["submission_id"]
+          },
+          {
+            foreignKeyName: "survey_responses_invite_id_fkey"
+            columns: ["invite_id"]
+            isOneToOne: true
+            referencedRelation: "survey_invites"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "survey_responses_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "survey_responses_survey_id_fkey"
+            columns: ["survey_id"]
+            isOneToOne: false
+            referencedRelation: "surveys"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "survey_responses_version_id_fkey"
+            columns: ["version_id"]
+            isOneToOne: false
+            referencedRelation: "survey_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      survey_versions: {
+        Row: {
+          id: string
+          number: number
+          published_at: string
+          published_by: string | null
+          questions: Json
+          survey_id: string
+        }
+        Insert: {
+          id?: string
+          number: number
+          published_at?: string
+          published_by?: string | null
+          questions: Json
+          survey_id: string
+        }
+        Update: {
+          id?: string
+          number?: number
+          published_at?: string
+          published_by?: string | null
+          questions?: Json
+          survey_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "survey_versions_published_by_fkey"
+            columns: ["published_by"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "survey_versions_survey_id_fkey"
+            columns: ["survey_id"]
+            isOneToOne: false
+            referencedRelation: "surveys"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      surveys: {
+        Row: {
+          created_at: string
+          id: string
+          slug: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          slug: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          slug?: string
+        }
+        Relationships: []
+      }
       tag_events: {
         Row: {
           at: string
@@ -1762,6 +2123,44 @@ export type Database = {
       toronto_today: { Args: never; Returns: string }
       trash_automatic_email: { Args: { p_id: string }; Returns: undefined }
       unpublish_automatic_email: { Args: { p_id: string }; Returns: undefined }
+      create_survey_invites: { Args: never; Returns: number }
+      discard_survey_draft: { Args: never; Returns: undefined }
+      publish_survey_draft: { Args: never; Returns: number }
+      save_survey_draft: { Args: { p_questions: Json }; Returns: string }
+      survey_answers_insights: {
+        Args: { p_period: string; p_tag: string | null; p_version: number | null }
+        Returns: Json
+      }
+      survey_editor: { Args: never; Returns: Json }
+      survey_finish: { Args: { p_token: string }; Returns: undefined }
+      survey_open: { Args: { p_token: string }; Returns: Json }
+      survey_person_responses: { Args: { p_person_id: string }; Returns: Json }
+      survey_question_health: { Args: never; Returns: Json }
+      survey_response: { Args: { p_id: string }; Returns: Json }
+      survey_responses_list: {
+        Args: {
+          p_choice: string | null
+          p_left_at: string | null
+          p_limit: number
+          p_nth: number | null
+          p_offset: number
+          p_period: string
+          p_question: string | null
+          p_status: string | null
+          p_tag: string | null
+          p_version: number | null
+        }
+        Returns: Json
+      }
+      survey_save_answer: {
+        Args: { p_ms: number | null; p_question_id: string; p_token: string; p_value: Json | null }
+        Returns: undefined
+      }
+      survey_sends_insights: {
+        Args: { p_period: string; p_tag: string | null; p_version: number | null }
+        Returns: Json
+      }
+      survey_view_question: { Args: { p_question_id: string; p_token: string }; Returns: undefined }
       validate_conditions: { Args: { p: Json }; Returns: undefined }
     }
     Enums: {

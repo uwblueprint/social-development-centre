@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { RadioCard, RadioCardGroup, RadioGroup, RadioGroupOption } from "@/components/ui/RadioGroup";
 import { Switch } from "@/components/ui/Switch";
 import { SliderField } from "@/components/ui/Slider";
-import { SortableList } from "@/components/ui/SortableList";
+import { MOVE_SHORTCUTS, SortableList } from "@/components/ui/SortableList";
 import { Toggle } from "@/components/ui/Toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/ToggleGroup";
 import { DatePicker } from "@/components/ui/DatePicker";
@@ -15,6 +15,7 @@ import { RangeCalendar, type RangeCalendarMode, type RangeCalendarValue } from "
 import { DateRulePicker, type DateRule } from "@/components/ui/DateRulePicker";
 import { DisabledReason } from "@/components/ui/DisabledReason";
 import { Field } from "@/components/ui/Field";
+import { Input } from "@/components/ui/Input";
 
 const Section = styled.div`
   display: flex;
@@ -178,6 +179,40 @@ export function SortableListDemo() {
         aria-label="Example tiers, in the order members see them"
       >
         {(item) => <span>{item}</span>}
+      </SortableList>
+    </Section>
+  );
+}
+
+/* Rows full of fields: handles leave the Tab order and Alt+Up / Alt+Down move the row from the field. */
+export function SortableFieldsDemo() {
+  const [options, setOptions] = React.useState([
+    { id: "a", text: "Morning" },
+    { id: "b", text: "Afternoon" },
+    { id: "c", text: "Evening" },
+  ]);
+  return (
+    <Section>
+      <SortableList
+        items={options}
+        getId={(option) => option.id}
+        getLabel={(option) => option.text}
+        onReorder={setOptions}
+        handleTabbable={false}
+        aria-label="Example answer options"
+      >
+        {(option, row) => (
+          <Input
+            appearance="quiet"
+            aria-label={`Option ${row.index + 1}`}
+            aria-keyshortcuts={MOVE_SHORTCUTS}
+            value={option.text}
+            onKeyDown={row.moveKeyDown}
+            onChange={(event) =>
+              setOptions((all) => all.map((o) => (o.id === option.id ? { ...o, text: event.target.value } : o)))
+            }
+          />
+        )}
       </SortableList>
     </Section>
   );

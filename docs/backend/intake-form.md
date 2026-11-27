@@ -96,7 +96,7 @@ the allowed `"from"` values and replaces both public write functions; the old RP
 removed so a write cannot omit its source.
 
 ## Reading
-Nothing in the product reads these rows. SDC can read them in the Supabase dashboard.
+Every submission is copied into the Community survey as a version 1 response, by a trigger and a one-off backfill: see [community-survey.md](./community-survey.md). SDC can also read the rows in the Supabase dashboard.
 
 ## Not built
 - **No spam protection.** `submit_intake` is a public, unauthenticated write with no rate limit,
@@ -106,8 +106,8 @@ Nothing in the product reads these rows. SDC can read them in the Supabase dashb
   treated as identity, and must never grant access to anything.
 - **No way to correct a submission.** Once the page is closed, the `submissionId` is gone and a
   second attempt writes a second row.
-- **No admin screen**, and no link to `people`: an intake submission does not create a person, a
-  membership or a tag. Joining these rows to `public.people` is a later decision.
+- **No person, membership or tag is created** from a submission. The Community survey shows the
+  answers, matched to a person by email when one exists ([community-survey.md](./community-survey.md)).
 - **No suppression.** Choosing **Not interested** is recorded as a page visit, but there is no
   suppression list the mailing-list campaign reads before sending. The button is not an
   unsubscribe; the user guide tells people to reply to SDC's email instead.
