@@ -9,7 +9,7 @@ import { AdminSearchWithToast, useAdminSearch } from "./AdminSearch";
 import { signOut } from "@/features/auth/actions";
 import { NotificationsButton } from "@/features/notifications/NotificationsPanel";
 import { serverNotifications } from "@/features/notifications/source";
-import { DEMO_DATA } from "@/lib/demoData";
+import { DEMO_DATA, SHOW_LABS } from "@/lib/demoData";
 import { useNotificationsLab } from "./notifications/NotificationsLab";
 
 /** No section shows a count badge yet (owner decision 10); a count needs `count` plus a `countLabel` that explains it. */
@@ -43,7 +43,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         {children}
       </SidebarLayout>
       <AdminSearchWithToast open={search.open} onOpenChange={search.setOpen} />
-      {DEMO_DATA && notifications.lab}
+      {SHOW_LABS && notifications.lab}
     </AppToastProvider>
   );
 }
