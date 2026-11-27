@@ -77,10 +77,18 @@ export const Grid = styled.ul`
   margin: 0;
   padding: 0;
   list-style: none;
-  transition: opacity var(--duration) var(--ease-out);
+  transition:
+    opacity var(--duration) var(--ease-out),
+    filter var(--duration) var(--ease-out);
 
   &[aria-busy="true"] {
     opacity: 0.6;
+  }
+  /* A recoloured or renamed tag is moving to its new place: the grid softens for a moment, the order changes under
+     the blur, then it clears. Nothing slides. Reduced motion skips this in TagsScreen. */
+  &[data-settling] {
+    opacity: 0.6;
+    filter: blur(calc(var(--overlay-blur) / 3));
   }
 `;
 
@@ -102,6 +110,17 @@ const CardRoot = styled.li`
   font-size: var(--text-sm);
   font-weight: var(--weight-regular);
   line-height: var(--leading-ui);
+  transition: box-shadow calc(var(--duration-slow) * 2) var(--ease-in);
+
+  /* The tag that just moved: a ring in its own colour with a soft glow, fading out after a second. With reduced motion
+     the global rule drops the fade, so the ring shows still for the same second. */
+  &[data-glow] {
+    box-shadow:
+      0 0 0 1px var(--pill-fg, var(--color-border-strong)),
+      0 0 var(--space-4) color-mix(in srgb, var(--pill-fg, var(--color-text-muted)) 30%, transparent);
+    transition-duration: var(--duration-slow);
+    transition-timing-function: var(--ease-out);
+  }
 
   /* Clicks on the content's empty space fall through to the colour button underneath. */
   &[data-pickable] [data-content] {
@@ -174,8 +193,9 @@ const Surface = styled(Button)`
     border-radius: var(--radius-lg);
     background: transparent;
   }
+  /* A step darker in the card's own colour; grey cards keep the kit's hover fill. */
   &&:hover:not(:disabled) {
-    background: var(--color-bg-hover);
+    background: var(--pill-bg-strong, var(--color-bg-hover));
   }
 `;
 
@@ -185,10 +205,30 @@ const SwatchPopover = styled(PopoverContent)`
   }
 `;
 
-function ColourSurface({ tag, onRecolor }: { tag: TagItem; onRecolor: (color: TagColor) => void }) {
+function ColourSurface({
+  tag,
+  onRecolor,
+  onOpen,
+  onClose,
+}: {
+  tag: TagItem;
+  onRecolor: (color: TagColor) => Promise<void> | void;
+  onOpen: () => void;
+  /** Gets the last colour's save, so the order settles only once it's kept or put back. */
+  onClose: (saving: Promise<void> | void) => void;
+}) {
   const [open, setOpen] = React.useState(false);
+  const saving = React.useRef<Promise<void> | void>(undefined);
+  function change(next: boolean) {
+    if (next === open) return;
+    setOpen(next);
+    if (next) {
+      saving.current = undefined;
+      onOpen();
+    } else onClose(saving.current);
+  }
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={change}>
       <PopoverTrigger asChild>
         <Surface type="button" $variant="ghost" $size="sm" aria-label={`Change colour of ${tag.name}. ${colorName(tag.color)}`} />
       </PopoverTrigger>
@@ -198,8 +238,8 @@ function ColourSurface({ tag, onRecolor }: { tag: TagItem; onRecolor: (color: Ta
           value={tag.color}
           colors={PICKER_COLORS}
           onValueChange={(c) => {
-            setOpen(false);
-            onRecolor(c);
+            saving.current = onRecolor(c);
+            change(false);
           }}
         />
       </SwatchPopover>
@@ -397,8 +437,9 @@ const RoleCounts = styled(Button)`
     font-weight: var(--weight-regular);
     font-variant-numeric: tabular-nums;
   }
-  &&:hover {
+  &&:hover:not(:disabled):not([aria-disabled="true"]) {
     color: var(--color-text);
+    background: var(--pill-bg-strong, var(--color-bg-hover));
   }
 `;
 
@@ -408,11 +449,15 @@ const RoleCount = styled.span`
   gap: var(--space-1);
 `;
 
+/* Bleeds into the hover card's padding so rows can fill edge to edge; scrolls down only, never sideways. */
 const Card = styled.div`
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  min-width: 0;
   max-height: min(60vh, calc(var(--space-8) * 6));
+  margin: 0 calc(var(--space-3) * -1);
+  overflow-x: hidden;
   overflow-y: auto;
 `;
 
@@ -421,18 +466,25 @@ const RoleHead = styled.h3`
   align-items: center;
   gap: var(--space-1);
   margin: 0;
+  padding: 0 var(--space-3) var(--space-1);
   font-size: var(--text-sm);
   font-weight: var(--weight-regular);
   line-height: var(--leading-ui);
   color: var(--color-text-muted);
 `;
 
+/* Rows split by hairlines, as on the Automatic emails list. */
 const Emails = styled.ul`
   display: flex;
   flex-direction: column;
+  min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
+
+  & > li + li {
+    border-top: 1px solid var(--color-border);
+  }
 `;
 
 /* The automatic emails list's row: the name, and its description on one line under it. */
@@ -441,9 +493,7 @@ const EmailRow = styled(Link)`
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
-  padding: var(--space-2);
-  margin: 0 calc(var(--space-2) * -1);
-  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
   color: var(--color-text);
   text-decoration: none;
 
@@ -628,6 +678,9 @@ export function TagCard({
   onRename,
   onRecolor,
   onAskDelete,
+  onEditStart,
+  onEditEnd,
+  glow,
 }: {
   tag: TagItem;
   /** The automatic emails using the tag; null when they couldn't load. */
@@ -638,16 +691,29 @@ export function TagCard({
   offlineReason: (verb: string) => string | null;
   /** Saves the new name. Resolves to the server's error for the name, or null. */
   onRename: (tag: TagItem, to: string) => Promise<string | null>;
-  onRecolor: (tag: TagItem, color: TagColor) => void;
+  onRecolor: (tag: TagItem, color: TagColor) => Promise<void> | void;
   onAskDelete: (tag: TagItem) => void;
+  /** The colour picker opened: hold the order still until it closes. */
+  onEditStart: (tag: TagItem) => void;
+  /** It closed: move the tag to its place once its colour is saved or put back. */
+  onEditEnd: (tag: TagItem, saving: Promise<void> | void) => void;
+  /** Just moved: a brief ring in its own colour. */
+  glow?: boolean;
 }) {
   /* Offline, the card isn't a colour button: rename and delete say why changes are off. */
   const pickable = !offlineReason("change the colour");
   const deleteOff = offlineReason("delete this tag") ?? (uses?.length ? inUseBy(uses.length) : null);
   const deleteLabel = `Delete ${tag.name}`;
   return (
-    <CardRoot style={tagColorStyle(tag.color)} data-pickable={pickable ? "" : undefined}>
-      {pickable && <ColourSurface tag={tag} onRecolor={(c) => c !== tag.color && onRecolor(tag, c)} />}
+    <CardRoot style={tagColorStyle(tag.color)} data-tag-id={tag.id} data-pickable={pickable ? "" : undefined} data-glow={glow ? "" : undefined}>
+      {pickable && (
+        <ColourSurface
+          tag={tag}
+          onRecolor={(c) => (c !== tag.color ? onRecolor(tag, c) : undefined)}
+          onOpen={() => onEditStart(tag)}
+          onClose={(saving) => onEditEnd(tag, saving)}
+        />
+      )}
       <Name tag={tag} names={names} offline={offlineReason("rename this tag")} onRename={(to) => onRename(tag, to)} />
       <CardMeta data-content="">
         {tag.people === null ? (

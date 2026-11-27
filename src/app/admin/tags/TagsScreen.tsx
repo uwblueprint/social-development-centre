@@ -18,7 +18,7 @@ import { ConfirmDialog } from "../people/dialogs";
 import { dbTagColor } from "../people/real";
 import { demoData, longTags, manyTags, ordered, toScreen, type TagColor, type TagItem, type TagsData, type TagsInitial } from "./data";
 import { NewTag } from "./NewTag";
-import { Grid, IN_USE, ListLoading, RegionFailed, TagCard, plural } from "./parts";
+import { Grid, IN_USE, ListLoading, RegionFailed, TagCard, VisuallyHidden, plural } from "./parts";
 
 /** People's words for a save that failed; the change is already put back on screen. */
 const SAVE_FAILED = "Couldn't save. Try again in a moment.";
@@ -49,6 +49,26 @@ export function TagsScreen({ initial }: { initial?: TagsInitial }) {
 }
 
 let seq = 0;
+
+/** How long the tag that just moved keeps its ring. */
+const GLOW_MS = 1000;
+
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** A motion token's length in ms, read from the page so the timing follows tokens.ts. */
+function tokenMs(name: string) {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const n = parseFloat(value);
+  if (!Number.isFinite(n)) return 0;
+  return value.endsWith("ms") ? n : n * 1000;
+}
+
+/** `list` in the held order; tags the hold doesn't know (just created) follow, in the shared order. */
+function inHeldOrder<T extends { id: string }>(list: T[], held: string[] | null) {
+  if (!held) return list;
+  const rank = new Map(held.map((id, i) => [id, i]));
+  return [...list].sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity));
+}
 
 function Screen({ initial }: { initial?: TagsInitial }) {
   const { toast } = useToast();
@@ -112,8 +132,91 @@ function Screen({ initial }: { initial?: TagsInitial }) {
   const emailsFailed = (lab.sectionFailed && !cleared.emails) || !data?.uses;
   const loading = load.loading || (retrying && pageFailed) || (refreshing && pageFailed);
 
+  /* ---------- order held while editing ---------- */
+
+  /*
+   * A colour or name change doesn't move the card while it's being edited. When the colour picker closes (or the
+   * rename is saved), a tag whose place changed moves there under a brief blur, then glows for a second. The order
+   * on screen is held as ids until then.
+   */
+  const [held, setHeld] = React.useState<string[] | null>(null);
+  const [settling, setSettling] = React.useState(false);
+  const [glowId, setGlowId] = React.useState<string | null>(null);
+  const [moved, setMoved] = React.useState("");
+  const shownIds = React.useRef<string[]>([]);
+  const sortedIds = React.useRef<string[]>([]);
+  const nameOf = React.useRef(new Map<string, string>());
+  const heldRef = React.useRef<string[] | null>(null);
+  const editing = React.useRef(0);
+  const timers = React.useRef(new Set<number>());
+  const grid = React.useRef<HTMLUListElement>(null);
+  /** The control in the moving card that had focus, to give focus back after the move. */
+  const refocus = React.useRef<{ id: string; el: HTMLElement | null } | null>(null);
+
+  const later = (fn: () => void, ms: number) => {
+    const t = window.setTimeout(() => {
+      timers.current.delete(t);
+      fn();
+    }, ms);
+    timers.current.add(t);
+  };
+  React.useEffect(() => {
+    const all = timers.current;
+    return () => all.forEach((t) => window.clearTimeout(t));
+  }, []);
+
+  function hold() {
+    editing.current += 1;
+    if (heldRef.current) return;
+    heldRef.current = shownIds.current;
+    setHeld(shownIds.current);
+  }
+
+  async function settle(id: string, saving?: Promise<unknown> | void) {
+    await saving;
+    /* Let the change (or its rollback) render first. */
+    await new Promise((r) => window.setTimeout(r, 0));
+    editing.current = Math.max(0, editing.current - 1);
+    const before = heldRef.current;
+    if (!before || editing.current > 0) return;
+    const after = sortedIds.current;
+    const release = () => {
+      heldRef.current = null;
+      setHeld(null);
+    };
+    const was = before.filter((x) => after.includes(x));
+    if (!after.includes(id) || was.indexOf(id) === after.indexOf(id)) return release();
+
+    const move = () => {
+      const card = grid.current?.querySelector<HTMLElement>(`[data-tag-id="${CSS.escape(id)}"]`);
+      const active = document.activeElement as HTMLElement | null;
+      refocus.current = card && active && card.contains(active) ? { id, el: active } : null;
+      release();
+      setGlowId(id);
+      setMoved(`Moved ${nameOf.current.get(id) ?? "the tag"}`);
+      later(() => setGlowId((g) => (g === id ? null : g)), GLOW_MS);
+    };
+    setMoved("");
+    if (reducedMotion()) return move();
+    setSettling(true);
+    later(() => {
+      move();
+      setSettling(false);
+    }, tokenMs("--duration"));
+  }
+
+  /* After the move: focus stays where it was in the card, which is scrolled into view if it left the screen. */
+  React.useLayoutEffect(() => {
+    const want = refocus.current;
+    if (held || !want) return;
+    refocus.current = null;
+    if (want.el && document.activeElement !== want.el && want.el.isConnected) want.el.focus({ preventScroll: true });
+    const card = grid.current?.querySelector<HTMLElement>(`[data-tag-id="${CSS.escape(want.id)}"]`);
+    card?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+  }, [held]);
+
   /* Every tag on screen, in the one order (colour, then A to Z), reshaped by the lab. */
-  const pool = React.useMemo(() => {
+  const sortedPool = React.useMemo(() => {
     if (!data || lab.empty) return [];
     let list = ordered(data.tags);
     if (lab.singleItem) list = list.slice(0, 1);
@@ -121,6 +224,12 @@ function Screen({ initial }: { initial?: TagsInitial }) {
     if (peopleFailed) list = list.map((t) => ({ ...t, people: null }));
     return list;
   }, [data, lab.empty, lab.singleItem, lab.longText, peopleFailed]);
+  const pool = React.useMemo(() => inHeldOrder(sortedPool, held), [sortedPool, held]);
+  React.useLayoutEffect(() => {
+    shownIds.current = pool.map((t) => t.id);
+    sortedIds.current = sortedPool.map((t) => t.id);
+    nameOf.current = new Map(sortedPool.map((t) => [t.id, t.name]));
+  });
   const uses = emailsFailed ? null : data?.uses ?? null;
   const usesOf = (id: string): TagEmailUse[] | null => (uses ? (uses.get(id) ?? []) : null);
   const names = pool.map((t) => t.name);
@@ -161,6 +270,13 @@ function Screen({ initial }: { initial?: TagsInitial }) {
   }
 
   async function rename(tag: TagItem, to: string): Promise<string | null> {
+    hold();
+    const outcome = renameNow(tag, to);
+    void settle(tag.id, outcome);
+    return outcome;
+  }
+
+  async function renameNow(tag: TagItem, to: string): Promise<string | null> {
     const from = tag.name;
     if (!real && lab.validationError) return SERVER_TAKEN;
     renameIn(tag.id, to);
@@ -198,7 +314,8 @@ function Screen({ initial }: { initial?: TagsInitial }) {
     return null;
   }
 
-  function recolor(tag: TagItem, color: TagColor) {
+  /** Resolves once the colour is saved, or put back after a failed save. */
+  function recolor(tag: TagItem, color: TagColor): Promise<void> {
     const before = tag.color;
     recolorIn(tag.id, color);
     if (!real) {
@@ -206,9 +323,9 @@ function Screen({ initial }: { initial?: TagsInitial }) {
         recolorIn(tag.id, before);
         toast({ title: SAVE_FAILED, tone: "danger" });
       }
-      return;
+      return Promise.resolve();
     }
-    void setTagColor(tag.id, dbTagColor(color))
+    return setTagColor(tag.id, dbTagColor(color))
       .catch(() => null)
       .then((result) => {
         if (result?.status === "success") return;
@@ -278,7 +395,7 @@ function Screen({ initial }: { initial?: TagsInitial }) {
       <Stack>
         {peopleFailed && <RegionFailed message="Couldn't load people" onRetry={() => retry("people")} />}
         {emailsFailed && <RegionFailed message="Couldn't load automatic emails" onRetry={() => retry("emails")} />}
-        <Grid aria-label="Tags" aria-busy={busy || undefined}>
+        <Grid ref={grid} aria-label="Tags" aria-busy={busy || undefined} data-settling={settling ? "" : undefined}>
           {pool.map((t) => (
             <TagCard
               key={t.id}
@@ -289,6 +406,9 @@ function Screen({ initial }: { initial?: TagsInitial }) {
               onRename={rename}
               onRecolor={recolor}
               onAskDelete={setConfirming}
+              onEditStart={hold}
+              onEditEnd={(tag, saving) => void settle(tag.id, saving)}
+              glow={glowId === t.id}
             />
           ))}
         </Grid>
@@ -299,6 +419,7 @@ function Screen({ initial }: { initial?: TagsInitial }) {
   const ready = !loading && !pageFailed;
   return (
     <>
+      <VisuallyHidden role="status">{moved}</VisuallyHidden>
       <StatusBanner offline={lab.offline} reconnecting={lab.reconnecting} signedOut={false} onSignIn={() => {}} />
       <ListPage>
         <ListPageHeader
