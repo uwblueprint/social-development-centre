@@ -15,11 +15,19 @@ import { BusyButton, SubmitNote, useSubmit } from "../people/DialogStates";
 import type { TagColor } from "./data";
 import { NAME_TAKEN, PICKER_COLORS } from "./parts";
 
+/* The kit popover is 280px; this one holds a name field and a row of six swatches, so it's wider. The form fills it. */
+const Content = styled(PopoverContent)`
+  && {
+    width: min(calc(100vw - var(--space-6)), calc(var(--space-8) * 5.5));
+  }
+`;
+
 const Form = styled.form`
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  width: min(calc(100vw - var(--space-6)), calc(var(--space-8) * 5.5));
+  width: 100%;
+  min-width: 0;
 `;
 
 const Group = styled.div`
@@ -108,7 +116,7 @@ export function NewTag({
       }}
     >
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent align="end" showArrow={false} aria-label="New tag">
+      <Content align="end" showArrow={false} aria-label="New tag">
         <Form onSubmit={create} noValidate>
           <Field label="Name" error={error}>
             {(props) => (
@@ -137,7 +145,7 @@ export function NewTag({
             </BusyButton>
           </PopoverActions>
         </Form>
-      </PopoverContent>
+      </Content>
     </Popover>
   );
 }
