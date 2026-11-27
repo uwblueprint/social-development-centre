@@ -1,6 +1,7 @@
 /*
  * Demo data and rules for the automatic emails design, ported from Justin's prototype
- * (https://claude.ai/artifact/2cVQKQ7tmiNCGGewqRd1i6). No backend: everything lives in memory.
+ * (https://claude.ai/artifact/2cVQKQ7tmiNCGGewqRd1i6). The demo's emails, tags, tiers and members come from the demo
+ * world (src/lib/demo/world.ts), so they match People, Tags and the Outbox.
  */
 
 import type { JSONContent } from "@tiptap/react";
@@ -8,6 +9,22 @@ import type { TagColor } from "@/components/ui/Tag";
 import { sortTagNames } from "@/lib/sortTags";
 import { VARIABLES, isAvailable, variableById, type EmailMoment } from "@/app/design/email-editor/variables";
 import { DELAY_MAX } from "@/features/automatic-emails/model";
+import { DEMO_DATA } from "@/lib/demoData";
+import {
+  CAST,
+  DEMO_EMAILS,
+  DEMO_SENDS,
+  DEMO_TAGS,
+  DEMO_TIERS,
+  DEMO_TODAY,
+  diffDays,
+  isCancelled,
+  latestJoin,
+  nameOf,
+  tierById,
+  currentTier,
+  type WorldEmail,
+} from "@/lib/demo/world";
 
 export type Trigger = "join_any" | "join_noref" | "join_ref" | "refers" | "ref_joins" | "tag";
 export type Delay = "same" | "days";
@@ -97,35 +114,22 @@ export interface AutomaticEmail {
   clientKey?: string;
 }
 
-/** The demo clock: today at noon, so send dates and the Join date default agree. Seed data is relative to it. */
+/** The demo clock: today at noon, so send dates and the Join date default agree. Seed data is relative to it. On demo
+ * data it's the demo world's today; otherwise the real today. */
 export const TODAY = (() => {
-  const d = new Date();
+  const d = DEMO_DATA ? new Date(`${DEMO_TODAY}T00:00:00`) : new Date();
   d.setHours(12, 0, 0, 0);
   return d;
 })();
-const TAG_LIST = ["$1,000+", "Volunteer", "Lapsed", "Board", "Monthly donor", "Housing", "Newcomer", "Youth", "Food bank", "Event attendee", "Mentor", "Seniors"];
 
-/** Member tags share five colours, grouped by meaning: money (emerald), people (sky), programs (amber), status (rose), community (stone). */
-const TAG_COLORS: Record<string, TagColor> = {
-  "$1,000+": "emerald",
-  "Monthly donor": "emerald",
-  Volunteer: "sky",
-  Mentor: "sky",
-  Board: "sky",
-  Housing: "amber",
-  "Food bank": "amber",
-  Youth: "amber",
-  Lapsed: "rose",
-  Newcomer: "stone",
-  Seniors: "stone",
-  "Event attendee": "stone",
-};
+/** Member tags and their colours: the demo world's. */
+const TAG_COLORS: Record<string, TagColor> = Object.fromEntries(DEMO_TAGS.flatMap((t) => (t.color ? [[t.name, t.color]] : [])));
 
 /** Tags for dropdowns, in the one tag order (src/lib/sortTags.ts). */
-export const TAGS = sortTagNames(TAG_LIST, TAG_COLORS);
+export const TAGS = sortTagNames(DEMO_TAGS.map((t) => t.name), TAG_COLORS);
 
-/** The demo's membership tiers, cheapest first: the same as the Payments demo (src/app/admin/payments/data.ts). */
-export const TIERS = ["Friend", "Supporter", "Sustainer", "Champion"];
+/** The demo's membership tiers, cheapest first: the same as the Payments demo. */
+export const TIERS = DEMO_TIERS.map((t) => t.name);
 
 export function tagColor(tag: string): TagColor | undefined {
   return TAG_COLORS[tag];
@@ -142,24 +146,30 @@ export interface Member {
   referredDaysAgo?: number;
   referralJoinedDaysAgo?: number;
   tagsAdded?: Record<string, number>;
+  /** Their address; derived from the name when missing. */
+  email?: string;
 }
 
-export const MEMBERS: Member[] = [
-  { n: "Maya Singh", tier: "Friend", d: 0.3, tags: ["Newcomer"], tagsAdded: { Newcomer: 0.3 } },
-  { n: "Noah Clarke", tier: "Supporter", d: 0.8, tags: ["Youth"], ref: true, referredDaysAgo: 0.8, tagsAdded: { Youth: 0.8 } },
-  { n: "Ana Okafor", tier: "Champion", d: 3, tags: [], ref: true, referredDaysAgo: 2, referralJoinedDaysAgo: 2 },
-  { n: "Ben Tran", tier: "Champion", d: 10, tags: ["Volunteer", "$1,000+"], referredDaysAgo: 6, referralJoinedDaysAgo: 4, tagsAdded: { Volunteer: 9, "$1,000+": 5 } },
-  { n: "Chloe Martin", tier: "Champion", d: 18, tags: ["$1,000+"], tagsAdded: { "$1,000+": 12 } },
-  { n: "Dev Patel", tier: "Friend", d: 25, tags: ["Housing", "Food bank"], ref: true, tagsAdded: { Housing: 20 } },
-  { n: "Emma Wilson", tier: "Sustainer", d: 41, tags: ["Volunteer", "Seniors", "Housing"], referredDaysAgo: 30, referralJoinedDaysAgo: 21, tagsAdded: { Volunteer: 35 } },
-  { n: "Farah Ali", tier: "Champion", d: 60, tags: ["Board", "$1,000+"], tagsAdded: { Board: 50, "$1,000+": 45 } },
-  { n: "Grace Liu", tier: "Friend", d: 75, tags: ["Lapsed"], tagsAdded: { Lapsed: 3 } },
-  { n: "Hiro Sato", tier: "Supporter", d: 90, tags: ["Seniors", "Housing"] },
-  { n: "Isla Brown", tier: "Sustainer", d: 120, tags: ["Monthly donor", "Youth"] },
-  { n: "Jon Reyes", d: 150, tags: ["Seniors", "Housing", "Food bank"] },
-  { n: "Kim Nguyen", tier: "Supporter", d: 200, tags: ["Volunteer", "Youth"], ref: true },
-  { n: "Leo Fischer", tier: "Friend", d: 260, tags: ["Lapsed"] },
-];
+/**
+ * The people automatic emails can reach today: the demo world's members who haven't cancelled, unsubscribed or
+ * bounced. Days are counted from their latest join (a rejoin counts).
+ */
+export const MEMBERS: Member[] = CAST.filter((p) => !isCancelled(p) && !p.unsubscribedAt && !p.bouncedAt).map((p) => {
+  const ago = (date: string) => diffDays(date, DEMO_TODAY);
+  const referrals = CAST.filter((r) => r.referredBy === p.id).map((r) => r.joinedAt).sort();
+  const latest = referrals.at(-1);
+  const tier = tierById(currentTier(p)?.tierId);
+  return {
+    n: nameOf(p),
+    email: p.email,
+    d: ago(latestJoin(p)),
+    tags: Object.keys(p.tags ?? {}),
+    ...(tier ? { tier: tier.name } : {}),
+    ...(p.referredBy ? { ref: true } : {}),
+    ...(latest ? { referredDaysAgo: ago(latest), referralJoinedDaysAgo: ago(latest) } : {}),
+    tagsAdded: Object.fromEntries(Object.entries(p.tags ?? {}).map(([t, d]) => [t, ago(d)])),
+  };
+});
 
 export const TRIGGER_OPTIONS: { value: Trigger; label: string; group: string }[] = [
   { value: "join_any", label: "a member joins (any way)", group: "Joining" },
@@ -371,7 +381,7 @@ function matches(e: AutomaticEmail, m: Member) {
   return true;
 }
 
-const emailOf = (m: Member) => `${m.n.toLowerCase().split(" ").join(".")}@example.org`;
+const emailOf = (m: Member) => m.email ?? `${m.n.toLowerCase().split(" ").join(".")}@example.org`;
 
 export interface EligibleMember {
   name: string;
@@ -440,31 +450,46 @@ export function checkEmail(e: AutomaticEmail) {
   return { blockers };
 }
 
-const SEED_BODIES: Record<string, string> = {
-  e1: "Hi [First name],\nThank you for joining the Social Development Centre. We're so glad you're here.\nYou'll hear from us now and then with ways to get involved. If anything is unclear, just reply to this email.\nSuhanya",
-  e2: "Hi [First name],\nYour support means a great deal to everyone at SDC. I wanted to thank you personally.\nSuhanya",
-  e3: "Hi [First name],\nIt's been a month since you joined. How are things going? I'd love to hear what you think so far.\nSuhanya",
-  e4: "Hi [First name],\nWe've missed you. If you'd like to come back, just reply and I'll help.\nSuhanya",
-  e5: "Hi [First name],\nHere are a few ways to get involved: our monthly events, volunteering, and the newsletter.\nSuhanya",
-  e8: "Hi [First name],\nSix months ago you joined SDC. Here's what members like you helped us do this year.\nSuhanya",
-  e9: "Hi [First name],\nWelcome to the board. The meeting dates and onboarding packet are below.\nSuhanya",
-  e6: "Hi [First name],\nYou've been with SDC for three months now. Thank you for sticking with us. Is there anything we could do better?\nSuhanya",
-  e10: "Hi [First name],\nJoining SDC as a Champion makes a real difference to our work in Waterloo Region. Thank you.\nI'd love to say hello at our next event.\nSuhanya",
-  e7: "Hi [First name],\n[Referred person's first name] just joined because of you. Thank you for spreading the word.\nSuhanya",
-};
+/** A demo world email in this screen's shape. Approved and waiting count its review sends in the Outbox. */
+function fromWorld(w: WorldEmail): AutomaticEmail {
+  const a = w.audience;
+  const rows: CondKind[] = [];
+  if (a.joinedAfter) rows.push("joined");
+  if (a.tiers?.length) rows.push("tier");
+  if (a.only?.length) rows.push("only");
+  if (a.require?.length) rows.push("require");
+  if (a.never?.length) rows.push("never");
+  const sends = DEMO_SENDS.filter((s) => s.emailId === w.id);
+  return {
+    id: w.id,
+    name: w.name,
+    description: w.description,
+    trigger: w.trigger,
+    tag: w.tag ?? "Leadership donor",
+    delay: w.delay ? "days" : "same",
+    days: w.delay ? String(w.delay.n) : "1",
+    ...(w.delay && w.delay.unit !== "days" ? { unit: w.delay.unit } : {}),
+    audience: {
+      ...EVERYONE,
+      rows,
+      only: a.only ?? [],
+      require: a.require ?? [],
+      never: a.never ?? [],
+      joined: a.joinedAfter ? { op: "after", from: a.joinedAfter, to: "" } : EVERYONE.joined,
+      tiers: (a.tiers ?? []).map((id) => tierById(id)?.name ?? id),
+    },
+    mode: w.mode,
+    state: w.state,
+    ...(w.wasPublished ? { wasPublished: true } : {}),
+    subject: w.subject,
+    edited: 0,
+    approved: w.mode === "review" ? sends.filter((s) => s.status === "sent").length : 0,
+    waiting: sends.filter((s) => s.status === "review").length,
+  };
+}
 
-const SEED_EMAILS: AutomaticEmail[] = [
-  { id: "e1", name: "Thank-you: standard", description: "Thanks them for joining and says what to expect from SDC.", trigger: "join_any", tag: "$1,000+", delay: "same", days: "1", audience: EVERYONE, mode: "auto", state: "published", subject: "Thank you for joining, [First name]!", edited: 1, approved: 0, waiting: 0 },
-  { id: "e2", name: "Thank-you: $1,000+", description: "A personal thank-you from Suhanya for a gift of $1,000 or more.", trigger: "tag", tag: "$1,000+", delay: "same", days: "1", audience: EVERYONE, mode: "review", state: "published", subject: "[First name], your support means so much", edited: 0, approved: 1, waiting: 1 },
-  { id: "e5", name: "Welcome pack", description: "Ways to get involved: events, volunteering and the newsletter.", trigger: "join_any", tag: "$1,000+", delay: "same", days: "1", audience: { ...EVERYONE, rows: ["never"], never: ["Lapsed"] }, mode: "auto", state: "published", subject: "Here's how to get involved, [First name]", edited: 0, approved: 0, waiting: 0 },
-  { id: "e3", name: "One-month check-in", description: "Asks how their first month went and offers a coffee chat.", trigger: "join_any", tag: "$1,000+", delay: "days", days: "30", audience: { ...EVERYONE, rows: ["only", "never"], only: ["Volunteer", "Board"], never: ["Lapsed"] }, mode: "auto", state: "published", subject: "One month in, how are things, [First name]?", edited: 0, approved: 0, waiting: 0 },
-  { id: "e6", name: "Three-month check-in", description: "Thanks them for three months and asks what we could do better.", trigger: "join_any", tag: "$1,000+", delay: "days", days: "3", unit: "months", audience: { ...EVERYONE, rows: ["never"], never: ["Lapsed"] }, mode: "auto", state: "published", subject: "Three months in, [First name]", edited: 0, approved: 0, waiting: 0 },
-  { id: "e7", name: "Referral thank-you", description: "Thanks them for bringing a friend to SDC.", trigger: "ref_joins", tag: "$1,000+", delay: "same", days: "1", audience: EVERYONE, mode: "auto", state: "published", subject: "Thank you for bringing [Referred person's first name] to SDC", edited: 0, approved: 0, waiting: 0 },
-  { id: "e8", name: "Six-month check-in", description: "Shares what their membership helped SDC do this year.", trigger: "join_any", tag: "$1,000+", delay: "days", days: "6", unit: "months", audience: { ...EVERYONE, rows: ["require"], require: ["Volunteer", "Housing"] }, mode: "auto", state: "draft", subject: "Six months with SDC, [First name]", edited: 0, approved: 0, waiting: 0 },
-  { id: "e10", name: "Champion welcome", description: "Thanks them for joining at the Champion tier.", trigger: "join_any", tag: "$1,000+", delay: "days", days: "7", audience: { ...EVERYONE, rows: ["tier"], tiers: ["Champion"] }, mode: "review", state: "published", subject: "Thank you for joining as a Champion, [First name]", edited: 0, approved: 0, waiting: 0 },
-  { id: "e9", wasPublished: true, name: "Board welcome", description: "Board meeting dates and the onboarding packet.", trigger: "tag", tag: "Board", delay: "days", days: "7", audience: { ...EVERYONE, rows: ["joined"], joined: { op: "after", from: "2026-01-01", to: "" } }, mode: "review", state: "draft", subject: "Welcome to the board, [First name]", edited: 0, approved: 0, waiting: 0 },
-  { id: "e4", wasPublished: true, name: "Lapsed check-in", description: "Invites them back and asks if anything went wrong.", trigger: "tag", tag: "Lapsed", delay: "days", days: "7", audience: EVERYONE, mode: "review", state: "trash", subject: "We miss you, [First name]", edited: 0, approved: 0, waiting: 0 },
-];
+const SEED_EMAILS: AutomaticEmail[] = DEMO_EMAILS.map(fromWorld);
+const SEED_BODIES: Record<string, string> = Object.fromEntries(DEMO_EMAILS.map((e) => [e.id, e.body]));
 
 /** A draft that has never been published is discarded: it goes to trash on the server like any other,
  *  but the Trash tab only lists emails that were published at least once, so a discarded draft just
@@ -476,7 +501,7 @@ export function isDiscardable(e: AutomaticEmail) {
 export const SEED: AutomaticEmail[] = SEED_EMAILS.map((e) => ({ ...e, body: textToDoc(SEED_BODIES[e.id] ?? "") }));
 
 export function newEmail(id: string): AutomaticEmail {
-  return { id, name: "", trigger: "join_any", tag: "$1,000+", delay: "same", days: "30", audience: EVERYONE, mode: "auto", state: "draft", subject: "", edited: 0, approved: 0, waiting: 0 };
+  return { id, name: "", trigger: "join_any", tag: TAGS[0] ?? "", delay: "same", days: "30", audience: EVERYONE, mode: "auto", state: "draft", subject: "", edited: 0, approved: 0, waiting: 0 };
 }
 
 

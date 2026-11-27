@@ -5,10 +5,13 @@ import type {
   NotificationsSource,
   PersonRef,
 } from "@/features/notifications/types";
+import { CAST, DEMO_LINKS, DEMO_PAYMENTS, DEMO_SENDS, DEMO_TODAY, UNMATCHED_PAYMENTS, castById, diffDays, nameOf, periodsOf, tierById } from "@/lib/demo/world";
 
 /*
- * An in-memory stand-in for the backend, so the panel runs end to end: paging, seen and done. Every type
- * appears at least once, plus older joins and payments so there's more than one page to load.
+ * An in-memory stand-in for the backend, so the panel runs end to end: paging, seen and done. The default list is
+ * the demo world's last three months (src/lib/demo/world.ts): its joins, payments, declined cards, cancels,
+ * unsubscribes, tier changes and Outbox emails, about the same people People and Payments show. The world has no
+ * chargebacks (SDC never refunds), so "Refund or chargeback" only shows in the lab's "One of each type".
  * The notifications lab (lab.ts) builds other data on the same source to show each edge case.
  */
 export const HOUR = 3_600_000;
@@ -20,33 +23,58 @@ const LATENCY_MS = 400;
 export const ago = (hours: number) => new Date(Date.now() - hours * HOUR).toISOString();
 export const p = (id: string, name: string): PersonRef => ({ id, name });
 
+/** Hours from a world date to now, with the world's today as today: `at` hours into that day (10.5 is 10:30 AM). */
+const hoursAgo = (date: string, at: number) => diffDays(date, DEMO_TODAY) * 24 + (14 - at);
+const person = (id: string) => {
+  const c = castById(id);
+  return p(id, c ? nameOf(c) : id);
+};
+/** How far back the default list goes. */
+const SINCE = 90;
+
 export function seed(): AdminNotification[] {
-  const base: AdminNotification[] = [
-    { id: "n1", type: "outboxWaiting", occurredAt: ago(1), data: { count: 2 } },
-    { id: "n2", type: "memberJoins", occurredAt: ago(2), data: { person: p("amira", "Amira Khan"), source: "Ride for Refuge" } },
-    { id: "n3", type: "paymentDeclined", occurredAt: ago(3), data: { person: p("sam", "Sam Lee") } },
-    { id: "n4", type: "paymentDeclined", occurredAt: ago(3.2), data: { person: p("priya", "Priya Patel") } },
-    { id: "n5", type: "referralJoins", occurredAt: ago(5), data: { person: p("leo", "Leo Chen"), referrer: p("priya", "Priya Patel") } },
-    { id: "n6", type: "outboxPastDue", occurredAt: ago(25), data: { count: 1 } },
-    { id: "n7", type: "outboxFailed", occurredAt: ago(25.1), data: { count: 3 } },
-    { id: "n8", type: "cancels", occurredAt: ago(28), data: { person: p("tom", "Tom Becker"), reason: "moving away" } },
-    { id: "n9", type: "paymentsStopped", occurredAt: ago(30), data: { person: p("marcus", "Marcus Lee") } },
-    { id: "n10", type: "paymentReceived", occurredAt: ago(33), data: { person: p("ravi", "Ravi Shah"), amount: 2500 } },
-    { id: "n11", type: "pausesOrTierChanges", occurredAt: ago(50), data: { person: p("lena", "Lena Ortiz"), change: "tier", tier: "Friend" } },
-    { id: "n12", type: "refunds", occurredAt: ago(60), data: { person: p("dana", "Dana Wright"), amount: 2500, kind: "reversal" } },
-    { id: "n13", type: "paymentUnmatched", occurredAt: ago(75), data: { amount: 5000, paymentId: "pay-8812" } },
-    { id: "n14", type: "unsubscribes", occurredAt: ago(80), data: { person: p("jordan", "Jordan Park") } },
-    { id: "n15", type: "pausesOrTierChanges", occurredAt: ago(96), data: { person: p("sami", "Sam Ito"), change: "tier", tier: "Gold" } },
-  ];
-  const names = ["Noah Kim", "Fatima Ali", "Ben Ortiz", "Chloe Martin", "Arjun Rao", "Mei Lin", "Owen Clark", "Sara Haddad", "Luca Rossi", "Ana Silva", "Kofi Mensah", "Ella Wong", "Ravi Gupta", "Zoe Taylor", "Yusuf Kaya", "Ivy Nguyen", "Theo Brown", "Nadia Aziz", "Hugo Laurent", "Maya Singh"];
-  const older = names.map((name, i): AdminNotification => {
-    const person = p(`older-${i}`, name);
-    const occurredAt = ago(120 + i * 30);
-    return i % 2
-      ? { id: `o${i}`, type: "paymentReceived", occurredAt, data: { person, amount: 2500 } }
-      : { id: `o${i}`, type: "memberJoins", occurredAt, data: { person } };
-  });
-  return [...base, ...older];
+  const out: AdminNotification[] = [];
+  const recent = (date: string) => date <= DEMO_TODAY && diffDays(date, DEMO_TODAY) <= SINCE;
+  const add = (id: string, date: string, at: number, n: Omit<AdminNotification, "id" | "occurredAt">) => {
+    if (recent(date)) out.push({ id, occurredAt: ago(Math.max(0.1, hoursAgo(date, at))), ...n } as AdminNotification);
+  };
+
+  for (const c of CAST) {
+    periodsOf(c).forEach((period, k) => {
+      const link = DEMO_LINKS.find((l) => l.id === c.source);
+      if (c.referredBy && k === 0) add(`join-${c.id}`, period.start, 9, { type: "referralJoins", data: { person: person(c.id), referrer: person(c.referredBy) } });
+      else add(`join-${c.id}-${k}`, period.start, 9, { type: "memberJoins", data: { person: person(c.id), ...(link && k === 0 ? { source: link.name } : {}) } });
+      if (period.end) add(`cancel-${c.id}-${k}`, period.end, 11, { type: "cancels", data: { person: person(c.id), ...(c.cancelReason ? { reason: c.cancelReason } : {}) } });
+    });
+    if (c.unsubscribedAt) add(`unsub-${c.id}`, c.unsubscribedAt, 15, { type: "unsubscribes", data: { person: person(c.id) } });
+    (c.tiers ?? []).slice(1).forEach((t, k) => add(`tier-${c.id}-${k}`, t.on, 13, { type: "pausesOrTierChanges", data: { person: person(c.id), change: "tier", tier: tierById(t.tierId)?.name ?? t.tierId } }));
+    if (c.renewal?.then === "stopped") add(`stopped-${c.id}`, c.renewal.declined[c.renewal.declined.length - 1], 9.5, { type: "paymentsStopped", data: { person: person(c.id) } });
+  }
+
+  const charges = new Map<string, { date: string; personId: string; cents: number }>();
+  for (const x of DEMO_PAYMENTS) {
+    if (!x.personId || !castById(x.personId)) continue;
+    if (x.kind === "declined") add(`declined-${x.id}`, x.date, 9.2, { type: "paymentDeclined", data: { person: person(x.personId) } });
+    else if (x.method === "online") {
+      const c = charges.get(x.chargeId) ?? { date: x.date, personId: x.personId, cents: 0 };
+      c.cents += Math.round(x.amount * 100);
+      charges.set(x.chargeId, c);
+    }
+  }
+  for (const [id, c] of charges) add(`paid-${id}`, c.date, 9.1, { type: "paymentReceived", data: { person: person(c.personId), amount: c.cents } });
+  for (const u of UNMATCHED_PAYMENTS) add(`unmatched-${u.id}`, u.on, 8, { type: "paymentUnmatched", data: { amount: u.amount * 100, paymentId: u.id } });
+
+  /* The Outbox: emails waiting for review, past due, and the ones that couldn't send, counted by day. */
+  const waiting = DEMO_SENDS.filter((x) => x.status === "review" && x.date >= DEMO_TODAY).length;
+  if (waiting) add("outbox-waiting", DEMO_TODAY, 13.5, { type: "outboxWaiting", data: { count: waiting } });
+  const byDay = (status: "review" | "couldnt") => {
+    const days = new Map<string, number>();
+    for (const x of DEMO_SENDS) if (x.status === status && x.date < DEMO_TODAY) days.set(x.date, (days.get(x.date) ?? 0) + 1);
+    return days;
+  };
+  for (const [date, count] of byDay("review")) add(`outbox-pastdue-${date}`, date, 10.6, { type: "outboxPastDue", data: { count } });
+  for (const [date, count] of byDay("couldnt")) add(`outbox-failed-${date}`, date, 10.7, { type: "outboxFailed", data: { count } });
+  return out;
 }
 
 export interface DemoOptions {

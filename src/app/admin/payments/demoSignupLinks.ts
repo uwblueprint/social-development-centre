@@ -3,6 +3,8 @@
  * counts are specified in docs/backend/signup-links.md.
  */
 
+import { DEMO_LINKS, linkStats } from "@/lib/demo/world";
+
 export interface SignupLink {
   id: string;
   /** The event the link was made for, as the admin typed it. */
@@ -49,19 +51,5 @@ export function conversion(link: Pick<SignupLink, "clicks" | "joins">): string {
   return link.clicks === 0 ? "–" : percent.format(link.joins / link.clicks);
 }
 
-/** Newest first. */
-export const demoSignupLinks: SignupLink[] = [
-  { id: "l6", name: "Library pop-up: Kitchener", slug: "library-pop-up-kitchener", clicks: 118, joins: 52, raised: 1840 },
-  { id: "l5", name: "Volunteer open house", slug: "volunteer-open-house", clicks: 96, joins: 31, raised: 2615 },
-  { id: "l4", name: "Newcomer welcome night", slug: "newcomer-welcome-night", clicks: 64, joins: 47, raised: 3920 },
-  {
-    id: "l3",
-    name: "Community conversation on housing, tenant rights and eviction prevention: Waterloo Region town hall",
-    slug: "community-conversation-on-housing-tenant-rights-and-eviction-prevention-waterloo-region-town-hall",
-    clicks: 73,
-    joins: 22,
-    raised: 1215,
-  },
-  { id: "l2", name: "Fall community fair", slug: "fall-community-fair", clicks: 482, joins: 37, raised: 4480 },
-  { id: "l1", name: "Summer block party", slug: "summer-block-party", clicks: 207, joins: 58, raised: 6905 },
-];
+/** Newest first: the demo world's links, with joins and money from the people who joined through each. */
+export const demoSignupLinks: SignupLink[] = DEMO_LINKS.map((l) => ({ ...l, ...linkStats(l.id) }));

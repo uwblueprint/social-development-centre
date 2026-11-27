@@ -19,13 +19,8 @@ const LONG_TAGS = [
   "Volunteer: Waterloo Region welcome table",
   "Board committee on governance and nominations",
 ];
-const LONG_TEMPLATE_NAMES: Record<TemplateKey, string> = {
-  thanks: "Thank-you for joining the Social Development Centre Waterloo Region community: standard",
-  big: "Thank-you for a gift of $1,000 or more to the Social Development Centre Waterloo Region: personal note",
-  month: "One-month check-in for new members of the Social Development Centre Waterloo Region",
-  update: "Monthly member update from the Social Development Centre Waterloo Region team",
-  gala: "Invitation to the annual Social Development Centre Waterloo Region community gala and auction",
-};
+/** Each email's name, made long. */
+const longName = (name: string) => `${name} for members of the Social Development Centre Waterloo Region community`;
 
 // Every third member gets a long name and tags; the rest keep theirs so short and long rows sit side by side.
 const withLongText = (members: Member[]): Member[] =>
@@ -60,7 +55,7 @@ export function outboxData(opts: { longText?: boolean; manyItems?: boolean; part
   if (longText) members = withLongText(members);
   const templates = longText
     ? (Object.fromEntries(
-        (Object.keys(TEMPLATES) as TemplateKey[]).map((k): [TemplateKey, Template] => [k, { ...TEMPLATES[k], name: LONG_TEMPLATE_NAMES[k] }]),
+        (Object.keys(TEMPLATES) as TemplateKey[]).map((k): [TemplateKey, Template] => [k, { ...TEMPLATES[k], name: longName(TEMPLATES[k].name) }]),
       ) as Record<TemplateKey, Template>)
     : TEMPLATES;
   const data: OutboxData = { members, templates, canResend: false };

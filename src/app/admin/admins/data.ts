@@ -1,5 +1,7 @@
 /* Demo data for the Admins screen. No backend: everything lives in memory. */
 
+import { DEMO_ADMINS, DEMO_ME } from "@/lib/demo/world";
+
 export interface Admin {
   id: string;
   name: string;
@@ -9,14 +11,10 @@ export interface Admin {
 }
 
 /** The signed-in admin in this demo. */
-export const ME = "a1";
+export const ME = DEMO_ME;
 
-export const SEED_ADMINS: Admin[] = [
-  { id: "a1", name: "Amara Okafor", email: "amara@example.org", signedIn: true },
-  { id: "a2", name: "Daniel Reyes", email: "daniel@example.org", signedIn: true },
-  { id: "a3", name: "Mei Lin", email: "mei@example.org", signedIn: true },
-  { id: "a4", name: "Farah Haddad", email: "farah@example.org", signedIn: false },
-];
+/** The demo world's admins (src/lib/demo/world.ts): the same people Settings sends alerts to. Sarah Ranco is also a member. */
+export const SEED_ADMINS: Admin[] = DEMO_ADMINS.map((a) => ({ ...a }));
 
 export function isEmail(v: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());

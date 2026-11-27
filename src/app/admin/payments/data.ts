@@ -5,6 +5,7 @@
  */
 
 import type { MonthRange } from "@/components/ui/MonthRangePicker";
+import { CAST, DEMO_PAYMENTS, DEMO_TIERS, DEMO_TODAY, PENDING_PAYER, currentTier, isCancelled, latestJoin, nameOf, paymentsOf } from "@/lib/demo/world";
 import { demoSignupLinks } from "./demoSignupLinks";
 
 export type Status = "active" | "payment_problem" | "suspended" | "pending" | "cancelled";
@@ -130,13 +131,8 @@ export function chargeAmounts(person: Pick<Person, "pays" | "giftsMembership">, 
 /** Money actually received: every row except a declined payment. */
 export const received = (items: Payment[]) => items.filter((p) => p.kind !== "declined");
 
-export const tiers: Tier[] = [
-  { id: "friend", name: "Friend", price: 10 },
-  // Supporter was $20 a year until 1 Mar 2026; people who joined before then still pay $20.
-  { id: "supporter", name: "Supporter", price: 25, history: [{ price: 20, until: "2026-03-01" }] },
-  { id: "sustainer", name: "Sustainer", price: 50 },
-  { id: "champion", name: "Champion", price: 100 },
-];
+/** The demo's tiers: the demo world's, the same ones People and Automatic emails use. */
+export const tiers: Tier[] = DEMO_TIERS.map((t) => ({ ...t }));
 
 /** What a tier cost on a date: the cost a person joining that day signs up at. */
 export function priceOn(tier: Tier, date: string): number {
@@ -167,30 +163,9 @@ export function formatDate(iso: string): string {
   return new Date(`${iso}T12:00:00`).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" });
 }
 
-// ---------- demo generation ----------
+// ---------- demo data: the demo world (src/lib/demo/world.ts) ----------
 
-const TODAY = "2026-11-22";
-const START = new Date("2023-03-06T12:00:00");
-
-/** Small seeded random so the demo is the same on every load (and on the server and client). */
-function random(seed: number) {
-  let s = seed;
-  return () => {
-    s = (s * 1664525 + 1013904223) % 4294967296;
-    return s / 4294967296;
-  };
-}
-
-const FIRST = [
-  "Amira", "Ben", "Chloé", "Daniel", "Esi", "Farah", "Gurpreet", "Hana", "Isaac", "Jasmine", "Kofi", "Lena",
-  "Mateo", "Nadia", "Omar", "Priya", "Quinn", "Rosa", "Samir", "Tess", "Uma", "Victor", "Wen", "Yusuf", "Zoe",
-  "Aaron", "Bea", "Carlos", "Dana", "Elif", "Femi", "Grace", "Hugo", "Ines", "Jonah", "Kira", "Liam", "Maya",
-];
-const LAST = [
-  "Abdi", "Bauer", "Chen", "Dubois", "Eze", "Fraser", "Gill", "Haddad", "Ito", "Jansen", "Khan", "Lopez",
-  "Mensah", "Nguyen", "Okafor", "Patel", "Quintero", "Rahman", "Singh", "Tremblay", "Usman", "Varga", "Wong",
-  "Yilmaz", "Zhang", "MacLeod", "Martin", "Roy", "Kaur", "Ahmed",
-];
+const TODAY = DEMO_TODAY;
 
 /** PayPal's Canadian charity-ish rate for the demo: 2.9% + $0.30. */
 export const paypalFee = (amount: number) => Math.round((amount * 0.029 + 0.3) * 100) / 100;
@@ -207,177 +182,71 @@ export function splitFee(amounts: number[]): number[] {
   return shares.map((c) => c / 100);
 }
 
-const iso = (d: Date) => d.toISOString().slice(0, 10);
-
-function addMonths(d: Date, n: number): Date {
-  const next = new Date(d);
-  next.setMonth(next.getMonth() + n);
-  return next;
-}
-
+/**
+ * The demo world's payers and payments in Payments' shape: the same people, tiers, amounts and dates People shows.
+ * Statuses come from their latest renewal (declined and retrying, payments stopped) and cancelling.
+ */
 function generate(): PaymentsData {
-  const rand = random(42);
-  const pick = <T,>(items: T[]) => items[Math.floor(rand() * items.length)];
-  const today = new Date(`${TODAY}T12:00:00`);
   const people: Person[] = [];
-  const payments: Payment[] = [];
-  const days = Math.round((today.getTime() - START.getTime()) / 86400000);
-
-  // Joins grow over time, with bumps after events.
-  for (let i = 0; i < 300; i += 1) {
-    const t = rand() ** 0.8;
-    const joined = new Date(START.getTime() + Math.floor(t * days) * 86400000);
-    const r = rand();
-    const tier = r < 0.34 ? tiers[0] : r < 0.7 ? tiers[1] : r < 0.92 ? tiers[2] : tiers[3];
-    const s = rand();
-    const sourceId = s < 0.38 ? null : pick(sources).id;
-    const first = pick(FIRST);
-    const last = pick(LAST);
-    const gifts = rand() < 0.06;
-    const person: Person = {
-      id: `p${i}`,
-      name: `${first} ${last}`,
-      email: `${first}.${last}${i}@example.org`.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""),
-      tierId: tier.id,
-      pays: priceOn(tier, iso(joined)),
-      giftsMembership: gifts,
-      sourceId,
-      status: "active",
-      joinedAt: iso(joined),
-      lastPaidAt: null,
-      nextPaymentAt: null,
-      cancelledAt: null,
-    };
-
-    // Some cancel at some point. Cancelling ends the membership at once (no refunds), so no later renewal.
-    let end = today;
-    if (rand() < 0.3) {
-      const months = 1 + Math.floor(rand() * 30);
-      const cancelled = addMonths(joined, months);
-      if (cancelled < today) {
-        end = cancelled;
-        person.status = "cancelled";
-        person.cancelledAt = iso(cancelled);
-      }
-    }
-
-    // One payment a year from the join date; PayPal renews it automatically until they cancel.
-    for (let n = 0; ; n += 1) {
-      const due = addMonths(joined, 12 * n);
-      if (due > end) {
-        if (person.status === "active") person.nextPaymentAt = iso(due);
-        break;
-      }
-      const id = `${person.id}-${n}`;
-      // One PayPal charge; a person who gifts pays twice their own amount, split into their membership and a gifted one.
-      const amounts = chargeAmounts(person, gifts ? 2 * person.pays : person.pays);
-      const feeShares = splitFee(amounts);
-      payments.push({ id, kind: "payment", chargeId: id, personId: person.id, tierId: tier.id, amount: amounts[0], fee: feeShares[0], paidAt: iso(due), payerEmail: person.email });
-      if (amounts.length > 1)
-        payments.push({ id: `${id}-gift`, kind: "gift", chargeId: id, personId: person.id, tierId: null, amount: amounts[1], fee: feeShares[1], paidAt: iso(due), payerEmail: person.email });
-      person.lastPaidAt = iso(due);
-    }
-    people.push(person);
+  for (const c of CAST) {
+    const rows = paymentsOf(c);
+    if (!rows.length) continue;
+    const paid = rows.filter((r) => r.kind !== "declined");
+    const lastPaidAt = paid.at(-1)?.date ?? null;
+    const t = currentTier(c);
+    const status: Status = isCancelled(c) ? "cancelled" : c.renewal?.then === "retrying" ? "payment_problem" : c.renewal?.then === "stopped" ? "suspended" : "active";
+    const start = latestJoin(c);
+    let next: string | null = null;
+    if (status === "active") for (let k = 1; !next || next <= TODAY; k++) next = addYears(start, k);
+    people.push({
+      id: c.id,
+      name: nameOf(c),
+      email: c.email,
+      tierId: t?.tierId ?? "",
+      pays: t?.pays ?? c.paysWithoutTier ?? 0,
+      giftsMembership: !!c.gifts,
+      sourceId: c.source ?? null,
+      status,
+      joinedAt: start,
+      lastPaidAt,
+      nextPaymentAt: status === "payment_problem" ? "2026-11-29" : next,
+      cancelledAt: isCancelled(c) ? (c.cancelledAt ?? null) : null,
+    });
   }
-
-  // Statuses that need someone: a few active people whose renewal came up in the last two months.
-  const recent = people.filter((p) => p.status === "active" && p.lastPaidAt && p.lastPaidAt >= "2026-09-22");
-  const failedOn = new Map<string, string>();
-  const fail = (p: Person, status: Status, missed: number) => {
-    for (let k = 0; k < missed; k += 1) {
-      const idx = payments.findLastIndex((x) => x.personId === p.id);
-      if (idx >= 0) {
-        // The whole charge failed: both rows of a gifter's charge go.
-        const charge = payments[idx].chargeId;
-        failedOn.set(p.id, payments[idx].paidAt);
-        for (let i = payments.length - 1; i >= 0; i -= 1) if (payments[i].chargeId === charge) payments.splice(i, 1);
-      }
-    }
-    const last = payments.findLast((x) => x.personId === p.id);
-    p.status = status;
-    p.lastPaidAt = last?.paidAt ?? null;
-    p.nextPaymentAt = status === "payment_problem" ? "2026-11-27" : null;
-  };
-  recent.slice(0, 3).forEach((p) => fail(p, "payment_problem", 1));
-  recent.slice(3, 5).forEach((p) => fail(p, "suspended", 1));
-
-  // Someone started paying this week but hasn't approved in PayPal yet.
-  const waiting: Person = {
-    id: "p-waiting",
-    name: "Noor Haddad",
-    email: "noor.haddad@example.org",
-    tierId: "supporter",
-    pays: 25,
+  // Started joining this week and hasn't approved in PayPal yet.
+  const t = tiers.find((x) => x.id === PENDING_PAYER.tierId);
+  people.push({
+    id: PENDING_PAYER.id,
+    name: PENDING_PAYER.name,
+    email: PENDING_PAYER.email,
+    tierId: PENDING_PAYER.tierId,
+    pays: t ? priceOn(t, PENDING_PAYER.joinedAt) : 0,
     giftsMembership: false,
-    sourceId: sources[0].id,
+    sourceId: PENDING_PAYER.source,
     status: "pending",
-    joinedAt: "2026-11-19",
+    joinedAt: PENDING_PAYER.joinedAt,
     lastPaidAt: null,
     nextPaymentAt: null,
     cancelledAt: null,
-  };
-  people.push(waiting);
-
-  // Two PayPal payments not linked to a person: the payer's email isn't one on file.
-  payments.push(
-    { id: "unmatched-1", kind: "payment", chargeId: "unmatched-1", personId: null, tierId: null, amount: 25, fee: paypalFee(25), paidAt: "2026-11-14", payerEmail: "m.tremblay.home@example.net" },
-    { id: "unmatched-2", kind: "payment", chargeId: "unmatched-2", personId: null, tierId: null, amount: 10, fee: paypalFee(10), paidAt: "2026-11-03", payerEmail: "kitchen.collective@example.com" },
-  );
-
-  // Two people who paid cash at an event, recorded by hand without a tier: linked to a person, but in no tier.
-  const byHand = (id: string, name: string, joinedAt: string, amount: number): Person => ({
-    id,
-    name,
-    email: `${name.toLowerCase().replace(" ", ".")}@example.org`,
-    tierId: "",
-    pays: amount,
-    giftsMembership: false,
-    sourceId: null,
-    status: "active",
-    joinedAt,
-    lastPaidAt: joinedAt,
-    nextPaymentAt: null,
-    cancelledAt: null,
   });
-  for (const p of [byHand("p-cash-1", "Rosa Martin", "2026-09-12", 25), byHand("p-cash-2", "Femi Okafor", "2026-11-08", 20)]) {
-    people.push(p);
-    // Cash has no PayPal fee.
-    payments.push({ id: `${p.id}-0`, kind: "payment", chargeId: `${p.id}-0`, personId: p.id, tierId: null, amount: p.pays, fee: 0, paidAt: p.joinedAt, payerEmail: p.email });
-  }
-
-  const personOf = new Map(people.map((p) => [p.id, p]));
-  const declined = (p: Person, paidAt: string): Payment => ({
-    id: `declined-${p.id}-${paidAt}`,
-    kind: "declined",
-    chargeId: `declined-${p.id}-${paidAt}`,
-    personId: p.id,
-    tierId: p.tierId,
-    amount: 0,
-    fee: 0,
-    paidAt,
-    payerEmail: p.email,
-  });
-
-  // Declined cards: the people whose payment failed this month, PayPal's attempts that didn't go through.
-  for (const p of people) {
-    const at = failedOn.get(p.id);
-    if (at && p.status === "payment_problem") payments.push(declined(p, at));
-  }
-  // One person's card was declined and PayPal's retry three days later went through: both rows show.
-  const retried = payments.find((x) => x.kind === "payment" && x.personId && x.paidAt >= "2026-11-04" && x.paidAt <= "2026-11-17" && personOf.get(x.personId)?.status === "active");
-  if (retried?.personId) {
-    const who = personOf.get(retried.personId)!;
-    payments.push(declined(who, retried.paidAt));
-    const later = new Date(`${retried.paidAt}T12:00:00`);
-    later.setDate(later.getDate() + 3);
-    if (who.lastPaidAt === retried.paidAt) who.lastPaidAt = iso(later);
-    // Both rows of a gifter's charge move together.
-    for (const row of payments) if (row.chargeId === retried.chargeId && row.kind !== "declined") row.paidAt = iso(later);
-  }
-
-  payments.sort((a, b) => a.paidAt.localeCompare(b.paidAt));
+  const payments: Payment[] = DEMO_PAYMENTS.map((r) => ({
+    id: r.id,
+    kind: r.kind,
+    chargeId: r.chargeId,
+    personId: r.personId,
+    tierId: r.tierId,
+    amount: r.amount,
+    fee: r.fee,
+    paidAt: r.date,
+    payerEmail: r.payerEmail,
+  }));
   return { today: TODAY, tiers, sources, people, payments };
 }
+
+const addYears = (iso: string, n: number) => {
+  const [y, m, d] = iso.split("-");
+  return `${Number(y) + n}-${m}-${d}`;
+};
 
 /**
  * Every subscription has its own amount and every matched payment its tier. Data from before those fields

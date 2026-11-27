@@ -4,13 +4,13 @@ import AxeBuilder from "@axe-core/playwright";
 /*
  * The Ctrl K search palette, on the admin Settings screen. A keyless dev server (no .env.local) runs the admin
  * portal on demo data with no sign-in, so no Supabase is needed. People (src/app/admin/people/data.ts) and
- * automatic emails (src/features/search/demo.ts) come from /api/admin-search; tests that need it slow,
+ * automatic emails (src/lib/demo/world.ts) come from /api/admin-search; tests that need it slow,
  * failing or offline intercept it.
  */
 
 const SEARCH_API = "**/api/admin-search";
 
-// Demo people are made at load by a seeded generator; the hand-written ones come first, so Dan Petrov is always "m1".
+// The demo world's cast (src/lib/demo/world.ts) starts with Dan Petrov, "m1".
 const DAN = { name: /Dan Petrov/, query: "dan petrov", id: "m1" };
 
 async function openSettings(page: Page) {
@@ -141,7 +141,7 @@ test("an automatic email result opens the email", async ({ page }) => {
   await openWithShortcut(page);
   await page.keyboard.type("welcome");
   await option(page, "Welcome to SDC").click();
-  await expect(page).toHaveURL(/\/admin\/automatic-emails\?email=demo-welcome$/);
+  await expect(page).toHaveURL(/\/admin\/automatic-emails\?email=welcome$/);
 });
 
 test("Ctrl+Enter opens the result in a new tab and keeps the palette open", async ({ page, context }) => {

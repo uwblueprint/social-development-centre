@@ -1,15 +1,15 @@
-import { withDemoTags, type Member, type Send } from "./_data";
+import { MEMBERS, withDemoTags, type Member, type Send } from "./_data";
 
 /*
  * State lab "Many items": 500 more emails to review on one day, all loaded at once (no paging). They belong
- * to 500 extra members numbered after the seed's 90, so every row has a real person behind it.
+ * to 500 extra members numbered after the seed's cast, so every row has a real person behind it.
  */
 
 export const MANY_COUNT = 500;
 /** The day (from today) the extra emails are due. */
 export const MANY_DAY = 4;
 /** Where the extra members start in the members list. */
-export const MANY_FIRST_MEMBER = 90;
+export const MANY_FIRST_MEMBER = MEMBERS.length;
 
 const FIRST = ["Aiden", "Bianca", "Callum", "Deepa", "Elias", "Fatima", "Gabriel", "Hana", "Ivan", "Jamila", "Kofi", "Leila", "Mateo", "Nadia", "Omar", "Paloma", "Rhys", "Salma", "Tomas", "Yara"];
 const LAST = ["Abara", "Baptiste", "Castillo", "Dhillon", "Eriksen", "Fofana", "Gagnon", "Hossain", "Ivanov", "Jaffer", "Kowalski", "Lavoie", "Mensah", "Novak", "Ortiz", "Pereira", "Quinn", "Rahman", "Silva", "Tanaka"];
@@ -33,7 +33,7 @@ export const manySends = (): Send[] =>
   MANY_MEMBERS.map((_, i) => ({
     id: `${MANY_PREFIX}${i}`,
     member: MANY_FIRST_MEMBER + i,
-    template: "update",
+    template: "monthly-update",
     day: MANY_DAY,
     status: "review",
     subject: null,
