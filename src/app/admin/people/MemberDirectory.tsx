@@ -27,16 +27,20 @@ import { inOwnWidget, isTyping, overlayOpen, plain } from "./listKeys";
 import { touches, useMarquee } from "./useMarquee";
 import { AppToastProvider, useToast } from "@/components/ui/Toast";
 import {
+  NO_TIER,
   TODAY,
   demoMembers,
   demoTags,
+  demoTiers,
   formatDate,
   lastEmailedAt,
   formatMoney,
   fullName,
   joinedTitle,
   plural,
+  tierLabel,
   totalPaid,
+  type ActivityItem,
   type Member,
   type Payment,
   type TagColor,
@@ -70,7 +74,8 @@ import { ImportMembersDialog, type NewMember, type TagUpdate } from "./ImportMem
 import { BulkTagsPopover } from "./BulkTagsPopover";
 import { downloadCsv, toCsv } from "./csv";
 import { TagManager, type TagRow } from "./TagManager";
-import { TAG_COLORS, Tag } from "@/components/ui/Tag";
+import { Tag } from "@/components/ui/Tag";
+import { sortTagNames } from "@/lib/sortTags";
 import { SEARCH_FOR, SLOW_SEARCH_FOR, useLabDeferred, useLabLoad, useStateLab } from "@/app/design/_state-lab/useStateLab";
 import { VisuallyHidden } from "./SheetStates";
 import { AccessState, FilterOptionsLoader, ListFailed, ListLoading, StatusBanner, TagsFailed } from "./ListStates";
@@ -648,6 +653,8 @@ interface Filters {
   notTags: string[];
   /** Which people show. Subscribed and unsubscribed (everyone but people who cancelled) is the default view, not an applied filter. */
   membership: Membership[];
+  /** Tier names; "No tier" matches people without one. */
+  tier: string[];
   /** The intake-form filters match anyone who has any of the chosen values. */
   interests: string[];
   ways: string[];
@@ -700,6 +707,7 @@ const filterLabels: Record<FilterKey, string> = {
   tags: "Tags",
   notTags: "Not tagged",
   membership: "Membership",
+  tier: "Tier",
   joined: "Joined",
   interests: "Interests",
   ways: "Ways to help",
@@ -707,7 +715,7 @@ const filterLabels: Record<FilterKey, string> = {
   time: "Availability",
 };
 
-const quickFilters: FilterKey[] = ["tags", "joined", "membership"];
+const quickFilters: FilterKey[] = ["tags", "joined", "membership", "tier"];
 /* Intake answers aren't linked to people in the database yet, so with real data the intake-form filters are hidden (launch-gaps/people.md). */
 const intakeFilters: FilterKey[] = DEMO_DATA ? ["interests", "ways", "location", "time"] : [];
 /** Everything behind More: leaving a tag out, then the intake-form filters. */
@@ -719,6 +727,7 @@ const noFilters: Filters = {
   tagMode: "any",
   notTags: [],
   membership: DEFAULT_MEMBERSHIP,
+  tier: [],
   interests: [],
   ways: [],
   location: [],
@@ -729,11 +738,12 @@ const noFilters: Filters = {
 const OTHER = "Other";
 const answersOf = (m: Member, key: "interests" | "ways") => (m.intake?.[key] ?? []).map((v) => (v.startsWith("Other:") ? OTHER : v));
 
-type CheckKey = "membership" | "interests" | "ways" | "location" | "time";
+type CheckKey = "membership" | "tier" | "interests" | "ways" | "location" | "time";
 
 /** The values one person has for a checkbox filter. */
 function valuesOf(m: Member, key: CheckKey): string[] {
   if (key === "membership") return membershipsOf(m);
+  if (key === "tier") return [tierLabel(m)];
   if (key === "interests" || key === "ways") return answersOf(m, key);
   const v = m.intake?.[key];
   return v ? [v] : [];
@@ -745,7 +755,7 @@ const formOrder: Partial<Record<CheckKey, string[]>> = { location: PLACES.map((p
  * The values present in the list. Location and Availability keep the form's own order; Interests and Ways to help go by how many
  * people chose each (the whole list, so rows don't jump as you tick), with Other last.
  */
-function optionValues(pool: Member[], key: Exclude<CheckKey, "membership">): string[] {
+function optionValues(pool: Member[], key: Exclude<CheckKey, "membership" | "tier">): string[] {
   const totals = new Map<string, number>();
   for (const m of pool) for (const v of new Set(valuesOf(m, key))) totals.set(v, (totals.get(v) ?? 0) + 1);
   const order = formOrder[key];
@@ -755,6 +765,13 @@ function optionValues(pool: Member[], key: Exclude<CheckKey, "membership">): str
     if ((a === OTHER) !== (b === OTHER)) return a === OTHER ? 1 : -1;
     return (totals.get(b) ?? 0) - (totals.get(a) ?? 0) || a.localeCompare(b);
   });
+}
+
+/** The Tier filter's values: the tiers in their order (the demo's list; real data has no tier list here), any other tier someone has, then "No tier". */
+function tierValues(pool: Member[]): string[] {
+  const known = DEMO_DATA ? demoTiers.map((t) => t.name) : [];
+  const others = [...new Set(pool.flatMap((m) => (m.tier ? [m.tier.name] : [])))].filter((n) => !known.includes(n)).sort((a, b) => a.localeCompare(b));
+  return [...known, ...others, NO_TIER];
 }
 
 const has = (value: string, query: string) => value.toLowerCase().includes(query.trim().toLowerCase());
@@ -769,6 +786,7 @@ function matches(m: Member, f: Filters, q: string) {
     if (f.tagMode === "any" && !f.tags.some(hasTag)) return false;
   }
   if (f.notTags.length && f.notTags.some((t) => m.tags.some((x) => x.toLowerCase() === t.toLowerCase()))) return false;
+  if (f.tier.length && !f.tier.some((t) => t.toLowerCase() === tierLabel(m).toLowerCase())) return false;
   if (!joinedMatches(f.joined, m.joinedAt)) return false;
   if (f.interests.length && !f.interests.some((v) => answersOf(m, "interests").includes(v))) return false;
   if (f.ways.length && !f.ways.some((v) => answersOf(m, "ways").includes(v))) return false;
@@ -785,7 +803,7 @@ function isApplied(key: FilterKey, f: Filters) {
 }
 
 const filterCount = (f: Filters) =>
-  [f.joined.from || f.joined.to, !isDefaultMembership(f.membership)].filter(Boolean).length + [f.interests, f.ways, f.location, f.time].filter((v) => v.length).length + [f.tags, f.notTags].filter((v) => v.length).length;
+  [f.joined.from || f.joined.to, !isDefaultMembership(f.membership)].filter(Boolean).length + [f.tier, f.interests, f.ways, f.location, f.time].filter((v) => v.length).length + [f.tags, f.notTags].filter((v) => v.length).length;
 
 /**
  * A checkbox list. Changes apply at once. Each count is how many people have that value among those who match the search and the
@@ -890,10 +908,10 @@ function TagCheckList({
   }, [pool, filters, fieldKey, q]);
   /* The tags applied when the popover opened go first (fixed at open, so rows don't jump as you tick), then the rest by colour. */
   const [applied] = React.useState(() => new Set(filters[fieldKey]));
-  const ordered = React.useMemo(
-    () => [...options].sort((a, b) => Number(applied.has(b)) - Number(applied.has(a)) || byColourThenName(a, b, colors)),
-    [options, applied, colors],
-  );
+  const ordered = React.useMemo(() => {
+    const sorted = sortTagNames(options, colors);
+    return [...sorted.filter((t) => applied.has(t)), ...sorted.filter((t) => !applied.has(t))];
+  }, [options, applied, colors]);
   const needle = query.trim().toLowerCase();
   const shown = needle ? ordered.filter((t) => t.toLowerCase().includes(needle)) : ordered;
   const apply = () => onApply(chosenTags);
@@ -1012,15 +1030,6 @@ function JoinedEditor({
   );
 }
 
-/** Tags grouped by colour (the kit's colour order, grey last), then A to Z within a colour. */
-function byColourThenName(a: string, b: string, colors: Record<string, TagColor>) {
-  const rank = (t: string) => {
-    const c = colors[t];
-    return c ? TAG_COLORS.indexOf(c) : TAG_COLORS.length;
-  };
-  return rank(a) - rank(b) || a.localeCompare(b);
-}
-
 /** A click anywhere on an option row ticks its box. Clicks on the box or its label already do, so they're left alone. */
 function toggleFromRow(e: React.MouseEvent<HTMLElement>) {
   const target = e.target as HTMLElement;
@@ -1031,12 +1040,13 @@ function toggleFromRow(e: React.MouseEvent<HTMLElement>) {
 /* ---------- columns ---------- */
 
 /** The columns the Columns menu can show or hide, in table order. Only Name is always there. */
-type OptionalColumn = "email" | "tags" | "value" | "joined" | "emailed" | "location" | "referred";
+type OptionalColumn = "email" | "tags" | "value" | "tier" | "joined" | "emailed" | "location" | "referred";
 
 const allOptionalColumns: [OptionalColumn, string][] = [
   ["email", "Email"],
   ["tags", "Tags"],
   ["value", "Lifetime contribution"],
+  ["tier", "Tier"],
   ["joined", "Joined"],
   ["emailed", "Last emailed"],
   ["location", "Location"],
@@ -1100,6 +1110,9 @@ function sortValue(m: Member, key: string): string | number {
       return m.email.toLowerCase();
     case "value":
       return totalPaid(m);
+    case "tier":
+      /* People without a tier sort last, like other blanks. */
+      return (m.tier?.name ?? "").toLowerCase();
     case "joined":
       return m.joinedAt;
     case "emailed":
@@ -1128,6 +1141,8 @@ function csvColumns(shown: Set<OptionalColumn>): { label: string; value: (m: Mem
     ...(shown.has("emailed") ? [{ label: "Last emailed", value: (m: Member) => lastEmailedAt(m) ?? "" }] : []),
     ...(shown.has("location") ? [{ label: "Location", value: (m: Member) => m.intake?.location ?? "" }] : []),
     ...(shown.has("referred") ? [{ label: "Referred by", value: (m: Member) => m.referredBy ?? "" }] : []),
+    /* Always in the spreadsheet, shown or not: finance reads it (PM, 27 Nov). */
+    { label: "Tier", value: (m) => tierLabel(m) },
     { label: "Subscribed", value: (m) => (m.subscribed ? "Yes" : "No") },
     ...(DEMO_DATA ? [{ label: "Cancelled", value: (m: Member) => m.cancelledAt ?? "" }] : []),
   ];
@@ -1254,7 +1269,11 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   const searchParams = useSearchParams();
   /* The view in the URL (search, filters, sort, page), read once on load. Later changes are written back, not read again. */
   const [fromUrl] = React.useState(() =>
-    readView(searchParams, { tags: [], membership: membershipOptions.map((value) => ({ value, label: value })), interests: [], ways: [], location: [], time: [] }, ["name", ...parseColumns(readColumnsRaw())]),
+    readView(
+      searchParams,
+      { tags: [], membership: membershipOptions.map((value) => ({ value, label: value })), tier: [], interests: [], ways: [], location: [], time: [] },
+      ["name", ...parseColumns(readColumnsRaw())],
+    ),
   );
   const [members, setMembers] = React.useState<Member[]>(initial ? (initial.members ?? []) : demoMembers);
   const undoable = useUndoableUpdate(setMembers, lab.undoExpired, () => {
@@ -1379,7 +1398,11 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   React.useEffect(() => {
     membersRef.current = members;
   });
-  /* Tag edits in the sheet: one Undo per editing session (until Done, or the sheet moves to someone else), not per tag. */
+  /*
+   * Tag edits in the sheet are one editing session: nothing is saved or logged until it commits (Save tags, Escape, or
+   * the sheet closing or moving to someone else). Then the net change is saved once, Activity gets one line per tag
+   * actually added or removed (a tag added and removed again leaves no trace), and one Undo covers it all.
+   */
   const tagSession = React.useRef<{ id: string; before: Member } | null>(null);
   const flushTagSession = () => {
     const session = tagSession.current;
@@ -1388,14 +1411,28 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     const now = membersRef.current.find((m) => m.id === session.id);
     if (!now || now.tags.join("\n") === session.before.tags.join("\n")) return;
     const id = session.id;
+    const before = session.before;
     const back = (from: string[], to: string[]) => from.filter((t) => !to.includes(t)).map((t): [string, string[]] => [t, [id]]);
-    undoable(
-      `Updated ${nameOf(session.before)}'s tags`,
-      { before: [{ member: session.before, index: membersRef.current.indexOf(now) }] },
-      `Restored ${nameOf(session.before)}'s tags`,
-      undefined,
-      real ? () => saveTagChanges(back(session.before.tags, now.tags), back(now.tags, session.before.tags)) : undefined,
-    );
+    const added = back(now.tags, before.tags);
+    const removed = back(before.tags, now.tags);
+    const snap: Snapshot = { before: [{ member: before, index: membersRef.current.indexOf(now) }] };
+    const title = `Updated ${nameOf(before)}'s tags`;
+    const restored = `Restored ${nameOf(before)}'s tags`;
+    if (!real) {
+      /* Demo: the saved change, logged the way the backend logs tag events. */
+      const log: ActivityItem[] = [
+        ...added.map(([t]): ActivityItem => ({ id: newId("a"), kind: "tag", title: `Tagged ${t}`, at: today, detail: "By Suhanya" })),
+        ...removed.map(([t]): ActivityItem => ({ id: newId("a"), kind: "tag", title: `Removed tag ${t}`, at: today, detail: "By Suhanya" })),
+      ];
+      update(id, (m) => ({ ...m, activity: [...log, ...m.activity] }));
+      return undoable(title, snap, restored);
+    }
+    /* Real data: the server writes the activity rows; the panel reads them again once it has saved. */
+    void commit(snap, () => saveTagChanges(added, removed)).then((ok) => {
+      if (!ok) return;
+      void fetchDetail(id);
+      undoable(title, snap, restored, undefined, () => saveTagChanges(removed, added));
+    });
   };
   const flushTags = React.useRef(flushTagSession);
   React.useEffect(() => {
@@ -1452,6 +1489,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     [pool],
   );
 
+  const tierOptions = React.useMemo(() => tierValues(pool), [pool]);
   const allTags = lab.longText ? Array.from(new Set([...Object.keys(tagColors), ...pool.flatMap((m) => m.tags)])) : Object.keys(tagColors);
   const openRow = pool.find((m) => m.id === openId) ?? null;
   /* Real data: the panel's activity, note and payments are read when it opens (loadPerson). */
@@ -1493,6 +1531,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   const vocab: Vocabulary = {
     tags: allTags,
     membership: membershipOptions.map((value) => ({ value, label: membershipLabels[value] })),
+    tier: tierOptions,
     interests: intakeOptions.interests,
     ways: intakeOptions.ways,
     location: intakeOptions.location,
@@ -1590,7 +1629,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   const emailTaken = (email: string, except?: string) => members.some((m) => m.id !== except && m.email.toLowerCase() === email.trim().toLowerCase());
   const close = () => setDialog(null);
 
-  function setTags(id: string, tags: string[]) {
+  /** Sets someone's tags on screen. `log` (demo): add the Activity lines now, for changes saved at once (the selection bar). */
+  function setTags(id: string, tags: string[], log = true) {
     tags.forEach((t) => {
       if (!(t in tagColors)) setTagColors((c) => ({ ...c, [t]: undefined }));
     });
@@ -1598,13 +1638,13 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
       const added = tags.filter((t) => !m.tags.includes(t));
       const removed = m.tags.filter((t) => !tags.includes(t));
       /* Real data: the activity comes from the server (read again after the save). */
-      const log = real
+      const lines = real || !log
         ? []
         : [
             ...added.map((t) => ({ id: newId("a"), kind: "tag" as const, title: `Tagged ${t}`, at: today })),
             ...removed.map((t) => ({ id: newId("a"), kind: "tag" as const, title: `Removed tag ${t}`, at: today })),
           ];
-      return { ...m, tags, activity: [...log, ...m.activity] };
+      return { ...m, tags, activity: [...lines, ...m.activity] };
     });
   }
 
@@ -1699,7 +1739,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     const counts = new Map<string, number>(Object.keys(tagColors).map((t) => [t, 0]));
     pool.forEach((m) => m.tags.forEach((t) => counts.set(t, (counts.get(t) ?? 0) + 1)));
     const sortBy = { ...tagColors, ...(orderColors ?? {}) };
-    return [...counts.keys()].sort((a, b) => byColourThenName(a, b, sortBy)).map((name) => ({ name, color: tagColors[name], count: counts.get(name) ?? 0 }));
+    return sortTagNames([...counts.keys()], sortBy).map((name) => ({ name, color: tagColors[name], count: counts.get(name) ?? 0 }));
   }, [pool, tagColors, orderColors]);
 
   const sameTag = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -2161,6 +2201,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
       "Membership",
       membershipOptions.map((v) => ({ value: v, label: membershipLabels[v] })),
     ),
+    tier: checkList("tier", "Tier", fromData(tierOptions)),
     joined: (
       <FilterEditor>
         <JoinedEditor
@@ -2205,6 +2246,13 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   /** How many values an applied filter has: the number in its button's circle. A date rule counts as one. */
   const appliedCount = (key: FilterKey) => (key === "joined" ? 1 : filters[key].length);
 
+
+  /** How many people are on each tier, for the Tier column filter. */
+  const tierCounts = React.useMemo(() => {
+    const out = new Map<string, number>();
+    for (const m of pool) out.set(tierLabel(m), (out.get(tierLabel(m)) ?? 0) + 1);
+    return out;
+  }, [pool]);
 
   /** How many people in the directory have each tag, for the Tags column filter. */
   const tagCounts = React.useMemo(() => {
@@ -2303,7 +2351,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
               /* The same filter as the Tags button above the table: picking tags here sets it, "any of them" by default. */
               filter: {
                 label: "Tag",
-                options: [...allTags].sort((a, b) => byColourThenName(a, b, tagColors)).map((t) => ({ value: t, label: t, count: tagCounts.get(t) ?? 0, display: <Tag color={tagColors[t]}>{t}</Tag> })),
+                options: sortTagNames(allTags, tagColors).map((t) => ({ value: t, label: t, count: tagCounts.get(t) ?? 0, display: <Tag color={tagColors[t]}>{t}</Tag> })),
                 selected: filters.tags,
                 onChange: (tags) => {
                   setFilter("tags", tags);
@@ -2327,6 +2375,20 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
             };
           case "value":
             return { key, header: label, sortKey: key, align: "right", defaultSortDirection: "desc", render: (m) => <Ends>{formatMoney(totalPaid(m))}</Ends> };
+          case "tier":
+            return {
+              key,
+              header: label,
+              sortKey: key,
+              /* The same filter as the Tier button above the table. */
+              filter: {
+                label: "Tier",
+                options: tierOptions.map((t) => ({ value: t, label: t, count: tierCounts.get(t) ?? 0 })),
+                selected: filters.tier,
+                onChange: (tiers) => setFilter("tier", tiers),
+              },
+              render: (m) => <Wrap>{tierLabel(m)}</Wrap>,
+            };
           case "joined":
             return { key, header: label, sortKey: key, defaultSortDirection: "desc", render: (m) => <Ends>{formatDate(m.joinedAt)}</Ends> };
           case "emailed":
@@ -2528,7 +2590,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   const boxBase = React.useRef<Set<string>>(new Set());
   const marqueeBox = useMarquee({
     enabled: !lab.noPermission && !load.loading && !(lab.loadFailed && !retried.list) && !listFailed && rows.length > 0,
-    canStart: (target) => !target.closest("button, a, th, [role='checkbox']"),
+    /* Never from a dialog's or the panel's backdrop: a press there that moved a little ticked rows hidden behind it. */
+    canStart: (target) => !overlayOpen() && !target.closest("button, a, th, [role='checkbox']"),
     onStart: (e) => {
       boxBase.current = e.shiftKey || e.ctrlKey || e.metaKey ? new Set(selected) : new Set();
     },
@@ -2954,15 +3017,10 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
           onSetTags: (tags) => {
             if (!open) return;
             if (tagSession.current && tagSession.current.id !== open.id) flushTagSession();
-            tagSession.current ??= { id: open.id, before: open };
-            const snap = snapshotOf(members, [open.id]);
-            const id = open.id;
-            const add = tags.filter((t) => !open.tags.includes(t)).map((t): [string, string[]] => [t, [id]]);
-            const remove = open.tags.filter((t) => !tags.includes(t)).map((t): [string, string[]] => [t, [id]]);
-            setTags(id, tags);
-            if (real) void commit(snap, () => saveTagChanges(add, remove)).then((ok) => {
-              if (ok) void fetchDetail(id);
-            });
+            /* The list row, not the panel's merged copy: the snapshot Undo puts back. */
+            tagSession.current ??= { id: open.id, before: members.find((m) => m.id === open.id) ?? open };
+            /* On screen at once; saved and logged when the editing session commits (flushTagSession). */
+            setTags(open.id, tags, false);
           },
           onTagsDone: flushTagSession,
           onCopy: copy,
@@ -2974,7 +3032,14 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
           open
           onOpenChange={close}
           emailTaken={(e) => emailTaken(e)}
+          allTags={allTags}
+          tagColors={tagColors}
+          /* Real data: no RPC stores a tier or a manual payment yet (launch-gaps/people.md), so both fields are hidden. */
+          tiers={real ? undefined : demoTiers}
+          payments={!real}
           onSave={(d) => {
+            const newTags = d.tags.filter((t) => !(t in tagColors));
+            if (newTags.length) setTagColors((c) => ({ ...c, ...Object.fromEntries(newTags.map((t) => [t, undefined])) }));
             if (real) {
               close();
               void (async () => {
@@ -2990,7 +3055,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                   email: d.email,
                   joinedAt: today,
                   subscribed: true,
-                  tags: [],
+                  tags: d.tags,
                   payments: [],
                   activity: [],
                   howJoined: "",
@@ -2998,22 +3063,34 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 };
                 setMembers((list) => (list.some((x) => x.id === id) ? list : [m, ...list]));
                 setOpenId(id);
-                undoable(`Added ${nameOf(m)}`, { before: [], created: [id] }, `Removed ${nameOf(m)}`, () => setOpenId((o) => (o === id ? null : o)), () =>
-                  deletePeopleAction([id]),
-                );
+                const undo = () => deletePeopleAction([id]);
+                const opened = () => setOpenId((o) => (o === id ? null : o));
+                if (!d.tags.length) return undoable(`Added ${nameOf(m)}`, { before: [], created: [id] }, `Removed ${nameOf(m)}`, opened, undo);
+                /* The person is added; their tags are a second save. If it fails, the toast says so and the tags come off. */
+                const ok = await commit(null, () => saveTagChanges(d.tags.map((t): [string, string[]] => [t, [id]]), []));
+                if (!ok) update(id, (x) => ({ ...x, tags: [] }));
+                void fetchDetail(id);
+                undoable(`Added ${nameOf(m)}`, { before: [], created: [id] }, `Removed ${nameOf(m)}`, opened, undo);
               })();
               return;
             }
+            const memberId = newId("m");
+            const payment: Payment | undefined = d.amount ? { id: newId("p"), amount: d.amount, date: d.joinedAt, method: d.method, tier: d.tier } : undefined;
             const m: Member = {
-              id: newId("m"),
+              id: memberId,
               firstName: d.firstName,
               lastName: d.lastName,
               email: d.email,
               joinedAt: d.joinedAt,
+              tier: d.tier,
               subscribed: true,
-              tags: [],
-              payments: d.amount ? [{ id: newId("p"), amount: d.amount, date: d.joinedAt, method: d.method }] : [],
-              activity: [{ id: newId("a"), kind: "joined", title: joinedTitle("Added by an admin"), at: d.joinedAt }],
+              tags: d.tags,
+              tagAddedAt: d.tags.length ? Object.fromEntries(d.tags.map((t) => [t, d.joinedAt])) : undefined,
+              payments: payment ? [payment] : [],
+              activity: [
+                ...d.tags.map((t): ActivityItem => ({ id: newId("a"), kind: "tag", title: `Tagged ${t}`, at: d.joinedAt, detail: "By Suhanya" })),
+                { id: newId("a"), kind: "joined", title: joinedTitle("Added by an admin"), at: d.joinedAt },
+              ],
               howJoined: "Added by an admin",
               referrals: [],
             };
@@ -3055,17 +3132,24 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
           open
           onOpenChange={close}
           member={open}
+          /* Recording a payment is demo only (no RPC yet), and so is its tier. */
+          tiers={real ? undefined : demoTiers}
           initial={dialog.payment ? { ...dialog.payment, note: dialog.payment.note ?? "" } : undefined}
           onDelete={() => dialog.payment && setDialog({ kind: "deletePayment", payment: dialog.payment })}
           onSave={(d) => {
             const editing = dialog.payment;
             const snap = snapshotOf(members, [open.id]);
             if (editing) {
-              update(open.id, (m) => ({ ...m, payments: m.payments.map((p) => (p.id === editing.id ? { ...p, amount: d.amount, date: d.date, method: d.method, note: d.note || undefined } : p)) }));
+              update(open.id, (m) => ({
+                ...m,
+                tier: d.tier ?? m.tier,
+                payments: m.payments.map((p) => (p.id === editing.id ? { ...p, amount: d.amount, date: d.date, method: d.method, note: d.note || undefined, tier: d.tier } : p)),
+              }));
               undoable(`Updated ${nameOf(open)}'s payment`, snap, `Restored the ${cad(editing.amount)} payment`);
             } else {
-              const payment: Payment = { id: newId("p"), amount: d.amount, date: d.date, method: d.method, note: d.note || undefined, gift: d.gift || undefined };
-              update(open.id, (m) => ({ ...m, payments: [payment, ...m.payments] }));
+              const payment: Payment = { id: newId("p"), amount: d.amount, date: d.date, method: d.method, note: d.note || undefined, gift: d.gift || undefined, tier: d.tier };
+              /* The payment's tier becomes theirs, so manual payers count under a tier on Payments. */
+              update(open.id, (m) => ({ ...m, tier: d.tier ?? m.tier, payments: [payment, ...m.payments] }));
               undoable(`Recorded ${cad(d.amount)}`, snap, `Removed the ${cad(d.amount)} payment`);
             }
             close();

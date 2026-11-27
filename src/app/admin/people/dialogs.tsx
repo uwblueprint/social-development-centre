@@ -21,7 +21,9 @@ import { Label } from "@/components/ui/Label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/RadioGroup";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
-import { TODAY, fullName, methodLabel, type Member, type PaymentMethod } from "./data";
+import { NO_TIER, TODAY, fullName, methodLabel, parseAmount, type Member, type PaymentMethod, type TagColor, type TierRef } from "./data";
+import { TagPicker } from "./TagPicker";
+import { sortTagNames } from "@/lib/sortTags";
 import { useStateLab } from "@/app/design/_state-lab/useStateLab";
 import {
   BusyButton,
@@ -92,6 +94,14 @@ function PlainRadio({ value, label }: { value: string; label: string }) {
 /* Keeps a dialog the same size while its toggle switches: hidden fields keep their space. */
 const methodOptions = (Object.keys(methodLabel) as PaymentMethod[]).map((k) => ({ value: k, label: methodLabel[k] }));
 
+/** The Tier select's choices: "No tier" first (prospects, people added by hand), then the tiers in their order. */
+const NONE = "none";
+const tierOptions = (tiers: TierRef[]) => [{ value: NONE, label: NO_TIER }, ...tiers.map((t) => ({ value: t.id, label: t.name }))];
+const tierOf = (tiers: TierRef[], id: string): TierRef | undefined => {
+  const t = tiers.find((x) => x.id === id);
+  return t ? { id: t.id, name: t.name } : undefined;
+};
+
 const validEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.trim());
 
 interface DialogBase {
@@ -153,6 +163,8 @@ export interface PaymentDraft {
   note: string;
   /** A gifted membership, paid into the pot for free memberships. */
   gift?: boolean;
+  /** The tier it pays for; it becomes their tier too. */
+  tier?: TierRef;
 }
 
 export function PaymentDialog({
@@ -160,11 +172,14 @@ export function PaymentDialog({
   onOpenChange,
   member,
   initial,
+  tiers,
   onSave,
   onDelete,
 }: DialogBase & {
   member: Member;
   initial?: PaymentDraft;
+  /** The tiers to pick from. Left out where storing a payment's tier has no backend: the field is hidden. */
+  tiers?: TierRef[];
   onSave: (draft: PaymentDraft) => void;
   onDelete?: () => void;
 }) {
@@ -174,6 +189,7 @@ export function PaymentDialog({
   const [method, setMethod] = React.useState<PaymentMethod>(initial?.method ?? "etransfer");
   const [note, setNote] = React.useState(initial?.note ?? "");
   const [forWhom, setForWhom] = React.useState<"own" | "gift">("own");
+  const [tierId, setTierId] = React.useState((initial ? initial.tier?.id : member.tier?.id) ?? NONE);
   const [errors, setErrors] = React.useState<{ amount?: string; date?: string }>({});
   const lab = useStateLab({ notApplicable: [...DIALOG_NOT_APPLICABLE, ...NO_ITEMS, ...(editing ? [] : NO_CONFLICT)] });
   const sub = useSubmit(
@@ -198,12 +214,15 @@ export function PaymentDialog({
             e.preventDefault();
             if (sub.busy) return;
             const next: typeof errors = {};
-            if (!(Number(amount) > 0)) next.amount = "Enter an amount, for example 25";
+            const paid = parseAmount(amount);
+            if (paid === null) next.amount = "Enter an amount, for example 25";
             if (!date || date > TODAY) next.date = "Choose today or an earlier date";
             if (!Object.keys(next).length && lab.validationError) next.amount = "We couldn't accept this amount. Check it and try again.";
             setErrors(next);
             if (Object.keys(next).length) return;
-            sub.run(() => onSave({ amount: Number(amount), date, method, note: note.trim(), gift: forWhom === "gift" }));
+            sub.run(() =>
+              onSave({ amount: paid as number, date, method, note: note.trim(), gift: forWhom === "gift", tier: tiers ? tierOf(tiers, tierId) : undefined }),
+            );
           }}
         >
           <Lock disabled={sub.busy}>
@@ -215,6 +234,11 @@ export function PaymentDialog({
               {(props) => <DatePicker {...props} value={date} max={TODAY} onValueChange={setDate} />}
             </Field>
           </Row>
+          {tiers && (
+            <Field label="Tier">
+              {(props) => <Select {...props} options={tierOptions(tiers)} value={tierId} onValueChange={setTierId} />}
+            </Field>
+          )}
           <Stack>
             <Label id="payment-method">Method</Label>
             <Radios value={method} onValueChange={(v) => setMethod(v as PaymentMethod)} aria-labelledby="payment-method">
@@ -320,6 +344,9 @@ export function EditDetailsDialog({
 }
 
 export interface NewMemberDraft extends PersonDraft {
+  tags: string[];
+  /** Blank for a prospect or anyone without one. */
+  tier?: TierRef;
   /** A first payment to record, if there is one. */
   amount?: number;
   method: PaymentMethod;
@@ -327,16 +354,32 @@ export interface NewMemberDraft extends PersonDraft {
   joinEmails: boolean;
 }
 
+/**
+ * Add person: name, email, tags and, where there's a backend for them, a tier and a first payment. Everything but the
+ * first name and email is optional, so prospects can be added too. People added here join today and get the join emails.
+ */
 export function AddMemberDialog({
   open,
   onOpenChange,
   emailTaken,
+  allTags,
+  tagColors,
+  tiers,
+  payments = false,
   onSave,
-  title = "Add person",
-  submit = "Add person",
-}: DialogBase & { emailTaken: (email: string) => boolean; onSave: (draft: NewMemberDraft) => void; title?: string; submit?: string }) {
-  const gift = title !== "Add person";
-  const [d, setD] = React.useState({ firstName: "", lastName: "", email: "", amount: gift ? "25" : "" });
+}: DialogBase & {
+  emailTaken: (email: string) => boolean;
+  allTags: string[];
+  tagColors: Record<string, TagColor>;
+  /** The tiers to pick from. Left out where storing a tier has no backend: the field is hidden. */
+  tiers?: TierRef[];
+  /** Show the first payment (amount and how it was paid). Off where recording a payment has no backend. */
+  payments?: boolean;
+  onSave: (draft: NewMemberDraft) => void;
+}) {
+  const [d, setD] = React.useState({ firstName: "", lastName: "", email: "", amount: "" });
+  const [tags, setTags] = React.useState<string[]>([]);
+  const [tierId, setTierId] = React.useState(NONE);
   const [method, setMethod] = React.useState<PaymentMethod>("etransfer");
   // People added here join today (PM, 24 Nov: no join date field).
   const joinedAt = TODAY;
@@ -344,18 +387,26 @@ export function AddMemberDialog({
   const joinEmails = true;
   const [errors, setErrors] = React.useState<{ firstName?: string; email?: string; amount?: string }>({});
   const set = (k: keyof typeof d) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: e.target.value });
-  // Only a gift takes a payment here (PM, 24 Nov: Add person has no First payment or Paid by).
-  const paid = gift;
+  /*
+   * Once saved, the person's panel opens, so focus must not go back to Add person: Radix returns it a tick after the dialog
+   * unmounts, by then outside the open panel, which scrolled the page under the panel and fought the panel's focus trap.
+   */
+  const saved = React.useRef(false);
   const lab = useStateLab({
     notApplicable: [...DIALOG_NOT_APPLICABLE, ...NO_ITEMS, ...NO_CONFLICT],
     actions: [{ id: "duplicate-email", label: "Email already in use", description: "The server says this person is already in the directory." }],
   });
   const sub = useSubmit(lab);
   useWhenOn(lab.longText, () => setD((cur) => ({ ...cur, firstName: LONG_NAME, lastName: LONG_NAME, email: LONG_EMAIL })));
+  const tagOptions = React.useMemo(() => sortTagNames(allTags, tagColors), [allTags, tagColors]);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogTitle>{title}</DialogTitle>
+      <DialogContent
+        onCloseAutoFocus={(event) => {
+          if (saved.current) event.preventDefault();
+        }}
+      >
+        <DialogTitle>Add person</DialogTitle>
         <Form
           onSubmit={(e) => {
             e.preventDefault();
@@ -365,41 +416,64 @@ export function AddMemberDialog({
             if (!validEmail(d.email)) next.email = "Enter an email like name@example.com";
             else if (emailTaken(d.email) || lab.is("duplicate-email")) next.email = "This person is already added";
             else if (lab.validationError) next.email = "We couldn't accept this email. Check it and try again.";
-            if (paid && !(Number(d.amount) > 0)) next.amount = "Enter an amount, for example 25";
+            /* Blank is fine: not everyone added has paid. */
+            const amount = payments && d.amount.trim() ? parseAmount(d.amount) : undefined;
+            if (amount === null) next.amount = "Enter an amount, for example 25";
             setErrors(next);
             if (Object.keys(next).length) return;
-            sub.run(() =>
+            sub.run(() => {
+              saved.current = true;
               onSave({
-              firstName: d.firstName.trim(),
-              lastName: d.lastName.trim(),
-              email: d.email.trim(),
-              amount: paid ? Number(d.amount) : undefined,
-              method,
-              joinedAt,
-              joinEmails,
-              }),
-            );
+                firstName: d.firstName.trim(),
+                lastName: d.lastName.trim(),
+                email: d.email.trim(),
+                tags,
+                tier: tiers ? tierOf(tiers, tierId) : undefined,
+                amount: amount ?? undefined,
+                method,
+                joinedAt,
+                joinEmails,
+              });
+            });
           }}
         >
           <Lock disabled={sub.busy}>
-          <Row>
-            <Field label="First name" error={errors.firstName}>{(props) => <Input {...props} value={d.firstName} onChange={set("firstName")} />}</Field>
-            <Field label="Last name">{(props) => <Input {...props} value={d.lastName} onChange={set("lastName")} />}</Field>
-          </Row>
-          <Field label="Email" error={errors.email}>{(props) => <Input {...props} type="email" value={d.email} onChange={set("email")} />}</Field>
-          {gift && (
             <Row>
-              <Field label="Amount" error={errors.amount}>
-                {(props) => <Input {...props} inputMode="decimal" value={d.amount} onChange={set("amount")} />}
-              </Field>
-              <Field label="Paid by">
-                {(props) => <Select {...props} options={methodOptions} value={method} onValueChange={(v) => setMethod(v as PaymentMethod)} />}
-              </Field>
+              <Field label="First name" error={errors.firstName}>{(props) => <Input {...props} value={d.firstName} onChange={set("firstName")} />}</Field>
+              <Field label="Last name">{(props) => <Input {...props} value={d.lastName} onChange={set("lastName")} />}</Field>
             </Row>
-          )}
+            <Field label="Email" error={errors.email}>{(props) => <Input {...props} type="email" value={d.email} onChange={set("email")} />}</Field>
+            <Field label="Tags">
+              {(props) => (
+                <TagPicker
+                  id={props.id}
+                  aria-describedby={props["aria-describedby"]}
+                  value={tags}
+                  options={tagOptions}
+                  colors={tagColors}
+                  onValueChange={setTags}
+                  createLabel={(q) => `Create “${q}”`}
+                />
+              )}
+            </Field>
+            {tiers && (
+              <Field label="Tier">
+                {(props) => <Select {...props} options={tierOptions(tiers)} value={tierId} onValueChange={setTierId} />}
+              </Field>
+            )}
+            {payments && (
+              <Row>
+                <Field label="First payment" error={errors.amount}>
+                  {(props) => <Input {...props} inputMode="decimal" value={d.amount} onChange={set("amount")} />}
+                </Field>
+                <Field label="Paid by">
+                  {(props) => <Select {...props} options={methodOptions} value={method} onValueChange={(v) => setMethod(v as PaymentMethod)} />}
+                </Field>
+              </Row>
+            )}
           </Lock>
           <SubmitNote submit={sub} />
-          <SubmitActions submit={submit} icon={Plus} state={sub} />
+          <SubmitActions submit="Add person" icon={Plus} state={sub} />
         </Form>
       </DialogContent>
     </Dialog>

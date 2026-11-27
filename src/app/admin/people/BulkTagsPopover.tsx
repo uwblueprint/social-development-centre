@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
 import { SearchField } from "@/components/ui/SearchField";
 import { Tag } from "@/components/ui/Tag";
+import { sortTagNames } from "@/lib/sortTags";
 import type { Member, TagColor } from "./data";
 import { SubmitNote, useSubmit } from "./DialogStates";
 import { Skeleton, VisuallyHidden } from "./SheetStates";
@@ -145,7 +146,8 @@ export function BulkTagsPopover({
 
   const name = query.trim();
   const needle = name.toLowerCase();
-  const shown = allTags.filter((t) => t.toLowerCase().includes(needle));
+  /* Every tag list in People has one order: by colour, then A to Z. */
+  const shown = sortTagNames(allTags, tagColors).filter((t) => t.toLowerCase().includes(needle));
   const canCreate = Boolean(name) && !allTags.some((t) => t.toLowerCase() === needle);
 
   const stateOf = (tag: string): boolean | "indeterminate" => {

@@ -228,7 +228,7 @@ export function renewalReminderMail(first: string, amount: string, date: string)
   return {
     template: "renewal-reminder",
     title: `Your membership renews on ${date}`,
-    body: `Hi ${first},\n\nA quick note that your SDC membership will renew on ${date} for ${amount}. You don't need to do anything.\n\nIf you'd like to change your amount or pause for a year, just reply to this email.\n\nThe SDC team`,
+    body: `Hi ${first},\n\nA quick note that your SDC membership will renew on ${date} for ${amount}. You don't need to do anything.\n\nIf you'd like to change your amount, just reply to this email.\n\nThe SDC team`,
   };
 }
 

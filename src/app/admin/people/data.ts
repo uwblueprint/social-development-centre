@@ -42,6 +42,30 @@ import {
 /** How someone first joined: only the demo generator uses it, to decide who pays. */
 type MembershipKind = "paid" | "complimentary" | "sponsored";
 export type PaymentMethod = "etransfer" | "cash" | "online";
+
+/** A membership tier: what someone pays for. Real data reads it from `memberships.tier_id` → `tiers`. */
+export interface TierRef {
+  id: string;
+  name: string;
+}
+
+/** What People shows for someone without a tier (added by hand, a prospect). */
+export const NO_TIER = "No tier";
+
+/** Their tier's name, or "No tier". */
+export const tierLabel = (m: Pick<Member, "tier">) => m.tier?.name ?? NO_TIER;
+
+/**
+ * An amount as typed: "$25", "25.00", "1,200" or " 25 ". Strips the dollar sign, commas and spaces (a client typed "$25"
+ * and it was refused). Null when what's left isn't a positive amount with at most two decimals.
+ */
+export function parseAmount(text: string): number | null {
+  const plain = text.replace(/[$,\s]/g, "");
+  if (!/^\d+(\.\d{1,2})?$|^\.\d{1,2}$/.test(plain)) return null;
+  const n = Number(plain);
+  return n > 0 ? n : null;
+}
+
 /** The kit's tag colours; `undefined` is the neutral grey tag. */
 export type TagColor = KitTagColor | undefined;
 
@@ -65,9 +89,12 @@ export interface Payment {
    * memberships for people from SDC's programs, never to a named person.
    */
   gift?: boolean;
+  /** The tier a recorded payment was for, so Payments counts it under that tier. */
+  tier?: TierRef;
 }
 
-export type ActivityKind = "email" | "referral" | "event" | "joined" | "tag" | "cancelled" | "status";
+/** Only what SDC's records hold: joins, emails, referrals, tags, unsubscribes and cancels. Payments, notes and survey answers have their own rows. */
+export type ActivityKind = "email" | "referral" | "joined" | "tag" | "cancelled" | "status";
 
 export interface ActivityItem {
   id: string;
@@ -90,6 +117,8 @@ export interface Member {
   joinedAt: string;
   /** Set when they cancelled: they leave the members list but stay findable. */
   cancelledAt?: string;
+  /** Their membership tier; none for people added by hand without one (prospects). */
+  tier?: TierRef;
   /** False once they unsubscribe from member emails. They are still a member. */
   subscribed: boolean;
   /** In the order an admin put them (drag in the panel): the list shows the first two. New tags go last. */
@@ -191,6 +220,20 @@ export function joinedTitle(howJoined: string): string {
   return `Joined via ${howJoined}`;
 }
 
+
+/** The demo's tiers: the same names, ids and costs as the Payments demo (src/app/admin/payments/data.ts). */
+export const demoTiers: (TierRef & { price: number })[] = [
+  { id: "friend", name: "Friend", price: 5 },
+  { id: "supporter", name: "Supporter", price: 10 },
+  { id: "sustainer", name: "Sustainer", price: 25 },
+  { id: "champion", name: "Champion", price: 50 },
+];
+
+/** A demo payer's tier, from what they pay a year. */
+function demoTierFor(amount: number): TierRef {
+  const t = amount >= 50 ? demoTiers[3] : amount >= 25 ? demoTiers[2] : amount >= 10 ? demoTiers[1] : demoTiers[0];
+  return { id: t.id, name: t.name };
+}
 
 /* ---------- demo members ----------
  * Everything below runs once at module load. A seeded generator (no Math.random) makes the same ~220 people on the server and in the
@@ -306,7 +349,7 @@ interface Spec {
   mutedAt?: string;
   /** 0 to 1: how many of the monthly updates and invitations they were sent. */
   density?: number;
-  /** 0 to 1: how often they come to events. */
+  /** 0 to 1: how often they came to events. Attendance isn't recorded, so the demo doesn't use it. */
   engage?: number;
   /** Personal notes from Suhanya. */
   personal?: number;
@@ -332,8 +375,6 @@ function build(s: Spec): Member {
   const endsAt = periods[periods.length - 1].end;
   const cancelled = endsAt < TODAY;
   const density = s.density ?? 0.8;
-  const engage = s.engage ?? 0.25;
-  const volunteer = Boolean(s.tags && "Volunteer" in s.tags);
   const canMail = (d: string) => !s.mutedAt || d < s.mutedAt;
 
   const items: ActivityItem[] = [];
@@ -360,21 +401,20 @@ function build(s: Spec): Member {
       mail(welcomeMail(first, int(0, 2)), p.start);
       add("joined", joinedTitle(s.howJoined ?? "Website"), p.start);
     } else {
-      add("status", "Rejoined SDC", p.start);
+      /* Rejoining is joining again: the backend records another join, not a separate kind of event. */
+      add("joined", joinedTitle("Website"), p.start);
       mail(welcomeBackMail(first), p.start);
     }
 
     if (paying) {
       anniversaries(p.start, p.end).forEach((d, k) => {
         const amount = amounts[Math.min(yearIndex, amounts.length - 1)];
-        const prev = amounts[Math.min(Math.max(yearIndex - 1, 0), amounts.length - 1)];
         payments.push({ id: nid("p"), amount, date: d, method: yearIndex === 0 && s.firstMethod ? s.firstMethod : "online" });
         mail(receiptMail(first, formatMoney(amount), formatDate(d), int(0, 1)), d, { drop: k > 0 });
         if (k > 0) {
           mail(thanksMail(first, k, int(0, 2)), d, { drop: true });
           const before = addDays(d, -14);
           if (before > p.start) mail(renewalReminderMail(first, formatMoney(amount), formatDate(d)), before, { drop: true });
-          if (yearIndex > 0 && amount !== prev) add("status", `Changed to ${formatMoney(amount)} a year`, d);
         }
         yearIndex++;
       });
@@ -407,10 +447,8 @@ function build(s: Spec): Member {
       if (invited) mail(inviteMail(first, e, when, int(0, 2)), inviteAt, { drop: true });
       if (invited && chance(0.5)) mail(eventReminderMail(first, e, when, int(0, 3)), addDays(e.date, -1), { drop: true });
       const askAt = addDays(e.date, -21);
+      /* Invitations only: SDC doesn't record who came to an event, so there is no "attended" activity (client, 27 Nov). */
       if (e.ask && askAt > p.start && canMail(askAt) && chance(density * 0.45)) mail(volunteerAskMail(first, e, when, int(0, 1)), askAt, { drop: true });
-      if (via || chance(engage * (volunteer ? 0.8 : 0.5))) {
-        add("event", `Attended ${e.name}`, e.date, { detail: e.place === "online" ? "Online" : e.place[0].toUpperCase() + e.place.slice(1), drop: !via });
-      }
     }
 
     if (ended && p.end <= TODAY) {
@@ -440,6 +478,7 @@ function build(s: Spec): Member {
     email: s.email ?? `${first}.${s.last}`.toLowerCase().replace(/[^a-z.]/g, "") + "@example.com",
     joinedAt,
     cancelledAt: cancelled ? endsAt : undefined,
+    tier: paying && payments.length ? demoTierFor(amounts[amounts.length - 1]) : undefined,
     subscribed: !s.mutedAt,
     tags: Object.keys(s.tags ?? {}),
     tagAddedAt: Object.keys(tagAddedAt).length ? tagAddedAt : undefined,

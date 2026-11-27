@@ -136,6 +136,8 @@ export interface DirectoryPerson {
   tags: { id: string; name: string; addedAt: string }[];
   /** The referrer's name, or their email when there's no name. */
   referredBy: string | null;
+  /** Their membership tier (`memberships.tier_id`), deleted tiers included; null when they have none. */
+  tier: { id: string; name: string } | null;
 }
 
 /** A payment matched to a person (PayPal). */

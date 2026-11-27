@@ -58,6 +58,7 @@ export function toMembers(people: DirectoryPerson[], payments: PersonPayment[]):
     howJoined: "",
     referredBy: p.referredBy ?? undefined,
     referrals: [],
+    tier: p.tier ?? undefined,
   }));
 }
 

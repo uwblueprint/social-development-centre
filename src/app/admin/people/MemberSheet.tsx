@@ -19,7 +19,6 @@ import * as React from "react";
 import { keyframes, styled } from "next-yak";
 import {
   Banknote,
-  CalendarCheck,
   ChevronDown,
   CircleCheck,
   Clock,
@@ -56,6 +55,7 @@ import {
   giftsGiven,
   methodLabel,
   plural,
+  tierLabel,
   TODAY,
   totalPaid,
   type ActivityKind,
@@ -65,6 +65,7 @@ import {
 } from "./data";
 import { inOwnWidget, isTyping, plain } from "./listKeys";
 import { DEMO_DATA } from "@/lib/demoData";
+import { sortTagNames } from "@/lib/sortTags";
 import {
   SLOW_SEARCH_FOR,
   SAVING_FOR,
@@ -515,12 +516,11 @@ const TimelineItem = styled.li`
 `;
 
 /* Colour per kind of thing, in every view. Payments are gold (the warning palette's amber). */
-type Tone = "email" | "referral" | "event" | "danger" | "payment";
+type Tone = "email" | "referral" | "danger" | "payment";
 
 const TONE_COLOR: Record<Tone, string> = {
   email: "category-1",
   referral: "category-2",
-  event: "category-5",
   danger: "danger",
   payment: "warning",
 };
@@ -685,7 +685,6 @@ interface Row {
 const ICONS: Record<Row["kind"], LucideIcon> = {
   email: Mail,
   referral: UserPlus,
-  event: CalendarCheck,
   joined: User,
   tag: TagIcon,
   cancelled: Clock,
@@ -693,7 +692,7 @@ const ICONS: Record<Row["kind"], LucideIcon> = {
   payment: Banknote,
 };
 
-const TONES: Partial<Record<Row["kind"], Tone>> = { email: "email", referral: "referral", event: "event", cancelled: "danger", payment: "payment" };
+const TONES: Partial<Record<Row["kind"], Tone>> = { email: "email", referral: "referral", cancelled: "danger", payment: "payment" };
 
 function SectionHeader({
   title,
@@ -1058,8 +1057,9 @@ function MemberPanel({
                 <Muted>No email</Muted>
               )}
             </Email>
+            {/* Their tier sits with what they've paid: "No tier" for people added without one. */}
             <HeaderValue>
-              <span>{formatMoney(totalPaid(m))}</span> lifetime contribution
+              <span>{formatMoney(totalPaid(m))}</span> lifetime contribution · <span>{tierLabel(m)}</span>
             </HeaderValue>
           </>
         )}
@@ -1229,6 +1229,7 @@ function TagsRow({
   lab: SheetLab;
 }) {
   const [editing, setEditing] = React.useState(false);
+  const tagOptions = React.useMemo(() => sortTagNames(allTags, tagColors), [allTags, tagColors]);
   /* The tags as they were when editing started, so Escape can put them back. */
   const [before, setBefore] = React.useState<string[]>([]);
   const [draft, setDraft] = React.useState<string[] | null>(null);
@@ -1317,7 +1318,7 @@ function TagsRow({
               reorderable={DEMO_DATA}
               aria-label="Add a tag"
               value={shown}
-              options={allTags}
+              options={tagOptions}
               colors={tagColors}
               onValueChange={(tags) => {
                 if (!pending) attempt(tags);
@@ -1524,7 +1525,7 @@ const RECENT_MONTHS = 12;
 const joined = (r: Row) => (r.kind === "joined" ? 1 : 0);
 const newestFirst = (a: Row, b: Row) => (a.at < b.at ? 1 : a.at > b.at ? -1 : joined(a) - joined(b));
 
-/** The member's payments as timeline rows, newest first: amount, then method, whether it was a gifted membership, and its note. */
+/** The member's payments as timeline rows, newest first: amount, then method, its tier, whether it was a gifted membership, and its note. */
 function paymentRows(m: Member): Row[] {
   return m.payments
     .map(
@@ -1533,7 +1534,7 @@ function paymentRows(m: Member): Row[] {
         kind: "payment",
         title: `Paid ${formatMoney(p.amount)}`,
         at: p.date,
-        detail: [methodLabel[p.method], p.gift ? "Gifted membership" : "", p.note ?? ""].filter(Boolean).join(" · "),
+        detail: [methodLabel[p.method], p.tier?.name ?? "", p.gift ? "Gifted membership" : "", p.note ?? ""].filter(Boolean).join(" · "),
         payment: p,
       }),
     )

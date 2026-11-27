@@ -14,6 +14,10 @@ its own error with Try again and the other still works):
   - Lifetime contribution = sum of `payments.amount_cents` where `kind = 'payment'` (`listPayments()`).
   - Referred by = `referrals.referrer_id` → `people.full_name` (or email) where `referred_id` is them.
   - Tags show in the order they were added (`member_tags.added_at`); see "Tag order" below.
+  - Tier = `memberships.tier_id` → `tiers` (id, name), deleted tiers included, so someone keeps showing the tier they
+    chose. People without one show "No tier" (people added by hand, prospects). It's an optional column (sortable,
+    with a column filter), a Tier filter button (`?tier=Gold,No%20tier`, also `tier:` in the search box), in the
+    person panel's header next to the lifetime contribution, and always in the spreadsheet download.
 - `listDirectoryTags()`: `tags` (id, name, colour). Falls back to no colours where `tags.color` doesn't exist
   (sdc-dev today).
 - Person panel, on open: `loadPerson(id)` action → `getMember(id)` (member_timeline, member_email_history,
@@ -23,7 +27,12 @@ its own error with Try again and the other still works):
 **Writes** (`src/features/members/actions.ts`, all `ActionState`; the screen updates at once and puts the change
 back with an error toast if the save fails):
 - Add person: `addPerson(first, last, email)` → `add_member` (join emails on), then looks up the new id to open
-  their panel. Undo → `deletePeople([id])`.
+  their panel. Tags picked in the dialog are then saved like any tagging (`create_tag` for new ones, `tag_members`);
+  if that step fails, the person stays added, the tags come off and the failed-save toast shows. Undo →
+  `deletePeople([id])`. The dialog's Tier and First payment fields are hidden with real data (see "Needs backend").
+- Tags in the panel are one editing session: nothing is saved or logged until it ends (Save tags, Escape, closing
+  the panel or stepping to someone else). Then only the net change is sent (`tag_members` / `untag_members`), so a
+  tag added and removed again before saving never reaches the database or Activity. One Undo covers the session.
 - Tags on one person, on many (selection bar), creating a tag while tagging: `createTag` → `create_tag`,
   `tagMembers` → `tag_members`, `untagMembers` → `untag_members`. Undo calls the reverse.
 - Tag manager: rename (`renameTag` → `rename_tag`, Undo renames back), colour (`setTagColor` → `set_tag_color`),
@@ -93,10 +102,39 @@ Hidden when `DEMO_DATA` is off. The UI is ready in the files named.
 - **Edit person** (pencil in the panel): first name, last name, email, address. Needs
   `update_person(p_person_id uuid, p_first_name text, p_last_name text, p_email text) returns text`
   (`updated` / `email_taken`), admins only; and `people.address` if address stays. UI: `EditDetailsDialog`.
-- **Record, edit and delete payments** (Payments tab). Needs manual payments (cash, cheque, e-transfer):
-  `record_payment(p_person_id, p_amount_cents, p_paid_on date, p_method text, p_note text, p_gift boolean)`,
-  `update_payment(...)`, `delete_payment(p_id)`, and `method`, `note`, `gift` on `payments`. Today every payment
-  shows as "Online" (PayPal). UI: `PaymentDialog`, `MemberTabs` in `MemberSheet.tsx`.
+- **Record, edit and delete payments, with a tier** (Payments tab; client meeting 27 Nov: a manual payment must count
+  under a tier on Payments, so cash and e-transfer payers aren't "floating"). Hidden with real data; today every
+  payment shows as "Online" (PayPal). UI: `PaymentDialog` in `dialogs.tsx` (Amount, Date, Tier, Method, This pays
+  for, Note), `MemberTabs` in `MemberSheet.tsx`. Amounts are typed as "$25", "25.00" or "1,200": the screen strips
+  `$`, commas and spaces (`parseAmount` in `data.ts`) and sends cents.
+  - Columns on `payments`: `method text check (method in ('online','cash','etransfer'))` (PayPal rows `online`),
+    `note text`, `gift boolean not null default false`, `tier_id uuid references tiers(id)` (the same column
+    payments.md asks for), `recorded_by uuid references people(id)`.
+  - `record_manual_payment(p_person_id uuid, p_amount_cents integer, p_paid_on date, p_method text, p_tier_id uuid,
+    p_note text, p_gift boolean default false) returns uuid` (the new payment's id). Admins only (`is_admin()`,
+    security definer, 42501 otherwise). `p_method` is `cash` or `etransfer`; `p_amount_cents > 0`; `p_paid_on` not
+    after today in America/Toronto; `p_tier_id` may be null (no tier). Inserts `kind = 'payment'`, `currency =
+    'CAD'`, `paid_at = p_paid_on` at noon America/Toronto, `fee_cents = 0`, `recorded_by = current_person_id()`.
+    When `p_tier_id` is set and not a gift, also sets `memberships.tier_id` (and `tier_chosen_at`) and adds a
+    `tier_chosen` member event, so People's Tier column and Payments' per-tier views both count them.
+  - `update_payment(p_payment_id uuid, p_amount_cents integer, p_paid_on date, p_method text, p_tier_id uuid,
+    p_note text) returns text` (`updated` / `not_found` / `not_manual`: PayPal rows can't be edited).
+  - `delete_payment(p_payment_id uuid) returns text` (`deleted` / `not_found` / `not_manual`).
+  - Wiring once they exist: load the offered tiers in `page.tsx` (`listTiers()` in `src/features/tiers/queries.ts`)
+    into `PeopleInitial`, pass them as `tiers` to `PaymentDialog` instead of `real ? undefined : demoTiers` in
+    `MemberDirectory.tsx`, and show Record payment (`onRecordPayment: real ? undefined : ...`).
+- **Add person: tier and first payment.** The dialog takes a tier (optional; blank = "No tier", e.g. a prospect)
+  and a first payment (optional amount and how it was paid). An amount adds a payment to their Activity. Hidden
+  with real data (`tiers={real ? undefined : demoTiers}` and `payments={!real}` on `AddMemberDialog` in
+  `MemberDirectory.tsx`). Needs:
+  - `set_member_tier(p_person_id uuid, p_tier_id uuid) returns text` (`updated` / `not_member` / `unavailable` for a
+    deleted or unknown tier; null clears it). Admins only. Sets `memberships.tier_id`, `tier_chosen_at = now()` and
+    adds a `tier_chosen` member event (with `tier_name`). `choose_tier` is the member's own and refuses a second
+    choice, so admins need this one.
+  - `record_manual_payment` above for the first payment (dated the day they're added).
+  - Then `addPerson` calls `add_member`, `set_member_tier` when a tier is chosen, `record_manual_payment` when an
+    amount is entered, and the tags, in that order. Better: one `add_member` that takes `p_tier_id` and
+    `p_first_payment_cents` / `p_method`, so a half-added person can't happen.
 - **Intake form** (panel tab, and the Interests, Ways to help, Location and Availability filters, Location column).
   `intake_submissions` has no `person_id` and no admin read policy. Needs `intake_submissions.person_id` (matched
   by email on submit or join) and an admin `select` policy, returning `answers` per person. UI: `IntakeAnswers`,
@@ -111,7 +149,8 @@ Hidden when `DEMO_DATA` is off. The UI is ready in the files named.
 - **Tag order** (drag in the panel). Needs `member_tags.position` and `set_member_tag_order(p_person_id,
   p_tag_ids uuid[])`. Dragging is off with real data; tags show in the order they were added.
 - **Who changed the note.** The note tooltip shows who wrote it first, not who last edited it.
-- **Gifted memberships** ("Includes $X for gifted memberships"). Not stored.
+- **Gifted memberships** ("Includes $X for gifted memberships", a dollar amount, never a count). Not stored:
+  `payments.gift` above.
 
 ## Wiring to check
 
@@ -140,6 +179,9 @@ Hidden when `DEMO_DATA` is off. The UI is ready in the files named.
   Activity.
 
 ## Copy to confirm
+
+- Tier: "No tier" for people without one (column, filter, panel header, spreadsheet); "Tier" as the column, filter
+  and field label. Add person's payment field: "First payment", with "Paid by" (the label the old gift dialog used).
 
 - Activity lines for things the design didn't word, taken from the old built screen: "Joined" (with "Referred by
   X"), "Referred X", "Resubscribed", "An email bounced", "Email address fixed", unsubscribe detail ("From an
