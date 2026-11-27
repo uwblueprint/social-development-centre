@@ -1,13 +1,15 @@
 "use client";
 
+import * as React from "react";
 import { styled } from "next-yak";
-import { Circle, CircleCheck, LogOut, Square, SquareCheck } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Accordion";
 import { Badge } from "@/components/ui/Badge";
 import { Icon } from "@/components/ui/Icon";
 import { OTHER_CHOICE_ID as OTHER } from "../model";
-import type { Answer, Question, ResponseDetail, ResponseSummary } from "../model";
+import type { Answer, AnswerValue, Question, ResponseDetail, ResponseSummary } from "../model";
 import { VisuallyHidden } from "./charts";
+import { QuestionInput, toDraft } from "./QuestionInput";
 import { inviteText, isFinished, shortDay, statusText } from "./responseText";
 
 /*
@@ -16,12 +18,12 @@ import { inviteText, isFinished, shortDay, statusText } from "./responseText";
  * - Top: a strip with one segment per question (filled answered, outlined skipped, outlined with an end cap where
  *   they left, faint with an underline not reached),
  *   the count in words beside it, and small labelled facts (how long it took, where it came from, the version).
- * - Each question: its number in a gutter (matching the strip), the question in muted text, then the answer
- *   drawn for its type. Choice questions show every option with theirs ticked and the rest muted, so the answer
- *   sits among what they could have picked. Ranking shows their order as rank chips, then what they left
- *   unranked. Their own words sit in a quiet block. Skipped and "Stopped here" are badges, never answer text.
- * - Question and answer share one size; weight and colour carry the hierarchy. Choice labels come from the
- *   answer, so relabelling a choice later never rewrites what they saw.
+ * - Each question, like a filled-in form (Google Forms' individual response): its own block with its number in a
+ *   gutter (matching the strip) and its title, then the answer in the public survey's own control, read-only.
+ *   Choice questions show every option as the person saw them, theirs checked. A ranking shows their order, then
+ *   what they left unranked as text. Their own words are text in a quiet block. Skipped and "Stopped here" are
+ *   badges, never answer text.
+ * - Choice labels come from the answer, so relabelling a choice later never rewrites what they saw.
  */
 
 /* ---------- Summary ---------- */
@@ -117,7 +119,7 @@ const Pairs = styled.ol`
     display: grid;
     grid-template-columns: var(--space-5) minmax(0, 1fr);
     column-gap: var(--space-2);
-    padding: var(--space-4) 0;
+    padding: var(--space-5) 0;
     border-bottom: 1px solid var(--color-border);
   }
   & > li:last-child {
@@ -127,7 +129,7 @@ const Pairs = styled.ol`
 `;
 
 const QuestionNumber = styled.span`
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
   line-height: var(--leading-body);
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
@@ -137,9 +139,9 @@ const Body = styled.div`
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-2);
+  gap: var(--space-3);
   min-width: 0;
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
   line-height: var(--leading-body);
   overflow-wrap: anywhere;
 
@@ -155,6 +157,15 @@ const Prompt = styled.p`
   color: var(--color-text-muted);
 `;
 
+/* The question's title, as the survey shows it above its control. */
+const QuestionTitle = styled.p`
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+`;
+
 /* Their own words: a quiet block, line breaks kept. */
 const OwnWords = styled.p`
   align-self: stretch;
@@ -166,72 +177,27 @@ const OwnWords = styled.p`
   white-space: pre-wrap;
 `;
 
-const Options = styled.ul`
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/*
+ * The public survey's own controls, frozen: `inert` takes them out of the tab order and pointer, so nothing looks
+ * or acts clickable (no hover lift, no drag). Inert content is also hidden from screen readers, so each answer
+ * carries a visually hidden text version beside it. The ranking's drag handle and arrows are hidden here (the
+ * order is the answer, not something to change), and the cards don't replay their entrance on every open.
+ */
+const Frozen = styled.div`
+  align-self: stretch;
 
-  & > li {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-2);
-    color: var(--color-text-muted);
+  && * {
+    animation: none;
   }
-  & > li[data-picked] {
-    color: var(--color-text);
-    font-weight: var(--weight-medium);
+  && ol > li {
+    grid-template-columns: minmax(0, 1fr);
   }
-  /* The glyph is one line tall, so it centres on the first line of a wrapping option. */
-  & > li > svg {
-    flex: none;
-    height: 1lh;
-    color: var(--color-border-strong);
+  && ol > li > :not(:nth-child(2)) {
+    display: none;
   }
-  & > li[data-picked] > svg {
-    color: var(--color-primary);
-  }
-`;
-
-const RankItems = styled.ol`
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  & > li {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-2);
-    color: var(--color-text);
-    font-weight: var(--weight-medium);
-  }
-`;
-
-const RankChip = styled.span`
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: calc(var(--space-4) + var(--space-1));
-  height: calc(var(--space-4) + var(--space-1));
-  /* Centres the chip on the first line of a wrapping choice. */
-  margin-top: calc((1lh - var(--space-4) - var(--space-1)) / 2);
-  border-radius: var(--radius-sm);
-  background: var(--color-primary-subtle);
-  color: var(--color-text);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-none);
-  font-variant-numeric: tabular-nums;
-
-  &[data-top] {
-    background: var(--color-primary);
-    color: var(--color-on-primary);
+  /* The ranking's "drag to reorder" hint: an instruction for whoever is answering. */
+  && > div > p:first-child {
+    display: none;
   }
 `;
 
@@ -248,13 +214,12 @@ const UnrankedLabel = styled.p`
   line-height: var(--leading-ui);
 `;
 
-/* Indented to line up with the ranked choices' text, past the chip. */
 const UnrankedList = styled.ul`
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   margin: 0;
-  padding: 0 0 0 calc(var(--space-4) + var(--space-1) + var(--space-2));
+  padding: 0;
   list-style: none;
 `;
 
@@ -316,95 +281,81 @@ function choiceLabel(question: Question, answer: Answer, id: string, other?: str
   return answer.labels[id] ?? question.choices.find((c) => c.id === id)?.label ?? id;
 }
 
-/** Every option they could pick, in the order asked, plus any they picked that's since gone; "Other" last. */
+/** Every option they could pick, in the order asked, plus any they picked that's since gone. "Other" isn't listed. */
 function optionIds(question: Question, picked: string[]): string[] {
   const ids = question.choices.map((c) => c.id);
   for (const id of picked) if (id !== OTHER && !ids.includes(id)) ids.push(id);
-  if (question.allowOther || picked.includes(OTHER)) ids.push(OTHER);
   return ids;
+}
+
+/**
+ * The question as this person saw it, for the public survey's controls: the choices carry the wording they saw,
+ * and "Other" shows when the question offered it or they used it. A ranking lists only what they ranked, in order.
+ */
+function asTheySawIt(question: Question, answer: Answer, value: Exclude<AnswerValue, { kind: "text" }>): Question {
+  const ids =
+    value.kind === "rank"
+      ? value.ranked.filter((id) => id !== OTHER)
+      : optionIds(question, value.kind === "choice" ? (value.choice ? [value.choice] : []) : value.choices);
+  const usedOther = value.kind === "rank" ? Boolean(value.other) : value.kind === "choice" ? value.choice === OTHER : value.choices.includes(OTHER);
+  return {
+    ...question,
+    choices: ids.map((id) => ({ id, label: choiceLabel(question, answer, id) })),
+    allowOther: value.kind === "rank" ? usedOther : question.allowOther || usedOther,
+  };
+}
+
+/** The answer in words, for screen readers: the frozen controls are hidden from them. */
+function spokenAnswer(question: Question, answer: Answer, value: Exclude<AnswerValue, { kind: "text" }>): string {
+  switch (value.kind) {
+    case "choice":
+      return `Picked: ${value.choice ? choiceLabel(question, answer, value.choice, value.other) : ""}`;
+    case "choices":
+      return `Picked: ${value.choices.map((id) => choiceLabel(question, answer, id, value.other)).join(", ")}`;
+    case "rank": {
+      const rows = [...value.ranked.filter((id) => id !== OTHER).map((id) => choiceLabel(question, answer, id)), ...(value.other ? [`Other: ${value.other}`] : [])];
+      return `Ranked: ${rows.map((text, i) => `${i + 1}. ${text}`).join(", ")}`;
+    }
+  }
 }
 
 /* ---------- Answers ---------- */
 
 const SKIPPED = <Badge>Skipped</Badge>;
 
-function ChoiceOptions({
-  question,
-  answer,
-  picked,
-  other,
-  multi,
-}: {
-  question: Question;
-  answer: Answer;
-  picked: string[];
-  other?: string;
-  multi: boolean;
-}) {
-  const chosen = new Set(picked);
-  return (
-    <Options>
-      {optionIds(question, picked).map((id) => {
-        const on = chosen.has(id);
-        const glyph = multi ? (on ? SquareCheck : Square) : on ? CircleCheck : Circle;
-        return (
-          <li key={id} data-picked={on ? "" : undefined}>
-            <Icon icon={glyph} />
-            <span>
-              {choiceLabel(question, answer, id, on ? other : undefined)}
-              {on && <VisuallyHidden> (picked)</VisuallyHidden>}
-            </span>
-          </li>
-        );
-      })}
-    </Options>
-  );
-}
-
-function Ranking({ question, answer, ranked, other }: { question: Question; answer: Answer; ranked: string[]; other?: string }) {
-  const rows = [...ranked.map((id) => choiceLabel(question, answer, id)), ...(other ? [`Other: ${other}`] : [])];
+/** What's left out of a ranking, as text under it: the public control would number these as if ranked. */
+function NotRanked({ question, answer, ranked }: { question: Question; answer: Answer; ranked: string[] }) {
   const taken = new Set(ranked);
   const rest = question.choices.filter((c) => !taken.has(c.id));
+  if (rest.length === 0) return null;
   return (
-    <>
-      <RankItems>
-        {rows.map((text, i) => (
-          <li key={`${i}-${text}`}>
-            <RankChip data-top={i === 0 ? "" : undefined} aria-hidden="true">
-              {i + 1}
-            </RankChip>
-            <span>{text}</span>
-          </li>
+    <Unranked>
+      <UnrankedLabel>Not ranked</UnrankedLabel>
+      <UnrankedList>
+        {rest.map((c) => (
+          <li key={c.id}>{choiceLabel(question, answer, c.id)}</li>
         ))}
-      </RankItems>
-      {rest.length > 0 && (
-        <Unranked>
-          <UnrankedLabel>Not ranked</UnrankedLabel>
-          <UnrankedList>
-            {rest.map((c) => (
-              <li key={c.id}>{choiceLabel(question, answer, c.id)}</li>
-            ))}
-          </UnrankedList>
-        </Unranked>
-      )}
-    </>
+      </UnrankedList>
+    </Unranked>
   );
 }
 
-function AnswerBody({ question, answer }: { question: Question; answer: Answer }) {
+/** Their answer in the survey's own control, read-only: their choices checked, their ranking in order, their words as text. */
+function AnswerBody({ question, answer, headingId }: { question: Question; answer: Answer; headingId: string }) {
   const value = answer.value;
   if (!value || isEmpty(answer)) return SKIPPED;
+  if (value.kind === "text") return <OwnWords>{value.text}</OwnWords>;
 
-  switch (value.kind) {
-    case "text":
-      return <OwnWords>{value.text}</OwnWords>;
-    case "choice":
-      return <ChoiceOptions question={question} answer={answer} picked={value.choice ? [value.choice] : []} other={value.other} multi={false} />;
-    case "choices":
-      return <ChoiceOptions question={question} answer={answer} picked={value.choices} other={value.other} multi />;
-    case "rank":
-      return <Ranking question={question} answer={answer} ranked={value.ranked} other={value.other} />;
-  }
+  const shown = asTheySawIt(question, answer, value);
+  return (
+    <>
+      <Frozen inert>
+        <QuestionInput question={shown} draft={toDraft(shown, value)} onChange={() => {}} headingId={headingId} />
+      </Frozen>
+      <VisuallyHidden>{spokenAnswer(question, answer, value)}</VisuallyHidden>
+      {value.kind === "rank" && <NotRanked question={question} answer={answer} ranked={value.ranked} />}
+    </>
+  );
 }
 
 function SummaryBlock({ response, states }: { response: ResponseDetail; states: QuestionState[] }) {
@@ -466,6 +417,32 @@ export function ResponseMeta({ response, source = false }: { response: ResponseS
   );
 }
 
+/** One question as its own block: the title, then their answer in the question's own control. */
+function QuestionBlock({ number, question, answer, state }: { number: number; question: Question; answer?: Answer; state: QuestionState }) {
+  const headingId = React.useId();
+  return (
+    <li>
+      <QuestionNumber aria-hidden="true">{number}</QuestionNumber>
+      <Body>
+        <QuestionTitle id={headingId}>
+          <VisuallyHidden>Question {number}: </VisuallyHidden>
+          {question.prompt}
+        </QuestionTitle>
+        {answer ? (
+          <AnswerBody question={question} answer={answer} headingId={headingId} />
+        ) : state === "stopped" ? (
+          <Badge>
+            <Icon icon={LogOut} size={12} />
+            Stopped here
+          </Badge>
+        ) : (
+          SKIPPED
+        )}
+      </Body>
+    </li>
+  );
+}
+
 export function ResponseView({ response }: { response: ResponseDetail }) {
   const byQuestion = new Map(response.answers.map((a) => [a.questionId, a]));
   const states = questionStates(response, byQuestion);
@@ -477,28 +454,7 @@ export function ResponseView({ response }: { response: ResponseDetail }) {
         {response.questions.map((question, i) => {
           const state = states[i];
           if (state === "unreached") return null;
-          const answer = byQuestion.get(question.id);
-          return (
-            <li key={question.id}>
-              <QuestionNumber aria-hidden="true">{i + 1}</QuestionNumber>
-              <Body>
-                <Prompt>
-                  <VisuallyHidden>Question {i + 1}: </VisuallyHidden>
-                  {question.prompt}
-                </Prompt>
-                {answer ? (
-                  <AnswerBody question={question} answer={answer} />
-                ) : state === "stopped" ? (
-                  <Badge>
-                    <Icon icon={LogOut} size={12} />
-                    Stopped here
-                  </Badge>
-                ) : (
-                  SKIPPED
-                )}
-              </Body>
-            </li>
-          );
+          return <QuestionBlock key={question.id} number={i + 1} question={question} answer={byQuestion.get(question.id)} state={state} />;
         })}
       </Pairs>
     </div>

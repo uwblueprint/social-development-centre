@@ -278,6 +278,10 @@ globalStyle`
     --dialog-width-narrow: 364px;
     /* Full-page flows (an email, a form): one readable column, matching the People page (owner). */
     --flow-width: 720px;
+    /* Every admin side panel (Sheet): one width so a person, a payment and a survey response open the same size; 576px gives long names, tags and emails room (PM, People panel). */
+    --panel-width: 576px;
+    /* Wide side panels hold content with its own width, such as a 600px email plus the panel's insets. */
+    --panel-width-wide: 720px;
 
     /*
      * Dashed borders (disabled controls, drop targets): drawn as 4px dashes with 4px gaps, because the
