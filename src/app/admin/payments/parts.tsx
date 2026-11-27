@@ -434,6 +434,9 @@ type RowType = "membership" | "gifted" | "declined" | "refund" | "chargeback";
 const TYPE_OF: Record<Payment["kind"], RowType> = { payment: "membership", gift: "gifted", declined: "declined", refund: "refund", reversal: "chargeback" };
 const typeOf = (p: Payment): RowType => TYPE_OF[p.kind];
 /** Whether the row is tied to a person, for the Status filter. */
+/** A payment matched to someone who has since been deleted. It counts as matched and is never offered for matching. */
+const DELETED_PERSON = "Deleted person";
+
 type RowStatus = "matched" | "unmatched";
 const statusOf = (p: Payment): RowStatus => (p.personId ? "matched" : "unmatched");
 
@@ -826,7 +829,7 @@ export function Transactions({
   const who = (p: Payment) => {
     if (!p.personId) return p.payerEmail || "No email from PayPal";
     const person = byId.get(p.personId);
-    return person ? person.name || person.email || p.payerEmail : "Deleted person";
+    return person ? person.name || person.email || p.payerEmail : DELETED_PERSON;
   };
   // Real data has no tier on a payment: the phone line names only what the row is.
   const phoneKind = (p: Payment) =>
@@ -1032,8 +1035,10 @@ const SheetNote = styled.p`
 /** One payment's details: the place where PayPal's fee and what SDC kept are shown. */
 export function PaymentSheet({ view, payment, onClose }: { view: PaymentsView; payment: Payment | null; onClose: () => void }) {
   const person = payment?.personId ? view.data.people.find((p) => p.id === payment.personId) : undefined;
+  // Matched to someone who has since been deleted: the payment stays, with no name, email or link to People.
+  const deleted = !!payment?.personId && !person;
   const tier = payment?.tierId ? view.data.tiers.find((t) => t.id === payment.tierId) : undefined;
-  const name = person?.name || person?.email || payment?.payerEmail || "No email from PayPal";
+  const name = deleted ? DELETED_PERSON : person?.name || person?.email || payment?.payerEmail || "No email from PayPal";
   const feeKnown = payment ? Number.isFinite(payment.fee) : true;
   // The other row of the same PayPal charge (a gift paid together with the payer's own membership, or the reverse).
   const partner = payment && payment.kind !== "declined" ? view.data.payments.find((p) => p.chargeId === payment.chargeId && p.id !== payment.id && p.kind !== "declined") : undefined;
@@ -1080,7 +1085,7 @@ export function PaymentSheet({ view, payment, onClose }: { view: PaymentsView; p
                 </>
               )}
               {/* No row when PayPal sent no email (the webhook doesn't store payer_email yet), never a blank. */}
-              {(person?.email || payment.payerEmail) && (
+              {!deleted && (person?.email || payment.payerEmail) && (
                 <>
                   <dt>Email</dt>
                   <dd>{person?.email || payment.payerEmail}</dd>
@@ -1149,14 +1154,15 @@ function spreadsheet(data: PaymentsData, period: Period) {
     ["Date", "Time", "Type", "Status", "PayPal transaction ID", "Name", "Email", "Tier", "Gross", "PayPal fee", "Net", "Currency", "Signup link"],
     ...items.map((p) => {
       const person = p.personId ? byId.get(p.personId) : undefined;
+      const deleted = !!p.personId && !person;
       return [
         p.paidAt,
         paidTime(p),
         p.kind === "gift" ? GIFTED : p.kind === "refund" ? "Refund" : p.kind === "reversal" ? "Chargeback" : "Payment",
         p.kind === "declined" ? "Declined" : isMoneyBack(p) ? "Returned" : "Paid",
         paypalId(p),
-        person?.name ?? "",
-        person?.email ?? p.payerEmail,
+        deleted ? DELETED_PERSON : (person?.name ?? ""),
+        deleted ? "" : (person?.email ?? p.payerEmail),
         p.tierId ? (tierName.get(p.tierId) ?? "") : "",
         p.amount.toFixed(2),
         // A fee PayPal hasn't sent yet is an empty cell, never "NaN".

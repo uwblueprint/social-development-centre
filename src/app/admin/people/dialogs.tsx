@@ -473,7 +473,7 @@ export function ConfirmDialog({
 /** Someone with a membership they pay for: recorded payments from them, and not cancelled. Deleting them stops those payments. */
 export const isPaying = (m: Member) => !m.cancelledAt && m.payments.length > 0;
 
-/* The words typed to delete anyone who pays. Compared without case or outer spaces. */
+/* The words typed to delete anyone. Compared without case or outer spaces. */
 const ACK = "I understand";
 
 const Consequences = styled.ul`
@@ -521,8 +521,9 @@ function whoPays(people: Member[], paying: Member[]) {
 }
 
 /**
- * Deleting people says what else happens: their emails stop and nobody tells them. When anyone being deleted pays for a
- * membership, a warning names them, their payments stop for good (no Undo), and the delete needs "I understand" typed.
+ * Deleting people says what else happens: their tags, notes and activity go, their emails stop and nobody tells them.
+ * Their payments stay in Payments, from a deleted person. The delete always needs "I understand" typed. When anyone being
+ * deleted pays for a membership, a warning also names them: their payments stop for good (no Undo).
  */
 export function DeletePeopleDialog({
   open,
@@ -536,7 +537,6 @@ export function DeletePeopleDialog({
   const [missed, setMissed] = React.useState(false);
   const one = people.length === 1;
   const paying = people.filter(isPaying);
-  const needsAck = paying.length > 0;
   const acked = typed.trim().toLowerCase() === ACK.toLowerCase();
   const payingText = `${whoPays(people, paying)} for a membership. Their payments will be cancelled for good, so you won't receive any more from them.`;
 
@@ -551,7 +551,9 @@ export function DeletePeopleDialog({
       >
         <WrapTitle>{one ? `Delete ${fullName(people[0])}?` : `Delete ${people.length} people?`}</WrapTitle>
         <WrapDescription>
-          {one ? "Their payments, note and activity will be deleted too" : `${listOf(people)} will be deleted with their payments, notes and activity`}
+          {one
+            ? "Their tags, notes and activity will be deleted. Their payments stay in Payments, from a deleted person."
+            : `${listOf(people)} will be deleted with their tags, notes and activity. Their payments stay in Payments, from a deleted person.`}
         </WrapDescription>
         <Consequences>
           <li>
@@ -566,35 +568,33 @@ export function DeletePeopleDialog({
         <DeleteBody
           onSubmit={(e) => {
             e.preventDefault();
-            if (needsAck && !acked) {
+            if (!acked) {
               setMissed(true);
               return;
             }
             sub.run(onConfirm);
           }}
         >
-          {needsAck && (
-            <>
-              <InlineAlert tone="danger" icon={CreditCard}>
-                {payingText}
-              </InlineAlert>
-              <Field label={`To confirm, type "${ACK}"`} error={missed && !acked ? `Type "${ACK}" to delete` : undefined}>
-                {(props) => (
-                <Input
-                  {...props}
-                  value={typed}
-                  placeholder={ACK}
-                  autoComplete="off"
-                  spellCheck={false}
-                  onChange={(e) => {
-                    setTyped(e.target.value);
-                    if (missed) setMissed(false);
-                  }}
-                />
-                )}
-              </Field>
-            </>
+          {paying.length > 0 && (
+            <InlineAlert tone="danger" icon={CreditCard}>
+              {payingText}
+            </InlineAlert>
           )}
+          <Field label={`To confirm, type "${ACK}"`} error={missed && !acked ? `Type "${ACK}" to delete` : undefined}>
+            {(props) => (
+              <Input
+                {...props}
+                value={typed}
+                placeholder={ACK}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(e) => {
+                  setTyped(e.target.value);
+                  if (missed) setMissed(false);
+                }}
+              />
+            )}
+          </Field>
           {sub.phase === "error" && <SubmitNote submit={sub} />}
           <AlertDialogActions>
             <AlertDialogCancel asChild>

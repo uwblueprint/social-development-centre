@@ -77,8 +77,8 @@ export function LinkDialogContent({ link }: { link: SignupLink }) {
   const downloadReason = actions.image
     ? null
     : actions.imageFailed
-      ? "The QR code couldn’t be drawn."
-      : "The QR code is still drawing.";
+      ? "The QR code didn’t load. Try again."
+      : "The QR code is still loading.";
   const download = (
     <Button type="button" $variant="secondary" disabled={!actions.image} onClick={actions.download}>
       <Icon icon={Download} />

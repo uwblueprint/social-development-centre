@@ -208,8 +208,7 @@ export function SignupLinksPage({
         title="Signup links"
         actions={
           <>
-            {/* Nothing to export yet; the PM has not given a reason, so reason is null (see the gaps file). */}
-            <DisabledReason reason={null}>
+            <DisabledReason reason={links.length === 0 ? "Create a link first." : null}>
               <Button
                 type="button"
                 $variant="secondary"

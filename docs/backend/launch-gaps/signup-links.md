@@ -22,5 +22,3 @@ None beyond those already applied (`signup_link_counts`, `create_signup_link`).
 
 ## Copy to confirm
 - QR drawing failed: "Couldn’t draw the QR code." with a Try again button (new; the design has no failed-QR state).
-- Download QR code, disabled while the code draws: "The QR code is still drawing." (new). If drawing failed: "The QR code couldn’t be drawn." (new).
-- Export CSV on an empty list is disabled with no reason (`disabledReason` null): no existing copy fits. Needs a reason from the PM.

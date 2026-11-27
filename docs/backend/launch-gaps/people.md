@@ -57,6 +57,31 @@ back with an error toast if the save fails):
 
 Hidden when `DEMO_DATA` is off. The UI is ready in the files named.
 
+- **LAUNCH BLOCKER: `delete_people(p_person_ids uuid[])`.** Today Delete calls `remove_member`, which only deletes
+  the `memberships` row: the person, their notes, tags, activity and email subscription all stay, so the delete
+  dialog's promise is false. The rule (PM): deleting a person removes their notes, tags, activity and email
+  subscription; payments can't be deleted, because they happened, so they stay in Payments, shown as from a deleted
+  person. The dialog now says "Their tags, notes and activity will be deleted. Their payments stay in Payments, from
+  a deleted person." and always needs "I understand" typed. The RPC must:
+  - be admin-checked (`is_admin()`, `security definer`, raise 42501 otherwise), and take at most 200 ids like the
+    other bulk actions;
+  - delete their `member_notes`, `member_tags` links, `member_events` / activity rows, email subscription state,
+    pending `email_sends` (not yet sent; sent rows go with the activity) and the `memberships` row;
+  - keep their `payments` and `subscriptions` rows, with `person_id` still set (so payments stay matched and the
+    totals don't move);
+  - anonymise the `people` row as a tombstone instead of deleting it: `full_name`, `first_name`, `last_name` null,
+    `email` null or a unique placeholder (e.g. `deleted+<id>@invalid`) if the column must stay not null, and a new
+    `people.deleted_at timestamptz` set to `now()`. Every people read (People list, Command K, add/import matching
+    by email) must skip rows with `deleted_at` set;
+  - run after PayPal is cancelled, like the current flow: `deletePeople` in `src/features/members/actions.ts` keeps
+    calling `cancelMemberSubscription` for anyone with a live subscription first, then calls `delete_people` instead
+    of `remove_member` (see payments.md, "Backend fixes" 1, for `pending` subscriptions);
+  - return how many people it deleted.
+
+  Payments reads `people.deleted_at` to show "Deleted person": `load.ts` should select `deleted_at` on its people
+  reads and leave tombstones out of its name map. The frontend already shows a payment whose `person_id` points at
+  someone who can't be loaded as "Deleted person" (no link, no email, counted as matched, no Match), in the table, the
+  details sheet and the spreadsheet. Migration: `people.deleted_at` plus the RPC.
 - **Cancel membership** (panel ⋯ menu and selection bar ⋯ menu; "Cancelled" Membership filter option, Cancelled
   badge and banner). Needs `memberships.cancelled_at timestamptz`, `cancelled_by uuid`, and
   `cancel_memberships(p_person_ids uuid[]) returns integer` (skips already cancelled; stops live PayPal
@@ -90,9 +115,8 @@ Hidden when `DEMO_DATA` is off. The UI is ready in the files named.
 
 ## Wiring to check
 
-- Delete: `remove_member` only deletes the membership row. The person, their notes, history and payments stay in
-  the database (and on Payments). The delete dialog says "Their payments, note and activity will be deleted too";
-  that isn't true today. A real `delete_people(ids)` is needed, or the copy changes.
+- Delete: `remove_member` only deletes the membership row, so the dialog's promise isn't kept until
+  `delete_people` lands (launch blocker, under "Needs backend").
 - "Pays for a membership" in the delete dialog (`isPaying`) means "has any recorded payment". Someone whose PayPal
   subscription already ended is still warned. Needs "has a live subscription" on the list query.
 - Add person and import send one name to `add_member` / `add_members`, which split it at the first space: "Mary

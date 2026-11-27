@@ -107,7 +107,15 @@ Each is hidden in production and still works on demo data.
   returned. A chargeback fee from PayPal isn't recorded anywhere.
 - **Sandbox and live rows** share the `payments` table with no environment column; sandbox rows in a production
   database would count as real money.
-- **A deleted person's payments** look unmatched, because `payments.person_id` is set null on delete.
+- **A deleted person's payments** read "Deleted person": no link to People, no email, counted as Matched, never
+  offered for Match, in the table, the details sheet and the spreadsheet. The page shows this for any payment whose
+  `person_id` is set but whose person can't be loaded. Payments stay when a person is deleted, because they happened.
+  Today Delete (`remove_member`) only drops the membership, so the person still loads under their name. People's
+  launch blocker `delete_people` (people.md, "Needs backend") anonymises the `people` row and sets
+  `people.deleted_at`, keeping `payments.person_id` set (never null on delete: a null `person_id` reads
+  "Unmatched"). Once that column exists, `load.ts` should select `deleted_at` on its `people` reads (the joins on
+  `subscriptions` and `memberships` and the by-id read) and leave those rows out of its name map, so they read
+  "Deleted person".
 - **When paying starts.** Paying members counts from a subscription's first payment; a subscription cancelled before
   it ever paid never counts. Someone who cancelled and subscribed again is counted from the newer subscription only,
   so past-date counts can be slightly low for them.
