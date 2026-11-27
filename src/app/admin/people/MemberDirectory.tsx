@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { keyframes, styled } from "next-yak";
-import { ChevronDown, Columns3, Copy, Download, FileUp, Link2, ListChecks, MailX, MoreHorizontal, Plus, Tag as TagIcon, Tags, Trash2, UserX, UsersRound, X } from "lucide-react";
+import { ChevronDown, Columns3, Copy, Download, FileUp, Link2, ListChecks, MailX, MoreHorizontal, Plus, Tag as TagIcon, Trash2, UserX, UsersRound, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ListEmptyState, ListPage, ListPageHeader } from "@/components/patterns/ListPage";
 import { Badge } from "@/components/ui/Badge";
@@ -56,24 +56,20 @@ import {
   createTag,
   deleteNote,
   deletePeople as deletePeopleAction,
-  deleteTag as deleteTagAction,
   editNote,
   importPeople as importPeopleAction,
   loadPerson,
-  renameTag as renameTagAction,
-  setTagColor,
   tagMembers,
   unsubscribeMembers,
   untagMembers,
 } from "@/features/members/actions";
-import { dbTagColor, tagColorOf, withDetail, type PeopleInitial } from "./real";
+import { tagColorOf, withDetail, type PeopleInitial } from "./real";
 import { MemberSheet } from "./MemberSheet";
 import { QuickSearch, quickCopy } from "./QuickSearch";
 import { plainSearch, readView, writeView, type QuickResult, type Vocabulary } from "./quickFilters";
 import { ImportMembersDialog, type NewMember, type TagUpdate } from "./ImportMembersDialog";
 import { BulkTagsPopover } from "./BulkTagsPopover";
 import { downloadCsv, toCsv } from "./csv";
-import { TagManager, type TagRow } from "./TagManager";
 import { Tag } from "@/components/ui/Tag";
 import { sortTagNames } from "@/lib/sortTags";
 import { SEARCH_FOR, SLOW_SEARCH_FOR, useLabDeferred, useLabLoad, useStateLab } from "@/app/design/_state-lab/useStateLab";
@@ -1495,7 +1491,6 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     };
   }, [real]);
   const [dialog, setDialog] = React.useState<DialogState>(null);
-  const [tagsOpen, setTagsOpen] = React.useState(false);
   /** The optional columns on show. Kept for the session. */
   const columnsRaw = React.useSyncExternalStore(subscribeColumns, readColumnsRaw, () => null);
   const shown = React.useMemo(() => parseColumns(columnsRaw), [columnsRaw]);
@@ -1797,102 +1792,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     });
   }
 
-  /* ---------- managing tags (the Tags panel) ---------- */
-
-  /** Every tag with how many people have it, in the filters' order (colour, then A to Z). */
-  /* While the Tags panel is open, rows keep the order they opened in: recolouring doesn't move a tag until the panel closes. */
-  const [orderColors, setOrderColors] = React.useState<Record<string, TagColor> | null>(null);
-  if (tagsOpen && !orderColors) setOrderColors({ ...tagColors });
-  if (!tagsOpen && orderColors) setOrderColors(null);
-  const tagRows: TagRow[] = React.useMemo(() => {
-    const counts = new Map<string, number>(Object.keys(tagColors).map((t) => [t, 0]));
-    pool.forEach((m) => m.tags.forEach((t) => counts.set(t, (counts.get(t) ?? 0) + 1)));
-    const sortBy = { ...tagColors, ...(orderColors ?? {}) };
-    return sortTagNames([...counts.keys()], sortBy).map((name) => ({ name, color: tagColors[name], count: counts.get(name) ?? 0 }));
-  }, [pool, tagColors, orderColors]);
-
-  const sameTag = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-  const swapTag = (list: string[], from: string, to: string) => list.map((t) => (sameTag(t, from) ? to : t));
-  function renameKey<T>(record: Record<string, T>, from: string, to: string): Record<string, T> {
-    return Object.fromEntries(Object.entries(record).map(([k, v]) => [k === from ? to : k, v]));
-  }
   function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
     return Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
-  }
-
-  /** Renames a tag everywhere: on every person who has it, its colour, and any filter using it. One Undo. */
-  function renameTag(from: string, to: string) {
-    /* The renamed tag keeps its place in the open Tags panel. */
-    setOrderColors((f) => f && renameKey(f, from, to));
-    const snap = snapshotOf(members, members.filter((m) => m.tags.includes(from)).map((m) => m.id));
-    setMembers((list) =>
-      list.map((m) =>
-        m.tags.includes(from)
-          ? { ...m, tags: m.tags.map((t) => (t === from ? to : t)), tagAddedAt: m.tagAddedAt && renameKey(m.tagAddedAt, from, to) }
-          : m,
-      ),
-    );
-    setTagColors((c) => renameKey(c, from, to));
-    setFilters((f) => ({ ...f, tags: swapTag(f.tags, from, to), notTags: swapTag(f.notTags, from, to) }));
-    const putBack = () => {
-      setTagColors((c) => renameKey(c, to, from));
-      setFilters((f) => ({ ...f, tags: swapTag(f.tags, to, from), notTags: swapTag(f.notTags, to, from) }));
-    };
-    if (!real) return undoable(`Renamed ${from} to ${to}`, snap, `Renamed ${to} back to ${from}`, putBack);
-    const id = idOfTag(from);
-    if (!id) return;
-    madeTagIds.current.set(to.toLowerCase(), id);
-    void commit(snap, async () => {
-      const result = await renameTagAction(id, to);
-      if (result.status === "error") putBack();
-      return result;
-    }).then((ok) => {
-      if (!ok) return;
-      madeTagIds.current.set(from.toLowerCase(), id);
-      undoable(`Renamed ${from} to ${to}`, snap, `Renamed ${to} back to ${from}`, putBack, () => renameTagAction(id, from));
-    });
-  }
-
-  function recolorTag(name: string, color: TagColor) {
-    const before = tagColors[name];
-    setTagColors((c) => ({ ...c, [name]: color }));
-    const id = real ? idOfTag(name) : undefined;
-    if (!id) return;
-    void commit(null, async () => {
-      const result = await setTagColor(id, dbTagColor(color));
-      if (result.status === "error") setTagColors((c) => ({ ...c, [name]: before }));
-      return result;
-    });
-  }
-
-  /** Deletes a tag: off every person, out of the colours and out of any filter. One Undo puts it all back. */
-  function deleteTag(name: string) {
-    const snap = snapshotOf(members, members.filter((m) => m.tags.includes(name)).map((m) => m.id));
-    const color = tagColors[name];
-    const inTags = filters.tags.some((t) => sameTag(t, name));
-    const inNotTags = filters.notTags.some((t) => sameTag(t, name));
-    setMembers((list) =>
-      list.map((m) =>
-        m.tags.includes(name) ? { ...m, tags: m.tags.filter((t) => t !== name), tagAddedAt: m.tagAddedAt && withoutKey(m.tagAddedAt, name) } : m,
-      ),
-    );
-    setTagColors((c) => withoutKey(c, name));
-    setFilters((f) => ({ ...f, tags: f.tags.filter((t) => !sameTag(t, name)), notTags: f.notTags.filter((t) => !sameTag(t, name)) }));
-    const putBack = () => {
-      setTagColors((c) => ({ ...c, [name]: color }));
-      setFilters((f) => ({ ...f, tags: inTags ? [...f.tags, name] : f.tags, notTags: inNotTags ? [...f.notTags, name] : f.notTags }));
-    };
-    if (!real) return undoable(`Deleted the ${name} tag`, snap, `Restored the ${name} tag`, putBack);
-    const id = idOfTag(name);
-    if (!id) return;
-    /* Real data: no Undo (putting it back would re-add it to everyone and start their "tag added" emails again). */
-    void (async () => {
-      const result = await deleteTagAction(id).catch(() => ({ status: "error" as const, message: undefined }));
-      if (result.status !== "error") return toast({ title: `Deleted the ${name} tag` });
-      setMembers((list) => restore(list, snap));
-      putBack();
-      toast({ title: result.message === "in_use" ? "An automatic email starts from this tag, so it can't be deleted" : SAVE_FAILED, tone: "danger" });
-    })();
   }
 
   function copy(text: string, message: string) {
@@ -2726,11 +2627,6 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 </HeaderIconButton>
               </Tooltip>
             )}
-            <Tooltip content="Manage tags">
-              <HeaderIconButton type="button" $variant="secondary" aria-label="Manage tags" onClick={() => setTagsOpen(true)}>
-                <Icon icon={Tags} size={16} />
-              </HeaderIconButton>
-            </Tooltip>
             <SplitButton>
               <Button type="button" onClick={() => setDialog({ kind: "add" })}>
                 <Icon icon={Plus} size={16} />
@@ -3032,7 +2928,6 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
         </SelectionBar>
       )}
 
-      <TagManager open={tagsOpen} onOpenChange={setTagsOpen} tags={tagRows} onRename={renameTag} onRecolor={recolorTag} onDelete={deleteTag} />
 
       <MemberSheet
         member={open}

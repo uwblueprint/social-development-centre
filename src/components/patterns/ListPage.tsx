@@ -61,8 +61,9 @@ const Header = styled.header`
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  /* When the actions wrap under the title (small screens), the title keeps 16px of room below it. */
-  gap: var(--space-4);
+  /* Across: 8px, the same as between the action buttons, so search and actions read as one group (the title stretches,
+     so its gap never shows). Down: when the actions wrap under the title (small screens), the title keeps 16px below it. */
+  gap: var(--space-4) var(--space-2);
   min-height: 36px;
 `;
 
