@@ -329,11 +329,6 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
   function finishLeave(id: string) {
     if (finished.current.has(id)) return;
     finished.current.add(id);
-    setLeaving((s) => {
-      const next = new Set(s);
-      next.delete(id);
-      return next;
-    });
     const l = listRef.current;
     if (l.status !== "ready") return;
     const index = l.items.findIndex((n) => n.id === id);
@@ -344,6 +339,12 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
       saves.current.delete(id);
       // A failed save already put the row back and said so.
       if (!saved) return;
+      // The row stays faded out until its save lands, then leaves the list.
+      setLeaving((s) => {
+        const next = new Set(s);
+        next.delete(id);
+        return next;
+      });
       setList((now) => (now.status === "ready" ? { ...now, items: now.items.filter((n) => n.id !== id) } : now));
       toast({
         title: `“${describe(item).title}” marked as done`,

@@ -52,8 +52,7 @@ export const demoMember: DemoMember = {
 export const DEMO_TODAY = "2026-11-11";
 
 /** "Mind telling us why you are unsubscribing?" answers on the unsubscribe page: one answer, optional. Stored with the unsubscribe. */
-export const emailReasons = ["too-many", "not-relevant", "done"] as const;
-export type EmailReason = (typeof emailReasons)[number];
+export { emailReasons, type EmailReason } from "@/features/unsubscribe/reasons";
 
 /* ---- Dates and money, written the way the copy reads them ---- */
 
