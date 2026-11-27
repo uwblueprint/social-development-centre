@@ -4,6 +4,7 @@ import * as React from "react";
 import { styled } from "next-yak";
 import { Plus } from "lucide-react";
 import { Button, CancelButton } from "@/components/ui/Button";
+import { ColorSwatchPicker } from "@/components/ui/ColorSwatchPicker";
 import { DisabledReason } from "@/components/ui/DisabledReason";
 import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
@@ -12,8 +13,7 @@ import { Popover, PopoverActions, PopoverClose, PopoverContent, PopoverTrigger }
 import type { StateLab } from "@/app/design/_state-lab/useStateLab";
 import { BusyButton, SubmitNote, useSubmit } from "../people/DialogStates";
 import type { TagColor } from "./data";
-import { NAME_TAKEN } from "./TagPanel";
-import { ColourPicker, GroupLabel } from "./parts";
+import { NAME_TAKEN, PICKER_COLORS } from "./parts";
 
 const Form = styled.form`
   display: flex;
@@ -28,10 +28,17 @@ const Group = styled.div`
   gap: var(--space-2);
 `;
 
+const GroupLabel = styled.span`
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-ui);
+  color: var(--color-text);
+`;
+
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
- * New tag: a name and a colour, in a popover under the button. The same checks as People's tag manager: a blank
+ * New tag: a name and a colour, in a popover under the button. The same checks as renaming on the list: a blank
  * name asks for one, a name already in use (any case) says so. `onCreate` resolves to the server's error for the
  * name, or null once it's made.
  */
@@ -52,7 +59,6 @@ export function NewTag({
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const submit = useSubmit(lab);
-  const colourLabel = React.useId();
 
   const reset = () => {
     setName("");
@@ -108,7 +114,6 @@ export function NewTag({
             {(props) => (
               <Input
                 {...props}
-
                 autoComplete="off"
                 value={name}
                 onChange={(e) => {
@@ -118,9 +123,9 @@ export function NewTag({
               />
             )}
           </Field>
-          <Group role="group" aria-labelledby={colourLabel}>
-            <GroupLabel id={colourLabel}>Colour</GroupLabel>
-            <ColourPicker value={color} onChange={setColor} labelledBy={colourLabel} />
+          <Group>
+            <GroupLabel aria-hidden="true">Colour</GroupLabel>
+            <ColorSwatchPicker aria-label="Colour" value={color} onValueChange={setColor} colors={PICKER_COLORS} />
           </Group>
           <SubmitNote submit={submit} />
           <PopoverActions>

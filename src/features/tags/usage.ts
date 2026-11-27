@@ -15,6 +15,8 @@ export const TAG_ROLES: readonly TagRole[] = ["starts", "only", "require", "neve
 export interface UsageEmail {
   id: string;
   name: string;
+  /** The email's one-line description, as the automatic emails list shows it under the name. */
+  description?: string;
   state: "published" | "draft" | "trash";
   /** The tag the email starts from (a "tag is added" email), or null. */
   startTag: string | null;
@@ -24,6 +26,7 @@ export interface UsageEmail {
 export interface TagEmailUse {
   id: string;
   name: string;
+  description?: string;
   draft: boolean;
   role: TagRole;
 }
@@ -33,7 +36,7 @@ export function emailUsesByTag(emails: readonly UsageEmail[]): Map<string, TagEm
   const out = new Map<string, TagEmailUse[]>();
   const add = (tag: string, e: UsageEmail, role: TagRole) => {
     const list = out.get(tag) ?? [];
-    list.push({ id: e.id, name: e.name, draft: e.state === "draft", role });
+    list.push({ id: e.id, name: e.name, description: e.description, draft: e.state === "draft", role });
     out.set(tag, list);
   };
   for (const e of emails) {

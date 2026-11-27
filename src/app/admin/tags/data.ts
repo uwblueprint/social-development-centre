@@ -45,6 +45,7 @@ export function toUsageEmail(e: DbEmail): UsageEmail {
   return {
     id: e.id,
     name: e.name,
+    description: e.description,
     state: e.state,
     startTag: e.trigger === "tag_added" ? e.tag : null,
     audience: e.audience,
@@ -80,6 +81,7 @@ export function demoData(): TagsData {
     return {
       id: e.id,
       name: e.name,
+      description: e.description,
       state: e.state,
       startTag: e.trigger === "tag" ? id(e.tag) : null,
       audience: { rows: e.audience.rows, only: e.audience.only.map(id), require: e.audience.require.map(id), never: e.audience.never.map(id) },
@@ -116,13 +118,5 @@ export function longTags(tags: TagItem[]): TagItem[] {
 /** Tags in the one shared order: by colour, grey last, then A to Z. */
 export const ordered = (tags: TagItem[]) => sortTags(tags, (t) => t.name, (t) => t.color);
 
-/** The colour's name, as People's tag manager says it. */
+/** The colour's name, as the colour picker says it. */
 export const colorName = (c: TagColor) => (c ? c[0].toUpperCase() + c.slice(1) : "Grey");
-
-/** The colour's key in the URL (?color=sky); grey is `grey`. */
-export const colorKey = (c: TagColor) => c ?? "grey";
-
-export function colorFromKey(key: string | null): TagColor | null {
-  if (key === "grey") return undefined;
-  return (TAG_COLORS as readonly string[]).includes(key ?? "") ? (key as KitTagColor) : null;
-}

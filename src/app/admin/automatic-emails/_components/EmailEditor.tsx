@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import { styled } from "next-yak";
-import { ArrowLeft, BadgeCheck, Ban, CalendarDays, Check, ChevronDown, Clock, Eye, Info, Layers, Plus, Trash2, UserMinus, Users, X, Zap } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Ban, CalendarDays, Check, ChevronDown, Clock, Eye, Info, Layers, Plus, Trash2, Users, X, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
@@ -1048,7 +1048,7 @@ export function EmailEditor({
   rowNodes.never = showExclude && (
       <ToBox>
         <Tooltip content={EXCLUDE_HINT} pinOnClick={false}>
-          <ToLabel tabIndex={0}><Icon icon={UserMinus} size={14} />Exclude</ToLabel>
+          <ToLabel tabIndex={0}><Icon icon={Ban} size={14} />Exclude</ToLabel>
         </Tooltip>
         <ToDivider aria-hidden />
         <ToField>
@@ -1107,7 +1107,7 @@ export function EmailEditor({
   rowNodes.notTier = showNotTier && (
       <ToBox>
         <Tooltip content={EXCLUDE_TIER_HINT} pinOnClick={false}>
-          <ToLabel tabIndex={0}><Icon icon={UserMinus} size={14} />Exclude tier</ToLabel>
+          <ToLabel tabIndex={0}><Icon icon={Ban} size={14} />Exclude tier</ToLabel>
         </Tooltip>
         <ToDivider aria-hidden />
         <ToField>

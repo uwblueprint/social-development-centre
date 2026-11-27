@@ -20,8 +20,8 @@ async function settle<T>(what: string, load: Promise<T>): Promise<T | null> {
 }
 
 /**
- * Tags: every tag grouped by colour, with how many people have it and which automatic emails use it, and one tag
- * in a side panel (?tag=<name>). On demo data (NEXT_PUBLIC_DEMO_DATA=1) it runs on People's and Automatic emails'
+ * Tags: every tag in one list (by colour, then A to Z), with how many people have it and which automatic emails use
+ * it, each renamed, recoloured and deleted in place. On demo data (NEXT_PUBLIC_DEMO_DATA=1) it runs on People's and Automatic emails'
  * demo data and the State lab; otherwise it reads Supabase.
  */
 export default async function Tags() {

@@ -4,6 +4,8 @@ import * as React from "react";
 import { styled } from "next-yak";
 import { Label } from "@/components/ui/Label";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { ColorSwatchPicker } from "@/components/ui/ColorSwatchPicker";
+import type { TagColor } from "@/components/ui/Tag";
 import { RadioCard, RadioCardGroup, RadioGroup, RadioGroupOption } from "@/components/ui/RadioGroup";
 import { Switch } from "@/components/ui/Switch";
 import { SliderField } from "@/components/ui/Slider";
@@ -82,6 +84,16 @@ export function CheckboxDemo() {
           label="Two-factor authentication (read-only)"
         />
       </Row>
+    </Section>
+  );
+}
+
+export function ColorSwatchPickerDemo() {
+  const [color, setColor] = React.useState<TagColor | undefined>("sky");
+  return (
+    <Section>
+      <Label id="ctrl-swatch-label">Colour</Label>
+      <ColorSwatchPicker aria-label="Colour" value={color} onValueChange={setColor} />
     </Section>
   );
 }

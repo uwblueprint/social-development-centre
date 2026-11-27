@@ -18,6 +18,7 @@ Each doc covers when to use it, its API, a working example, content rules, and a
 - [Select](./Select.md) — pick one option from a list, dropdown or searchable.
 - [CreatableCombobox](./CreatableCombobox.md) — pick an existing option or create one inline.
 - [RadioGroup](./RadioGroup.md) — mutually exclusive options.
+- [ColorSwatchPicker](./ColorSwatchPicker.md) — pick a tag colour from round swatches.
 - [Switch](./Switch.md) — an immediate-effect on/off setting.
 - [Slider](./Slider.md) — a labeled numeric range with synced number inputs.
 - [SortableList](./SortableList.md) — a list people put in their own order, dragged by a handle or moved with Up and Down.

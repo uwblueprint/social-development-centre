@@ -3,23 +3,35 @@
 import * as React from "react";
 import Link from "next/link";
 import { styled } from "next-yak";
-import { BadgeCheck, CircleAlert, RotateCw, UserMinus, Users, Zap, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Ban, CircleAlert, RotateCw, Trash2, Users, Zap, type LucideIcon } from "lucide-react";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { ColorSwatchPicker } from "@/components/ui/ColorSwatchPicker";
+import { DisabledReason } from "@/components/ui/DisabledReason";
+import { ErrorIcon } from "@/components/ui/Field";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/HoverCard";
 import { Icon } from "@/components/ui/Icon";
-import { RadioGroup, RadioGroupOption } from "@/components/ui/RadioGroup";
-import { TAG_COLORS, Tag, tagColorStyle } from "@/components/ui/Tag";
-import type { TagEmailUse, TagRole } from "@/features/tags/usage";
+import { Input } from "@/components/ui/Input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
+import { TAG_COLORS } from "@/components/ui/Tag";
+import { TAG_ROLES, type TagEmailUse, type TagRole } from "@/features/tags/usage";
 import { DEMO_DATA } from "@/lib/demoData";
-import { colorFromKey, colorKey, colorName, type TagColor, type TagItem } from "./data";
+import { colorName, type TagColor, type TagItem } from "./data";
 
 /* ---------- copy ---------- */
 
-/** How each role reads, with the email editor's own words and icons for its three conditions. */
+/** People's tag picker says this for a name that's taken. */
+export const NAME_TAKEN = "A tag with this name already exists. Choose another name.";
+/** delete_tag refuses (in_use) while any automatic email outside the trash starts from the tag or has it in a condition. */
+export const IN_USE = "An automatic email uses this tag, so it can't be deleted";
+const inUseBy = (n: number) => (n === 1 ? IN_USE : "Automatic emails use this tag, so it can't be deleted");
+
+/** How each role reads, with the email editor's own words and icons (Exclude is Ban, the editor's exclude pill). */
 export const ROLE: Record<TagRole, { label: string; icon: LucideIcon }> = {
   starts: { label: "Starts when added", icon: Zap },
   only: { label: "Send to", icon: Users },
   require: { label: "Must have", icon: BadgeCheck },
-  never: { label: "Exclude", icon: UserMinus },
+  never: { label: "Exclude", icon: Ban },
 };
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-CA")} ${n === 1 ? one : many}`;
@@ -37,62 +49,34 @@ export function peopleHref(name: string) {
 
 export const emailHref = (id: string) => `/admin/automatic-emails?${new URLSearchParams({ email: id })}`;
 
-/* ---------- colour choice ---------- */
+/* Real data stores grey as `stone`, so Stone is only offered on the demo. */
+export const PICKER_COLORS = TAG_COLORS.filter((c) => DEMO_DATA || c !== "stone");
 
-/* Grey first, as People's tag manager lists it; real data stores grey as `stone`, so Stone is only offered on the demo. */
-export const COLOURS: { value: TagColor; key: string; label: string }[] = [
-  { value: undefined, key: "grey", label: "Grey" },
-  ...TAG_COLORS.filter((c) => DEMO_DATA || c !== "stone").map((c) => ({ value: c, key: colorKey(c), label: colorName(c) })),
-];
-
-/* The kit's radio rows, laid out as a grid so every colour shows at once. */
-const ColourGrid = styled(RadioGroup)`
-  && {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-8) * 2), 1fr));
-    gap: 0 var(--space-1);
-  }
-`;
-
-export function ColourPicker({
-  value,
-  onChange,
-  labelledBy,
-  disabledReason,
-}: {
-  value: TagColor;
-  onChange: (color: TagColor) => void;
-  labelledBy: string;
-  /** Set while changes can't be saved (offline). */
-  disabledReason?: string | null;
-}) {
-  return (
-    <ColourGrid aria-labelledby={labelledBy} value={colorKey(value)} onValueChange={(k) => onChange(colorFromKey(k) ?? undefined)}>
-      {COLOURS.map((c) =>
-        disabledReason ? (
-          <RadioGroupOption key={c.key} value={c.key} label={<Tag color={c.value}>{c.label}</Tag>} disabled disabledReason={disabledReason} />
-        ) : (
-          <RadioGroupOption key={c.key} value={c.key} label={<Tag color={c.value}>{c.label}</Tag>} />
-        ),
-      )}
-    </ColourGrid>
-  );
+/** Emails by role, in the roles' order, with how many. */
+function roleCounts(uses: TagEmailUse[]) {
+  const counts = new Map<TagRole, number>();
+  for (const u of uses) counts.set(u.role, (counts.get(u.role) ?? 0) + 1);
+  return TAG_ROLES.filter((r) => counts.has(r)).map((r) => [r, counts.get(r)!] as const);
 }
 
-export const GroupLabel = styled.span`
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-ui);
-  color: var(--color-text);
-`;
+function emailsText(uses: TagEmailUse[]) {
+  return roleCounts(uses)
+    .map(([role, n]) => `${ROLE[role].label}: ${plural(n, "automatic email")}`)
+    .join(", ");
+}
 
-/* ---------- the shelf: one colour's tags ---------- */
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-export const Shelves = styled.div`
+/* ---------- the list ---------- */
+
+export const List = styled.ul`
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
   min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--color-border);
   transition: opacity var(--duration) var(--ease-out);
 
   &[aria-busy="true"] {
@@ -100,100 +84,299 @@ export const Shelves = styled.div`
   }
 `;
 
-export const Shelf = styled.section`
+/* Colour, name, then people and emails in fixed columns so they line up row to row; on a phone they drop under the name. */
+const Row = styled.li`
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) calc(var(--space-8) * 1.75) calc(var(--space-8) * 2.25) auto;
+  grid-template-areas: "colour name people emails delete";
+  align-items: center;
+  gap: 0 var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+
+  @media (max-width: 767px) {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "colour name name delete"
+      ". people emails .";
+    justify-items: start;
+  }
+
+  /* Delete shows on the row's hover and focus; always there for touch, and always reachable by Tab. */
+  @media (hover: hover) {
+    &:not(:hover):not(:focus-within) [data-reveal] {
+      opacity: 0;
+    }
+  }
+`;
+
+const Cell = styled.div<{ $area: string }>`
+  grid-area: ${({ $area }) => $area};
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  align-items: center;
   min-width: 0;
 `;
 
-export const ShelfHead = styled.h2`
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-ui);
-  color: var(--color-text);
-`;
-
-export const Swatch = styled.span`
-  flex: none;
-  width: var(--space-3);
-  height: var(--space-3);
-  border-radius: var(--radius-full);
-  background: var(--pill-bg-strong, var(--color-secondary));
-  box-shadow: inset 0 0 0 1px var(--color-border-strong);
-`;
-
-export const Quiet = styled.span`
-  color: var(--color-text-muted);
-  font-weight: var(--weight-regular);
-  font-variant-numeric: tabular-nums;
-`;
-
-export const Grid = styled.ul`
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--space-8) * 3.5)), 1fr));
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-`;
-
-/* A tile tinted with its tag's own colour: the shelf reads at a glance, and the name carries the colour's text tone. */
-const TileButton = styled.button`
-  all: unset;
-  box-sizing: border-box;
+const NameCell = styled.div`
+  grid-area: name;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  width: 100%;
-  height: 100%;
   min-width: 0;
-  padding: var(--space-3);
-  border: 1px solid transparent;
-  border-radius: var(--radius-lg);
-  background: var(--pill-bg, var(--color-surface));
-  cursor: pointer;
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out);
+`;
+
+/* ---------- colour ---------- */
+
+/* The tag's colour as a dot, in the swatch picker's fill (the colour's strongest tone; grey is the muted text grey). */
+const Dot = styled.span`
+  display: block;
+  width: var(--space-3);
+  height: var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--swatch, var(--color-text-muted));
+`;
+
+const dotStyle = (c: TagColor) => (c ? ({ "--swatch": `var(--tag-${c}-text)` } as React.CSSProperties) : undefined);
+
+const IconButton = styled(Button)`
+  && {
+    width: var(--space-6);
+    padding: 0;
+  }
+`;
+
+const SwatchPopover = styled(PopoverContent)`
+  && {
+    width: auto;
+  }
+`;
+
+function ColourCell({ tag, offline, onRecolor }: { tag: TagItem; offline: string | null; onRecolor: (color: TagColor) => void }) {
+  const [open, setOpen] = React.useState(false);
+  const label = `Change colour of ${tag.name}. ${colorName(tag.color)}`;
+  if (offline) {
+    return (
+      <DisabledReason reason={offline}>
+        <Button type="button" $variant="ghost" $size="sm" aria-label={label} disabled>
+          <Dot style={dotStyle(tag.color)} aria-hidden="true" />
+        </Button>
+      </DisabledReason>
+    );
+  }
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <IconButton type="button" $variant="ghost" $size="sm" aria-label={label}>
+          <Dot style={dotStyle(tag.color)} aria-hidden="true" />
+        </IconButton>
+      </PopoverTrigger>
+      <SwatchPopover align="start" showArrow={false} showClose={false} aria-label={`Colour of ${tag.name}`}>
+        <ColorSwatchPicker
+          aria-label="Colour"
+          value={tag.color}
+          colors={PICKER_COLORS}
+          onValueChange={(c) => {
+            setOpen(false);
+            onRecolor(c);
+          }}
+        />
+      </SwatchPopover>
+    </Popover>
+  );
+}
+
+/* ---------- name, edited in place ---------- */
+
+/*
+ * The name is the text box: no border, fill or line in any state, so only the text cursor says it's editable. A click
+ * shows the caret where it lands; arriving by keyboard shows the kit's text ring (--focus-ring-text, AGENTS rule 8).
+ * Sized to the name where the browser can, so the text cursor only shows over the name.
+ */
+const NameInput = styled(Input)`
+  && {
+    display: block;
+    max-width: 100%;
+  }
+  && > input {
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    min-height: var(--pill-height);
+    padding: 0 var(--space-1);
+    margin-left: calc(var(--space-1) * -1);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-text);
+    font-weight: var(--weight-medium);
+    text-overflow: ellipsis;
+    field-sizing: content;
+  }
+  @supports not (field-sizing: content) {
+    && > input {
+      width: 100%;
+    }
+  }
+  && > input:focus,
+  && > input:focus-visible {
+    box-shadow: var(--focus-ring-text);
+  }
+  && > input[aria-invalid="true"]:focus {
+    box-shadow: var(--focus-ring-text-invalid);
+  }
+  && > input:disabled {
+    background: transparent;
+    background-image: none;
+  }
+  /* The error line below carries the icon. */
+  && > span {
+    display: none;
+  }
+`;
+
+const NameError = styled.span`
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  color: var(--color-danger);
+  overflow-wrap: anywhere;
+`;
+
+function Name({
+  tag,
+  names,
+  offline,
+  onRename,
+}: {
+  tag: TagItem;
+  names: string[];
+  offline: string | null;
+  onRename: (to: string) => Promise<string | null>;
+}) {
+  const [draft, setDraft] = React.useState(tag.name);
+  const [error, setError] = React.useState<string | null>(null);
+  const cancelled = React.useRef(false);
+  const errorId = React.useId();
+
+  /* An Undo (or a save that failed) changes the name from outside: the box follows. */
+  const [seenName, setSeenName] = React.useState(tag.name);
+  if (tag.name !== seenName) {
+    setSeenName(tag.name);
+    setDraft(tag.name);
+    setError(null);
+  }
+
+  async function save() {
+    const next = draft.trim();
+    if (!next || next === tag.name) {
+      setDraft(tag.name);
+      setError(null);
+      return;
+    }
+    if (names.some((n) => n !== tag.name && sameName(n, next))) return setError(NAME_TAKEN);
+    setError(null);
+    const failed = await onRename(next);
+    if (failed) setError(failed);
+  }
+
+  if (offline) {
+    return (
+      <NameCell>
+        <DisabledReason reason={offline}>
+          <NameInput aria-label={`Rename ${tag.name}`} value={tag.name} disabled />
+        </DisabledReason>
+      </NameCell>
+    );
+  }
+
+  return (
+    <NameCell>
+      <NameInput
+        aria-label={`Rename ${tag.name}`}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        autoComplete="off"
+        spellCheck={false}
+        value={draft}
+        onChange={(e) => {
+          cancelled.current = false;
+          setDraft(e.target.value);
+          if (error) setError(null);
+        }}
+        onFocus={() => {
+          cancelled.current = false;
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            void save();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            cancelled.current = true;
+            setDraft(tag.name);
+            setError(null);
+          }
+        }}
+        onBlur={() => {
+          if (!cancelled.current) void save();
+        }}
+      />
+      {error && (
+        <NameError id={errorId}>
+          <ErrorIcon />
+          {error}
+        </NameError>
+      )}
+    </NameCell>
+  );
+}
+
+/* ---------- people ---------- */
+
+const PeopleLink = styled(Link)`
+  color: var(--color-text-muted);
+  text-decoration: none;
+  text-underline-offset: 2px;
+  border-radius: var(--radius-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 
   &:hover {
-    background: var(--pill-bg-strong, var(--color-bg-hover));
+    color: var(--color-text);
+    text-decoration: underline;
   }
   &:focus-visible {
+    outline: none;
     box-shadow: var(--focus-ring);
   }
-  &[data-open] {
-    border-color: var(--color-border-strong);
-    background: var(--pill-bg-strong, var(--color-bg-hover));
-  }
 `;
 
-const TileName = styled.span`
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-ui);
-  color: var(--pill-fg, var(--color-text));
-`;
-
-const TileMeta = styled.span`
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
-  font-size: var(--text-sm);
-  line-height: var(--leading-ui);
+const Quiet = styled.span`
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+`;
+
+/* ---------- automatic emails ---------- */
+
+const RoleCounts = styled(Button)`
+  && {
+    gap: var(--space-3);
+    height: auto;
+    min-height: var(--pill-height);
+    padding: 0 var(--space-1);
+    margin-left: calc(var(--space-1) * -1);
+    color: var(--color-text-muted);
+    font-weight: var(--weight-regular);
+    font-variant-numeric: tabular-nums;
+  }
+  &&:hover {
+    color: var(--color-text);
+  }
 `;
 
 const RoleCount = styled.span`
@@ -202,77 +385,272 @@ const RoleCount = styled.span`
   gap: var(--space-1);
 `;
 
-/** Emails by role, in the roles' order, with how many. */
-export function roleCounts(uses: TagEmailUse[]) {
-  const counts = new Map<TagRole, number>();
-  for (const u of uses) counts.set(u.role, (counts.get(u.role) ?? 0) + 1);
-  return (Object.keys(ROLE) as TagRole[]).filter((r) => counts.has(r)).map((r) => [r, counts.get(r)!] as const);
-}
+const Card = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-height: min(60vh, calc(var(--space-8) * 6));
+  overflow-y: auto;
+`;
 
-export function peopleText(people: number | null) {
-  return people === null ? "People not available" : plural(people, "person", "people");
-}
-
-export function emailsText(uses: TagEmailUse[] | null) {
-  if (uses === null) return "Automatic emails not available";
-  if (!uses.length) return "No automatic emails";
-  return roleCounts(uses)
-    .map(([role, n]) => `${ROLE[role].label}: ${plural(n, "automatic email")}`)
-    .join(", ");
-}
-
-export function TagTile({ tag, uses, open, onOpen }: { tag: TagItem; uses: TagEmailUse[] | null; open: boolean; onOpen: () => void }) {
-  return (
-    <li>
-      <TileButton
-        type="button"
-        style={tagColorStyle(tag.color)}
-        data-open={open ? "" : undefined}
-        aria-haspopup="dialog"
-        aria-label={`${tag.name}. ${peopleText(tag.people)}. ${emailsText(uses)}`}
-        onClick={onOpen}
-      >
-        <TileName>{tag.name}</TileName>
-        <TileMeta aria-hidden="true">
-          <span>{tag.people === null ? "— people" : plural(tag.people, "person", "people")}</span>
-          {uses === null ? (
-            <span>—</span>
-          ) : (
-            roleCounts(uses).map(([role, n]) => (
-              <RoleCount key={role}>
-                <Icon icon={ROLE[role].icon} size={14} />
-                {n}
-              </RoleCount>
-            ))
-          )}
-        </TileMeta>
-      </TileButton>
-    </li>
-  );
-}
-
-/* ---------- links ---------- */
-
-export const TextLink = styled(Link)`
-  display: inline-flex;
+const RoleHead = styled.h3`
+  display: flex;
   align-items: center;
   gap: var(--space-1);
-  min-width: 0;
-  color: var(--color-text);
+  margin: 0;
   font-size: var(--text-sm);
-  text-decoration: underline;
-  text-decoration-color: var(--color-border-strong);
-  text-underline-offset: 2px;
-  border-radius: var(--radius-sm);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-ui);
+  color: var(--color-text-muted);
+`;
+
+const Emails = styled.ul`
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+`;
+
+/* The automatic emails list's row: the name, and its description on one line under it. */
+const EmailRow = styled(Link)`
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2);
+  margin: 0 calc(var(--space-2) * -1);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  text-decoration: none;
 
   &:hover {
-    text-decoration-color: currentColor;
+    background: var(--color-bg-hover);
   }
   &:focus-visible {
     outline: none;
-    box-shadow: var(--focus-ring);
+    box-shadow: var(--focus-ring-inset);
   }
 `;
+
+const EmailName = styled.span`
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+
+  & > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+`;
+
+const EmailDescription = styled.span`
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  color: var(--color-text-muted);
+`;
+
+/**
+ * The role icons with counts. Hover or focus opens a card listing the emails by role; from the keyboard, Enter or
+ * Down moves into the card, Up and Down move between emails, and Escape or Tab past either end comes back.
+ */
+function EmailsCell({ tag, uses }: { tag: TagItem; uses: TagEmailUse[] }) {
+  const [open, setOpen] = React.useState(false);
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  const card = React.useRef<HTMLDivElement>(null);
+  /** Focus is in the card: the trigger's hover-out doesn't close it. */
+  const inside = React.useRef(false);
+  /** Closed by Escape: stays closed until the trigger is left. */
+  const dismissed = React.useRef(false);
+
+  const links = () => Array.from(card.current?.querySelectorAll<HTMLAnchorElement>("a[href]") ?? []);
+  function enter() {
+    dismissed.current = false;
+    setOpen(true);
+    /* The card mounts on open: wait a frame for its links. */
+    requestAnimationFrame(() => links()[0]?.focus());
+  }
+  function back() {
+    inside.current = false;
+    dismissed.current = true;
+    setOpen(false);
+    trigger.current?.focus();
+  }
+
+  return (
+    <HoverCard
+      open={open}
+      onOpenChange={(next) => {
+        if (next ? dismissed.current : inside.current) return;
+        setOpen(next);
+      }}
+      openDelay={200}
+      closeDelay={150}
+    >
+      <HoverCardTrigger asChild>
+        <RoleCounts
+          ref={trigger}
+          type="button"
+          $variant="ghost"
+          $size="sm"
+          aria-label={`Automatic emails using ${tag.name}. ${emailsText(uses)}`}
+          aria-expanded={open}
+          onPointerLeave={() => {
+            dismissed.current = false;
+          }}
+          onBlur={(e) => {
+            if (card.current?.contains(e.relatedTarget as Node | null)) return;
+            dismissed.current = false;
+            setOpen(false);
+          }}
+          onClick={enter}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              enter();
+            } else if (e.key === "Escape" && open) {
+              e.preventDefault();
+              dismissed.current = true;
+              setOpen(false);
+            }
+          }}
+        >
+          {roleCounts(uses).map(([role, n]) => (
+            <RoleCount key={role}>
+              <Icon icon={ROLE[role].icon} size={14} />
+              {n}
+            </RoleCount>
+          ))}
+        </RoleCounts>
+      </HoverCardTrigger>
+      <HoverCardContent align="start" side="bottom">
+        <Card
+          ref={card}
+          onFocus={() => {
+            inside.current = true;
+          }}
+          onBlur={(e) => {
+            const to = e.relatedTarget as Node | null;
+            if (card.current?.contains(to) || to === trigger.current) return;
+            inside.current = false;
+            setOpen(false);
+          }}
+          onKeyDown={(e) => {
+            const all = links();
+            const at = all.indexOf(document.activeElement as HTMLAnchorElement);
+            if (e.key === "Escape" || (e.key === "Tab" && ((e.shiftKey && at === 0) || (!e.shiftKey && at === all.length - 1)))) {
+              e.preventDefault();
+              back();
+            } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              all[Math.min(all.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
+            }
+          }}
+        >
+          {TAG_ROLES.filter((role) => uses.some((u) => u.role === role)).map((role) => (
+            <section key={role}>
+              <RoleHead>
+                <Icon icon={ROLE[role].icon} size={14} />
+                {ROLE[role].label}
+              </RoleHead>
+              <Emails>
+                {uses
+                  .filter((u) => u.role === role)
+                  .map((u) => (
+                    <li key={u.id}>
+                      <EmailRow href={emailHref(u.id)}>
+                        <EmailName>
+                          <span>{u.name.trim() || "Untitled automatic email"}</span>
+                          {u.draft && <Badge>Draft</Badge>}
+                        </EmailName>
+                        {u.description?.trim() && <EmailDescription>{u.description.trim()}</EmailDescription>}
+                      </EmailRow>
+                    </li>
+                  ))}
+              </Emails>
+            </section>
+          ))}
+        </Card>
+      </HoverCardContent>
+    </HoverCard>
+  );
+}
+
+/* ---------- one tag ---------- */
+
+const Reveal = styled.span`
+  display: inline-flex;
+  transition: opacity var(--duration-fast) var(--ease-out);
+`;
+
+export function TagRow({
+  tag,
+  uses,
+  names,
+  offlineReason,
+  onRename,
+  onRecolor,
+  onAskDelete,
+}: {
+  tag: TagItem;
+  /** The automatic emails using the tag; null when they couldn't load. */
+  uses: TagEmailUse[] | null;
+  /** Every tag's name, for the duplicate check. */
+  names: string[];
+  /** Set while offline: why changes are off. */
+  offlineReason: (verb: string) => string | null;
+  /** Saves the new name. Resolves to the server's error for the name, or null. */
+  onRename: (tag: TagItem, to: string) => Promise<string | null>;
+  onRecolor: (tag: TagItem, color: TagColor) => void;
+  onAskDelete: (tag: TagItem) => void;
+}) {
+  const deleteOff = offlineReason("delete this tag") ?? (uses?.length ? inUseBy(uses.length) : null);
+  const deleteLabel = `Delete ${tag.name}`;
+  return (
+    <Row>
+      <Cell $area="colour">
+        <ColourCell tag={tag} offline={offlineReason("change the colour")} onRecolor={(c) => c !== tag.color && onRecolor(tag, c)} />
+      </Cell>
+      <Name tag={tag} names={names} offline={offlineReason("rename this tag")} onRename={(to) => onRename(tag, to)} />
+      <Cell $area="people">
+        {tag.people === null ? (
+          <Quiet>— people</Quiet>
+        ) : tag.people > 0 ? (
+          <PeopleLink href={peopleHref(tag.name)} aria-label={`${plural(tag.people, "person", "people")} with ${tag.name}`}>
+            {plural(tag.people, "person", "people")}
+          </PeopleLink>
+        ) : (
+          <Quiet>{plural(0, "person", "people")}</Quiet>
+        )}
+      </Cell>
+      <Cell $area="emails">{uses === null ? <Quiet>—</Quiet> : uses.length > 0 && <EmailsCell tag={tag} uses={uses} />}</Cell>
+      <Cell $area="delete">
+        <Reveal data-reveal="">
+          {deleteOff ? (
+            <DisabledReason reason={deleteOff}>
+              <Button type="button" $variant="ghost" $size="sm" aria-label={deleteLabel} disabled>
+                <Icon icon={Trash2} size={16} />
+              </Button>
+            </DisabledReason>
+          ) : (
+            <IconButton type="button" $variant="ghost" $size="sm" aria-label={deleteLabel} onClick={() => onAskDelete(tag)}>
+              <Icon icon={Trash2} size={16} />
+            </IconButton>
+          )}
+        </Reveal>
+      </Cell>
+    </Row>
+  );
+}
 
 /* ---------- loading and failing ---------- */
 
@@ -293,41 +671,38 @@ const Bar = styled.span<{ $width: string }>`
   background: var(--color-surface);
 `;
 
-const GhostTile = styled.li`
+const GhostRow = styled.li`
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--color-border);
+  align-items: center;
+  gap: var(--space-3);
+  min-height: calc(var(--space-6) + var(--space-2) * 2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
 `;
 
 const Slow = styled.p`
-  margin: 0;
+  margin: 0 0 var(--space-3);
   font-size: var(--text-sm);
   color: var(--color-text-muted);
 `;
 
-export function ShelvesLoading({ takingLonger }: { takingLonger: boolean }) {
+const WIDTHS = ["30%", "22%", "40%", "26%", "34%", "18%"];
+
+export function ListLoading({ takingLonger }: { takingLonger: boolean }) {
   const text = takingLonger ? "Still loading. This is taking longer than usual." : "Loading tags";
   return (
-    <Shelves aria-busy="true">
+    <div aria-busy="true">
       <VisuallyHidden role="status">{text}</VisuallyHidden>
       {takingLonger && <Slow aria-hidden="true">{text}</Slow>}
-      {[4, 3, 2].map((n, s) => (
-        <Shelf key={s} aria-hidden="true">
-          <Bar $width="calc(var(--space-8) * 1.5)" />
-          <Grid>
-            {Array.from({ length: n }, (_, i) => (
-              <GhostTile key={i}>
-                <Bar $width="60%" />
-                <Bar $width="35%" />
-              </GhostTile>
-            ))}
-          </Grid>
-        </Shelf>
-      ))}
-    </Shelves>
+      <List aria-hidden="true">
+        {WIDTHS.map((w, i) => (
+          <GhostRow key={i}>
+            <Bar $width="var(--space-3)" />
+            <Bar $width={w} />
+          </GhostRow>
+        ))}
+      </List>
+    </div>
   );
 }
 
@@ -341,7 +716,7 @@ const FailedLine = styled.div`
   color: var(--color-danger);
 `;
 
-/** A small region that failed: the danger line with its icon, the message and Try again, in the region's place. */
+/** A part that failed: the danger line with its icon, the message and Try again. */
 export function RegionFailed({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <FailedLine role="alert">

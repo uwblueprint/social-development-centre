@@ -1,15 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { styled } from "next-yak";
 import { CircleAlert, RotateCw, Tags as TagsIcon } from "lucide-react";
-import { ListEmptyState, ListPage, ListPageHeader } from "@/components/patterns/ListPage";
+import { ListPage, ListPageHeader } from "@/components/patterns/ListPage";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
-import { SearchField } from "@/components/ui/SearchField";
-import { SelectableTag, TagList, tagColorStyle } from "@/components/ui/Tag";
 import { AppToastProvider, useToast } from "@/components/ui/Toast";
 import { useLabLoad, useStateLab } from "@/app/design/_state-lab/useStateLab";
 import { createTag, deleteTag as deleteTagAction, renameTag as renameTagAction, setTagColor } from "@/features/members/actions";
@@ -18,23 +16,23 @@ import { useWhenOn } from "../people/DialogStates";
 import { StatusBanner } from "../people/ListStates";
 import { ConfirmDialog } from "../people/dialogs";
 import { dbTagColor } from "../people/real";
-import { colorFromKey, colorKey, colorName, demoData, longTags, manyTags, ordered, toScreen, type TagColor, type TagItem, type TagsData, type TagsInitial } from "./data";
+import { demoData, longTags, manyTags, ordered, toScreen, type TagColor, type TagItem, type TagsData, type TagsInitial } from "./data";
 import { NewTag } from "./NewTag";
-import { Grid, Quiet, Shelf, ShelfHead, Shelves, ShelvesLoading, Swatch, TagTile, VisuallyHidden, plural } from "./parts";
-import { IN_USE, TagPanel } from "./TagPanel";
+import { IN_USE, List, ListLoading, RegionFailed, TagRow, plural } from "./parts";
 
 /** People's words for a save that failed; the change is already put back on screen. */
 const SAVE_FAILED = "Couldn't save. Try again in a moment.";
 /** What rename_tag says when the name is taken (renameTag's field error). */
 const SERVER_TAKEN = "Another tag already has this name.";
 
-const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-
 const Alert = styled.div`
   display: contents;
 `;
 
-const ColourFilter = styled(TagList)`
+const Stack = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
   min-width: 0;
 `;
 
@@ -60,7 +58,7 @@ function Screen({ initial }: { initial?: TagsInitial }) {
       {
         id: "people-failed",
         label: "Couldn't load people",
-        description: "The people counts fail (member_tags). Each tile shows a dash for people; the panel offers Try again. Emails and editing still work.",
+        description: "The people counts fail (member_tags). Each row shows a dash for people and the list offers Try again. Emails and editing still work.",
       },
     ],
     actions: [
@@ -74,8 +72,6 @@ function Screen({ initial }: { initial?: TagsInitial }) {
   });
   const load = useLabLoad(lab);
   const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
   const [refreshing, startRefresh] = React.useTransition();
 
   /* ---------- data ---------- */
@@ -129,66 +125,6 @@ function Screen({ initial }: { initial?: TagsInitial }) {
   const usesOf = (id: string): TagEmailUse[] | null => (uses ? (uses.get(id) ?? []) : null);
   const names = pool.map((t) => t.name);
 
-  /* ---------- the view in the URL: ?q=, ?color=, ?tag= ---------- */
-
-  function setParams(change: (p: URLSearchParams) => void, push = false) {
-    const next = new URLSearchParams(searchParams.toString());
-    change(next);
-    const qs = next.toString();
-    const href = qs ? `${pathname}?${qs}` : pathname;
-    if (push) router.push(href, { scroll: false });
-    else router.replace(href, { scroll: false });
-  }
-
-  const q = (searchParams.get("q") ?? "").trim();
-  const [text, setText] = React.useState(q);
-  const setQuery = (value: string) => setParams((p) => (value.trim() ? p.set("q", value.trim()) : p.delete("q")));
-  const clearSearch = () => {
-    setText("");
-    setQuery("");
-  };
-
-  const colours: string[] = [...new Set(pool.map((t) => colorKey(t.color)))];
-  const rawColour = searchParams.get("color");
-  /* A colour that isn't a colour, or that no tag has, falls back to every colour. */
-  const colour = rawColour !== null && colorFromKey(rawColour) !== null && colours.includes(rawColour) ? rawColour : null;
-  const setColour = (key: string | null) => setParams((p) => (key ? p.set("color", key) : p.delete("color")));
-
-  /* The open tag, by id, so a rename keeps it open. Follows the URL on load and on Back and Forward. */
-  const urlTag = searchParams.get("tag");
-  const [openId, setOpenId] = React.useState<string | null>(null);
-  const [seenUrlTag, setSeenUrlTag] = React.useState<string | null | undefined>(undefined);
-  if (urlTag !== seenUrlTag && data) {
-    setSeenUrlTag(urlTag);
-    setOpenId(urlTag ? (pool.find((t) => sameName(t.name, urlTag))?.id ?? null) : null);
-  }
-  const openTag = pool.find((t) => t.id === openId) ?? null;
-  function openPanel(tag: TagItem) {
-    setOpenId(tag.id);
-    setSeenUrlTag(tag.name);
-    setParams((p) => p.set("tag", tag.name), true);
-  }
-  function closePanel() {
-    setOpenId(null);
-    setSeenUrlTag(null);
-    setParams((p) => p.delete("tag"));
-  }
-  /** After a rename, the URL names the open tag by its new name. */
-  function followRename(id: string, to: string) {
-    if (id !== openId) return;
-    setSeenUrlTag(to);
-    setParams((p) => p.set("tag", to));
-  }
-
-  const shown = pool.filter((t) => (!q || t.name.toLowerCase().includes(q.toLowerCase())) && (!colour || colorKey(t.color) === colour));
-  const shelves: { key: string; color: TagColor; tags: TagItem[] }[] = [];
-  for (const t of shown) {
-    const key = colorKey(t.color);
-    const last = shelves[shelves.length - 1];
-    if (last?.key === key) last.tags.push(t);
-    else shelves.push({ key, color: t.color, tags: [t] });
-  }
-
   /* ---------- connection ---------- */
 
   const offlineReason = (verb: string) => (lab.offline ? `You're offline. Reconnect to ${verb}` : null);
@@ -228,11 +164,7 @@ function Screen({ initial }: { initial?: TagsInitial }) {
     const from = tag.name;
     if (!real && lab.validationError) return SERVER_TAKEN;
     renameIn(tag.id, to);
-    followRename(tag.id, to);
-    const putBack = () => {
-      renameIn(tag.id, from);
-      followRename(tag.id, from);
-    };
+    const putBack = () => renameIn(tag.id, from);
     if (!real && lab.saveFailed) {
       putBack();
       toast({ title: SAVE_FAILED, tone: "danger" });
@@ -259,7 +191,6 @@ function Screen({ initial }: { initial?: TagsInitial }) {
         .then((result) => {
           if (result?.status === "success") return toast({ title: `Renamed ${to} back to ${from}` });
           renameIn(tag.id, to);
-          followRename(tag.id, to);
           toast({ title: `Couldn't undo. The tag is still called ${to}`, tone: "danger" });
         });
     };
@@ -290,7 +221,6 @@ function Screen({ initial }: { initial?: TagsInitial }) {
 
   function remove(tag: TagItem) {
     setTags((tags) => tags.filter((t) => t.id !== tag.id));
-    if (tag.id === openId) closePanel();
     /* Tags are always shown in the shared order, so putting it back anywhere puts it back in its place. */
     const putBack = () => setTags((tags) => (tags.some((t) => t.id === tag.id) ? tags : [...tags, tag]));
     if (!real) {
@@ -320,12 +250,11 @@ function Screen({ initial }: { initial?: TagsInitial }) {
 
   /* ---------- page ---------- */
 
-  const filtering = colour !== null;
   const busy = refreshing || retrying;
 
   let body: React.ReactNode;
   if (loading) {
-    body = <ShelvesLoading takingLonger={load.takingLonger} />;
+    body = <ListLoading takingLonger={load.takingLonger} />;
   } else if (pageFailed) {
     body = (
       <Alert role="alert">
@@ -342,44 +271,28 @@ function Screen({ initial }: { initial?: TagsInitial }) {
         />
       </Alert>
     );
-  } else if (!shown.length) {
-    body = (
-      <ListEmptyState
-        items="tags"
-        query={q}
-        searchedFields="tag names"
-        onClearSearch={clearSearch}
-        filtered={filtering ? `${colorName(colorFromKey(colour) ?? undefined).toLowerCase()} tags` : undefined}
-        onClearFilters={() => setColour(null)}
-        onClearSearchAndFilters={() => {
-          setText("");
-          setParams((p) => {
-            p.delete("q");
-            p.delete("color");
-          });
-        }}
-        empty={{ icon: TagsIcon, title: "No tags yet", description: "Tags group people. Automatic emails can use them to choose who gets an email" }}
-      />
-    );
+  } else if (!pool.length) {
+    body = <EmptyState icon={TagsIcon} title="No tags yet" description="Tags group people. Automatic emails can use them to choose who gets an email" />;
   } else {
     body = (
-      <Shelves aria-busy={busy || undefined}>
-        {shelves.map((shelf) => (
-          <Shelf key={shelf.key} aria-labelledby={`shelf-${shelf.key}`}>
-            <ShelfHead id={`shelf-${shelf.key}`}>
-              <Swatch style={tagColorStyle(shelf.color)} aria-hidden="true" />
-              {colorName(shelf.color)}
-              <Quiet aria-hidden="true">{shelf.tags.length}</Quiet>
-              <VisuallyHidden>, {plural(shelf.tags.length, "tag")}</VisuallyHidden>
-            </ShelfHead>
-            <Grid>
-              {shelf.tags.map((t) => (
-                <TagTile key={t.id} tag={t} uses={usesOf(t.id)} open={t.id === openId} onOpen={() => openPanel(t)} />
-              ))}
-            </Grid>
-          </Shelf>
-        ))}
-      </Shelves>
+      <Stack>
+        {peopleFailed && <RegionFailed message="Couldn't load people" onRetry={() => retry("people")} />}
+        {emailsFailed && <RegionFailed message="Couldn't load automatic emails" onRetry={() => retry("emails")} />}
+        <List aria-label="Tags" aria-busy={busy || undefined}>
+          {pool.map((t) => (
+            <TagRow
+              key={t.id}
+              tag={t}
+              uses={usesOf(t.id)}
+              names={names}
+              offlineReason={offlineReason}
+              onRename={rename}
+              onRecolor={recolor}
+              onAskDelete={setConfirming}
+            />
+          ))}
+        </List>
+      </Stack>
     );
   }
 
@@ -390,47 +303,10 @@ function Screen({ initial }: { initial?: TagsInitial }) {
       <ListPage>
         <ListPageHeader
           title="Tags"
-          search={
-            <SearchField
-              aria-label="Search tags"
-              placeholder="Search tags"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onSearch={setQuery}
-            />
-          }
           actions={ready && <NewTag names={names} lab={lab} offlineReason={offlineReason("create a tag")} onCreate={create} />}
-          results={ready ? { query: q, count: shown.length, pending: false } : undefined}
         />
-        {ready && colours.length > 1 && (
-          <ColourFilter role="group" aria-label="Colour">
-            <SelectableTag selected={colour === null} onClick={() => setColour(null)}>
-              All
-            </SelectableTag>
-            {colours.map((key) => {
-              const c = colorFromKey(key) ?? undefined;
-              return (
-                <SelectableTag key={key} selected={colour === key} style={tagColorStyle(c)} onClick={() => setColour(colour === key ? null : key)}>
-                  {colorName(c)}
-                </SelectableTag>
-              );
-            })}
-          </ColourFilter>
-        )}
         {body}
       </ListPage>
-      <TagPanel
-        tag={ready ? openTag : null}
-        uses={openTag ? usesOf(openTag.id) : null}
-        names={names}
-        offlineReason={offlineReason}
-        onClose={closePanel}
-        onRename={rename}
-        onRecolor={recolor}
-        onAskDelete={setConfirming}
-        onRetryEmails={() => retry("emails")}
-        onRetryPeople={() => retry("people")}
-      />
       {confirming && (
         <ConfirmDialog
           open
