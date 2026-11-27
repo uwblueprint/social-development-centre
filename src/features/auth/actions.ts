@@ -1,4 +1,5 @@
 "use server";
+import { NO_BACKEND } from "@/lib/demoData";
 
 import { redirect } from "next/navigation";
 import { normalizeEmail } from "@/lib/email";
@@ -68,6 +69,8 @@ export async function isSignedIn(portal: Portal): Promise<boolean> {
 }
 
 export async function signOut(portal: Portal) {
+  // The keyless demo has no session to end.
+  if (NO_BACKEND) redirect("/admin");
   const supabase = await createClient();
   await supabase.auth.signOut({ scope: "local" });
   redirect(`${portals[isPortal(portal) ? portal : "member"].signInPath}?reason=signed-out`);

@@ -8,11 +8,14 @@ const NO_KEYS = !process.env.NEXT_PUBLIC_SUPABASE_URL;
  * yet is hidden, never faked. What still has no backend: docs/backend/launch-gaps/.
  */
 export const DEMO_DATA =
-  process.env.NEXT_PUBLIC_DEMO_DATA === "1" || (process.env.NODE_ENV !== "production" && NO_KEYS);
+  process.env.NODE_ENV === "production"
+    ? // A production build with Supabase keys always shows real data, even if the flag was set by mistake.
+      NO_KEYS && process.env.NEXT_PUBLIC_DEMO_DATA === "1"
+    : process.env.NEXT_PUBLIC_DEMO_DATA === "1" || NO_KEYS;
 
 /**
  * No Supabase credentials at all: local UI work, or the shareable demo deployment (NEXT_PUBLIC_DEMO_DATA=1 and no
  * keys). Sign-in is skipped then, because there is no data to protect. A production build with credentials never
  * gets here.
  */
-export const NO_BACKEND = NO_KEYS && (process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_DEMO_DATA === "1");
+export const NO_BACKEND = NO_KEYS && DEMO_DATA;

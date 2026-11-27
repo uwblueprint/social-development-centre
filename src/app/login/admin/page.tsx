@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { SignIn } from "@/features/auth/SignIn";
+import { NO_BACKEND } from "@/lib/demoData";
 
 export const metadata: Metadata = { title: "Admin sign in" };
 
 export default async function AdminSignInPage({ searchParams }: PageProps<"/login/admin">) {
+  // The keyless demo has no accounts: there is nothing to sign in to, so go straight to the portal.
+  if (NO_BACKEND) redirect("/admin");
   const { error, next, reason } = await searchParams;
   return (
     <SignIn
