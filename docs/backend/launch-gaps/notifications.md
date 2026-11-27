@@ -1,5 +1,21 @@
 # Notifications: launch gaps
 
+## What happens to a bounced email (backend truth, 27 Nov)
+
+- **Nothing marks an address bounced today.** `people.bounced_at` is only set by `record_email_event(email, 'hard_bounce')` (migration `20261021021813_member_directory`), and nothing calls it: there's no email provider webhook. The daily run sends through Gmail SMTP (`src/features/automatic-emails/sender.ts`), which reports bounces as reply emails to the mailbox, not to the app. So no send is ever `bounced` in production.
+- **If an address were marked bounced:** one hard bounce stops every email to that address. On each send day `prepare_due_sends` records the person's sends as `not_sent` / `bounced` without trying them (`email_candidate_state.emailable` is false, even for emails set to send to unsubscribed people). Nothing is retried or resent. Changing the person's email address clears the bounce (`clear_bounce_on_email_change`); only their later emails go, never the ones already recorded as bounced.
+- **A send that errors (any SMTP error, a rejected recipient included) is a failure, not a bounce.** It stays `sending` and is tried again at the next daily run (once a day, 10:30 AM). The third failure is final: `record_send_result` marks it `not_sent` / `failed` and it's never tried again.
+- **The Couldn't send tab** (`outbox_not_sent`) lists both `failed` and `bounced`. The only action the backend has is `remove_send` (Delete), which takes it off the tab. There's no resend.
+- **Notifications:** `outboxFailed` counts only `failed` sends whose third try was today. There's no notification for a bounce.
+
+What the UI says now:
+- `outboxFailed`: "N emails couldn't send", body "We tried each one 3 times and won't try again." (`copy.ts`), linking to `/admin/outbox?tab=couldnt-send`.
+- Outbox, our failure: row "Our error · failed 3 times"; the email view says it failed 3 times, we've stopped trying, and offers Send it from Gmail. It no longer says "We'll try again tomorrow".
+- Outbox, bounce: row "Address bounced · emails to it have stopped"; the email view says all emails to the address have stopped, this one won't be sent again, and their next emails go once the address is updated. Resend is off everywhere, the demo included (`canResend: false` in `_outboxData.tsx` and `_longText.ts`), so a bounce offers Delete only.
+- The notifications demo and lab data have no bounce notification, matching the backend.
+
+If product wants bounces caught: an email provider with a bounce webhook (or a Gmail mailbox reader) that calls `record_email_event(p_email, 'hard_bounce', p_detail)`, and, if admins should hear about it, a `notifyAdmins('outboxBounced', …)` type with a check-constraint change. Resend would need `resend_send` (spec in `outbox.md`) and is only useful after the address changes.
+
 Bell and panel: `src/features/notifications/`. With `NEXT_PUBLIC_DEMO_DATA=1` the shell uses the demo lab source; otherwise `serverNotifications` (`actions.ts`).
 
 ## Wired
@@ -18,6 +34,10 @@ Which types have a backend trigger today:
 ## Needs backend
 - The seven design-only types above (nothing in production creates them, so they never appear).
 
+## Filter
+
+The panel header has a filter (icon button beside Email alerts). It's the same staged checklist as the Outbox's template filter: kinds grouped by page (People, Payments, Outbox, with each page's sidebar icon), labels from Settings' email alerts, Cancel / Clear filters / Apply. The panel has no URL state, so the filter is kept in `localStorage` (`potluck:notifications-filter`, read and written in try/catch). It filters in the browser, on demo and real data alike: no backend needed. On real data the list is paged, so when a filter hides a whole page the panel keeps loading older pages until one matches or the list ends, then shows "No notifications match your filter" with Clear filters. The bell's red count still counts every kind.
+
 ## Wiring to check
 - Links (`copy.ts`) were changed to routes that exist:
   - Payments reads its filters only on `?tab=transactions` (`src/app/admin/payments/url.ts`), so declined is `?tab=transactions&type=declined`, unmatched is `?tab=transactions&payment=<id>`, and a person's payments is `?tab=transactions&q=<name>` (Payments has no `person` param; `payment=` only opens if that id is in the loaded data).
@@ -30,4 +50,5 @@ Which types have a backend trigger today:
 `20261123000000_admin_notifications` (in sdc-dev: missing).
 
 ## Copy to confirm
-None new.
+- Filter: "Filter notifications" (button), "Filter" (tooltip), "No notifications match your filter", "Clear filters". Kind labels reuse Settings' alert labels.
+- `outboxFailed` body: "We tried it 3 times and won't try again." / "We tried each one 3 times and won't try again."

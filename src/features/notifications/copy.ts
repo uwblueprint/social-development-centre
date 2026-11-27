@@ -1,4 +1,4 @@
-import type { AdminNotification, Cents, PersonRef } from "./types";
+import type { AdminNotification, Cents, NotificationType, PersonRef } from "./types";
 
 /*
  * One template per type. Every notification follows the same shape:
@@ -34,6 +34,41 @@ const paymentsOf = (p: PersonRef) => `${TRANSACTIONS}&q=${encodeURIComponent(p.n
 export const personHref = (p: PersonRef) => `${PEOPLE}?q=${encodeURIComponent(p.name)}&person=${encodeURIComponent(p.id)}`;
 const person = personHref;
 
+/**
+ * The panel's filter: every kind, grouped by the page it's about. Labels are Settings' email alert labels
+ * (src/app/admin/settings/data.ts), so the filter and the alerts name each kind the same way.
+ */
+export const FILTER_GROUPS: { area: NotificationCopy["area"]; kinds: { type: NotificationType; label: string }[] }[] = [
+  {
+    area: "People",
+    kinds: [
+      { type: "memberJoins", label: "Someone joins" },
+      { type: "cancels", label: "Membership cancelled" },
+      { type: "pausesOrTierChanges", label: "Membership paused or changed" },
+      { type: "unsubscribes", label: "Unsubscribes from emails" },
+      { type: "referralJoins", label: "Referral joins" },
+    ],
+  },
+  {
+    area: "Payments",
+    kinds: [
+      { type: "paymentDeclined", label: "Card declined" },
+      { type: "paymentsStopped", label: "Payments stopped" },
+      { type: "paymentUnmatched", label: "Payment not matched" },
+      { type: "refunds", label: "Refund or chargeback" },
+      { type: "paymentReceived", label: "Payment received" },
+    ],
+  },
+  {
+    area: "Outbox",
+    kinds: [
+      { type: "outboxWaiting", label: "Email waiting for review" },
+      { type: "outboxPastDue", label: "Email past due" },
+      { type: "outboxFailed", label: "Emails couldn't send" },
+    ],
+  },
+];
+
 export function describe(n: AdminNotification): NotificationCopy {
   switch (n.type) {
     case "outboxWaiting":
@@ -51,12 +86,17 @@ export function describe(n: AdminNotification): NotificationCopy {
         href: OUTBOX,
       };
     }
-    case "outboxFailed":
+    case "outboxFailed": {
+      // The daily run tries a send once a day; the third failure is final (record_send_result). Bounces aren't
+      // counted here: nothing detects them today (docs/backend/launch-gaps/notifications.md).
+      const one = n.data.count === 1;
       return {
         area: "Outbox",
         title: `${plural(n.data.count, "email", "emails")} couldn't send`,
+        body: `We tried ${one ? "it" : "each one"} 3 times and won't try again.`,
         href: `${OUTBOX}?tab=couldnt-send`,
       };
+    }
     case "paymentDeclined":
       return {
         area: "Payments",

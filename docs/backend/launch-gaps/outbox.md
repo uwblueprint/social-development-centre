@@ -41,7 +41,7 @@ Fixes compared with the old wiring (#92):
 
 Each of these is hidden when demo data is off, and still works on demo data.
 
-- **Resend** (for a bounced send). Hidden in the email view, in the selection bar (a bounced selection offers Delete only) and for the A shortcut (`canResend: false` in `OutboxPage.tsx`). Needed: `resend_send(p_occurrence_id uuid, p_person_id uuid) returns void`. It should move a `not_sent` / `bounced` send back to `pending`, due at the next daily run, and raise `55000` if it already left the Couldn't send tab. Add `{ kind: "resend", items }` to `OutboxChange` and the commit route. The UI is ready: `resend()` in `src/app/admin/outbox/_components/OutboxPage.tsx`. Bounces can't be detected with Gmail SMTP anyway (docs/backend/automatic-emails.md), so no send is ever `bounced` today.
+- **Resend** (for a bounced send). Off everywhere, demo included, because the backend never resends a bounce (see the top of `notifications.md`). Hidden in the email view, in the selection bar (a bounced selection offers Delete only) and for the A shortcut (`canResend: false` in `OutboxPage.tsx`, `_outboxData.tsx` and `_longText.ts`). If product wants it later: `resend_send(p_occurrence_id uuid, p_person_id uuid) returns void`. It should move a `not_sent` / `bounced` send back to `pending`, due at the next daily run, and raise `55000` if it already left the Couldn't send tab. Add `{ kind: "resend", items }` to `OutboxChange` and the commit route. The UI is ready: `resend()` in `src/app/admin/outbox/_components/OutboxPage.tsx`. Bounces can't be detected with Gmail SMTP anyway (docs/backend/automatic-emails.md), so no send is ever `bounced` today.
 - **"Not approved in time" as a Couldn't send reason** (`fail: "admin"`). Not shown: the backend keeps a past-due send waiting for review (status `past_due`, no expiry), so it shows in For review as "N days late". The design's Couldn't send card for it never appears. No change needed unless product wants past-due sends to expire.
 - **Conflicts, field validation, rate limits, stale data, session expiry** (State lab only). The commit route answers only "saved", "gone" (already left the Outbox) or an error. Needed for the designed states: a distinct conflict result for `edit_send` (with the other admin's version), per-field errors (subject length, empty message), a 429 with retry-after, and a `lastUpdated` time. Until then an edit that lands on a changed send counts as "gone", and an empty subject or message is sent as-is.
 - **Undo window on the server.** Undo is client-only. An action still held at 10:30 AM misses the run (a held delete would still send). Needed: flush or refuse holds near the run (open question in docs/backend/outbox.md).
@@ -50,7 +50,7 @@ Each of these is hidden when demo data is off, and still works on demo data.
 
 - `src/app/api/outbox/commit/route.ts:35`: when several changes come in one request (the `pagehide` flush), the first error returns 500 for the whole batch even though earlier changes were saved. Per-change results would be safer.
 - `src/app/api/outbox/commit/route.ts:45`: an `edit_send` that fails with `55000` is counted as "gone". That's right for "already sent", but a send removed by another admin also reads "That email had already changed".
-- `FailureAlert` (platform failure) says "We'll try again tomorrow at 10:30 AM", but today the third failure is final (open question in docs/backend/outbox.md). Either keep retrying daily or change the copy.
+- `FailureAlert` and the Couldn't send rows now say what the backend does: our failure is final after 3 tries ("It failed 3 times, so we've stopped trying"), and a bounce stops all email to the address and isn't resent. The old copy promised "We'll try again tomorrow" and "select Resend".
 - Edited subjects are saved as plain text (`subject_override`), so formatting in a subject is lost on save. Bodies keep their formatting.
 - Editing uses the product editor (`@/features/email-editor`, with the saved footer and no image or file uploads), because the design editor only takes a fixed sample footer. On demo data the design editor is used. Keep `src/features/email-editor` while the Outbox needs it.
 - Keepalive on tab close: the spec caps all keepalive requests in flight at 64 KB together, not each one, so a very large held approve (several hundred emails) closed within its 9-second Undo may still lose its later chunks in browsers that enforce the total. Nothing can report that. Closing the tab within 9 s of a bulk approve is the only case; a server-side hold (see Needs backend) would remove it.
@@ -64,6 +64,10 @@ Each of these is hidden when demo data is off, and still works on demo data.
 - No dependency on the migrations missing from sdc-dev (`tag_colors`, `split_automatic_email`, `admin_notifications`, `referral_names`).
 
 ## Copy to confirm
+
+- Couldn't send rows: "Address bounced · emails to it have stopped", "Our error · failed 3 times".
+- Email view, our failure: "The problem is on our side. It failed 3 times, so we've stopped trying. If it still needs to go, send it yourself from Gmail."
+- Email view, bounce: "It may have a typo, or the inbox may be closed. We've stopped all emails to it, so this one won't be sent again. Once {first}'s address is updated, their next emails will go out."
 
 - "That email had already changed. The Outbox is up to date now." / "N emails had already changed. The Outbox is up to date now." (from the old built Outbox; the design has no real-data version of this).
 - "Couldn't approve the email", "Couldn't delete N emails", "Couldn't save your edits": the design's failure toasts, now also used when a held change fails up to 9 seconds after the action.

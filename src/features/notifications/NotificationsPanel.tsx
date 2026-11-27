@@ -5,17 +5,18 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { keyframes, styled } from "next-yak";
-import { Bell, Check, CheckCircle2, CreditCard, Send, Settings, UsersRound, X } from "lucide-react";
+import { Bell, Check, CheckCircle2, CreditCard, ListFilter, Send, Settings, UsersRound, X } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
-import { Button } from "@/components/ui/Button";
+import { Button, CancelButton } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { List, ListRow } from "@/components/ui/ListRow";
-import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
+import { Popover, PopoverActions, PopoverAnchor, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
 import { useCloseSidebar, useHoldSidebarOpen } from "@/components/patterns/Sidebar";
 import { useToast } from "@/components/ui/Toast";
-import type { AdminNotification, NotificationsPage, NotificationsSource } from "./types";
-import { describe, fullTime, personHref, relativeTime, titleParts, type NotificationCopy } from "./copy";
+import { NOTIFICATION_TYPES, type AdminNotification, type NotificationType, type NotificationsPage, type NotificationsSource } from "./types";
+import { describe, FILTER_GROUPS, fullTime, personHref, relativeTime, titleParts, type NotificationCopy } from "./copy";
 
 /**
  * The bell in the sidebar header and the panel it opens: full height, against the sidebar's right edge, over
@@ -90,6 +91,31 @@ function floatingSize(sidebar: HTMLElement | null) {
 
 const isNew = (n: AdminNotification, since: string | null) => !since || n.occurredAt > since;
 
+/**
+ * The kinds the filter shows, kept in this browser. The panel has no URL state (see above), so the filter
+ * lives in localStorage; a blocked or cleared store just means no filter.
+ */
+const FILTER_KEY = "potluck:notifications-filter";
+
+function readFilter(): Set<NotificationType> {
+  try {
+    const saved: unknown = JSON.parse(window.localStorage.getItem(FILTER_KEY) ?? "[]");
+    if (!Array.isArray(saved)) return new Set();
+    return new Set(NOTIFICATION_TYPES.filter((t) => saved.includes(t)));
+  } catch {
+    return new Set();
+  }
+}
+
+function saveFilter(kinds: Set<NotificationType>) {
+  try {
+    if (kinds.size) window.localStorage.setItem(FILTER_KEY, JSON.stringify([...kinds]));
+    else window.localStorage.removeItem(FILTER_KEY);
+  } catch {
+    // Not saved: the filter still applies until the page reloads.
+  }
+}
+
 function Notifications({ source, settingsHref }: { source: NotificationsSource; settingsHref: string }) {
   const router = useRouter();
   const [newCount, setNewCount] = React.useState(0);
@@ -124,6 +150,16 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
   }, []);
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const endRef = React.useRef<HTMLDivElement>(null);
+
+  // Empty = every kind. Read straight away: it only shows inside the panel, which never renders on the server, so
+  // the server's HTML can't disagree with it.
+  const [filter, setFilter] = React.useState<Set<NotificationType>>(() =>
+    typeof window === "undefined" ? new Set() : readFilter(),
+  );
+  const applyFilter = (kinds: Set<NotificationType>) => {
+    setFilter(kinds);
+    saveFilter(kinds);
+  };
 
   // The bell only needs a count, so the list itself isn't loaded until the panel opens. The count loads
   // once, then again on a page change or when the window regains focus, at most once a minute: a join
@@ -205,15 +241,18 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
 
   // Load the next page when the end of the list scrolls into view.
   const hasMore = list.status === "ready" && !!list.nextCursor && !list.moreFailed;
+  // Watched again after every page and every filter change: when the filter hides a whole page the end never
+  // leaves view, so only a fresh observer (which reports at once) notices it's still there and loads the next one.
+  const cursor = list.status === "ready" ? list.nextCursor : null;
   React.useEffect(() => {
-    if (!open || !hasMore || !endRef.current) return;
+    if (!open || !hasMore || !cursor || !filter || !endRef.current) return;
     const observer = new IntersectionObserver((entries) => entries[0]?.isIntersecting && void loadMore(), {
       root: scrollRef.current,
       rootMargin: "200px",
     });
     observer.observe(endRef.current);
     return () => observer.disconnect();
-  }, [open, hasMore, loadMore]);
+  }, [open, hasMore, cursor, filter, loadMore]);
 
   // Follow the sidebar while the window resizes; close if the sidebar goes away (e.g. it collapses).
   React.useEffect(() => {
@@ -298,6 +337,8 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
    */
   function moveBetweenRows(e: React.KeyboardEvent<HTMLElement>) {
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+    // Keys from the filter's popover reach here through React's tree; they belong to it, not the list.
+    if (!e.currentTarget.contains(e.target as Node)) return;
     const rows = Array.from(scrollRef.current?.querySelectorAll<HTMLElement>("[data-row]:not([inert] *)") ?? []);
     if (rows.length === 0) return;
     const active = document.activeElement;
@@ -320,6 +361,9 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
     const hash = href.split("#")[1];
     if (hash) revealSection(hash);
   }
+
+  const items = list.status === "ready" ? list.items : [];
+  const shown = filter.size ? items.filter((n) => filter.has(n.type)) : items;
 
   return (
     <Popover
@@ -393,6 +437,7 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
       >
         <Head>
           <Title id="notifications-title">Notifications</Title>
+          <KindFilter kinds={filter} onApply={applyFilter} />
           <Tooltip content="Email alerts" side="bottom">
             <HeadButton type="button" $variant="ghost" $size="sm" aria-label="Email alerts" onClick={() => go(settingsHref)}>
               <Icon icon={Settings} size={16} />
@@ -413,7 +458,7 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
                 Try again
               </Button>
             </Status>
-          ) : list.items.length === 0 ? (
+          ) : list.items.length === 0 && !list.nextCursor ? (
             <EmptyState
               icon={CheckCircle2}
               title="You’re all caught up"
@@ -421,8 +466,21 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
             />
           ) : (
             <>
+              {/* The filter hides everything loaded and there's nothing older. While older pages remain, the end
+                  of the list stays in view, so they keep loading until one matches. */}
+              {shown.length === 0 && !list.nextCursor && !list.moreFailed && (
+                <EmptyState
+                  icon={ListFilter}
+                  title="No notifications match your filter"
+                  action={
+                    <Button type="button" $variant="outline" $size="sm" onClick={() => applyFilter(new Set())}>
+                      Clear filters
+                    </Button>
+                  }
+                />
+              )}
               <List>
-                {list.items.map((n) => (
+                {shown.map((n) => (
                   <Row
                     key={n.id}
                     n={n}
@@ -450,6 +508,80 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
         </Scroll>
 
       </Panel>
+    </Popover>
+  );
+}
+
+/**
+ * The filter in the panel's header: which kinds of notification to show, grouped by page. The same staged
+ * checklist as the Outbox's template filter: ticking only stages; Apply applies, Cancel and Escape drop it.
+ */
+function KindFilter({ kinds, onApply }: { kinds: Set<NotificationType>; onApply: (kinds: Set<NotificationType>) => void }) {
+  const [open, setOpen] = React.useState(false);
+  const [staged, setStaged] = React.useState<Set<NotificationType>>(kinds);
+  const apply = (next: Set<NotificationType>) => {
+    onApply(next);
+    setOpen(false);
+  };
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        // Every open starts from what is applied, so a cancelled change never lingers.
+        if (o) setStaged(new Set(kinds));
+        setOpen(o);
+      }}
+    >
+      <Tooltip content="Filter" side="bottom" pinOnClick={false}>
+        <PopoverTrigger asChild>
+          <HeadButton
+            type="button"
+            $variant={kinds.size ? "secondary" : "ghost"}
+            $size="sm"
+            data-active={kinds.size ? "" : undefined}
+            aria-label={kinds.size ? `Filter notifications, ${kinds.size} on` : "Filter notifications"}
+          >
+            <Icon icon={ListFilter} size={16} />
+          </HeadButton>
+        </PopoverTrigger>
+      </Tooltip>
+      {/* Wider than the kit's 280px so Cancel, Clear filters and Apply fit on one row. */}
+      <PopoverContent align="end" showClose={false} style={{ width: 320 }} aria-label="Filter notifications">
+        <FilterGroups>
+          {FILTER_GROUPS.map((g) => (
+            <FilterList key={g.area}>
+              <FilterLegend>
+                <Icon icon={AREA_ICON[g.area]} size={14} />
+                {g.area}
+              </FilterLegend>
+              {g.kinds.map((k) => (
+                <Checkbox
+                  key={k.type}
+                  label={k.label}
+                  checked={staged.has(k.type)}
+                  onCheckedChange={(v) => {
+                    const next = new Set(staged);
+                    if (v === true) next.add(k.type);
+                    else next.delete(k.type);
+                    setStaged(next);
+                  }}
+                />
+              ))}
+            </FilterList>
+          ))}
+        </FilterGroups>
+        <PopoverActions>
+          <PopoverClose asChild>
+            <CancelButton />
+          </PopoverClose>
+          {(staged.size > 0 || kinds.size > 0) && (
+            <Button $variant="secondary" onClick={() => apply(new Set())}>
+              Clear filters
+            </Button>
+          )}
+          <Button onClick={() => apply(staged)}>Apply</Button>
+        </PopoverActions>
+      </PopoverContent>
     </Popover>
   );
 }
@@ -720,6 +852,42 @@ const Title = styled.h2`
 const HeadButton = styled(Button)`
   width: 32px;
   padding: 0;
+  color: var(--color-text-muted);
+
+  /* Filter on: the secondary fill says so, and the icon is full strength. */
+  &[data-active] {
+    color: var(--color-text);
+  }
+`;
+
+/* One group per page, with more space between groups than between their options. Scrolls on short screens. */
+const FilterGroups = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-height: min(60dvh, 480px);
+  overflow-y: auto;
+`;
+
+const FilterList = styled.fieldset`
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+`;
+
+/* The page's name with its sidebar icon, styled like the Outbox filter's legend. */
+const FilterLegend = styled.legend`
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
   color: var(--color-text-muted);
 `;
 

@@ -387,8 +387,8 @@ export function EmailView({ send, open, onChange, onBack, onSave, onApprove, onR
   // Reset shows once the subject or message differs from the template's.
   const canReset = editing ? draftEdited : isEdited(send);
 
-  // What the primary action is. A failed send that was never approved is fixed by approving it; a bounce by resending;
-  // our own failure is retried by the system, so there is nothing to press.
+  // What the primary action is. A failed send that was never approved is fixed by approving it. A bounce or our own
+  // failure after 3 tries is final in the backend, so there is nothing to press (Resend stays off: canResend).
   const primary: "approve" | "resend" | null =
     send.status === "review" || (send.status === "couldnt" && send.fail === "admin")
       ? "approve"

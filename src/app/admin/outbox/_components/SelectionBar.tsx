@@ -137,7 +137,8 @@ export function SelectionBar({ selected, shown, lastPicked, byDay, onSelect, onC
   const failed = selected.filter((s) => s.status === "couldnt");
   const failIds = failed.map((s) => s.id);
   // Couldn't send tab: one primary action only when it applies to every selected email. Not approved in time -> Approve;
-  // bounced -> Resend. A mix, or any email we retry ourselves, has no single action, so only Delete shows.
+  // bounced -> Resend, only if a resend backend exists (it doesn't: onResend is absent). Anything else has no single
+  // action, so only Delete shows.
   const failAction = failed.length === 0 ? null : failed.every((s) => s.fail === "admin") ? "approve" : failed.every((s) => s.fail === "bounce") && onResend ? "resend" : null;
   const resending = busy?.kind === "resend";
   const reason = (action: "approve" | "resend" | "delete") => (resending && action === "resend" ? null : lockReason(action));

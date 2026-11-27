@@ -13,11 +13,14 @@ export interface OutboxData {
   templates: Record<TemplateKey, Template>;
   /** Real data: the footer saved in Settings. Absent in the demo, which shows its own sample footer. */
   footer?: FooterDoc;
-  /** Whether Resend exists. Off for real data: there is no resend backend yet (docs/backend/launch-gaps/outbox.md). */
+  /**
+   * Whether Resend exists. Off everywhere, the demo included: the backend never resends a bounced send. A bounce
+   * stops all email to that address until it changes (docs/backend/launch-gaps/notifications.md).
+   */
   canResend: boolean;
 }
 
-export const SEED_DATA: OutboxData = { members: MEMBERS, templates: TEMPLATES, canResend: true };
+export const SEED_DATA: OutboxData = { members: MEMBERS, templates: TEMPLATES, canResend: false };
 
 const OutboxDataContext = React.createContext<OutboxData>(SEED_DATA);
 

@@ -76,7 +76,7 @@ export function FailureAlert({ send }: { send: Send }) {
           <>
             <strong>We couldn&apos;t send this email</strong>
             <span>
-              The problem is on our side, and it failed after a few tries. We&apos;ll try again tomorrow at {SEND_TIME}. If it can&apos;t wait, send it yourself from Gmail.
+              The problem is on our side. It failed 3 times, so we&apos;ve stopped trying. If it still needs to go, send it yourself from Gmail.
             </span>
             <ExternalLink href={gmailComposeUrl(m.email, plainFor(subjectOf(send, templates), m), plainFor(bodyOf(send, templates), m))} target="_blank" rel="noopener noreferrer">
               Send it from Gmail (opens in a new tab)
@@ -86,7 +86,9 @@ export function FailureAlert({ send }: { send: Send }) {
         {send.fail === "bounce" && (
           <>
             <strong>The email address {m.email} didn&apos;t work</strong>
-            <span>It may have a typo, or the inbox may be closed. Check it with {m.first}, update it, then select Resend.</span>
+            <span>
+              It may have a typo, or the inbox may be closed. We&apos;ve stopped all emails to it, so this one won&apos;t be sent again. Once {m.first}&apos;s address is updated, their next emails will go out.
+            </span>
           </>
         )}
       </AlertText>

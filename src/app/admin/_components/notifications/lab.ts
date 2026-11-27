@@ -36,7 +36,8 @@ export type LabFaultId = (typeof LAB_FAULTS)[number]["id"];
 /** Short notes under a choice, where the label alone doesn't say how to see it. */
 export const LAB_NOTES: Partial<Record<LabDataId | LabFaultId, string>> = {
   "closed-by-run": "10 seconds after the list loads, the daily run closes the Outbox one. The open panel still shows it; close and reopen to see it gone.",
-  "next-page-fails": "Scroll to the end of the list. Pair it with Many pages for more to scroll.",
+  "many-pages": "Only joins, payments, declines and unsubscribes. Filter to Outbox: the panel loads every page looking for one, then says nothing matches.",
+  "next-page-fails":"Scroll to the end of the list. Pair it with Many pages for more to scroll.",
   "undo-fails": "Mark one as done, then press Undo in the toast.",
 };
 

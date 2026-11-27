@@ -86,9 +86,9 @@ export function rowWhen(s: Send): { text: string; tone?: "warning" } {
 }
 
 const FAIL_TEXT: Record<FailReason, string> = {
-  bounce: "Address bounced · check it, then resend",
+  bounce: "Address bounced · emails to it have stopped",
   admin: "Not approved in time · review, then approve",
-  platform: "Our error · we'll retry tomorrow",
+  platform: "Our error · failed 3 times",
 };
 export const failText = (s: Send) => FAIL_TEXT[s.fail ?? "platform"];
 
