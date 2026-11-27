@@ -16,6 +16,7 @@ import { RadioGroup, RadioGroupOption } from "@/components/ui/RadioGroup";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/Sheet";
 import { Switch } from "@/components/ui/Switch";
 import type { NotificationsSource } from "@/features/notifications/types";
+import { MovablePill } from "@/app/design/_state-lab/MovablePill";
 import { demoNotifications } from "./demo";
 import { LAB_DATA, LAB_FAULTS, LAB_NOTES, labSource, withFaults, type LabDataId, type LabFaultId } from "./lab";
 
@@ -82,29 +83,6 @@ export function useNotificationsLab(): { source: NotificationsSource; lab: React
   return { source, lab };
 }
 
-/*
- * Bottom right, clear of the sidebar, the toasts (bottom centre) and Next's dev badge (the corner itself).
- * Warning colours while anything is on.
- */
-const Floating = styled.div`
-  position: fixed;
-  right: var(--space-8);
-  bottom: var(--space-4);
-  /* Part of the page: under the open sidebar's blur, like everything else. */
-  z-index: calc(var(--z-nav) - 1);
-  display: flex;
-  max-width: min(360px, calc(100vw - var(--space-6)));
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-full);
-  background: var(--color-surface-raised);
-  box-shadow: var(--shadow-sm);
-
-  &[data-on] {
-    border-color: var(--color-warning);
-    background: var(--color-warning-subtle);
-  }
-`;
-
 const PillText = styled.span`
   min-width: 0;
   overflow: hidden;
@@ -169,14 +147,15 @@ function Lab({
 
   return (
     <Sheet>
-      <Floating data-on={on.length ? "" : undefined}>
+      {/* Stacked above the State lab pill; warning colours while anything is on. */}
+      <MovablePill label="Notifications lab" slot={1} storageKey="notifications-lab-pill" on={on.length > 0}>
         <SheetTrigger asChild>
           <Button type="button" $variant="ghost" $size="sm" aria-label={on.length ? `Notifications lab: ${on.join(", ")}` : "Notifications lab"}>
             <Icon icon={FlaskConical} size={16} />
             <PillText>{on.length ? `${on[0]}${on.length > 1 ? ` +${on.length - 1}` : ""}` : "Notifications lab"}</PillText>
           </Button>
         </SheetTrigger>
-      </Floating>
+      </MovablePill>
       <SheetContent>
         <SheetHeader>
           <SheetTitle>Notifications lab</SheetTitle>

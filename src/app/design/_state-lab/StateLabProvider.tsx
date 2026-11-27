@@ -16,25 +16,11 @@ import { Label } from "@/components/ui/Label";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/Sheet";
 import { Switch } from "@/components/ui/Switch";
 import { Context, GENERAL, type LabState, type PageStates } from "./context";
+import { MovablePill } from "./MovablePill";
 
 const PARAM = "lab";
 /** Names shown on the button before "+N". */
 const SHOWN = 2;
-
-/* A pill that names the states that are on, so one is never forgotten. Warning tokens only while any is on. */
-const Floating = styled.div<{ $on: boolean }>`
-  position: fixed;
-  left: var(--space-4);
-  bottom: var(--space-4);
-  z-index: var(--z-nav);
-  display: flex;
-  align-items: center;
-  max-width: min(480px, calc(100vw - var(--space-6)));
-  border: 1px solid ${({ $on }) => ($on ? "var(--color-warning)" : "var(--color-border-strong)")};
-  border-radius: var(--radius-full);
-  background: ${({ $on }) => ($on ? "var(--color-warning-subtle)" : "var(--color-surface-raised)")};
-  box-shadow: var(--shadow-sm);
-`;
 
 const Names = styled.span`
   min-width: 0;
@@ -154,7 +140,8 @@ function Lab({ children }: { children: React.ReactNode }) {
       {children}
       {process.env.NEXT_PUBLIC_DEMO !== "1" && (
       <Sheet>
-          <Floating $on={names.length > 0}>
+          {/* A pill that names the states that are on, so one is never forgotten. Warning tokens only while any is on. */}
+          <MovablePill label="State lab" slot={0} storageKey="state-lab-pill" on={names.length > 0}>
             <SheetTrigger asChild>
               <Button type="button" $variant="ghost" $size="sm" style={{ minWidth: 0 }}>
                 <Icon icon={FlaskConical} size={16} />
@@ -166,7 +153,7 @@ function Lab({ children }: { children: React.ReactNode }) {
                 <Icon icon={X} size={14} />
               </Button>
             )}
-          </Floating>
+          </MovablePill>
           <SheetContent>
             <SheetHeader
               actions={
