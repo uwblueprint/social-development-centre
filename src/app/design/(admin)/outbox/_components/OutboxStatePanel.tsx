@@ -54,7 +54,7 @@ const Row = styled.li`
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--outbox-inset);
   border-bottom: 1px solid var(--color-border);
 `;
 

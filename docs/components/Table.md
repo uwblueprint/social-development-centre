@@ -77,6 +77,8 @@ const columns: TableColumn<Member>[] = [
 - Every cell is `white-space: nowrap`, so every row in every table is `--row-height` (44px, room for a 32px button). Don't put wrapping content or stacked two-line cells in a table; show the rest in the detail view.
 - Give columns with long values (names, organizations, emails) a `width` such as `"240px"` (cell padding included). That column is exactly that wide and clips what doesn't fit; columns without a width still size to their content, so short columns (role, status badges) never get squeezed. When every column has a width, the table switches to `table-layout: fixed`. Wrap long text in `TruncatedText` (add `tooltip` to show the full text on hover, only when cut off) and emails in `TruncatedEmail` (keeps the `@domain`). See [TruncatedText](./TruncatedText.md).
 - Without any widths, columns size to their content and the table scrolls sideways when it doesn't fit.
+- Columns without a width only grow. Each remembers the widest it has needed and keeps at least that, so sorting, paging or filtering never makes columns jump; a longer value can still widen its column. A reload, or showing or hiding a column, fits them afresh.
+- When the table is wider than its container, the right edge always cuts a column about in half, so it reads as "scroll for more". The table widens its left-aligned text columns slightly to get there.
 
 ## Loading
 Two separate props:
@@ -122,7 +124,7 @@ Show the chosen sort at once (`useListSort` does this optimistically) so the spi
 ## Hover
 Row hover is pure CSS on every cell (`tbody tr:is(:hover, :focus-within) > td`, frozen cells included) with no transition and no script, so the whole row highlights in the same frame. Don't add a hover transition to rows or cells: frozen cells paint their own background, and a transition makes them lag behind the rest of the row.
 
-At rest the text and the inset dividers sit on the page edges. On hover or `:focus-within` the row becomes a box: the `--color-bg-hover` fill, a 1px `--color-border` outline that runs the full width of the fill (`--space-3` past the text on both sides), and `--radius-sm` (4px) corners. The outline is drawn on the cells' `::before`, so it never shifts layout; the next row's divider and, for the first row, the header line are hidden while the box is showing so they don't double up against its edges. The table uses `border-collapse: separate` (no spacing) so the end cells can take the radius.
+At rest the text and the inset dividers sit on the page edges. On hover, or keyboard focus inside the row (`:focus-visible`, not a click's leftover focus), the row becomes a box: the `--color-bg-hover` fill, a 1px `--color-border` outline that runs the full width of the fill (`--space-3` past the text on both sides), and `--radius-sm` (4px) corners. The outline is drawn on the cells' `::before`, so it never shifts layout; the next row's divider and, for the first row, the header line are hidden while the box is showing so they don't double up against its edges. The table uses `border-collapse: separate` (no spacing) so the end cells can take the radius.
 
 ## Content rules
 Header labels are short nouns in sentence case ("Date added", not "DATE ADDED"). A cell with no value reads as muted placeholder text ("No name"), never a blank cell — a blank cell reads as missing data, not "not set".

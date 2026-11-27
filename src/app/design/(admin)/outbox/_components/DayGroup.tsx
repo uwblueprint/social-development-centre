@@ -46,8 +46,8 @@ const DayToggle = styled(CollapsibleTrigger)`
   width: 100%;
   height: 100%;
   min-width: 0;
-  /* Label and chevron sit on the rows' --space-4 gutters. */
-  padding: 0 var(--space-4);
+  /* Label and chevron sit on the rows' --outbox-inset gutters. */
+  padding: 0 var(--outbox-inset);
   border: 0;
   background: transparent;
   color: var(--color-text-muted);

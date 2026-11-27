@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import { styled } from "next-yak";
 import { Check, ChevronDown, Trash2 } from "lucide-react";
 import { Button, CancelButton } from "@/components/ui/Button";
@@ -266,10 +267,19 @@ export function BulkDialog({ bulk, sends, onConfirm, onClose }: BulkDialogProps)
   const one = targets.length === 1;
   const summary = bulk && targets.length > SHORT_LIST ? summarize(targets, members, templates) : null;
   const verb = bulk?.kind === "approve" ? "will get" : "won't get";
+  const confirmRef = React.useRef<HTMLButtonElement>(null);
 
   return (
     <Dialog open={!!bulk} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent
+        onOpenAutoFocus={(event) => {
+          // Opened by pointer: focus the dialog itself, no ring on any button. Opened from the keyboard (A, or Enter
+          // on the bar's button): straight to the confirm button, so Enter confirms (PM, 24 Nov).
+          event.preventDefault();
+          const keyboard = document.documentElement.getAttribute("data-input-modality") === "keyboard";
+          (keyboard ? confirmRef.current : (event.currentTarget as HTMLElement | null))?.focus();
+        }}
+      >
         <DialogTitle>{text?.title}</DialogTitle>
         {text?.note && <DialogDescription>{text.note}</DialogDescription>}
         {summary && <Summary summary={summary} verb={verb} />}
@@ -313,6 +323,7 @@ export function BulkDialog({ bulk, sends, onConfirm, onClose }: BulkDialogProps)
           </DialogClose>
           <OfflineGate reason={busy || !bulk ? null : reason(bulk.kind === "approve" ? "approve" : "delete")}>
             <Button
+              ref={confirmRef}
               $variant={bulk?.kind === "delete" ? "danger" : "primary"}
               onClick={() => bulk && onConfirm(bulk.kind, bulk.ids)}
               disabled={!!busy}

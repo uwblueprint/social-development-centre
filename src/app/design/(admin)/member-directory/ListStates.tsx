@@ -6,7 +6,7 @@ import { CircleAlert, Lock, RefreshCw, RotateCw, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
-import { useLabDelay } from "../_state-lab/useStateLab";
+import { useLabDelay } from "../../_state-lab/useStateLab";
 import { Skeleton } from "./SheetStates";
 
 /* ---------- page-wide banner: offline, reconnecting, signed out ---------- */

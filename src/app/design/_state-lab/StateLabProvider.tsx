@@ -152,52 +152,54 @@ function Lab({ children }: { children: React.ReactNode }) {
   return (
     <Context.Provider value={value}>
       {children}
+      {process.env.NEXT_PUBLIC_DEMO !== "1" && (
       <Sheet>
-        <Floating $on={names.length > 0}>
-          <SheetTrigger asChild>
-            <Button type="button" $variant="ghost" $size="sm" style={{ minWidth: 0 }}>
-              <Icon icon={FlaskConical} size={16} />
-              <Names>{names.length > 0 ? `State lab: ${shown}${more}` : "State lab"}</Names>
-            </Button>
-          </SheetTrigger>
-          {names.length > 0 && (
-            <Button type="button" $variant="ghost" $size="sm" aria-label="Turn off all states" onClick={() => write([])}>
-              <Icon icon={X} size={14} />
-            </Button>
-          )}
-        </Floating>
-        <SheetContent>
-          <SheetHeader
-            actions={
-              <Button type="button" $variant="outline" $size="sm" onClick={() => write([])}>
-                Reset
+          <Floating $on={names.length > 0}>
+            <SheetTrigger asChild>
+              <Button type="button" $variant="ghost" $size="sm" style={{ minWidth: 0 }}>
+                <Icon icon={FlaskConical} size={16} />
+                <Names>{names.length > 0 ? `State lab: ${shown}${more}` : "State lab"}</Names>
               </Button>
-            }
-          >
-            <SheetTitle>State lab</SheetTitle>
-          </SheetHeader>
-          <SheetBody>
-            {groups.map((group) => (
-              <Group key={group.title} aria-label={group.title}>
-                <GroupTitle>{group.title}</GroupTitle>
-                {group.states.map((state) => {
-                  const id = `state-lab-${state.id}`;
-                  const hint = state.description;
-                  return (
-                    <Row key={state.id}>
-                      <RowText>
-                        <RowLabel htmlFor={id}>{state.label}</RowLabel>
-                        {hint && <RowHint id={`${id}-hint`}>{hint}</RowHint>}
-                      </RowText>
-                      <Switch id={id} aria-describedby={hint ? `${id}-hint` : undefined} checked={active.has(state.id)} onCheckedChange={(on) => set(state.id, on)} />
-                    </Row>
-                  );
-                })}
-              </Group>
-            ))}
-          </SheetBody>
-        </SheetContent>
-      </Sheet>
+            </SheetTrigger>
+            {names.length > 0 && (
+              <Button type="button" $variant="ghost" $size="sm" aria-label="Turn off all states" onClick={() => write([])}>
+                <Icon icon={X} size={14} />
+              </Button>
+            )}
+          </Floating>
+          <SheetContent>
+            <SheetHeader
+              actions={
+                <Button type="button" $variant="outline" $size="sm" onClick={() => write([])}>
+                  Reset
+                </Button>
+              }
+            >
+              <SheetTitle>State lab</SheetTitle>
+            </SheetHeader>
+            <SheetBody>
+              {groups.map((group) => (
+                <Group key={group.title} aria-label={group.title}>
+                  <GroupTitle>{group.title}</GroupTitle>
+                  {group.states.map((state) => {
+                    const id = `state-lab-${state.id}`;
+                    const hint = state.description;
+                    return (
+                      <Row key={state.id}>
+                        <RowText>
+                          <RowLabel htmlFor={id}>{state.label}</RowLabel>
+                          {hint && <RowHint id={`${id}-hint`}>{hint}</RowHint>}
+                        </RowText>
+                        <Switch id={id} aria-describedby={hint ? `${id}-hint` : undefined} checked={active.has(state.id)} onCheckedChange={(on) => set(state.id, on)} />
+                      </Row>
+                    );
+                  })}
+                </Group>
+              ))}
+            </SheetBody>
+          </SheetContent>
+        </Sheet>
+      )}
     </Context.Provider>
   );
 }

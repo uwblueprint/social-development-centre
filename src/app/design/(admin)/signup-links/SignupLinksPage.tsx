@@ -3,6 +3,7 @@
 import * as React from "react";
 import { styled } from "next-yak";
 import { Copy, Download, Link2, Plus } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
 import { ListPage, ListPageHeader } from "@/components/patterns/ListPage";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
@@ -95,25 +96,38 @@ const NameButton = styled(Button)`
   }
 `;
 
-export function SignupLinksPage({ initialLinks }: { initialLinks: SignupLink[] }) {
+export function SignupLinksPage({ initialLinks, startCreating = false }: { initialLinks: SignupLink[]; startCreating?: boolean }) {
   return (
     <AppToastProvider>
-      <Links initialLinks={initialLinks} />
+      <Links initialLinks={initialLinks} startCreating={startCreating} />
     </AppToastProvider>
   );
 }
 
-function Links({ initialLinks }: { initialLinks: SignupLink[] }) {
+function Links({ initialLinks, startCreating }: { initialLinks: SignupLink[]; startCreating: boolean }) {
   const copyLink = useCopyLink();
   const [links, setLinks] = React.useState(initialLinks);
-  const [createOpen, setCreateOpen] = React.useState(false);
+  const [createOpen, setCreateOpen] = React.useState(startCreating);
   // A new key each time the dialog opens, so it starts empty.
   const [createKey, setCreateKey] = React.useState(0);
   const [qrLink, setQrLink] = React.useState<SignupLink | null>(null);
 
+  // The create dialog lives in the URL (?create=1), so other pages can open it: People's "Create sign-up link"
+  // comes here with it open (PM, 24 Nov). Closing it drops the param without a new history entry.
+  const router = useRouter();
+  const pathname = usePathname();
+  function setCreateInUrl(open: boolean) {
+    const params = new URLSearchParams(window.location.search);
+    if (open) params.set("create", "1");
+    else params.delete("create");
+    const query = params.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }
+
   function openCreate() {
     setCreateKey((key) => key + 1);
     setCreateOpen(true);
+    setCreateInUrl(true);
   }
 
   const columns: TableColumn<SignupLink>[] = [
@@ -219,7 +233,10 @@ function Links({ initialLinks }: { initialLinks: SignupLink[] }) {
       <CreateLinkDialog
         key={createKey}
         open={createOpen}
-        onOpenChange={setCreateOpen}
+        onOpenChange={(open) => {
+          setCreateOpen(open);
+          if (!open) setCreateInUrl(false);
+        }}
         existing={links}
         onCreate={(link) => setLinks((current) => [link, ...current])}
       />

@@ -57,28 +57,31 @@ const Cell = styled.div`
  * inside the button, ahead of the ::after, so it needs --z-raised.
  */
 const DayButton = styled(ListRow)`
-  width: auto;
-  padding: 0;
-  gap: 0;
+  /* Doubled class: ListRow's own CSS can load after this on a client-side navigation and would win at equal specificity. */
+  && {
+    width: auto;
+    padding: 0;
+    gap: 0;
+  }
 
-  &:hover {
+  &&:hover {
     background: transparent;
   }
-  &::after {
+  &&::after {
     content: "";
     position: absolute;
     inset: 0;
   }
-  &:hover::after {
+  &&:hover::after {
     background: var(--color-bg-hover);
   }
   /* ListRow makes a focused button position: relative, which would make the 22px button (not the cell) the ::after's containing block. Stay static so the cell is. */
-  &:focus-visible {
+  &&:focus-visible {
     position: static;
     box-shadow: none;
   }
   /* The ring is drawn inside the cell's edge (so the grid's overflow can't clip it) and never takes the pointer. */
-  &:focus-visible::before {
+  &&:focus-visible::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -240,7 +243,11 @@ export function CalendarDay({
         </>
       )}
       {entries.length > 0 && (
-        <EntriesList aria-label={earlier ? "Automatic emails from earlier days" : `Automatic emails on ${longDate(date)}`}>
+        <EntriesList
+          aria-label={earlier ? "Automatic emails from earlier days" : `Automatic emails on ${longDate(date)}`}
+          // One or two emails leave room: each entry may wrap to two lines instead of cutting the name short.
+          data-roomy={entries.length <= 2 ? "" : undefined}
+        >
           {entries.map((e) => (
             <li key={`${e.kind}:${e.template}`}>
               <CalendarEntry

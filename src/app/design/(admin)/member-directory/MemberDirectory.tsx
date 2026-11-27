@@ -3,7 +3,7 @@
 import * as React from "react";
 import { keyframes, styled } from "next-yak";
 import { ChevronDown, Columns3, Copy, Download, FileUp, Link2, ListChecks, Plus, Tag as TagIcon, Tags, Trash2, UsersRound, X } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ListEmptyState, ListPage, ListPageHeader } from "@/components/patterns/ListPage";
 import { Badge } from "@/components/ui/Badge";
 import { DateRuleEditor, formatDateRule, type DateRule } from "@/components/ui/DateRulePicker";
@@ -31,6 +31,7 @@ import {
   demoMembers,
   demoTags,
   formatDate,
+  lastEmailedAt,
   formatMoney,
   fullName,
   joinedTitle,
@@ -44,11 +45,13 @@ import {
 import { INTAKE_TIMES, PLACES } from "./demoHistory";
 import { snapshotOf, useUndoableUpdate } from "./undo";
 import { MemberSheet } from "./MemberSheet";
+import { QuickSearch, quickCopy } from "./QuickSearch";
+import { plainSearch, readView, writeView, type QuickResult, type Vocabulary } from "./quickFilters";
 import { ImportMembersDialog, type NewMember, type TagUpdate } from "./ImportMembersDialog";
 import { BulkTagsPopover } from "./BulkTagsPopover";
 import { TagManager, type TagRow } from "./TagManager";
 import { TAG_COLORS, Tag } from "@/components/ui/Tag";
-import { SEARCH_FOR, SLOW_SEARCH_FOR, useLabDeferred, useLabLoad, useStateLab } from "../_state-lab/useStateLab";
+import { SEARCH_FOR, SLOW_SEARCH_FOR, useLabDeferred, useLabLoad, useStateLab } from "../../_state-lab/useStateLab";
 import { VisuallyHidden } from "./SheetStates";
 import { AccessState, FilterOptionsLoader, ListFailed, ListLoading, StatusBanner, TagsFailed } from "./ListStates";
 import {
@@ -121,10 +124,13 @@ const FilterArea = styled.div`
   border-bottom: 1px solid var(--color-border);
 `;
 
-/* Header icon buttons are square: as wide as they are tall. */
+/* Header icon buttons are square: as wide as they are tall. Doubled class: the kit Button's own padding can load after
+   this on a client-side navigation and would win at equal specificity, widening them (PM, 24 Nov). */
 const HeaderIconButton = styled(Button)`
-  aspect-ratio: 1;
-  padding: 0;
+  && {
+    aspect-ratio: 1;
+    padding: 0;
+  }
 `;
 
 /* "Add member" with its menu arrow joined on the right, a thin line between them. */
@@ -153,6 +159,8 @@ const TitleRow = styled.span`
 const TitleCount = styled.span`
   font-size: var(--text-sm);
   font-weight: var(--weight-regular);
+  /* 2% looser than the heading's --tracking-tight (-0.02em) it would inherit, i.e. normal (PM, 24 Nov): small digits read cramped. */
+  letter-spacing: normal;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 `;
@@ -292,7 +300,8 @@ const FilterActions = styled.div`
   &[data-over-scroll] {
     box-shadow: var(--shadow-up);
   }
-  clip-path: inset(calc(var(--space-3) * -1) 0 0 0);
+  /* Clips the upward shadow so it only falls on the list above, but leaves the focus ring (4px) room on the other sides (PM, 24 Nov: the ring on Apply was cut off). */
+  clip-path: inset(calc(var(--space-3) * -1) calc(var(--space-1) * -1) calc(var(--space-1) * -1) calc(var(--space-1) * -1));
 
   /* Cancel on the far left, as in the kit's footers. */
   & > [data-cancel] {
@@ -544,6 +553,10 @@ const EmailCopy = styled(Button)`
   }
   &:is(:hover, :focus-visible) > ${CopyHint} {
     opacity: 1;
+  }
+  /* One step darker than the row hover it sits on, so the email still reads as its own target (PM, 24 Nov). */
+  &&&:hover:not(:disabled) {
+    background: var(--color-bg-selected);
   }
 `;
 
@@ -911,7 +924,10 @@ function useScrolls<T extends HTMLElement>(): [(el: T | null) => (() => void) | 
   return [ref, scrolls];
 }
 
-/** The foot of every filter popover: Cancel on the far left; Reset (when there's something to reset) and Apply on the right. */
+/**
+ * The foot of every filter popover: Cancel on the far left and Apply on the right. When there's something to
+ * reset, Reset takes Cancel's place (PM, 24 Nov: three buttons don't fit); Escape or a click outside still cancels.
+ */
 function StagedActions({
   onReset,
   onCancel,
@@ -926,7 +942,7 @@ function StagedActions({
 }) {
   return (
     <FilterActions data-over-scroll={overScroll ? "" : undefined}>
-      <CancelButton $size="sm" onClick={onCancel} />
+      {!onReset && <CancelButton $size="sm" onClick={onCancel} />}
       {onReset && (
         <Button type="button" $variant="secondary" $size="sm" onClick={onReset.run}>
           {onReset.label}
@@ -979,13 +995,14 @@ function toggleFromRow(e: React.MouseEvent<HTMLElement>) {
 /* ---------- columns ---------- */
 
 /** The columns the Columns menu can show or hide, in table order. Only Name is always there. */
-type OptionalColumn = "email" | "tags" | "value" | "joined" | "location" | "referred";
+type OptionalColumn = "email" | "tags" | "value" | "joined" | "emailed" | "location" | "referred";
 
 const optionalColumns: [OptionalColumn, string][] = [
   ["email", "Email"],
   ["tags", "Tags"],
   ["value", "Lifetime value"],
   ["joined", "Joined"],
+  ["emailed", "Last emailed"],
   ["location", "Location"],
   ["referred", "Referred by"],
 ];
@@ -1047,6 +1064,8 @@ function sortValue(m: Member, key: string): string | number {
       return totalPaid(m);
     case "joined":
       return m.joinedAt;
+    case "emailed":
+      return lastEmailedAt(m) ?? "";
     case "location":
       return (m.intake?.location ?? "").toLowerCase();
     case "referred":
@@ -1065,6 +1084,7 @@ function csvColumns(shown: Set<OptionalColumn>): { label: string; value: (m: Mem
     ...(shown.has("tags") ? [{ label: "Tags", value: (m: Member) => tagsByRecency(m).join("; ") }] : []),
     ...(shown.has("value") ? [{ label: "Lifetime value", value: (m: Member) => String(totalPaid(m)) }] : []),
     ...(shown.has("joined") ? [{ label: "Joined", value: (m: Member) => m.joinedAt }] : []),
+    ...(shown.has("emailed") ? [{ label: "Last emailed", value: (m: Member) => lastEmailedAt(m) ?? "" }] : []),
     ...(shown.has("location") ? [{ label: "Location", value: (m: Member) => m.intake?.location ?? "" }] : []),
     ...(shown.has("referred") ? [{ label: "Referred by", value: (m: Member) => m.referredBy ?? "" }] : []),
     { label: "Subscribed", value: (m) => (m.subscribed ? "Yes" : "No") },
@@ -1172,14 +1192,21 @@ function Directory() {
   });
   const load = useLabLoad(lab);
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  /* The view in the URL (search, filters, sort, page), read once on load. Later changes are written back, not read again. */
+  const [fromUrl] = React.useState(() =>
+    readView(searchParams, { tags: [], membership: Object.keys(membershipLabels).map((value) => ({ value, label: value })), interests: [], ways: [], location: [], time: [] }, ["name", ...parseColumns(readColumnsRaw())]),
+  );
   const [members, setMembers] = React.useState<Member[]>(demoMembers);
   const undoable = useUndoableUpdate(setMembers, lab.undoExpired);
   const [tagColors, setTagColors] = React.useState<Record<string, TagColor>>(() => Object.fromEntries(demoTags.map((t) => [t.name, t.color])));
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = React.useState(fromUrl.q);
   /* The list follows the typed text after a short search and keeps the previous results meanwhile; typing stays instant. */
   const search = useLabDeferred(q, lab.slowLoading ? SLOW_SEARCH_FOR : SEARCH_FOR);
-  const sq = search.value;
-  const [filters, setFilters] = React.useState<Filters>(noFilters);
+  /* Operators typed into the box (tag:, membership:, ...) are not search words; only the rest filters the list. */
+  const sq = plainSearch(search.value);
+  const [filters, setFilters] = React.useState<Filters>(() => ({ ...noFilters, ...fromUrl.filters }) as Filters);
   /* The list follows the filters after a short "update" while Slow loading is on, keeping the previous rows meanwhile. */
   const applied = useLabDeferred(filters, lab.slowLoading ? FILTER_APPLY_FOR : 0);
   const appliedFilters = lab.slowLoading ? applied.value : filters;
@@ -1191,7 +1218,7 @@ function Directory() {
   const [openFilter, setOpenFilter] = React.useState<FilterKey | null>(null);
   const justPicked = React.useRef<FilterKey | null>(null);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
-  const [sort, setSort] = React.useState<TableSort>({ key: "name", direction: "asc" });
+  const [sort, setSort] = React.useState<TableSort>(fromUrl.sort ?? { key: "name", direction: "asc" });
   const [openId, setOpenId] = React.useState<string | null>(null);
   const membersRef = React.useRef(members);
   React.useEffect(() => {
@@ -1261,6 +1288,15 @@ function Directory() {
 
   const allTags = lab.longText ? Array.from(new Set([...Object.keys(tagColors), ...pool.flatMap((m) => m.tags)])) : Object.keys(tagColors);
   const open = pool.find((m) => m.id === openId) ?? null;
+  /* What can be typed after tag:, membership:, interest: and so on in the search box. */
+  const vocab: Vocabulary = {
+    tags: allTags,
+    membership: (Object.keys(membershipLabels) as Membership[]).map((value) => ({ value, label: membershipLabels[value] })),
+    interests: intakeOptions.interests,
+    ways: intakeOptions.ways,
+    location: intakeOptions.location,
+    time: intakeOptions.time,
+  };
 
   const rows = React.useMemo(() => {
     const list = pool.filter((m) => matches(m, appliedFilters, sq));
@@ -1282,12 +1318,13 @@ function Directory() {
 
   /* Paging. `pageState` is the page asked for; `shownPage` is the one on screen, which trails it while a page "loads" (Slow loading). */
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const [pageState, setPageState] = React.useState(1);
+  const [pageState, setPageState] = React.useState(fromUrl.page ?? 1);
   const page = Math.min(pageState, pageCount);
   const [shownPage, setShownPage] = React.useState(1);
   const [openSynced, setOpenSynced] = React.useState<string | null>(null);
-  const [prevResetKey, setPrevResetKey] = React.useState("");
   const resetKey = `${sq}\u0000${JSON.stringify(appliedFilters)}\u0000${sort.key}${sort.direction}`;
+  /* Starts as the first key, so a page restored from the URL isn't reset on load. */
+  const [prevResetKey, setPrevResetKey] = React.useState(resetKey);
   if (prevResetKey !== resetKey) {
     /* New search, filters or sort: back to the first page. */
     setPrevResetKey(resetKey);
@@ -1309,6 +1346,28 @@ function Directory() {
   const visiblePage = Math.min(shownPage, pageCount);
   const pageRows = React.useMemo(() => rows.slice((visiblePage - 1) * PAGE_SIZE, visiblePage * PAGE_SIZE), [rows, visiblePage]);
   const pageLoading = shownPage !== page;
+
+  /* The view lives in the URL: search, filters, sort and page, defaults left out. Written with replace (no history entry per change);
+     typing waits for a pause, everything else is written at once. Anything else in the URL (the State lab) is kept. */
+  const urlView = React.useRef({ q: "", filters, sort, page });
+  React.useEffect(() => {
+    urlView.current = { q: plainSearch(q), filters, sort, page };
+  });
+  const writeUrl = React.useCallback(() => {
+    const params = new URLSearchParams(window.location.search);
+    writeView(params, urlView.current, (v) => isDefaultMembership(v as Membership[]));
+    const readable = (s: string) => s.replace(/%2C/gi, ",");
+    const query = readable(params.toString());
+    if (query === readable(window.location.search.replace(/^\?/, ""))) return;
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }, [router, pathname]);
+  React.useEffect(() => {
+    writeUrl();
+  }, [filters, sort, page, writeUrl]);
+  React.useEffect(() => {
+    const timer = window.setTimeout(writeUrl, 300);
+    return () => window.clearTimeout(timer);
+  }, [q, writeUrl]);
   const scrollOnLand = React.useRef(false);
   const pendingFocus = React.useRef<string | null>(null);
   const changePage = (next: number) => {
@@ -1744,6 +1803,12 @@ function Directory() {
     refocus(null);
   }
 
+  /** Enter in the search box with operators in it: each one sets its filter, as if chosen in that filter's popover. */
+  function applyQuickFilters(result: QuickResult) {
+    setFilters((f) => ({ ...f, ...result.set, tagMode: result.set.tags ? "any" : f.tagMode }) as Filters);
+    setSelected(new Set());
+  }
+
   /** A popover opens or closes. A filter added from More stays in the row, even empty, until its × removes it. */
   function changeOpen(key: FilterKey, open: boolean) {
     setOpenFilter((cur) => (open ? key : cur === key ? null : cur));
@@ -1993,6 +2058,17 @@ function Directory() {
             return { key, header: label, sortKey: key, align: "right", defaultSortDirection: "desc", render: (m) => <Ends>{formatMoney(totalPaid(m))}</Ends> };
           case "joined":
             return { key, header: label, sortKey: key, defaultSortDirection: "desc", render: (m) => <Ends>{formatDate(m.joinedAt)}</Ends> };
+          case "emailed":
+            return {
+              key,
+              header: label,
+              sortKey: key,
+              defaultSortDirection: "desc",
+              render: (m) => {
+                const last = lastEmailedAt(m);
+                return <Ends>{last ? formatDate(last) : blank}</Ends>;
+              },
+            };
           case "location":
             return { key, header: label, sortKey: key, render: (m) => <Wrap>{m.intake?.location || blank}</Wrap> };
           case "referred":
@@ -2126,6 +2202,13 @@ function Directory() {
 
   const showList = !loading && !pageFailed && !listFailed;
 
+  /* The heading count follows the search and filters (the settled ones, so it holds still while typing or while a filter is open):
+     "42 of 165" against the people the Membership filter allows, or just the subscribed count when nothing is active. */
+  const narrowed = Boolean(settled.term) || filterCount(settled.applied) > 0;
+  const allowed = settled.applied.membership.length ? settled.applied.membership : DEFAULT_MEMBERSHIP;
+  const titleTotal = narrowed ? pool.filter((m) => allowed.includes(membershipOf(m))).length : memberCount;
+  const titleCount = narrowed ? `${settled.n} of ${titleTotal}` : String(memberCount);
+
 
   return (
     <>
@@ -2143,8 +2226,8 @@ function Directory() {
           ) : (
             <TitleRow>
               People
-              <TitleCount aria-hidden="true">({memberCount})</TitleCount>
-              <VisuallyHidden>{`, ${memberCount} subscribed`}</VisuallyHidden>
+              <TitleCount aria-hidden="true">({titleCount})</TitleCount>
+              <VisuallyHidden>{narrowed ? `, ${titleCount} shown` : `, ${memberCount} subscribed`}</VisuallyHidden>
             </TitleRow>
           )
         }
@@ -2185,7 +2268,7 @@ function Directory() {
                     <Icon icon={FileUp} size={16} />
                     Import from a spreadsheet
                   </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => router.push("/design/signup-links")}>
+                  <DropdownMenuItem onSelect={() => router.push("/design/signup-links?create=1")}>
                     <Icon icon={Link2} size={16} />
                     Create sign-up link
                   </DropdownMenuItem>
@@ -2205,16 +2288,23 @@ function Directory() {
       <ToolbarBox>
       <Toolbar>
         <SearchBox>
-          <SearchField
+          <QuickSearch
             aria-label="Search names, emails and tags"
-            placeholder="Search names, emails and tags"
+            placeholder={quickCopy.placeholder}
             value={q}
             pending={search.pending}
-            onChange={(e) => {
-              setQ(e.target.value);
+            vocab={vocab}
+            onValueChange={(text) => {
+              setQ(text);
               setSelected(new Set());
             }}
-            onSearch={setQ}
+            onQuickFilters={applyQuickFilters}
+            onOpenFilter={(field) => {
+              // Tab on "tag", "mem"…: open that filter's picker. One behind More is added to the row first.
+              const key = field as FilterKey;
+              if (moreFilters.includes(key) && !pinned.includes(key) && !filterSummary(key)) setPinned((list) => [...list, key]);
+              setOpenFilter(key);
+            }}
           />
         </SearchBox>
       {showList && (

@@ -17,7 +17,7 @@ Items marked **new** don't exist in the PR #40 schema yet.
 - Filters: tags, cancelled, subscription (everyone / subscribed only / unsubscribed only), joined date, plus the
   intake-form filters.
 - Sort by name, email, lifetime value, or any optional column (default: name).
-- Optional columns: joined, location, referred by.
+- Optional columns: joined, last emailed, location, referred by.
 - CSV export of the current list or the selected rows: first name, last name, email, tags, lifetime value, the
   optional columns shown, subscribed, cancelled date.
 
@@ -91,6 +91,19 @@ Design: `TagManager.tsx`, opened from the page header. Lists every tag with how 
   back with the same people and tagged dates, so either soft-delete or return what was removed.
 - Per-tag counts of people (members and cancelled people alike, as the list's pool shows them).
 
+## Last emailed
+Design: the optional "Last emailed" column in `MemberDirectory.tsx` (off by default, like the other optional columns).
+- Per person: the date of the most recent email **actually sent** to them, across automatic emails and one-off
+  sends (`email_sends` with status `sent`, newest `sent_at`; see `automatic-emails.md`). `null` if they have never been
+  emailed. Scheduled, to-review and couldn't-send emails don't count. Unsubscribed and cancelled people keep the
+  date of their last email from before.
+- If the list is paginated, this must sort and filter on the server with the other columns (nulls last when
+  sorting), and appear in the spreadsheet download when the column is shown. Computing it in the browser would
+  only sort the loaded page.
+- Why: staff use it to see who hasn't heard from SDC in a while before sending a one-off email.
+  Expose it as a per-person value (a view or a maintained `last_emailed_at`) so it doesn't need a join and
+  aggregate on every list load.
+
 ## Not here
 No phone numbers or call logging (client, Oct 23). No tax receipts (client, Oct 23).
 
@@ -102,3 +115,21 @@ No phone numbers or call logging (client, Oct 23). No tax receipts (client, Oct 
     making a username and password.
   - If there is: what can a member do there, does the link expire, and how does an admin reset a link
     someone has forwarded? Anyone holding the link gets in.
+
+## The list's URL
+The People view lives in the URL, so a link reopens the same view. The page reads these on the server and the list query
+must accept them. Defaults are left out of the URL. Several values are comma-separated (a comma inside a value is `%2C`).
+
+| Param | Meaning |
+| --- | --- |
+| `q` | Search words: name, email and tag names |
+| `tags` | Has any of these tag names |
+| `nottags` | Has none of these tag names |
+| `membership` | `subscribed`, `unsubscribed`, `cancelled` (default when absent: `subscribed`) |
+| `joined` | `2025-01-01..2025-06-30` (either end can be empty), `>2025-03-01` after, `<2025-03-01` before |
+| `interests`, `help`, `location`, `availability` | Intake-form answers: has any of these |
+| `sort`, `dir` | Sort column (`name` default, `email`, `value`, `joined`, `emailed`, `location`, `referred`) and `asc` / `desc` |
+| `page` | Page number, from 2 (page 1 has no param) |
+
+The search box also takes operators (`tag:speaker membership:cancelled`, Enter); the screen turns them into the params
+above, so the server never sees operator text.

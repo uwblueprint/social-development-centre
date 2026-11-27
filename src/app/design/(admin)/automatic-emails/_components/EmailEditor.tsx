@@ -124,7 +124,7 @@ const HeaderMain = styled.div`
   align-items: center;
   gap: var(--space-1) var(--space-4);
   /* One title line tall in every state, so the row never shifts. */
-  min-height: calc(var(--text-xl) * var(--leading-heading));
+  min-height: calc(var(--text-lg) * var(--leading-heading));
 `;
 
 const Actions = styled.div`
@@ -176,7 +176,7 @@ const TitleInput = styled(Input)`
 
   &&&& input {
     /* Same height with the placeholder or a typed title. */
-    height: calc(var(--text-xl) * var(--leading-heading));
+    height: calc(var(--text-lg) * var(--leading-heading));
     padding: 0;
     border: 0;
     border-radius: 0;
@@ -184,7 +184,7 @@ const TitleInput = styled(Input)`
     /* Spans the whole row so clicking anywhere on the line edits the title. */
     width: 100%;
     max-width: 100%;
-    font-size: var(--text-xl);
+    font-size: var(--text-lg);
     font-weight: var(--weight-medium);
     line-height: var(--leading-heading);
     letter-spacing: var(--tracking-tight);

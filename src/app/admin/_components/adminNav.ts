@@ -29,6 +29,7 @@ const sections: {
     description: "Everyone in SDC's community.",
     icon: UsersRound,
     href: "/admin/members",
+    designHref: "/design/member-directory",
     keywords: ["members", "community", "directory"],
   },
   {
@@ -45,7 +46,7 @@ const sections: {
     description: "Insights on membership payments through PayPal.",
     icon: CreditCard,
     // Built on the icema/payments branch; becomes `href` once it merges.
-    designHref: "/admin/payments",
+    designHref: "/design/payments",
     keywords: ["paypal", "money", "membership fees"],
   },
   {
@@ -54,6 +55,7 @@ const sections: {
     description: "Emails that send themselves on a schedule.",
     icon: Mail,
     href: "/admin/automatic-emails",
+    designHref: "/design/automatic-emails",
     keywords: ["schedule", "templates"],
   },
   {

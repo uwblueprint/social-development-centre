@@ -71,7 +71,7 @@ import {
   useLabLoad,
   useStateLab,
   type StateLab,
-} from "../_state-lab/useStateLab";
+} from "../../_state-lab/useStateLab";
 import { ConnectionBanner, InlineAlert, SectionFailed, SectionSkeleton, Skeleton, VisuallyHidden } from "./SheetStates";
 
 /* Slow loading: how long each fetch in the panel takes (ms). A member's sections, an email's body, and the next older year of history. */
@@ -1383,9 +1383,10 @@ function TagsRow({
             />
           }
         >
-          <QuietButton type="button" $variant="ghost" aria-disabled={pending || undefined} onClick={done}>
+          {/* The one thing to do while editing tags: a primary button (PM, 24 Nov), not a quiet link. */}
+          <Button type="button" $variant="primary" $size="sm" aria-disabled={pending || undefined} onClick={done}>
             {pending ? "Saving…" : "Save tags"}
-          </QuietButton>
+          </Button>
         </TagEditor>
       ) : (
         <>

@@ -48,7 +48,7 @@ import { EmptyList } from "./EmptyList";
 import { SkeletonRows } from "./OutboxStatePanel";
 import { PanelHeader } from "./PanelHeader";
 import { RecipientRow } from "./RecipientRow";
-import { SelectionBar } from "./SelectionBar";
+import { SelectionBar, outboxShortcut } from "./SelectionBar";
 import { MarqueeOverlay } from "./MarqueeOverlay";
 import { touches, useMarquee } from "./useMarquee";
 
@@ -84,22 +84,29 @@ const Panel = styled.section`
 
 // The tabs wrap the header and the list; the root adds no box of its own so the panel stays one flex column.
 const TabsRoot = styled(Tabs)`
-  display: contents;
+  && {
+    display: contents;
+  }
 `;
 
 /* The recipient list is the panel the tabs control. Isolated, so the selection bar floats above everything in it. */
 const Scroll = styled(TabsContent)`
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  isolation: isolate;
-  padding: 0 0 var(--space-3);
+  /* Doubled class: the kit's TabsContent CSS (24px top padding, a focus ring) can load after this on a client-side
+     navigation and would win at equal specificity, leaving an empty band above the first row (PM, 24 Nov). */
+  && {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    isolation: isolate;
+    padding: 0 0 var(--space-3);
+  }
 
   /* Never the container: the roving row (or day heading) shows the ring, and only for keyboard focus. */
-  &:focus,
-  &:focus-visible {
+  &&:focus,
+  &&:focus-visible {
     outline: none;
     box-shadow: none;
+    border-radius: 0;
   }
 `;
 
@@ -222,6 +229,28 @@ export function RecipientsPanel({
   const byDay = mode === "all";
   const groups = groupByDay(shown, byDay);
   const filtered = query.trim() !== "" || templates.size > 0 || days.size > 0;
+
+  // Shift+A selects every email in the list as it's filtered now (PM, 24 Nov), with or without a selection
+  // already. Not while a tab is loading, and never the rows just approved that are on their way out; with
+  // everything already selected it does nothing. outboxShortcut holds the rest of the rules.
+  const selectAllRef = React.useRef<() => void>(() => {});
+  React.useEffect(() => {
+    selectAllRef.current = () => {
+      if (loadingTab) return;
+      const ids = shown.filter((s) => !approved.has(s.id)).map((s) => s.id);
+      if (ids.length === 0 || ids.every((id) => selected.has(id))) return;
+      onSelected(new Set([...selected, ...ids]));
+    };
+  });
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (outboxShortcut(e) !== "selectAll") return;
+      e.preventDefault();
+      selectAllRef.current();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
 
   // A calendar pick opens that day in All and brings it to the top of the list.
   React.useEffect(() => {

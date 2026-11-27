@@ -19,6 +19,11 @@ const FilterButton = styled(Button)`
   height: var(--control-height);
   padding: 0;
 
+  /* The same border as the search field beside it (PM, 24 Nov), not the outline variant's lighter one. */
+  &&:not([data-active]) {
+    border-color: var(--color-border-strong);
+  }
+
   /* Hover and open match the kit's table filter trigger: the neutral hover fill, not the outline variant's green. && outranks the variant. */
   &&:hover:not(:disabled),
   &&[data-state="open"] {

@@ -53,7 +53,7 @@ const Row = styled.li`
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--outbox-inset);
   /* Top line only: see the list's divider rule in RecipientsPanel. */
   border-top: 1px solid var(--color-border);
 
@@ -113,7 +113,7 @@ const CheckCell = styled.div`
     top: 0;
     bottom: 0;
     left: 0;
-    width: calc(var(--space-4) + var(--check-size) + var(--space-3));
+    width: calc(var(--outbox-inset) + var(--check-size) + var(--space-3));
   }
 `;
 
@@ -145,31 +145,34 @@ const ConfirmedLine = styled.span`
 `;
 
 const OpenButton = styled(ListRow)`
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-1);
-  padding: 0;
-  min-width: 0;
+  /* Doubled class: ListRow's own CSS can load after this on a client-side navigation and would win at equal specificity. */
+  && {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+    padding: 0;
+    min-width: 0;
+  }
 
   /* Blocked while offline (aria-disabled, so it stays focusable for the reason): this email hasn't loaded. */
-  &[aria-disabled="true"] {
+  &&[aria-disabled="true"] {
     cursor: not-allowed;
   }
-  &:hover {
+  &&:hover {
     background: transparent;
   }
-  &::after {
+  &&::after {
     content: "";
     position: absolute;
     inset: 0;
   }
   /* ListRow makes a focused button position: relative, which would shrink the ring's containing block to the text column. Stay static so the row is. */
-  &:focus-visible {
+  &&:focus-visible {
     position: static;
     box-shadow: none;
   }
   /* The ring outlines the whole row edge to edge, inside it so the scrolling list can't clip it; above the tints and the checkbox strip, and never takes the pointer. */
-  &:focus-visible::before {
+  &&:focus-visible::before {
     content: "";
     position: absolute;
     inset: 0;

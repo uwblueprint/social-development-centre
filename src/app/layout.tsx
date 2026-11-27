@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import "@fontsource-variable/geist/wght.css";
 import "@/components/ui/tokens";
+// Every kit component's styles, first, so screens that restyle a kit component always load after them.
+import "@/components/ui/kitStyles";
 import { TooltipProvider } from "@/components/ui/Tooltip";
 import { inputModalityScript } from "@/components/ui/inputModality";
 import { sidebarBootScript } from "@/lib/sidebar";

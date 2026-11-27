@@ -19,64 +19,79 @@ const settle = keyframes`
 `;
 
 const Entry = styled(ListRow)`
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  width: 100%;
-  height: var(--space-5);
-  padding: 0 calc(var(--space-1) * 1.5);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-regular);
-  background: var(--color-secondary);
-  color: var(--color-text);
+  /* Doubled class: ListRow's own CSS can load after this on a client-side navigation and would win at equal specificity. */
+  && {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    width: 100%;
+    height: var(--space-5);
+    padding: 0 calc(var(--space-1) * 1.5);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-regular);
+    background: var(--color-secondary);
+    color: var(--color-text);
+  }
 
-  &:hover {
+  &&:hover {
     background: var(--color-secondary-hover);
   }
   /* On a highlighted day (picked, the list row's day, or the day under the pointer) the cell's fill is the same
      taupe as a scheduled entry, so the entry would vanish into it: it turns white there and keeps its hover. */
-  [data-picked] &:not([data-tone]):not([aria-pressed="true"]),
-  [data-hover] &:not([data-tone]):not([aria-pressed="true"]),
-  [role="gridcell"]:has(> button:hover) &:not([data-tone]):not([aria-pressed="true"]) {
+  [data-picked] &&:not([data-tone]):not([aria-pressed="true"]),
+  [data-hover] &&:not([data-tone]):not([aria-pressed="true"]),
+  [role="gridcell"]:has(> button:hover) &&:not([data-tone]):not([aria-pressed="true"]) {
     background: var(--color-bg);
   }
-  [data-picked] &:not([data-tone]):not([aria-pressed="true"]):hover,
-  [data-hover] &:not([data-tone]):not([aria-pressed="true"]):hover {
+  [data-picked] &&:not([data-tone]):not([aria-pressed="true"]):hover,
+  [data-hover] &&:not([data-tone]):not([aria-pressed="true"]):hover {
     background: var(--color-secondary-hover);
   }
-  &[data-settling] {
+  &&[data-settling] {
     animation: ${settle} var(--duration-slow) var(--ease-out);
   }
-  &[data-tone="strong"] {
+  &&[data-tone="strong"] {
     background: var(--color-text);
     color: var(--color-bg);
   }
-  &[data-tone="review"] {
+  &&[data-tone="review"] {
     background: var(--color-warning-subtle);
     color: var(--color-warning);
   }
-  &[data-tone="danger"] {
+  &&[data-tone="danger"] {
     background: var(--color-danger-subtle);
     color: var(--color-danger);
   }
   /* The template filtered on: primary for every tone, in words too (aria-pressed). */
-  &[aria-pressed="true"] {
+  &&[aria-pressed="true"] {
     background: var(--color-primary);
     color: var(--color-on-primary);
   }
-  &[aria-pressed="true"]:hover:not(:focus-visible) {
+  &&[aria-pressed="true"]:hover:not(:focus-visible) {
     background: var(--color-primary-hover);
     box-shadow: none;
   }
-  &:focus-visible {
+  &&:focus-visible {
     box-shadow: var(--focus-ring);
   }
-  & > span {
+  && > span {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* A day with one or two emails (data-roomy on the list): up to two lines, then the ellipsis (PM, 24 Nov). */
+  [data-roomy] && {
+    height: auto;
+    min-height: var(--space-5);
+    padding-block: calc(var(--space-1) * 0.75);
+  }
+  [data-roomy] && > span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
   }
 `;
 
@@ -106,7 +121,8 @@ export function CalendarEntry({ name, label, tone, entryKey, pressed, settling, 
   React.useEffect(() => {
     const el = textRef.current;
     if (!el) return;
-    const measure = () => setTruncated(el.scrollWidth > el.clientWidth);
+    // Cut off sideways (one line) or below the second line (a roomy day's two).
+    const measure = () => setTruncated(el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
@@ -128,7 +144,9 @@ export function CalendarEntry({ name, label, tone, entryKey, pressed, settling, 
       onDoubleClick={onOpen}
     >
       <span ref={textRef}>
-        {label} · {name}
+        {/* "(24) Gala volunteer call" (PM, 24 Nov): the count in brackets first, so a cut-off name never hides it. The
+            bracketed count stays on one line; the name wraps after it if it must. */}
+        {`(${label.replaceAll(" ", " ")})`} {name}
       </span>
     </Entry>
   );

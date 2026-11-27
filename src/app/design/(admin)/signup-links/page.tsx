@@ -7,7 +7,8 @@ export const metadata: Metadata = { title: "Signup links" };
 
 /** Preview the other states with ?state=empty or ?state=loading. */
 export default async function SignupLinksDesign({ searchParams }: PageProps<"/design/signup-links">) {
-  const { state } = await searchParams;
+  const { state, create } = await searchParams;
   if (state === "loading") return <PageLoading title="Signup links" />;
-  return <SignupLinksPage initialLinks={state === "empty" ? [] : demoSignupLinks} />;
+  // ?create=1 opens with the create dialog up (People's "Create sign-up link" links here).
+  return <SignupLinksPage initialLinks={state === "empty" ? [] : demoSignupLinks} startCreating={create === "1"} />;
 }

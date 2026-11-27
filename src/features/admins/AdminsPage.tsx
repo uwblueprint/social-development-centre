@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useRef, useState } from "react";
-import { CircleAlert, Plus } from "lucide-react";
+import { CircleAlert, Copy, LogOut, Plus, Send, UserMinus } from "lucide-react";
 import { styled } from "next-yak";
 import { ListPage, ListPageHeader } from "@/components/patterns/ListPage";
 import {
@@ -14,71 +14,114 @@ import {
 } from "@/components/ui/AlertDialog";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Card, CardContent, CardFooter } from "@/components/ui/Card";
 import { Dialog, DialogActions, DialogClose, DialogContent, DialogTitle } from "@/components/ui/Dialog";
 import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { SubmitButton } from "@/components/ui/SubmitButton";
-import { Table, type TableColumn } from "@/components/ui/Table";
 import { useToast } from "@/components/ui/Toast";
-import { TruncatedText } from "@/components/ui/TruncatedText";
 import { FormError } from "@/features/auth/AuthScreen";
 import { resendSignInLink } from "@/features/people/actions";
 import { displayName, type PersonRow } from "@/features/people/person";
 import { fieldError, idleState, type ActionState } from "@/lib/forms";
 import { addAdmin, removeAdmin } from "./actions";
 
-const Actions = styled.div`
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
-`;
-
-const VisuallyHidden = styled.span`
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-`;
-
-/* Phones get a list instead of the table; desktop keeps the table. */
-const DesktopOnly = styled.div`
-  @media (max-width: 767px) {
-    display: none;
-  }
-`;
-
-const MobileOnly = styled.ul`
+const Grid = styled.ul`
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: var(--space-4);
   margin: 0;
   padding: 0;
   list-style: none;
+`;
 
-  @media (min-width: 768px) {
-    display: none;
+const Item = styled.li`
+  display: flex;
+  min-width: 0;
+`;
+
+/* Flat and compact (PM, 24 Nov): a border, no shadow, 16px inside. Doubled class so the kit Card's own CSS can't win. */
+const AdminCard = styled(Card)`
+  && {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    box-shadow: none;
   }
 `;
 
-const MobileRow = styled.li`
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--color-border);
+const CardBody = styled(CardContent)`
+  && {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+    min-width: 0;
+    padding: var(--space-4);
+  }
 `;
 
-const MobileText = styled.div`
+const NameRow = styled.div`
+  /* Full width, so the status sits on the card's right edge (the body lines items up at the start for the email). */
+  align-self: stretch;
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+`;
+
+const Name = styled.span`
   min-width: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-heading);
+  color: var(--color-text);
   overflow-wrap: anywhere;
 `;
 
-const Muted = styled.span`
-  font-size: var(--text-sm);
-  color: var(--color-text-muted);
+/* The copy icon after an email: only while the email is hovered or focused, and always taking its room so nothing shifts. */
+const CopyHint = styled.span`
+  display: inline-flex;
+  flex: none;
+  opacity: 0;
+`;
+
+/* An email that copies on click, as on People: reads as muted text, with the ghost button's hover fill and focus ring. */
+const EmailCopy = styled(Button)`
+  &&& {
+    height: auto;
+    min-height: var(--pill-height);
+    max-width: calc(100% + var(--space-2) * 2);
+    margin: 0 calc(var(--space-2) * -1);
+    padding: 0 var(--space-2);
+    justify-content: flex-start;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+    color: var(--color-text-muted);
+    text-align: left;
+  }
+  & > span:first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  &:is(:hover, :focus-visible) > ${CopyHint} {
+    opacity: 1;
+  }
+  /* One step darker than the row hover it sits on, so the email still reads as its own target (PM, 24 Nov). */
+  &&&:hover:not(:disabled) {
+    background: var(--color-bg-selected);
+  }
+`;
+
+const Actions = styled(CardFooter)`
+  && {
+    flex-wrap: wrap;
+    padding: 0 var(--space-4) var(--space-4);
+  }
 `;
 
 const FormStack = styled.div`
@@ -135,6 +178,7 @@ export function AdminsPage({ admins, currentAdminId }: { admins: PersonRow[]; cu
 
   function rowActions(person: PersonRow) {
     const self = person.id === currentAdminId;
+    if (person.hasSignedIn && self && !canLeave) return null;
     return (
       <Actions>
         {!person.hasSignedIn && (
@@ -146,6 +190,7 @@ export function AdminsPage({ admins, currentAdminId }: { admins: PersonRow[]; cu
             aria-label={`Resend invite to ${displayName(person)}`}
             onClick={() => void resend(person)}
           >
+            <Icon icon={Send} size={16} />
             Resend invite
           </Button>
         )}
@@ -161,24 +206,13 @@ export function AdminsPage({ admins, currentAdminId }: { admins: PersonRow[]; cu
               setRemoveOpen(true);
             }}
           >
+            <Icon icon={self ? LogOut : UserMinus} size={16} />
             {self ? "Leave" : "Remove"}
           </Button>
         )}
       </Actions>
     );
   }
-
-  const columns: TableColumn<PersonRow>[] = [
-    {
-      key: "name",
-      header: "Name",
-      width: "280px",
-      render: (p) => <TruncatedText tooltip>{nameOf(p, currentAdminId)}</TruncatedText>,
-    },
-    { key: "email", header: "Email", render: (p) => <TruncatedText tooltip>{p.email}</TruncatedText> },
-    { key: "status", header: "Status", width: "120px", render: (p) => <Status person={p} /> },
-    { key: "actions", header: <VisuallyHidden>Actions</VisuallyHidden>, width: "240px", render: rowActions },
-  ];
 
   const selfRemoval = removing?.id === currentAdminId;
 
@@ -200,23 +234,38 @@ export function AdminsPage({ admins, currentAdminId }: { admins: PersonRow[]; cu
         }
       />
 
-      <DesktopOnly>
-        <Table columns={columns} rows={admins} getRowId={(p) => p.id} aria-label="Admins" />
-      </DesktopOnly>
-      <MobileOnly>
+      <Grid aria-label="Admins">
         {admins.map((person) => (
-          <MobileRow key={person.id}>
-            <MobileText>
-              <span>{nameOf(person, currentAdminId)}</span>
-              <Muted>{person.email}</Muted>
-              <span>
-                <Status person={person} />
-              </span>
-            </MobileText>
-            {rowActions(person)}
-          </MobileRow>
+          <Item key={person.id}>
+            <AdminCard>
+              <CardBody>
+                <NameRow>
+                  <Name>{nameOf(person, currentAdminId)}</Name>
+                  <Status person={person} />
+                </NameRow>
+                <EmailCopy
+                  type="button"
+                  $variant="ghost"
+                  $size="sm"
+                  aria-label={`Copy ${person.email}`}
+                  onClick={() =>
+                    navigator.clipboard?.writeText(person.email).then(
+                      () => toast({ title: `Copied ${person.email}` }),
+                      () => toast({ title: "Couldn't copy. Select it below to copy it yourself", description: person.email }),
+                    )
+                  }
+                >
+                  <span>{person.email}</span>
+                  <CopyHint aria-hidden="true">
+                    <Icon icon={Copy} size={14} />
+                  </CopyHint>
+                </EmailCopy>
+              </CardBody>
+              {rowActions(person)}
+            </AdminCard>
+          </Item>
         ))}
-      </MobileOnly>
+      </Grid>
 
       <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
         <DialogContent

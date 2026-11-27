@@ -35,7 +35,7 @@ export function DesignAdminShell({ children }: { children: ReactNode }) {
         {children}
       </SidebarLayout>
       <AdminSearch from="design" open={search.open} onOpenChange={search.setOpen} />
-      {process.env.NODE_ENV !== "production" && lab}
+      {process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_DEMO !== "1" && lab}
     </AppToastProvider>
   );
 }
