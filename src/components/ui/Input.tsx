@@ -102,8 +102,8 @@ const StyledInput = styled.input<{ $invalid?: boolean; $quiet?: boolean }>`
 const IconSlot = styled.span`
   position: absolute;
   top: 0;
+  bottom: 0;
   right: 0;
-  height: 40px;
   width: 36px;
   display: inline-flex;
   align-items: center;

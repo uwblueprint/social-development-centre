@@ -83,7 +83,7 @@ const ChipButton = styled(Button)`
 /* A tier chip: outlined (a tier isn't a tag, so no colour), solid ink when picked, like a picked tag. */
 const TierChip = styled(Tag)`
   background: transparent;
-  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  box-shadow: inset 0 0 0 1px var(--color-border);
   color: var(--color-text-muted);
 
   &[data-selected] {
