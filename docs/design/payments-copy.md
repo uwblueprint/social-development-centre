@@ -8,7 +8,7 @@ Every user-facing string on `/design/payments`, as audited. "Keep" means the str
 | Page | Tabs | Overview, Transactions, Tiers | Keep | |
 | Page | Header | Period (picker label), Download spreadsheet | Keep | "Spreadsheet", never "CSV" |
 | Page | Overview region (hidden) | Payments insights | Overview | Matches the tab, no jargon |
-| Number cards | Labels | $X raised this month (big number), Paying members, Gifts | Raised this month / Raised in October 2026 / Raised in Jan – Mar 2026 / Raised from Nov 2025 to Feb 2026 / Raised in total; Paying members; Monthly income; Gifted subscriptions | Four equal cards; the PM's "raised this month" wording moves into the label so every card reads label, value. "Gifted subscriptions" names what the money pays for (PM) |
+| Number cards | Labels | $X raised this month (big number), Paying members, Gifts | Raised this month / Raised in October 2026 / Raised in Jan – Mar 2026 / Raised from Nov 2025 to Feb 2026 / Raised in total; Paying members; Gifted memberships (a count) | Three equal cards (Monthly income removed, Gifted became a count, PM 25 Nov); the PM's "raised this month" wording moves into the label so every card reads label, value. Gifts go into one pot for free memberships, so the card counts them and names no one (PM) |
 | Number cards | Monthly income note | From 238 people | Removed | Paying members already says how many people (PM) |
 | Number cards | Group (hidden) | Figures | Keep | |
 | Number cards | Change tooltip and aria | $120 more than this time last month; 3 fewer paying members than the 2 months before | Keep | Says what and against what |

@@ -636,15 +636,10 @@ export function personTotals(data: PaymentsData) {
   return totals;
 }
 
-/** What everyone paying on a date brings in each month: the sum of each person's own amount. */
-export function monthlyIncome(data: PaymentsData, date: string = data.today) {
-  return payingPeopleOn(data, date).reduce((total, p) => total + p.pays, 0);
-}
-
 /** Paying today: active, or a failed payment PayPal is still retrying. */
 export const isPaying = (p: Person) => p.status === "active" || p.status === "payment_problem";
 
-/** Monthly income that stops if failed and paused payments aren't fixed. */
+/** Money each month that stops if failed and paused payments aren't fixed. */
 export function atRisk(data: PaymentsData) {
   return data.people.filter((p) => p.status === "payment_problem" || p.status === "suspended").reduce((total, p) => total + p.pays, 0);
 }

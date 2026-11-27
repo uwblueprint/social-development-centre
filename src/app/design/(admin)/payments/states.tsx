@@ -33,7 +33,7 @@ import type { Payment, PaymentsData } from "./data";
 export const PAYMENTS_LAB = {
   data: [
     // Each part of the page is its own request (docs/backend/payments-insights.md, "What loads when").
-    { id: "numbers-failed", label: "Couldn't load the numbers", description: "The numbers RPC fails. The four cards say so; charts and tabs work." },
+    { id: "numbers-failed", label: "Couldn't load the numbers", description: "The numbers RPC fails. The three cards say so; charts and tabs work." },
     { id: "charts-failed", label: "Couldn't load the charts", description: "Each chart is its own RPC. Every chart card fails, each with its own Try again." },
     { id: "transactions-failed", label: "Couldn't load transactions", description: "The paged payments query fails." },
     { id: "tiers-failed", label: "Couldn't load tiers", description: "The tiers query fails." },
