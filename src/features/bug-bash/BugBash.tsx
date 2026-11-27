@@ -2,6 +2,9 @@
 
 // Temporary bug bash tool (Nov 2026): select an area of any page, comment on it, download a zip for Slack.
 // To remove: delete this folder and the <BugBash /> line in src/app/layout.tsx.
+// Everything it renders or portals carries data-bug-bash: screenshots leave it out, and kit overlays (keepOpenForBugBash
+// in src/components/ui/internal.tsx) stay open when it is clicked or focused, so an open dialog can be commented on.
+// Remove that helper with the tool.
 
 import * as React from "react";
 import { keyframes, styled } from "next-yak";
@@ -328,6 +331,10 @@ function Composer({
     onSave(text.trim());
   };
 
+  // Over an open modal (a dialog, sheet or menu) this is a second Radix modal on top. Radix keeps one stack of focus
+  // scopes and pauses the lower trap while a higher one is mounted, and lets only the top layer take pointer events,
+  // so the textarea gets and keeps focus without touching the page's dialog. Portalling into that dialog instead would
+  // tie the composer to whichever overlay happens to be open.
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
       <DialogContent
@@ -481,7 +488,7 @@ function CommentsPanel({
         )}
 
         <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-          <AlertDialogContent>
+          <AlertDialogContent {...{ [BUG_BASH_ATTR]: "" }}>
             <AlertDialogTitle>
               Delete all {comments.length} {comments.length === 1 ? "comment" : "comments"}?
             </AlertDialogTitle>
