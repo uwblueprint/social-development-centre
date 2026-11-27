@@ -25,6 +25,7 @@
 import * as React from "react";
 import { styled } from "next-yak";
 import { LAST_DAY, shortWeekdays, TODAY, type Send, type TemplateKey } from "../_data";
+import { useOutboxData } from "../_outboxData";
 import { dayEntries, dayIndex, earlierEntries, groupSendsByDay, rangeWeeks } from "../_calendar";
 import type { PanelMode } from "../_types";
 import { CalendarDay } from "./CalendarDay";
@@ -160,7 +161,8 @@ export function OutboxCalendar({
   onPickDays = () => {},
 }: OutboxCalendarProps) {
   const byDay = React.useMemo(() => groupSendsByDay(sends), [sends]);
-  const earlier = React.useMemo(() => earlierEntries(sends), [sends]);
+  const { templates } = useOutboxData();
+  const earlier = React.useMemo(() => earlierEntries(sends, templates), [sends, templates]);
   const weeks = React.useMemo(() => rangeWeeks(today), [today]);
 
   // Drag a box over the calendar to pick the days it touches: they light up as you go, and letting go filters
@@ -185,7 +187,7 @@ export function OutboxCalendar({
   // Roving focus. Stops are keyed by day: "Earlier" uses its own (negative) day, the rest their day number.
   const [activeDay, setActiveDay] = React.useState<number | null>(null);
   const gridRef = React.useRef<HTMLDivElement>(null);
-  const dayData = (day: number) => dayEntries(byDay.get(day) ?? [], day, afterSend);
+  const dayData = (day: number) => dayEntries(byDay.get(day) ?? [], day, afterSend, templates);
   const hasEarlierEntries = earlier.entries.length > 0;
   const stops: number[] = [];
   if (hasEarlierEntries) stops.push(earlier.day);

@@ -178,6 +178,7 @@ export function MemberPanel({ send, sends }: { send: Send; sends: Send[] }) {
   const { rule } = templates[send.template];
   const why = whyOf(send, m, rule);
   const other = otherEmails(send, sends);
+  const joined = joinedDay(m, send.member, sends, templates);
   // The tags that explain this email come first, then the rest A to Z. Collapsed after TAGS_SHOWN; reset when another email opens.
   const matched = new Set([...why.who.flatMap((w) => w.tags), ...(rule.trigger.kind === "tag" ? [rule.trigger.tag] : [])]);
   const sortedTags = [...m.tags].sort((a, b) => Number(matched.has(b)) - Number(matched.has(a)) || a.localeCompare(b));
@@ -191,7 +192,8 @@ export function MemberPanel({ send, sends }: { send: Send; sends: Send[] }) {
         <Heading id={headingId}>About {m.unnamed ? "this member" : m.first}</Heading>
         <Rows>
           <InfoRow icon={Mail}>{m.email}</InfoRow>
-          <InfoRow icon={CalendarDays}>Member since {monthYear(dayDate(joinedDay(m, send.member, sends)))}</InfoRow>
+          {/* Left out when the join date isn't on file, never guessed. */}
+          {joined != null && <InfoRow icon={CalendarDays}>Member since {monthYear(dayDate(joined))}</InfoRow>}
           {m.tags.length > 0 && (
             <InfoRow icon={TagIcon} chips>
               <TagList>

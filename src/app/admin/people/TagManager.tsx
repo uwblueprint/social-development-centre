@@ -18,6 +18,7 @@ import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/compo
 import { TAG_COLORS, Tag, tagColorStyle } from "@/components/ui/Tag";
 import { plural, type TagColor } from "./data";
 import { ConfirmDialog } from "./dialogs";
+import { DEMO_DATA } from "@/lib/demoData";
 
 export interface TagRow {
   name: string;
@@ -29,7 +30,8 @@ export interface TagRow {
 /* Neutral first, as Notion lists "Default" first; then the kit's palette order. */
 const COLOURS: { value: TagColor; label: string }[] = [
   { value: undefined, label: "Grey" },
-  ...TAG_COLORS.map((c) => ({ value: c, label: c[0].toUpperCase() + c.slice(1) })),
+  /* Real data stores the grey as `stone`, so Stone and Grey would be the same choice: only Grey is offered. */
+  ...TAG_COLORS.filter((c) => DEMO_DATA || c !== "stone").map((c) => ({ value: c, label: c[0].toUpperCase() + c.slice(1) })),
 ];
 
 /* The kit's list rows (List draws the hairlines, ListRow the hover fill and inset focus ring). Open shows like hover. */

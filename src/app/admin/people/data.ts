@@ -4,6 +4,7 @@
  */
 
 import type { TagColor as KitTagColor } from "@/components/ui/Tag";
+import { DEMO_DATA } from "@/lib/demoData";
 import {
   DEMO_EVENTS,
   INTAKE_TIMES,
@@ -44,6 +45,8 @@ export type TagColor = KitTagColor | undefined;
 
 /** The one running note on a member: staff edit it in place. */
 export interface Note {
+  /** The stored note's id (real data only), so saving edits it in place. */
+  id?: string;
   text: string;
   updatedAt: string;
   by: string;
@@ -102,8 +105,10 @@ export interface Member {
   referrals: string[];
 }
 
-/** The demo's "today", fixed so server and client render the same dates. */
-export const TODAY = "2026-10-24";
+/** The demo's "today", fixed so server and client render the same dates. With real data, today in Waterloo Region. */
+export const TODAY = DEMO_DATA
+  ? "2026-10-24"
+  : new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
 export const methodLabel: Record<PaymentMethod, string> = {
   etransfer: "E-transfer",

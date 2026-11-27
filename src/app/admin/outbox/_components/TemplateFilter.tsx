@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { Icon } from "@/components/ui/Icon";
 import { Popover, PopoverActions, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
 import { tagPill, TagList } from "@/components/ui/Tag";
-import { automaticEmailHref, TEMPLATE_KEYS, type TemplateKey } from "../_data";
+import { automaticEmailHref, type TemplateKey } from "../_data";
 import { DisabledReason } from "@/components/ui/DisabledReason";
 import { useOutboxData } from "../_outboxData";
 
@@ -198,7 +198,7 @@ function StagedFilter({
       <PopoverContent align="end" showClose={false} style={{ width: 320 }}>
         <FilterList>
           <FilterLegend>Automatic email</FilterLegend>
-          {TEMPLATE_KEYS.map((k) => (
+          {Object.keys(names).map((k) => (
             <Checkbox
               key={k}
               label={names[k].name}

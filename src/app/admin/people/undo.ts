@@ -41,7 +41,12 @@ function isTextEntry(el: EventTarget | null) {
  * If a later change touched the same people, Undo still puts the snapshot back (demo: no conflict handling).
  * State lab: with Undo expired on, Undo says the change was already saved and restores nothing.
  */
-export function useUndoableUpdate(setMembers: React.Dispatch<React.SetStateAction<Member[]>>, undoExpired: boolean) {
+export function useUndoableUpdate(
+  setMembers: React.Dispatch<React.SetStateAction<Member[]>>,
+  undoExpired: boolean,
+  /** Real data: when the server couldn't undo, after the screen already put the change back. */
+  onUndoFailed?: () => void,
+) {
   const { toast } = useToast();
   const stack = React.useRef<(() => void)[]>([]);
 
@@ -59,7 +64,8 @@ export function useUndoableUpdate(setMembers: React.Dispatch<React.SetStateActio
   }, []);
 
   return React.useCallback(
-    (title: string, snap: Snapshot, restored: string, after?: () => void) => {
+    /** `serverUndo`, with real data: saves the undo. Without it (demo data) the undo is on screen only. */
+    (title: string, snap: Snapshot, restored: string, after?: () => void, serverUndo?: () => Promise<{ status: string }>) => {
       let done = false;
       const undo = () => {
         if (done) return;
@@ -68,11 +74,14 @@ export function useUndoableUpdate(setMembers: React.Dispatch<React.SetStateActio
         if (undoExpired) return toast({ title: "Couldn't undo because the change was already saved" });
         setMembers((list) => restore(list, snap));
         after?.();
-        toast({ title: restored });
+        if (!serverUndo) return toast({ title: restored });
+        serverUndo()
+          .catch(() => ({ status: "error" }))
+          .then((result) => (result.status === "error" ? onUndoFailed?.() : toast({ title: restored })));
       };
       stack.current.push(undo);
       toast({ title, actionLabel: "Undo", onAction: undo });
     },
-    [toast, setMembers, undoExpired],
+    [toast, setMembers, undoExpired, onUndoFailed],
   );
 }

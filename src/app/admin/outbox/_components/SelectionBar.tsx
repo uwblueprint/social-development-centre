@@ -91,7 +91,8 @@ interface SelectionBarProps {
   onSelect: (ids: string[]) => void;
   onClear: () => void;
   onBulk: (kind: BulkKind, ids: string[]) => void;
-  onResend: (ids: string[]) => void;
+  /** Absent when Resend has no backend: a bounced selection offers Delete only. */
+  onResend?: (ids: string[]) => void;
 }
 
 /**
@@ -137,7 +138,7 @@ export function SelectionBar({ selected, shown, lastPicked, byDay, onSelect, onC
   const failIds = failed.map((s) => s.id);
   // Couldn't send tab: one primary action only when it applies to every selected email. Not approved in time -> Approve;
   // bounced -> Resend. A mix, or any email we retry ourselves, has no single action, so only Delete shows.
-  const failAction = failed.length === 0 ? null : failed.every((s) => s.fail === "admin") ? "approve" : failed.every((s) => s.fail === "bounce") ? "resend" : null;
+  const failAction = failed.length === 0 ? null : failed.every((s) => s.fail === "admin") ? "approve" : failed.every((s) => s.fail === "bounce") && onResend ? "resend" : null;
   const resending = busy?.kind === "resend";
   const reason = (action: "approve" | "resend" | "delete") => (resending && action === "resend" ? null : lockReason(action));
 
@@ -231,7 +232,7 @@ export function SelectionBar({ selected, shown, lastPicked, byDay, onSelect, onC
         ) : failAction === "resend" ? (
           <Primary>
             <OfflineGate reason={reason("resend")}>
-              <Button $size="sm" onClick={() => onResend(failIds)} disabled={resending} aria-busy={resending || undefined}>
+              <Button $size="sm" onClick={() => onResend?.(failIds)} disabled={resending} aria-busy={resending || undefined}>
                 <Icon icon={RefreshCw} size={16} />
                 {resending ? busy.label : `Resend ${failIds.length}`}
               </Button>

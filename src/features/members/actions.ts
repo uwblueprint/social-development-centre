@@ -5,8 +5,9 @@ import { requireAdmin } from "@/features/auth/session";
 import { normalizeEmail } from "@/lib/email";
 import type { ActionState } from "@/lib/forms";
 import { createClient } from "@/lib/supabase/server";
-import { getMember } from "./queries";
-import type { MemberDetail } from "./types";
+import { cancelMemberSubscription } from "@/features/payments/actions";
+import { getMember, listPayments } from "./queries";
+import type { MemberDetail, PersonDetail } from "./types";
 
 type NewMember = { fullName: string; email: string };
 
@@ -182,8 +183,10 @@ export async function renameTag(tagId: string, name: string): Promise<ActionStat
 export async function deleteTag(tagId: string): Promise<ActionState> {
   await requireAdmin();
   const supabase = await createClient();
-  const { error } = await supabase.rpc("delete_tag", { p_tag_id: tagId });
+  const { data, error } = await supabase.rpc("delete_tag", { p_tag_id: tagId });
   if (error) return failed("delete_tag", error);
+  // An automatic email starts from this tag: it can't be deleted until that email stops using it.
+  if (data === "in_use") return { status: "error", message: "in_use" };
   refresh();
   return { status: "success" };
 }
@@ -304,4 +307,174 @@ export async function importUnsubscribes(
   if (error) return failed("import_unsubscribes", error);
   refresh();
   return { status: "success", data: data[0] };
+}
+
+// ---------- the People page (src/app/admin/people) ----------
+
+/** One person's panel: getMember plus their payments. `data` is null when they aren't a member (any more). */
+export async function loadPerson(personId: string): Promise<ActionState<PersonDetail | null>> {
+  await requireAdmin();
+  try {
+    const [member, payments] = await Promise.all([getMember(personId), listPayments(personId)]);
+    return { status: "success", data: member ? { member, payments } : null };
+  } catch (error) {
+    console.error("loadPerson failed:", error instanceof Error ? error.message : error);
+    return { status: "error" };
+  }
+}
+
+/** Add person (first name, last name, email). Returns their id so the panel can open on them. Join emails go out. */
+export async function addPerson(
+  firstName: string,
+  lastName: string,
+  email: string,
+): Promise<ActionState<{ personId: string }>> {
+  await requireAdmin();
+  const normalized = normalizeEmail(email);
+  if (!normalized) return { status: "error", fieldErrors: { email: "Enter an email like name@example.com" } };
+  const supabase = await createClient();
+  // add_member takes one name and splits it at the first space (split_name).
+  const { data: result, error } = await supabase.rpc("add_member", {
+    p_email: normalized,
+    p_full_name: [firstName.trim(), lastName.trim()].filter(Boolean).join(" "),
+    p_join_emails: true,
+  });
+  if (error) return failed("add_member", error);
+  if (result === "already_member") return { status: "error", fieldErrors: { email: "This person is already added" } };
+  const { data: person, error: lookup } = await supabase.from("people").select("id").eq("email", normalized).maybeSingle();
+  if (lookup || !person) return failed("add_member lookup", lookup ?? { message: "not found" });
+  refresh();
+  return { status: "success", data: { personId: person.id } };
+}
+
+/** Colour is one of the kit's tag colours (`stone` is the grey). */
+export async function setTagColor(tagId: string, color: string): Promise<ActionState> {
+  await requireAdmin();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("set_tag_color", { p_tag_id: tagId, p_color: color });
+  if (error) return failed("set_tag_color", error);
+  if (data !== "updated") return { status: "error", message: "Something went wrong. Try again." };
+  refresh();
+  return { status: "success" };
+}
+
+/** unsubscribe_member for each person (already unsubscribed is a no-op). Returns how many calls failed. */
+export async function unsubscribeMembers(personIds: string[]): Promise<ActionState<{ failed: number }>> {
+  await requireAdmin();
+  const supabase = await createClient();
+  let failedCount = 0;
+  for (const ids of chunks(personIds, 20)) {
+    const results = await Promise.all(ids.map((id) => supabase.rpc("unsubscribe_member", { p_person_id: id })));
+    for (const r of results) if (r.error) failedCount++;
+  }
+  refresh();
+  if (failedCount) {
+    console.error(`unsubscribe_member failed for ${failedCount} of ${personIds.length}`);
+    return { status: "error", data: { failed: failedCount } };
+  }
+  return { status: "success", data: { failed: 0 } };
+}
+
+/**
+ * Delete from People: anyone with a live PayPal subscription has it cancelled first (cancelMemberSubscription, which
+ * also ends their membership); everyone else is removed with remove_member. They stay in the database (payments,
+ * history), just not on the list. Returns the ids that were removed.
+ */
+export async function deletePeople(personIds: string[]): Promise<ActionState<{ removed: string[] }>> {
+  await requireAdmin();
+  const supabase = await createClient();
+  const paying = new Set<string>();
+  for (const ids of chunks(personIds, 200)) {
+    const { data, error } = await supabase
+      .from("subscriptions")
+      .select("person_id")
+      .in("person_id", ids)
+      .in("status", ["pending", "active", "payment_problem", "suspended"]);
+    if (error) return failed("deletePeople subscriptions", error);
+    for (const s of data) if (s.person_id) paying.add(s.person_id);
+  }
+
+  const removed: string[] = [];
+  for (const ids of chunks(personIds, 20)) {
+    const results = await Promise.all(
+      ids.map(async (id) => {
+        if (paying.has(id)) {
+          const cancelled = await cancelMemberSubscription(id);
+          if (cancelled.status === "error") return false;
+        }
+        const { error } = await supabase.rpc("remove_member", { p_person_id: id });
+        if (error) console.error("remove_member failed:", error.message);
+        return !error;
+      }),
+    );
+    results.forEach((ok, i) => ok && removed.push(ids[i]));
+  }
+  refresh();
+  if (removed.length < personIds.length) return { status: "error", data: { removed } };
+  return { status: "success", data: { removed } };
+}
+
+export type ImportRow = { email: string; firstName: string; lastName: string; tags: string[] };
+
+/**
+ * The spreadsheet import: add_members (joined today, no join emails), then each tag named in the file, created when
+ * new (create_tag matches names case-insensitively) and added with tag_members, to new people and to the people
+ * already here whose tags the import adds to.
+ */
+export async function importPeople(
+  rows: ImportRow[],
+  tagUpdates: { email: string; tags: string[] }[],
+): Promise<ActionState<{ added: number }>> {
+  await requireAdmin();
+  if (rows.length + tagUpdates.length > 2000) return { status: "error", message: "Something went wrong. Try again." };
+  const supabase = await createClient();
+  let added = 0;
+  if (rows.length) {
+    const { data, error } = await supabase.rpc("add_members", {
+      p_members: rows.map((r) => ({ email: r.email, full_name: [r.firstName.trim(), r.lastName.trim()].filter(Boolean).join(" ") })),
+      p_join_emails: false,
+    });
+    if (error) return failed("add_members", error);
+    added = data.filter((r) => r.result === "added").length;
+  }
+
+  // Tag name -> emails, from both lists.
+  const wanted = new Map<string, { name: string; emails: Set<string> }>();
+  for (const { email, tags } of [...rows, ...tagUpdates]) {
+    const e = normalizeEmail(email);
+    if (!e) continue;
+    for (const name of tags) {
+      const key = name.trim().toLowerCase();
+      if (!key) continue;
+      const entry = wanted.get(key) ?? { name: name.trim(), emails: new Set<string>() };
+      entry.emails.add(e);
+      wanted.set(key, entry);
+    }
+  }
+  if (wanted.size) {
+    const emails = [...new Set([...wanted.values()].flatMap((w) => [...w.emails]))];
+    const idOf = new Map<string, string>();
+    for (const list of chunks(emails, 200)) {
+      const { data, error } = await supabase.from("people").select("id, email").in("email", list);
+      if (error) return failed("importPeople lookup", error);
+      for (const p of data) idOf.set(p.email, p.id);
+    }
+    for (const { name, emails: tagged } of wanted.values()) {
+      const tag = await supabase.rpc("create_tag", { p_name: name });
+      if (tag.error) return failed("create_tag", tag.error);
+      const ids = [...tagged].map((e) => idOf.get(e)).filter((id): id is string => Boolean(id));
+      for (const list of chunks(ids, 500)) {
+        const { error } = await supabase.rpc("tag_members", { p_tag_id: tag.data, p_person_ids: list });
+        if (error) return failed("tag_members", error);
+      }
+    }
+  }
+  refresh();
+  return { status: "success", data: { added } };
+}
+
+function chunks<T>(list: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
 }

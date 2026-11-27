@@ -6,7 +6,8 @@
 export const personTargetId = (personId: string) => `person-${personId}`;
 export const settingTargetId = (key: string) => `setting-${key}`;
 
-export const personHref = (personId: string) => `/admin/people#${personTargetId(personId)}`;
+/** Opens their panel on People (?person=<id>); the page shows "not on the list" itself when they're gone. */
+export const personHref = (personId: string) => `/admin/people?person=${encodeURIComponent(personId)}`;
 export const emailHref = (emailId: string) => `/admin/automatic-emails/${emailId}`;
 
 /** How long the row stays tinted before fading back. */

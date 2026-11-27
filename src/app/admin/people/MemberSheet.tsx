@@ -65,6 +65,7 @@ import {
   type TagColor,
 } from "./data";
 import { inOwnWidget, isTyping, plain } from "./listKeys";
+import { DEMO_DATA } from "@/lib/demoData";
 import {
   SLOW_SEARCH_FOR,
   SAVING_FOR,
@@ -954,14 +955,15 @@ function useReturnFocus<T extends HTMLElement>(editing: boolean) {
 export interface MemberSheetActions {
   /** Saves the note written in place; "" clears it. */
   onSaveNote: (text: string) => void;
-  onEditDetails: () => void;
-  onRecordPayment: () => void;
-  onEditPayment: (payment: Payment) => void;
+  /** Absent where there is no backend for it yet (real data): the button is hidden. */
+  onEditDetails?: () => void;
+  onRecordPayment?: () => void;
+  onEditPayment?: (payment: Payment) => void;
   onDelete: () => void;
   /** Asks to confirm, then stops every email to them. */
   onUnsubscribe: () => void;
   /** Asks to confirm, then ends their membership. */
-  onCancelMembership: () => void;
+  onCancelMembership?: () => void;
   onSetTags: (tags: string[]) => void;
   /** The admin finished editing tags (pressed Done): the point where one Undo toast is shown. */
   onTagsDone?: () => void;
@@ -976,9 +978,15 @@ export function MemberSheet({
   allTags,
   actions,
   onStep,
+  detail,
+  notFound = false,
 }: {
   member: Member | null;
   open: boolean;
+  /** Real data: the panel's details (activity, note, payments) load after it opens. */
+  detail?: PanelDetail;
+  /** The link named someone who isn't on the list (deleted, or the link is wrong). */
+  notFound?: boolean;
   onOpenChange: (open: boolean) => void;
   tagColors: Record<string, TagColor>;
   allTags: string[];
@@ -1035,11 +1043,29 @@ export function MemberSheet({
         }}
       >
         <EditorsContext.Provider value={editors}>
-          {member && <MemberPanel key={member.id} member={member} tagColors={tagColors} allTags={allTags} actions={actions} lab={lab} load={load} />}
+          {member ? (
+            <MemberPanel key={member.id} member={member} tagColors={tagColors} allTags={allTags} actions={actions} lab={lab} load={load} detail={detail} />
+          ) : notFound ? (
+            <>
+              <Header>
+                <Name tabIndex={-1} data-member-title="">Person</Name>
+              </Header>
+              <Body>
+                <Muted role="status">That person isn’t on the list anymore</Muted>
+              </Body>
+            </>
+          ) : null}
         </EditorsContext.Provider>
       </Panel>
     </Sheet>
   );
+}
+
+/** Real data: the details' fetch. Failed shows the panel's error with Try again; the header (list data) still shows. */
+export interface PanelDetail {
+  loading: boolean;
+  failed: boolean;
+  onRetry: () => void;
 }
 
 type SheetLab = StateLab<"activity-failed" | "notes-failed" | "intake-failed" | "email-body-failed" | "slow-activity">;
@@ -1090,6 +1116,7 @@ function MemberPanel({
   actions,
   lab,
   load,
+  detail,
 }: {
   member: Member;
   tagColors: Record<string, TagColor>;
@@ -1097,6 +1124,7 @@ function MemberPanel({
   actions: MemberSheetActions;
   lab: SheetLab;
   load: Load;
+  detail?: PanelDetail;
 }) {
   const m = labMember(member, lab.longText, lab.partialData, lab.sectionEmpty);
   const loading = load.loading;
@@ -1108,7 +1136,8 @@ function MemberPanel({
   // Slow loading: the header comes from list data, so it is instant. The sections are fetched, on first open
   // and again for each member stepped to (this panel is keyed by member, so the delay starts afresh).
   const fetching = useLabDelay(MEMBER_LOAD_FOR, lab.slowLoading);
-  const sectionsLoading = loading || fetching;
+  const sectionsLoading = loading || fetching || Boolean(detail?.loading);
+  const detailFailed = Boolean(detail?.failed) && !sectionsLoading;
   const waiting = sectionsLoading || failed;
   const [editingNote, setEditingNote] = React.useState(false);
   const noteTitleId = React.useId();
@@ -1139,11 +1168,13 @@ function MemberPanel({
                   <Icon icon={Trash2} />
                 </DeleteIconButton>
               </Tooltip>
-              <Tooltip content="Edit person">
-                <IconButton type="button" $variant="secondary" $size="sm" aria-label="Edit person" disabled={waiting} onClick={actions.onEditDetails}>
-                  <Icon icon={Pencil} />
-                </IconButton>
-              </Tooltip>
+              {actions.onEditDetails && (
+                <Tooltip content="Edit person">
+                  <IconButton type="button" $variant="secondary" $size="sm" aria-label="Edit person" disabled={waiting} onClick={actions.onEditDetails}>
+                    <Icon icon={Pencil} />
+                  </IconButton>
+                </Tooltip>
+              )}
               <MoreActions member={m} disabled={waiting} actions={actions} />
             </PersonActions>
             <ActionsDivider aria-hidden="true" />
@@ -1191,6 +1222,15 @@ function MemberPanel({
       <Body aria-busy={sectionsLoading || undefined} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}>
         {failed ? (
           <SectionFailed title="Couldn't load this person">Try again in a moment. If it keeps happening, tell an SDC admin.</SectionFailed>
+        ) : detailFailed ? (
+          <Section>
+            <SectionFailed title="Couldn't load this person">Try again in a moment. If it keeps happening, tell an SDC admin.</SectionFailed>
+            <div>
+              <Button type="button" $variant="secondary" $size="sm" onClick={detail?.onRetry}>
+                Try again
+              </Button>
+            </div>
+          </Section>
         ) : sectionsLoading ? (
           <>
             <VisuallyHidden role="status">Loading details</VisuallyHidden>
@@ -1270,7 +1310,7 @@ function MemberPanel({
  * (an admin's Undo right after unsubscribing is the one exception).
  */
 function MoreActions({ member: m, disabled, actions }: { member: Member; disabled: boolean; actions: MemberSheetActions }) {
-  const canCancel = !m.cancelledAt;
+  const canCancel = !m.cancelledAt && Boolean(actions.onCancelMembership);
   /* The item picked, run when the menu has closed. */
   const chosen = React.useRef<(() => void) | null>(null);
   if (!m.subscribed && !canCancel) return null;
@@ -1301,7 +1341,7 @@ function MoreActions({ member: m, disabled, actions }: { member: Member; disable
         )}
         {canCancel && m.subscribed && <DropdownMenuSeparator />}
         {canCancel && (
-          <DropdownMenuItem $variant="danger" onSelect={() => (chosen.current = actions.onCancelMembership)}>
+          <DropdownMenuItem $variant="danger" onSelect={() => (chosen.current = actions.onCancelMembership ?? null)}>
             <Icon icon={UserX} size={16} />
             Cancel membership
           </DropdownMenuItem>
@@ -1425,7 +1465,7 @@ function TagsRow({
           picker={
             <TagPicker
               autoFocus
-              reorderable
+              reorderable={DEMO_DATA}
               aria-label="Add a tag"
               value={shown}
               options={allTags}
@@ -1794,8 +1834,8 @@ function MemberTabs({
   single,
 }: {
   member: Member;
-  onRecordPayment: () => void;
-  onEditPayment: (payment: Payment) => void;
+  onRecordPayment?: () => void;
+  onEditPayment?: (payment: Payment) => void;
   /** The timeline (Activity and Emails) couldn't load. */
   failed: boolean;
   intakeFailed: boolean;
@@ -1898,7 +1938,8 @@ function MemberTabs({
         <TabsTrigger value="activity">Activity ({counts.activity})</TabsTrigger>
         <TabsTrigger value="email">Emails ({counts.email})</TabsTrigger>
         <TabsTrigger value="payments">Payments ({m.payments.length})</TabsTrigger>
-        <TabsTrigger value="intake">Intake form</TabsTrigger>
+        {/* Intake answers aren't linked to people in the database yet (launch-gaps/people.md). */}
+        {DEMO_DATA && <TabsTrigger value="intake">Intake form</TabsTrigger>}
       </DetailTabs>
       <TabPanel value="payments">
         <PaymentsHead>
@@ -1909,11 +1950,13 @@ function MemberTabs({
               </ValueDetail>
             )}
           </Value>
-          <SectionActions>
-            <SectionAction icon={Plus} onClick={onRecordPayment}>
-              Record payment
-            </SectionAction>
-          </SectionActions>
+          {onRecordPayment && (
+            <SectionActions>
+              <SectionAction icon={Plus} onClick={onRecordPayment}>
+                Record payment
+              </SectionAction>
+            </SectionActions>
+          )}
         </PaymentsHead>
         {payments.length > 0 && (
           <Timeline aria-label="Payments">
@@ -1923,6 +1966,7 @@ function MemberTabs({
           </Timeline>
         )}
       </TabPanel>
+      {DEMO_DATA && (
       <TabPanel value="intake">
         {intakeFailed ? (
           <SectionFailed title="Couldn't load the intake answers">Everything else here still works</SectionFailed>
@@ -1932,6 +1976,7 @@ function MemberTabs({
           <Muted>They haven&apos;t filled in the intake form yet</Muted>
         )}
       </TabPanel>
+      )}
       <TabPanel value={view}>
       {failed ? (
         <SectionFailed title="Couldn't load activity">Emails, payments and changes are hidden until it loads</SectionFailed>
@@ -2058,7 +2103,7 @@ function ActivityRow({
   onEmailLoaded,
 }: {
   item: Row;
-  onEditPayment: (payment: Payment) => void;
+  onEditPayment?: (payment: Payment) => void;
   lab: SheetLab;
   loadedEmails: ReadonlySet<string>;
   onEmailLoaded: (id: string) => void;
@@ -2069,7 +2114,8 @@ function ActivityRow({
       <TimelineDot $tone={TONES[a.kind]}>
         <Icon icon={ICONS[a.kind]} />
       </TimelineDot>
-      {a.kind === "email" ? (
+      {/* Real data has no sent body to show yet: the email is a plain row (launch-gaps/people.md). */}
+      {a.kind === "email" && a.body ? (
         <EmailCollapsible>
           <EmailTrigger>
             <TimelineTitle>
@@ -2091,7 +2137,7 @@ function ActivityRow({
           {a.detail && <TimelineSub>{a.detail}</TimelineSub>}
         </div>
       )}
-      {a.payment ? (
+      {a.payment && onEditPayment ? (
         <DateCell>
           {date}
           <RevealOverlay>

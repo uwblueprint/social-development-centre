@@ -1,8 +1,8 @@
-import { isLive, LAST_DAY, TEMPLATES, TODAY, type Send, type TemplateKey } from "./_data";
+import { isLive, LAST_DAY, todayDate, type Send, type Template, type TemplateKey } from "./_data";
 import type { PanelMode } from "./_types";
 
 /** Whole days from today; negative is the past. */
-export const dayIndex = (d: Date, today: Date = TODAY) => Math.round((d.getTime() - today.getTime()) / 86_400_000);
+export const dayIndex = (d: Date, today: Date = todayDate()) => Math.round((d.getTime() - today.getTime()) / 86_400_000);
 
 type EntryKind = "scheduled" | "review" | "notsent";
 
@@ -39,7 +39,7 @@ export function groupSendsByDay(sends: Send[]) {
  * A day's emails: one entry per automatic email and state, not-sent first, then to review, then
  * scheduled. After today's send, what was due has either gone out (counted as sent) or not.
  */
-export function dayEntries(daySends: Send[], day: number, afterSend: boolean): { entries: DayEntry[]; sent: number } {
+export function dayEntries(daySends: Send[], day: number, afterSend: boolean, templates: Record<TemplateKey, Template>): { entries: DayEntry[]; sent: number } {
   const sentToday = day === 0 && afterSend;
   let sent = day <= 0 ? daySends.filter((s) => s.status === "sent").length : 0;
   const map = new Map<string, DayEntry>();
@@ -59,7 +59,7 @@ export function dayEntries(daySends: Send[], day: number, afterSend: boolean): {
   }
   const order: EntryKind[] = ["notsent", "review", "scheduled"];
   const entries = [...map.values()].sort(
-    (a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || TEMPLATES[a.template].name.localeCompare(TEMPLATES[b.template].name),
+    (a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || (templates[a.template]?.name ?? "").localeCompare(templates[b.template]?.name ?? ""),
   );
   return { entries, sent };
 }
@@ -68,7 +68,7 @@ export function dayEntries(daySends: Send[], day: number, afterSend: boolean): {
  * The weeks of the next-days grid, starting on Sunday: from the week that holds today through the week
  * that holds the last day. The cells before today and after the last day are filler.
  */
-export function rangeWeeks(today: Date = TODAY): Date[][] {
+export function rangeWeeks(today: Date = todayDate()): Date[][] {
   const start = new Date(today);
   start.setDate(start.getDate() - today.getDay());
   const count = Math.ceil((today.getDay() + LAST_DAY + 1) / 7);
@@ -85,8 +85,8 @@ export function rangeWeeks(today: Date = TODAY): Date[][] {
  * Everything from past days that still needs attention (an unsent review or a failed send), as one
  * entry per automatic email. `day` is the earliest such day, for the list to scroll to.
  */
-export function earlierEntries(sends: Send[]): { entries: DayEntry[]; day: number } {
+export function earlierEntries(sends: Send[], templates: Record<TemplateKey, Template>): { entries: DayEntry[]; day: number } {
   const past = sends.filter((s) => s.day < 0 && isLive(s) && (s.status === "review" || s.status === "couldnt"));
   if (past.length === 0) return { entries: [], day: -1 };
-  return { entries: dayEntries(past, -1, false).entries, day: Math.min(...past.map((s) => s.day)) };
+  return { entries: dayEntries(past, -1, false, templates).entries, day: Math.min(...past.map((s) => s.day)) };
 }

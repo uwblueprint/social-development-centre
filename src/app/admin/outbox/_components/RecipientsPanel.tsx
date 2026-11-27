@@ -163,7 +163,8 @@ interface RecipientsPanelProps {
   onClosedDays: (days: Set<number>) => void;
   onHoverDay: (day: number | null) => void;
   onBulk: (kind: BulkKind, ids: string[]) => void;
-  onResend: (ids: string[]) => void;
+  /** Absent when Resend has no backend: a bounced selection offers Delete only. */
+  onResend?: (ids: string[]) => void;
   /** The template filter lives on the page, so the calendar's entries can set it. */
   templates: Set<TemplateKey>;
   onTemplates: (templates: Set<TemplateKey>) => void;

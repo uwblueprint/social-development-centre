@@ -63,7 +63,7 @@ export function outboxData(opts: { longText?: boolean; manyItems?: boolean; part
         (Object.keys(TEMPLATES) as TemplateKey[]).map((k): [TemplateKey, Template] => [k, { ...TEMPLATES[k], name: LONG_TEMPLATE_NAMES[k] }]),
       ) as Record<TemplateKey, Template>)
     : TEMPLATES;
-  const data: OutboxData = { members, templates };
+  const data: OutboxData = { members, templates, canResend: true };
   cache.set(key, data);
   return data;
 }

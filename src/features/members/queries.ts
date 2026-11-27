@@ -2,10 +2,13 @@ import "server-only";
 import { displayName } from "@/features/people/person";
 import { createClient } from "@/lib/supabase/server";
 import type {
+  DirectoryPerson,
+  DirectoryTag,
   EmailHistoryEntry,
   MemberDetail,
   MemberRow,
   NoteRevision,
+  PersonPayment,
   SendStatus,
   Subscription,
   TagSummary,
@@ -185,3 +188,95 @@ async function namesById(supabase: Awaited<ReturnType<typeof createClient>>, ids
   return new Map(data.map((p) => [p.id, p.full_name ?? p.email]));
 }
 
+
+// ---------- the People page (src/app/admin/people) ----------
+
+/** PostgREST returns at most 1,000 rows a request, so lists that grow with the membership are read in pages. */
+const PAGE = 1000;
+
+async function everyRow<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1);
+    if (error) throw error;
+    out.push(...(data ?? []));
+    if (!data || data.length < PAGE) return out;
+  }
+}
+
+/** Everyone on the People list with what the list shows: tags (in the order they were added), payments, who referred them. */
+export async function listDirectory(): Promise<{ people: DirectoryPerson[]; payments: PersonPayment[] }> {
+  const supabase = await createClient();
+  const [members, payments, referrals] = await Promise.all([
+    everyRow((from, to) =>
+      supabase
+        .from("memberships")
+        .select(
+          "person_id, joined_at, person:people!person_id(id, email, first_name, last_name, unsubscribed_at, member_tags!member_tags_person_id_fkey(added_at, tag:tags(id, name)))",
+        )
+        .order("person_id")
+        .range(from, to),
+    ),
+    listPayments(),
+    everyRow((from, to) =>
+      supabase
+        .from("referrals")
+        .select("id, referred_id, referrer:people!referrer_id(email, full_name)")
+        .not("referred_id", "is", null)
+        .order("id")
+        .range(from, to),
+    ),
+  ]);
+
+  const referrerOf = new Map<string, string>();
+  for (const r of referrals) {
+    if (r.referred_id && r.referrer && !referrerOf.has(r.referred_id)) {
+      referrerOf.set(r.referred_id, r.referrer.full_name ?? r.referrer.email);
+    }
+  }
+
+  return {
+    people: members.map(({ joined_at, person }) => ({
+      id: person.id,
+      firstName: person.first_name,
+      lastName: person.last_name,
+      email: person.email,
+      joinedAt: joined_at,
+      unsubscribedAt: person.unsubscribed_at,
+      tags: person.member_tags
+        .map(({ added_at, tag }) => ({ id: tag.id, name: tag.name, addedAt: added_at }))
+        .sort((a, b) => a.addedAt.localeCompare(b.addedAt) || a.name.localeCompare(b.name)),
+      referredBy: referrerOf.get(person.id) ?? null,
+    })),
+    payments,
+  };
+}
+
+/** Payments matched to a person (refunds and reversals left out), oldest first; one person's when `personId` is given. */
+export async function listPayments(personId?: string): Promise<PersonPayment[]> {
+  const supabase = await createClient();
+  const rows = await everyRow((from, to) => {
+    let query = supabase
+      .from("payments")
+      .select("id, person_id, amount_cents, currency, paid_at")
+      .eq("kind", "payment")
+      .not("person_id", "is", null);
+    if (personId) query = query.eq("person_id", personId);
+    return query.order("id").range(from, to);
+  });
+  return rows.map((p) => ({ id: p.id, personId: p.person_id!, amountCents: p.amount_cents, currency: p.currency, paidAt: p.paid_at }));
+}
+
+/** Every tag with its colour, A–Z. Falls back to no colours where the tag colours migration hasn't run yet. */
+export async function listDirectoryTags(): Promise<DirectoryTag[]> {
+  const supabase = await createClient();
+  const withColor = await supabase.from("tags").select("id, name, color").order("name");
+  if (!withColor.error) return withColor.data;
+  // 42703: undefined column, i.e. 20261121000000_tag_colors isn't applied to this database.
+  if (withColor.error.code !== "42703") throw withColor.error;
+  const plain = await supabase.from("tags").select("id, name").order("name");
+  if (plain.error) throw plain.error;
+  return plain.data.map((t) => ({ ...t, color: null }));
+}

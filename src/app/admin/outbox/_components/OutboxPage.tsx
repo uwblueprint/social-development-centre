@@ -1,7 +1,10 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { keyframes, styled } from "next-yak";
+import { useHeldChanges, type OutboxChange } from "@/features/outbox/commit";
+import type { OutboxInitial } from "@/features/outbox/queries";
 import { AppToastProvider, useToast } from "@/components/ui/Toast";
 import {
   SAVING_FOR,
@@ -29,10 +32,10 @@ import { OutboxLockProvider, type Busy } from "../_lock";
 import { manySends } from "../_manyItems";
 import { shortDate as rowDate, listSends } from "../_recipients";
 import { outboxData } from "../_longText";
-import { OutboxDataProvider } from "../_outboxData";
+import { OutboxDataProvider, type OutboxData } from "../_outboxData";
 import { BulkDialog } from "./BulkDialog";
 import { EmailView } from "./EmailView";
-import { docsEqual, isEmptyDoc } from "../_emailDoc";
+import { docsEqual, docToPlainText, isEmptyDoc } from "../_emailDoc";
 import { OfflineBanner } from "./OfflineBanner";
 import { OutboxAccessState } from "./OutboxAccessState";
 import { OutboxCalendar } from "./OutboxCalendar";
@@ -45,7 +48,8 @@ import { StaleStrip } from "./StatusStrip";
 /*
  * The Outbox on a calendar: the left panel lists who an email is going to (For review, All, and
  * Couldn't send when something failed); the right side is the month calendar, which an email
- * replaces when you open one. Demo data only; the backend contract is in docs/backend/outbox.md.
+ * replaces when you open one. With `initial` (page.tsx, real data) changes are held for their Undo and then
+ * saved (features/outbox/commit.ts); without it the screen runs on demo data with the State lab.
  */
 
 const Layout = styled.div`
@@ -111,8 +115,44 @@ const whenText = (day: number) => (day === 0 ? "today" : day === 1 ? "tomorrow" 
 
 type Approved = { send: Send; phase: "confirmed" | "leaving"; text: string };
 
-function OutboxScreen() {
+/** The list tab in the address (?tab=all, ?tab=couldnt-send); For review is the default and stays out. */
+export const TAB_PARAM: Record<PanelMode, string | null> = { review: null, all: "all", failed: "couldnt-send" };
+const tabFromParam = (value: string | null | undefined): PanelMode =>
+  value === TAB_PARAM.all ? "all" : value === TAB_PARAM.failed ? "failed" : "review";
+
+/** The browser's own idea of being online. Changes need the server, so they wait while it's down. */
+function useOnline() {
+  const [online, setOnline] = React.useState(true);
+  React.useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    update();
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+  return online;
+}
+
+/** The fields an Outbox change touches; a change and its rollback patch only these, by id. */
+type SendFields = Pick<Send, "status" | "day" | "fail" | "subject" | "body">;
+const fieldsOf = (s: Send): SendFields => ({ status: s.status, day: s.day, fail: s.fail, subject: s.subject, body: s.body });
+const itemOf = (s: Send) => ({ occurrence_id: s.occurrenceId ?? "", person_id: s.personId ?? "" });
+
+interface OutboxScreenProps {
+  /** Real data from the server; absent on demo data. */
+  initial?: OutboxInitial;
+  /** The tab the address asked for (?tab=). */
+  initialTab?: string;
+}
+
+function OutboxScreen({ initial, initialTab }: OutboxScreenProps) {
   const { toast } = useToast();
+  const router = useRouter();
+  const real = !!initial;
+  const offlineNow = !useOnline();
   const lab = useStateLab({
     data: [
       { id: "after-send", label: `Today, after the ${SEND_TIME} send`, description: "Today's emails have gone out; the calendar counts them as sent." },
@@ -124,16 +164,34 @@ function OutboxScreen() {
     notApplicable: ["readOnly", "actionDenied", "notFound"],
   });
   const load = useLabLoad(lab);
+  const offline = lab.offline || offlineNow;
 
-  // The seed emails, and the extra ones State lab "Many items" adds (kept apart so switching it off loses nothing).
-  const [coreSends, setCore] = React.useState<Send[]>(seedSends);
-  const [extraSends, setExtra] = React.useState<Send[]>(manySends);
+  // The seed emails (or the server's), and the extra ones State lab "Many items" adds (kept apart so switching it off loses nothing).
+  const [coreSends, setCore] = React.useState<Send[]>(() => initial?.sends ?? seedSends());
+  const [extraSends, setExtra] = React.useState<Send[]>(() => (initial ? [] : manySends()));
+  /*
+   * Real data: the changes held or in flight, as patches by send id. A refresh (Try again, or after another admin
+   * got there first) brings the server's Outbox back; these are applied on top so a held change doesn't flicker back.
+   */
+  const pending = React.useRef(new Map<number, Map<string, Partial<SendFields>>>());
+  const nextPending = React.useRef(0);
+  const [prevInitial, setPrevInitial] = React.useState(initial);
+  if (prevInitial !== initial) {
+    setPrevInitial(initial);
+    if (initial) {
+      const held = pending;
+      setCore(() => {
+        const patches = [...held.current.values()];
+        return initial.sends.map((s) => patches.reduce((acc, p) => (p.has(s.id) ? { ...acc, ...p.get(s.id) } : acc), s));
+      });
+    }
+  }
   const [templates, setTemplates] = React.useState<Set<TemplateKey>>(new Set());
   // The text submitted from the search field. The list follows it after a short search, and keeps the previous results meanwhile.
   const [submittedQuery, setSubmittedQuery] = React.useState("");
   const search = useLabDeferred(submittedQuery, lab.slowLoading ? SLOW_SEARCH_FOR : SEARCH_FOR);
   const query = search.value;
-  const [chosenMode, setMode] = React.useState<PanelMode>("review");
+  const [chosenMode, setMode] = React.useState<PanelMode>(() => tabFromParam(initialTab));
   const [selected, setSelected] = React.useState<Set<string>>(noneSelected);
   const [closedDays, setClosedDays] = React.useState<Set<number>>(new Set());
   const [pickedDay, setPickedDay] = React.useState<number | null>(null);
@@ -182,11 +240,15 @@ function OutboxScreen() {
     if (!lab.staleData) setRefreshed(false);
   }
 
+  // Real data: a part the server couldn't load shows the same error state as the lab's.
+  const realListFailed = !!initial?.failed.list;
+  const realCalendarFailed = !!initial?.failed.calendar;
   // State lab: Empty is no emails at all; Loading and Couldn't load have nothing to show yet either.
-  const pageNoData = lab.empty || load.loading || lab.loadFailed;
-  const listFailed = lab.loadFailed || lab.sectionFailed;
+  const loadFailed = lab.loadFailed || realListFailed;
+  const pageNoData = lab.empty || load.loading || loadFailed;
+  const listFailed = loadFailed || lab.sectionFailed;
   const showList = !load.loading && !listFailed;
-  const calendarStatus = load.loading ? "loading" : lab.loadFailed || lab.is("calendar-failed") ? "failed" : "ready";
+  const calendarStatus = load.loading ? "loading" : loadFailed || lab.is("calendar-failed") || realCalendarFailed ? "failed" : "ready";
 
   const every = React.useMemo(() => {
     const all = lab.manyItems ? [...coreSends, ...extraSends] : coreSends;
@@ -196,28 +258,39 @@ function OutboxScreen() {
   const sends = React.useMemo(() => (pageNoData ? [] : every), [pageNoData, every]);
 
   // State lab: Long text, Many items and Partial data change the members and automatic emails the screen shows.
-  const data = outboxData({ longText: lab.longText, manyItems: lab.manyItems, partialData: lab.partialData });
+  const demoData = outboxData({ longText: lab.longText, manyItems: lab.manyItems, partialData: lab.partialData });
+  // Real data has the footer saved in Settings and no Resend (no backend for it yet).
+  const realData = React.useMemo<OutboxData | null>(
+    () => (initial ? { members: initial.members, templates: initial.templates, footer: initial.footer, canResend: false } : null),
+    [initial],
+  );
+  const data = realData ?? demoData;
 
   const open = pageNoData ? null : openState;
   const openSend = open ? (sends.find((s) => s.id === open.id) ?? null) : null;
 
-  const afterSend = lab.is("after-send");
+  const afterSend = lab.is("after-send") || !!initial?.afterSend;
+  const realToday = React.useMemo(() => {
+    if (!initial) return null;
+    const [y, m, d] = initial.today.split("-").map(Number);
+    return new Date(y, m - 1, d);
+  }, [initial]);
   // Lays the calendar out as if today were Sunday, Nov 1: every send keeps its day relative to today.
-  const calendarToday = lab.is("today-sunday") ? SUNDAY_TODAY : TODAY;
+  const calendarToday = lab.is("today-sunday") ? SUNDAY_TODAY : (realToday ?? TODAY);
   const wasOffline = React.useRef(false);
   const wasReconnecting = React.useRef(false);
   const afterSendAtDrop = React.useRef(false);
 
   // Coming back online: say so, and if the send time passed meanwhile, say what happened to the open email.
   React.useEffect(() => {
-    if (lab.offline && !wasOffline.current) afterSendAtDrop.current = afterSend;
-    if (!lab.offline && wasOffline.current) {
+    if (offline && !wasOffline.current) afterSendAtDrop.current = afterSend;
+    if (!offline && wasOffline.current) {
       toast({ title: "Back online." });
       const wentOut = openSend && openSend.day === 0 && (openSend.status === "scheduled" || openSend.status === "pending");
       setSentWhileOffline(!afterSendAtDrop.current && afterSend && wentOut ? openSend.id : null);
     }
-    wasOffline.current = lab.offline;
-  }, [lab.offline, afterSend, openSend, toast]);
+    wasOffline.current = offline;
+  }, [offline, afterSend, openSend, toast]);
 
   // Caught up after reconnecting.
   React.useEffect(() => {
@@ -244,15 +317,23 @@ function OutboxScreen() {
 
   const showTab = (tab: PanelMode) => setMode(tab);
 
+  // The tab lives in the address (?tab=all, ?tab=couldnt-send), rewritten in place so switching tabs adds no history
+  // entry and doesn't reload the page's data. Only once there's data: until then "Couldn't send" can't show yet.
+  React.useEffect(() => {
+    if (pageNoData) return;
+    const url = new URL(window.location.href);
+    const value = TAB_PARAM[mode];
+    if (url.searchParams.get("tab") === value) return;
+    if (value) url.searchParams.set("tab", value);
+    else url.searchParams.delete("tab");
+    window.history.replaceState(window.history.state, "", url);
+  }, [mode, pageNoData]);
+
   /** Changes emails by id, wherever they live (the seed or the extra ones). */
   const patchById = (changes: Map<string, Send>) => {
     const apply = (list: Send[]) => list.map((s) => changes.get(s.id) ?? s);
     setCore(apply);
     setExtra(apply);
-  };
-  const patchSend = (id: string, patch: Partial<Send>) => {
-    const s = every.find((x) => x.id === id);
-    if (s) patchById(new Map([[id, { ...s, ...patch }]]));
   };
 
   /**
@@ -288,12 +369,67 @@ function OutboxScreen() {
 
   const closeBulk = () => setBulk(null);
 
+  /** Sets these fields on emails by id, on whatever the emails are now (a refresh may have replaced them). */
+  const patchFields = (patch: Map<string, Partial<SendFields>>) => {
+    const apply = (list: Send[]) => list.map((s) => (patch.has(s.id) ? { ...s, ...patch.get(s.id) } : s));
+    setCore(apply);
+    setExtra(apply);
+  };
+
   /** Puts emails back as they were. */
-  const restore = (prev: Send[]) => patchById(new Map(prev.map((s) => [s.id, s])));
+  const restore = (prev: Send[]) => patchFields(new Map(prev.map((s) => [s.id, fieldsOf(s)])));
+
+  const { hold } = useHeldChanges();
+  /** An undo that has nothing to cancel (demo data): always in time. */
+  const noHeld = () => true;
+
+  /**
+   * Real data: holds a change for its Undo, then saves it. `patch` is what the screen already shows for it, kept
+   * across a refresh until the server has it. If saving fails, the screen goes back to `prev` and says so, with
+   * Try again; if some had already left the Outbox, it says so and refreshes. Returns the Undo: false once it was saved.
+   * Demo data: nothing to save.
+   */
+  const persist = (change: OutboxChange, prev: Send[], patch: Map<string, Partial<SendFields>>, failTitle: string): (() => boolean) => {
+    if (!real) return noHeld;
+    const key = nextPending.current++;
+    pending.current.set(key, patch);
+    const settle = () => pending.current.delete(key);
+    const held = hold(change, {
+      onSaved: ({ gone }) => {
+        settle();
+        if (gone === 0) return;
+        toast({
+          title: gone === 1 ? "That email had already changed. The Outbox is up to date now." : `${gone} emails had already changed. The Outbox is up to date now.`,
+        });
+        router.refresh();
+      },
+      onFailed: () => {
+        settle();
+        restore(prev);
+        toast({
+          title: failTitle,
+          tone: "danger",
+          actionLabel: "Try again",
+          onAction: () => {
+            patchFields(patch);
+            persist(change, prev, patch, failTitle);
+          },
+        });
+      },
+    });
+    return () => {
+      const undone = held.undo();
+      if (undone) settle();
+      return undone;
+    };
+  };
+
+  /** "Couldn't approve the email", "Couldn't delete 3 emails". */
+  const failTitle = (what: string, n: number) => `Couldn't ${what} ${n === 1 ? "the email" : `${n} emails`}`;
 
   /** Undo for a change with no animation. */
-  const undoPlain = (prev: Send[]) => {
-    if (labRef.current.undoExpired) {
+  const undoPlain = (prev: Send[], undoHeld: () => boolean) => {
+    if (labRef.current.undoExpired || !undoHeld()) {
       toast({ title: "Couldn't undo because the change was already saved", tone: "danger" });
       return;
     }
@@ -307,8 +443,8 @@ function OutboxScreen() {
       return next;
     });
 
-  const undoApprove = (prev: Send[]) => {
-    if (labRef.current.undoExpired) {
+  const undoApprove = (prev: Send[], undoHeld: () => boolean) => {
+    if (labRef.current.undoExpired || !undoHeld()) {
       toast({ title: "Couldn't undo because the change was already saved", tone: "danger" });
       return;
     }
@@ -321,10 +457,14 @@ function OutboxScreen() {
       // The email comes back to For review and opens again, wherever the view had moved on to.
       setMode("review");
       setSelected(noneSelected());
-      setOpen({ id: prev[0].id, editing: false, ...draftOf(prev[0], data.members[prev[0].member]) });
+      setOpen({ id: prev[0].id, editing: false, ...draftOf(prev[0], data.members[prev[0].member], data.templates) });
       setLoaded((l) => new Set(l).add(prev[0].id));
     }
   };
+
+  // An approved email goes out on its day; one due today or earlier goes with the next run: today's if it hasn't
+  // happened yet (real data), else tomorrow's.
+  const approvedDay = (s: Send) => Math.max(s.day, real && !afterSend ? 0 : 1);
 
   /** The row and calendar animation after approving, the next email, and the undo toast. Undo works after the view moved on. */
   const commitApprove = (targets: Send[], nextId: string | null, doneNote?: string) => {
@@ -334,16 +474,17 @@ function OutboxScreen() {
       approving.current = false;
     }, APPROVE_GUARD);
     const ids = targets.map((s) => s.id);
-    const changed = new Map(targets.map((s) => [s.id, { ...s, status: "scheduled" as const, day: Math.max(s.day, 1) }]));
-    patchById(changed);
+    const patch = new Map(targets.map((s): [string, Partial<SendFields>] => [s.id, { status: "scheduled", day: approvedDay(s) }]));
+    patchFields(patch);
+    const undoHeld = persist({ kind: "approve", items: targets.map(itemOf) }, targets, patch, failTitle("approve", targets.length));
     setSelected(noneSelected());
     // Rows keep their place in For review, showing the new state, then collapse; the calendar entries change colour in place.
     setApproved((m) => {
       const next = new Map(m);
-      for (const s of targets) next.set(s.id, { send: s, phase: "confirmed", text: `Scheduled · ${rowDate(Math.max(s.day, 1))}` });
+      for (const s of targets) next.set(s.id, { send: s, phase: "confirmed", text: `Scheduled · ${rowDate(approvedDay(s))}` });
       return next;
     });
-    setSettling(new Set(targets.map((s) => `${Math.max(s.day, 1)}:${s.template}`)));
+    setSettling(new Set(targets.map((s) => `${approvedDay(s)}:${s.template}`)));
     later(() => setSettling(new Set()), CONFIRM_HOLD + COLLAPSE_FOR);
     later(
       () => setApproved((m) => new Map([...m].map(([id, a]): [string, Approved] => [id, ids.includes(id) ? { ...a, phase: "leaving" } : a]))),
@@ -353,12 +494,12 @@ function OutboxScreen() {
     // "Approve" keeps the email view open on the next email that needs review; otherwise back to the calendar.
     if (nextId) openEmail(nextId);
     else setOpen(null);
-    const day = Math.max(targets[0].day, 1);
+    const day = approvedDay(targets[0]);
     toast({
       title: targets.length === 1 ? `Approved. Scheduled for ${whenText(day)} at ${SEND_TIME}.` : `Approved ${targets.length} emails.`,
       description: doneNote,
       actionLabel: "Undo",
-      onAction: () => undoApprove(targets),
+      onAction: () => undoApprove(targets, undoHeld),
     });
   };
 
@@ -389,20 +530,25 @@ function OutboxScreen() {
   };
 
   /** Delete and resend: one change with an undo toast. */
-  const change = (kind: "delete" | "resend", ids: string[], patch: (s: Send) => Partial<Send>, title: string) => {
+  const change = (kind: "delete" | "resend", ids: string[], patchOf: (s: Send) => Partial<SendFields>, title: string) => {
     const targets = sends.filter((s) => ids.includes(s.id));
+    if (targets.length === 0) return;
     const fromBulk = bulk !== null;
     attempt({
       kind,
       label: kind === "delete" ? "Deleting…" : "Resending…",
       apply: () => {
         closeBulk();
-        patchById(new Map(targets.map((s) => [s.id, { ...s, ...patch(s) }])));
+        const patch = new Map(targets.map((s): [string, Partial<SendFields>] => [s.id, patchOf(s)]));
+        patchFields(patch);
+        // Resend has no backend (it only shows on demo data), so only a delete is saved.
+        const undoHeld =
+          kind === "delete" ? persist({ kind: "remove", items: targets.map(itemOf) }, targets, patch, failTitle("delete", targets.length)) : noHeld;
         setSelected(noneSelected());
         setOpen(null);
-        toast({ title, actionLabel: "Undo", onAction: () => undoPlain(targets) });
+        toast({ title, actionLabel: "Undo", onAction: () => undoPlain(targets, undoHeld) });
       },
-      fail: () => failed(kind === "delete" ? "delete" : "resend", () => change(kind, ids, patch, title), fromBulk, targets.length),
+      fail: () => failed(kind === "delete" ? "delete" : "resend", () => change(kind, ids, patchOf, title), fromBulk, targets.length),
     });
   };
 
@@ -427,7 +573,7 @@ function OutboxScreen() {
    */
   const leaveEdits = () => {
     if (!open?.editing || !openSend) return;
-    const saved = draftOf(openSend, data.members[openSend.member]);
+    const saved = draftOf(openSend, data.members[openSend.member], data.templates);
     if (docsEqual(open.draftSubject, saved.draftSubject) && docsEqual(open.draftBody, saved.draftBody)) return;
     const before = open;
     toast({
@@ -448,9 +594,9 @@ function OutboxScreen() {
   const openEmail = (id: string) => {
     const send = every.find((s) => s.id === id);
     // Offline, only emails that were opened before are loaded.
-    if (!send || (lab.offline && !loaded.has(id))) return;
+    if (!send || (offline && !loaded.has(id))) return;
     if (open?.id !== id) leaveEdits();
-    setOpen({ id, editing: false, ...draftOf(send, data.members[send.member]) });
+    setOpen({ id, editing: false, ...draftOf(send, data.members[send.member], data.templates) });
     setLoaded((l) => new Set(l).add(id));
     setSentWhileOffline(null);
     setFieldErrors(null);
@@ -542,7 +688,7 @@ function OutboxScreen() {
   // Nothing else, in any tab or filter, is waiting for review: only then is it "everything".
   const othersToDo = openSend ? listLive.some((s) => s.id !== openSend.id && s.status === "review") : false;
   // Offline, only emails opened before can be opened.
-  const canOpen = (s: Send | null) => !!s && (!lab.offline || loaded.has(s.id));
+  const canOpen = (s: Send | null) => !!s && (!offline || loaded.has(s.id));
 
   /** The edits are saved: the email follows its template again if it matches it. */
   const commitSave = () => {
@@ -550,13 +696,20 @@ function OutboxScreen() {
     const before = openSend;
     const template = templateFor(data.templates[openSend.template], data.members[openSend.member]);
     // Each field that matches its template again follows the template, not a copy of it.
-    patchSend(open.id, {
-      subject: docsEqual(open.draftSubject, template.subject) ? null : open.draftSubject,
-      body: docsEqual(open.draftBody, template.body) ? null : open.draftBody,
-    });
+    const subject = docsEqual(open.draftSubject, template.subject) ? null : open.draftSubject;
+    const body = docsEqual(open.draftBody, template.body) ? null : open.draftBody;
+    const patch = new Map<string, Partial<SendFields>>([[open.id, { subject, body }]]);
+    patchFields(patch);
+    // The subject is stored as plain text and the message as an Email Editor document, this member's details already in them.
+    const undoHeld = persist(
+      { kind: "edit", ...itemOf(openSend), subject: subject ? docToPlainText(subject) : null, body },
+      [before],
+      patch,
+      "Couldn't save your edits",
+    );
     setOpen({ ...open, editing: false });
     setFieldErrors(null);
-    toast({ title: "Saved.", actionLabel: "Undo", onAction: () => undoPlain([before]) });
+    toast({ title: "Saved.", actionLabel: "Undo", onAction: () => undoPlain([before], undoHeld) });
   };
 
   const saveEdits = () => {
@@ -588,8 +741,10 @@ function OutboxScreen() {
   const resetEmail = () => {
     if (!openSend) return;
     const before = openSend;
-    patchSend(openSend.id, { subject: null, body: null });
-    toast({ title: "Reset to the original template.", actionLabel: "Undo", onAction: () => undoPlain([before]) });
+    const patch = new Map<string, Partial<SendFields>>([[openSend.id, { subject: null, body: null }]]);
+    patchFields(patch);
+    const undoHeld = persist({ kind: "edit", ...itemOf(openSend), subject: null, body: null }, [before], patch, "Couldn't save your edits");
+    toast({ title: "Reset to the original template.", actionLabel: "Undo", onAction: () => undoPlain([before], undoHeld) });
   };
 
   /** Drops the edits typed so far, back to the template the email has. */
@@ -639,8 +794,8 @@ function OutboxScreen() {
   };
 
   const lock = React.useMemo(
-    () => ({ offline: lab.offline, sessionExpired: expired, reconnecting: lab.reconnecting, busy }),
-    [lab.offline, expired, lab.reconnecting, busy],
+    () => ({ offline: offline, sessionExpired: expired, reconnecting: lab.reconnecting, busy }),
+    [offline, expired, lab.reconnecting, busy],
   );
 
   // The shell supplies "Skip to main content"; the Outbox adds a jump past the review list to the calendar.
@@ -651,7 +806,7 @@ function OutboxScreen() {
   return (
     <OutboxDataProvider value={data}>
       <OutboxLockProvider value={lock}>
-        <OfflineBanner offline={lab.offline} reconnecting={lab.reconnecting} />
+        <OfflineBanner offline={offline} reconnecting={lab.reconnecting} />
         {lab.staleData && !refreshed && (
           <StaleStrip
             updated="yesterday at 10:30 AM"
@@ -668,7 +823,7 @@ function OutboxScreen() {
               listOnly={!lab.loadFailed && lab.sectionFailed}
               takingLonger={load.takingLonger}
               // The lab can't switch itself off, so in the demo retrying fails again.
-              onRetry={() => toast({ title: "Still can't load the Outbox.", tone: "danger" })}
+              onRetry={() => (real ? router.refresh() : toast({ title: "Still can't load the Outbox.", tone: "danger" }))}
             />
           ) : (
             <RecipientsPanel
@@ -682,7 +837,7 @@ function OutboxScreen() {
               onSelected={setSelected}
               openId={open?.id ?? null}
               onOpen={openEmail}
-              offline={lab.offline}
+              offline={offline}
               loaded={loaded}
               pickedDay={pickedDay}
               closedDays={closedDays}
@@ -691,7 +846,7 @@ function OutboxScreen() {
               onBulk={(kind, ids) => {
                 setBulk({ kind, ids });
               }}
-              onResend={resend}
+              onResend={data.canResend ? resend : undefined}
               templates={templates}
               onTemplates={setTemplates}
               days={dayFilter}
@@ -723,7 +878,7 @@ function OutboxScreen() {
                   onNext={() => nextSend && openEmail(nextSend.id)}
                   sends={sends}
                   onApprove={() => approve([openSend.id], nextToDo?.id ?? null, !othersToDo && mode === "review" ? "That's everything to review." : undefined)}
-                  onResend={() => resend([openSend.id])}
+                  onResend={data.canResend ? () => resend([openSend.id]) : undefined}
                   onDelete={() => {
                     setBulk({ kind: "delete", ids: [openSend.id] });
                   }}
@@ -748,7 +903,7 @@ function OutboxScreen() {
                   settling={settling}
                   status={calendarStatus}
                   takingLonger={load.takingLonger}
-                  onRetry={() => toast({ title: "Still can't load the calendar.", tone: "danger" })}
+                  onRetry={() => (real ? router.refresh() : toast({ title: "Still can't load the calendar.", tone: "danger" }))}
                 />
               )}
             </Arrive>
@@ -768,7 +923,7 @@ function OutboxScreen() {
               commitSave();
             }}
             onUseTheirs={() => {
-              if (open && openSend) setOpen({ ...open, editing: false, ...draftOf(openSend, data.members[openSend.member]) });
+              if (open && openSend) setOpen({ ...open, editing: false, ...draftOf(openSend, data.members[openSend.member], data.templates) });
               setConflict(null);
             }}
             onClose={() => setConflict(null)}
@@ -779,10 +934,35 @@ function OutboxScreen() {
   );
 }
 
-export function OutboxPage() {
+/** `initial`: the server's Outbox (page.tsx); without it, demo data. `initialTab`: the address's ?tab=. */
+export function OutboxPage({ initial, initialTab }: OutboxScreenProps) {
   return (
     <AppToastProvider>
-      <OutboxScreen />
+      <OutboxScreen initial={initial} initialTab={initialTab} />
     </AppToastProvider>
   );
 }
+
+/** The Outbox while its data loads (loading.tsx): the list's skeleton beside the calendar's. */
+export function OutboxLoading() {
+  return (
+    <Layout>
+      <OutboxStatePanel state="loading" onRetry={() => {}} />
+      <Main aria-busy>
+        <OutboxCalendar
+          sends={[]}
+          pickedDay={null}
+          hoverDay={null}
+          afterSend={false}
+          activeTemplates={NO_TEMPLATES}
+          onPickDay={() => {}}
+          onFilterTemplate={() => {}}
+          onOpenTemplate={() => {}}
+          status="loading"
+        />
+      </Main>
+    </Layout>
+  );
+}
+
+const NO_TEMPLATES = new Set<TemplateKey>();

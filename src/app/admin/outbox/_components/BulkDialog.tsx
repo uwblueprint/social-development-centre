@@ -309,7 +309,7 @@ export function BulkDialog({ bulk, sends, onConfirm, onClose }: BulkDialogProps)
                     <When>
                       {s.status === "couldnt" ? <Warn>Not approved in time</Warn> : isPastDue(s) ? <Warn>{span(-s.day)} past due</Warn> : <Muted>Due {fmtDay(s.day)}</Muted>}
                     </When>
-                    <EmailBody doc={fillFor(bodyOf(s), m)} tight />
+                    <EmailBody doc={fillFor(bodyOf(s, templates), m)} tight />
                   </CollapsibleContent>
                 </Collapsible>
               </li>

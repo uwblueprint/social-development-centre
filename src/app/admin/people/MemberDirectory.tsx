@@ -42,7 +42,27 @@ import {
   type TagColor,
 } from "./data";
 import { INTAKE_TIMES, PLACES } from "./demoHistory";
-import { snapshotOf, useUndoableUpdate } from "./undo";
+import { restore, snapshotOf, useUndoableUpdate, type Snapshot } from "./undo";
+import { DEMO_DATA } from "@/lib/demoData";
+import type { ActionState } from "@/lib/forms";
+import type { PersonDetail } from "@/features/members/types";
+import {
+  addNote,
+  addPerson,
+  createTag,
+  deleteNote,
+  deletePeople as deletePeopleAction,
+  deleteTag as deleteTagAction,
+  editNote,
+  importPeople as importPeopleAction,
+  loadPerson,
+  renameTag as renameTagAction,
+  setTagColor,
+  tagMembers,
+  unsubscribeMembers,
+  untagMembers,
+} from "@/features/members/actions";
+import { dbTagColor, tagColorOf, withDetail, type PeopleInitial } from "./real";
 import { MemberSheet } from "./MemberSheet";
 import { QuickSearch, quickCopy } from "./QuickSearch";
 import { plainSearch, readView, writeView, type QuickResult, type Vocabulary } from "./quickFilters";
@@ -657,6 +677,9 @@ const membershipLabels: Record<Membership, string> = {
   unpaid: "Added without payment",
 };
 
+/** The Membership filter's options. Real data stores no cancellations or how someone joined yet, so only the subscription shows. */
+const membershipOptions: Membership[] = DEMO_DATA ? ["subscribed", "unsubscribed", "cancelled", "unpaid"] : ["subscribed", "unsubscribed"];
+
 const membershipOf = (m: Member): Membership => (m.cancelledAt ? "cancelled" : m.subscribed ? "subscribed" : "unsubscribed");
 
 /** Every Membership option that fits them: where they stand, plus "unpaid" when an admin added them and nobody has paid. */
@@ -684,7 +707,8 @@ const filterLabels: Record<FilterKey, string> = {
 };
 
 const quickFilters: FilterKey[] = ["tags", "joined", "membership"];
-const intakeFilters: FilterKey[] = ["interests", "ways", "location", "time"];
+/* Intake answers aren't linked to people in the database yet, so with real data the intake-form filters are hidden (launch-gaps/people.md). */
+const intakeFilters: FilterKey[] = DEMO_DATA ? ["interests", "ways", "location", "time"] : [];
 /** Everything behind More: leaving a tag out, then the intake-form filters. */
 const moreFilters: FilterKey[] = ["notTags", ...intakeFilters];
 
@@ -1008,7 +1032,7 @@ function toggleFromRow(e: React.MouseEvent<HTMLElement>) {
 /** The columns the Columns menu can show or hide, in table order. Only Name is always there. */
 type OptionalColumn = "email" | "tags" | "value" | "joined" | "emailed" | "location" | "referred";
 
-const optionalColumns: [OptionalColumn, string][] = [
+const allOptionalColumns: [OptionalColumn, string][] = [
   ["email", "Email"],
   ["tags", "Tags"],
   ["value", "Lifetime contribution"],
@@ -1017,6 +1041,8 @@ const optionalColumns: [OptionalColumn, string][] = [
   ["location", "Location"],
   ["referred", "Referred by"],
 ];
+/* Real data has no per-person "last emailed" date or intake location yet (launch-gaps/people.md), so those columns are hidden. */
+const optionalColumns = DEMO_DATA ? allOptionalColumns : allOptionalColumns.filter(([key]) => key !== "emailed" && key !== "location");
 
 const DEFAULT_COLUMNS: OptionalColumn[] = ["email", "tags", "value"];
 /** This browser's column choice. Saved per browser only; the page works the same without it. */
@@ -1183,16 +1209,34 @@ type DialogState =
 let seq = 1000;
 const newId = (p: string) => `${p}${++seq}`;
 
-export function MemberDirectory() {
+/** What a failed save says. The change is already put back on screen. */
+const SAVE_FAILED = "Couldn't save. Try again in a moment.";
+
+/** Tag colours by name: the stored tags, plus any tag a person has that the tag list didn't return. */
+function colorsFrom(initial: PeopleInitial): Record<string, TagColor> {
+  const out: Record<string, TagColor> = {};
+  for (const m of initial.members ?? []) for (const t of m.tags) out[t] = undefined;
+  for (const t of initial.tags ?? []) out[t.name] = tagColorOf(t.color);
+  return out;
+}
+
+const withoutId = <T,>(record: Record<string, T>, id: string) => Object.fromEntries(Object.entries(record).filter(([k]) => k !== id));
+
+/**
+ * `initial` is the real data, read by page.tsx. Without it (NEXT_PUBLIC_DEMO_DATA=1) the screen runs on the demo
+ * people and the State lab.
+ */
+export function MemberDirectory({ initial }: { initial?: PeopleInitial } = {}) {
   return (
     <AppToastProvider>
-      <Directory />
+      <Directory initial={initial} />
     </AppToastProvider>
   );
 }
 
-function Directory() {
+function Directory({ initial }: { initial?: PeopleInitial }) {
   const { toast } = useToast();
+  const real = initial !== undefined;
   const lab = useStateLab({
     data: [
       {
@@ -1210,11 +1254,70 @@ function Directory() {
   const searchParams = useSearchParams();
   /* The view in the URL (search, filters, sort, page), read once on load. Later changes are written back, not read again. */
   const [fromUrl] = React.useState(() =>
-    readView(searchParams, { tags: [], membership: Object.keys(membershipLabels).map((value) => ({ value, label: value })), interests: [], ways: [], location: [], time: [] }, ["name", ...parseColumns(readColumnsRaw())]),
+    readView(searchParams, { tags: [], membership: membershipOptions.map((value) => ({ value, label: value })), interests: [], ways: [], location: [], time: [] }, ["name", ...parseColumns(readColumnsRaw())]),
   );
-  const [members, setMembers] = React.useState<Member[]>(demoMembers);
-  const undoable = useUndoableUpdate(setMembers, lab.undoExpired);
-  const [tagColors, setTagColors] = React.useState<Record<string, TagColor>>(() => Object.fromEntries(demoTags.map((t) => [t.name, t.color])));
+  const [members, setMembers] = React.useState<Member[]>(initial ? (initial.members ?? []) : demoMembers);
+  const undoable = useUndoableUpdate(setMembers, lab.undoExpired, () => {
+    toast({ title: SAVE_FAILED, tone: "danger" });
+    router.refresh();
+  });
+  const [tagColors, setTagColors] = React.useState<Record<string, TagColor>>(() =>
+    initial ? colorsFrom(initial) : Object.fromEntries(demoTags.map((t) => [t.name, t.color])),
+  );
+  /* Real data: a fresh read from the server (after a save, or Try again) replaces the list. */
+  const [seenInitial, setSeenInitial] = React.useState(initial);
+  if (initial && initial !== seenInitial) {
+    setSeenInitial(initial);
+    setMembers(initial.members ?? []);
+    setTagColors(colorsFrom(initial));
+  }
+  /* Tag ids by lower-cased name, for the actions. Tags made or renamed here since the last read are added as they happen. */
+  const madeTagIds = React.useRef(new Map<string, string>());
+  const storedTagIds = React.useMemo(() => new Map((initial?.tags ?? []).map((t) => [t.name.toLowerCase(), t.id])), [initial]);
+  const idOfTag = (name: string) => madeTagIds.current.get(name.toLowerCase()) ?? storedTagIds.get(name.toLowerCase());
+  /** The tag's id, creating the tag first when it's new (create_tag returns the existing one for a name in use). */
+  async function tagIdFor(name: string): Promise<string | null> {
+    const known = idOfTag(name);
+    if (known) return known;
+    const made = await createTag(name).catch(() => null);
+    if (made?.status !== "success" || !made.data) return null;
+    madeTagIds.current.set(name.toLowerCase(), made.data.tagId);
+    return made.data.tagId;
+  }
+  /** Adds and removes tags on the server: [tag name, person ids] pairs. */
+  async function saveTagChanges(add: [string, string[]][], remove: [string, string[]][]): Promise<ActionState> {
+    for (const [name, ids] of add) {
+      if (!ids.length) continue;
+      const id = await tagIdFor(name);
+      if (!id) return { status: "error" };
+      const result = await tagMembers(id, ids);
+      if (result.status === "error") return { status: "error" };
+    }
+    for (const [name, ids] of remove) {
+      const id = idOfTag(name);
+      if (!ids.length || !id) continue;
+      const result = await untagMembers(id, ids);
+      if (result.status === "error") return { status: "error" };
+    }
+    return { status: "success" };
+  }
+  /* Saves run one after another, so two quick changes to the same person reach the server in order. */
+  const queue = React.useRef<Promise<unknown>>(Promise.resolve());
+  /**
+   * Real data: runs a save after the screen already shows it. If it fails, the snapshot goes back on screen and an
+   * error toast says so. Resolves true when it saved.
+   */
+  function commit(snap: Snapshot | null, work: () => Promise<{ status: string }>): Promise<boolean> {
+    const run = queue.current.then(async () => {
+      const result = await work().catch(() => ({ status: "error" }));
+      if (result.status !== "error") return true;
+      if (snap) setMembers((list) => restore(list, snap));
+      toast({ title: SAVE_FAILED, tone: "danger" });
+      return false;
+    });
+    queue.current = run;
+    return run;
+  }
   const [q, setQ] = React.useState(fromUrl.q);
   /* The list follows the typed text after a short search and keeps the previous results meanwhile; typing stays instant. */
   const search = useLabDeferred(q, lab.slowLoading ? SLOW_SEARCH_FOR : SEARCH_FOR);
@@ -1233,7 +1336,19 @@ function Directory() {
   const justPicked = React.useRef<FilterKey | null>(null);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [sort, setSort] = React.useState<TableSort>(fromUrl.sort ?? { key: "name", direction: "asc" });
-  const [openId, setOpenId] = React.useState<string | null>(null);
+  /* The open person is in the URL (?person=<id>), so a link from Notifications, Payments or search opens them. */
+  const [openId, setOpenId] = React.useState<string | null>(() => searchParams.get("person"));
+  const urlPerson = searchParams.get("person");
+  const [seenUrlPerson, setSeenUrlPerson] = React.useState(urlPerson);
+  if (urlPerson !== seenUrlPerson) {
+    /* A link to someone while the page is already open (search, a notification). Its search comes with it. */
+    setSeenUrlPerson(urlPerson);
+    if (urlPerson && urlPerson !== openId) {
+      setOpenId(urlPerson);
+      const urlQ = searchParams.get("q");
+      if (urlQ !== null) setQ(urlQ);
+    }
+  }
   const membersRef = React.useRef(members);
   React.useEffect(() => {
     membersRef.current = members;
@@ -1246,7 +1361,15 @@ function Directory() {
     if (!session) return;
     const now = membersRef.current.find((m) => m.id === session.id);
     if (!now || now.tags.join("\n") === session.before.tags.join("\n")) return;
-    undoable(`Updated ${nameOf(session.before)}'s tags`, { before: [{ member: session.before, index: membersRef.current.indexOf(now) }] }, `Restored ${nameOf(session.before)}'s tags`);
+    const id = session.id;
+    const back = (from: string[], to: string[]) => from.filter((t) => !to.includes(t)).map((t): [string, string[]] => [t, [id]]);
+    undoable(
+      `Updated ${nameOf(session.before)}'s tags`,
+      { before: [{ member: session.before, index: membersRef.current.indexOf(now) }] },
+      `Restored ${nameOf(session.before)}'s tags`,
+      undefined,
+      real ? () => saveTagChanges(back(session.before.tags, now.tags), back(now.tags, session.before.tags)) : undefined,
+    );
   };
   const flushTags = React.useRef(flushTagSession);
   React.useEffect(() => {
@@ -1267,8 +1390,11 @@ function Directory() {
     setPrevFlags(flags);
     setRetried((r) => ({ list: flags.list ? r.list : false, tags: flags.tags ? r.tags : false, signedIn: flags.session ? r.signedIn : false }));
   }
-  const listFailed = flags.list && !retried.list;
-  const tagsFailed = flags.tags && !retried.tags;
+  /* Real data: the list or the tags failed to load on the server; Try again reads the page again. */
+  const realListFailed = real && initial.members === null;
+  const realTagsFailed = real && initial.tags === null;
+  const listFailed = (flags.list && !retried.list) || realListFailed;
+  const tagsFailed = (flags.tags && !retried.tags) || realTagsFailed;
   const signedOut = lab.sessionExpired && !retried.signedIn;
 
   const wasReconnecting = React.useRef(false);
@@ -1301,11 +1427,46 @@ function Directory() {
   );
 
   const allTags = lab.longText ? Array.from(new Set([...Object.keys(tagColors), ...pool.flatMap((m) => m.tags)])) : Object.keys(tagColors);
-  const open = pool.find((m) => m.id === openId) ?? null;
+  const openRow = pool.find((m) => m.id === openId) ?? null;
+  /* Real data: the panel's activity, note and payments are read when it opens (loadPerson). */
+  const [details, setDetails] = React.useState<Record<string, PersonDetail>>({});
+  const [detailFailed, setDetailFailed] = React.useState<Record<string, true>>({});
+  const fetching = React.useRef(new Set<string>());
+  const applyDetail = React.useCallback(
+    (id: string, result: ActionState<PersonDetail | null>) => {
+      fetching.current.delete(id);
+      if (result.status === "error") return setDetailFailed((f) => ({ ...f, [id]: true }));
+      setDetailFailed((f) => withoutId(f, id));
+      /* Not a member any more: the list's next read drops them. */
+      if (result.data) setDetails((d) => ({ ...d, [id]: result.data! }));
+      else router.refresh();
+    },
+    [router],
+  );
+  const fetchDetail = React.useCallback(
+    (id: string): Promise<void> => {
+      if (fetching.current.has(id)) return Promise.resolve();
+      fetching.current.add(id);
+      return loadPerson(id)
+        .catch((): ActionState<PersonDetail | null> => ({ status: "error" }))
+        .then((result) => applyDetail(id, result));
+    },
+    [applyDetail],
+  );
+  const needsDetail = real && openRow && !details[openRow.id] && !detailFailed[openRow.id] ? openRow.id : null;
+  React.useEffect(() => {
+    if (needsDetail) void fetchDetail(needsDetail);
+  }, [needsDetail, fetchDetail]);
+  const open = React.useMemo(
+    () => (openRow && real && details[openRow.id] ? withDetail(openRow, details[openRow.id]) : openRow),
+    [openRow, real, details],
+  );
+  /* The link named someone who isn't on the list. Only once the list has loaded: a failed list isn't a missing person. */
+  const openMissing = Boolean(openId) && !openRow && !load.loading && !listFailed && !(lab.loadFailed && !retried.list);
   /* What can be typed after tag:, membership:, interest: and so on in the search box. */
   const vocab: Vocabulary = {
     tags: allTags,
-    membership: (Object.keys(membershipLabels) as Membership[]).map((value) => ({ value, label: membershipLabels[value] })),
+    membership: membershipOptions.map((value) => ({ value, label: membershipLabels[value] })),
     interests: intakeOptions.interests,
     ways: intakeOptions.ways,
     location: intakeOptions.location,
@@ -1363,13 +1524,15 @@ function Directory() {
 
   /* The view lives in the URL: search, filters, sort and page, defaults left out. Written with replace (no history entry per change);
      typing waits for a pause, everything else is written at once. Anything else in the URL (the State lab) is kept. */
-  const urlView = React.useRef({ q: "", filters, sort, page });
+  const urlView = React.useRef({ q: "", filters, sort, page, person: openId });
   React.useEffect(() => {
-    urlView.current = { q: plainSearch(q), filters, sort, page };
+    urlView.current = { q: plainSearch(q), filters, sort, page, person: openId };
   });
   const writeUrl = React.useCallback(() => {
     const params = new URLSearchParams(window.location.search);
     writeView(params, urlView.current, (v) => isDefaultMembership(v as Membership[]));
+    if (urlView.current.person) params.set("person", urlView.current.person);
+    else params.delete("person");
     const readable = (s: string) => s.replace(/%2C/gi, ",");
     const query = readable(params.toString());
     if (query === readable(window.location.search.replace(/^\?/, ""))) return;
@@ -1377,7 +1540,7 @@ function Directory() {
   }, [router, pathname]);
   React.useEffect(() => {
     writeUrl();
-  }, [filters, sort, page, writeUrl]);
+  }, [filters, sort, page, openId, writeUrl]);
   React.useEffect(() => {
     const timer = window.setTimeout(writeUrl, 300);
     return () => window.clearTimeout(timer);
@@ -1404,10 +1567,13 @@ function Directory() {
     update(id, (m) => {
       const added = tags.filter((t) => !m.tags.includes(t));
       const removed = m.tags.filter((t) => !tags.includes(t));
-      const log = [
-        ...added.map((t) => ({ id: newId("a"), kind: "tag" as const, title: `Tagged ${t}`, at: TODAY })),
-        ...removed.map((t) => ({ id: newId("a"), kind: "tag" as const, title: `Removed tag ${t}`, at: TODAY })),
-      ];
+      /* Real data: the activity comes from the server (read again after the save). */
+      const log = real
+        ? []
+        : [
+            ...added.map((t) => ({ id: newId("a"), kind: "tag" as const, title: `Tagged ${t}`, at: TODAY })),
+            ...removed.map((t) => ({ id: newId("a"), kind: "tag" as const, title: `Removed tag ${t}`, at: TODAY })),
+          ];
       return { ...m, tags, activity: [...log, ...m.activity] };
     });
   }
@@ -1421,7 +1587,18 @@ function Directory() {
       changed.push(p);
       setTags(p.id, [...p.tags, ...missing]);
     });
-    undoable(`Tagged ${whom(changed)} ${tags.join(", ")}`, snapshotOf(members, changed.map((p) => p.id)), `Removed ${tags.join(", ")} from ${whom(changed)}`);
+    const snap = snapshotOf(members, changed.map((p) => p.id));
+    if (!real) return undoable(`Tagged ${whom(changed)} ${tags.join(", ")}`, snap, `Removed ${tags.join(", ")} from ${whom(changed)}`);
+    if (!changed.length) return;
+    /* Per tag, only the people who didn't have it: Undo takes it off just them. */
+    const added = tags.map((t): [string, string[]] => [t, changed.filter((p) => !p.tags.includes(t)).map((p) => p.id)]);
+    void commit(snap, () => saveTagChanges(added, [])).then((ok) => {
+      if (!ok) return;
+      if (openId && changed.some((p) => p.id === openId)) void fetchDetail(openId);
+      undoable(`Tagged ${whom(changed)} ${tags.join(", ")}`, snap, `Removed ${tags.join(", ")} from ${whom(changed)}`, undefined, () =>
+        saveTagChanges([], added),
+      );
+    });
   }
 
   /** The CSV import: new people and tag additions to people already here, as one change with one Undo. */
@@ -1460,7 +1637,14 @@ function Directory() {
       }),
     ]);
     close();
-    undoable(`Added ${whom(created)}`, snap, `Removed ${whom(created)}`);
+    if (!real) return undoable(`Added ${whom(created)}`, snap, `Removed ${whom(created)}`);
+    /* Real data: no Undo yet (it would need the import's own ids back); the next read swaps in the stored people. */
+    void commit(snap, () =>
+      importPeopleAction(
+        people.map((p) => ({ email: p.email, firstName: p.firstName, lastName: p.lastName, tags: p.tags })),
+        tagUpdates,
+      ),
+    ).then((ok) => ok && toast({ title: `Added ${whom(created)}` }));
   }
 
   /* ---------- managing tags (the Tags panel) ---------- */
@@ -1500,14 +1684,35 @@ function Directory() {
     );
     setTagColors((c) => renameKey(c, from, to));
     setFilters((f) => ({ ...f, tags: swapTag(f.tags, from, to), notTags: swapTag(f.notTags, from, to) }));
-    undoable(`Renamed ${from} to ${to}`, snap, `Renamed ${to} back to ${from}`, () => {
+    const putBack = () => {
       setTagColors((c) => renameKey(c, to, from));
       setFilters((f) => ({ ...f, tags: swapTag(f.tags, to, from), notTags: swapTag(f.notTags, to, from) }));
+    };
+    if (!real) return undoable(`Renamed ${from} to ${to}`, snap, `Renamed ${to} back to ${from}`, putBack);
+    const id = idOfTag(from);
+    if (!id) return;
+    madeTagIds.current.set(to.toLowerCase(), id);
+    void commit(snap, async () => {
+      const result = await renameTagAction(id, to);
+      if (result.status === "error") putBack();
+      return result;
+    }).then((ok) => {
+      if (!ok) return;
+      madeTagIds.current.set(from.toLowerCase(), id);
+      undoable(`Renamed ${from} to ${to}`, snap, `Renamed ${to} back to ${from}`, putBack, () => renameTagAction(id, from));
     });
   }
 
   function recolorTag(name: string, color: TagColor) {
+    const before = tagColors[name];
     setTagColors((c) => ({ ...c, [name]: color }));
+    const id = real ? idOfTag(name) : undefined;
+    if (!id) return;
+    void commit(null, async () => {
+      const result = await setTagColor(id, dbTagColor(color));
+      if (result.status === "error") setTagColors((c) => ({ ...c, [name]: before }));
+      return result;
+    });
   }
 
   /** Deletes a tag: off every person, out of the colours and out of any filter. One Undo puts it all back. */
@@ -1523,10 +1728,21 @@ function Directory() {
     );
     setTagColors((c) => withoutKey(c, name));
     setFilters((f) => ({ ...f, tags: f.tags.filter((t) => !sameTag(t, name)), notTags: f.notTags.filter((t) => !sameTag(t, name)) }));
-    undoable(`Deleted the ${name} tag`, snap, `Restored the ${name} tag`, () => {
+    const putBack = () => {
       setTagColors((c) => ({ ...c, [name]: color }));
       setFilters((f) => ({ ...f, tags: inTags ? [...f.tags, name] : f.tags, notTags: inNotTags ? [...f.notTags, name] : f.notTags }));
-    });
+    };
+    if (!real) return undoable(`Deleted the ${name} tag`, snap, `Restored the ${name} tag`, putBack);
+    const id = idOfTag(name);
+    if (!id) return;
+    /* Real data: no Undo (putting it back would re-add it to everyone and start their "tag added" emails again). */
+    void (async () => {
+      const result = await deleteTagAction(id).catch(() => ({ status: "error" as const, message: undefined }));
+      if (result.status !== "error") return toast({ title: `Deleted the ${name} tag` });
+      setMembers((list) => restore(list, snap));
+      putBack();
+      toast({ title: result.message === "in_use" ? "An automatic email starts from this tag, so it can't be deleted" : SAVE_FAILED, tone: "danger" });
+    })();
   }
 
   function copy(text: string, message: string) {
@@ -1851,7 +2067,7 @@ function Directory() {
     tags: (
       <FilterEditor>
         {tagsFailed ? (
-          <TagsFailed onRetry={() => setRetried((r) => ({ ...r, tags: true }))} />
+          <TagsFailed onRetry={() => (realTagsFailed ? router.refresh() : setRetried((r) => ({ ...r, tags: true })))} />
         ) : (
           <>
             <TagCheckList
@@ -1877,7 +2093,7 @@ function Directory() {
     notTags: (
       <FilterEditor>
         {tagsFailed ? (
-          <TagsFailed onRetry={() => setRetried((r) => ({ ...r, tags: true }))} />
+          <TagsFailed onRetry={() => (realTagsFailed ? router.refresh() : setRetried((r) => ({ ...r, tags: true })))} />
         ) : (
           <>
             <TagCheckList
@@ -1902,7 +2118,7 @@ function Directory() {
     membership: checkList(
       "membership",
       "Membership",
-      (Object.keys(membershipLabels) as Membership[]).map((v) => ({ value: v, label: membershipLabels[v] })),
+      membershipOptions.map((v) => ({ value: v, label: membershipLabels[v] })),
     ),
     joined: (
       <FilterEditor>
@@ -2145,7 +2361,17 @@ function Directory() {
       changed.push(p);
       setTags(p.id, p.tags.filter((t) => !tags.includes(t)));
     });
-    undoable(`Removed ${tags.join(", ")} from ${whom(changed)}`, snapshotOf(members, changed.map((p) => p.id)), `${tags.join(", ")} put back on ${whom(changed)}`);
+    const snap = snapshotOf(members, changed.map((p) => p.id));
+    const title = `Removed ${tags.join(", ")} from ${whom(changed)}`;
+    const restored = `${tags.join(", ")} put back on ${whom(changed)}`;
+    if (!real) return undoable(title, snap, restored);
+    if (!changed.length) return;
+    const removed = tags.map((t): [string, string[]] => [t, changed.filter((p) => p.tags.includes(t)).map((p) => p.id)]);
+    void commit(snap, () => saveTagChanges([], removed)).then((ok) => {
+      if (!ok) return;
+      if (openId && changed.some((p) => p.id === openId)) void fetchDetail(openId);
+      undoable(title, snap, restored, undefined, () => saveTagChanges(removed, []));
+    });
   }
 
   /** Permanent: the people leave the directory, the selection and, if open, the sheet. */
@@ -2155,6 +2381,15 @@ function Directory() {
     setMembers((list) => list.filter((m) => !ids.has(m.id)));
     setSelected((s) => new Set([...s].filter((id) => !ids.has(id))));
     if (openId && ids.has(openId)) setOpenId(null);
+    /* Real data: no Undo yet (launch-gaps/people.md). A delete that partly failed reads the list again. */
+    if (real) {
+      void commit(snap, async () => {
+        const result = await deletePeopleAction([...ids]);
+        if (result.status === "error" && result.data?.removed.length) router.refresh();
+        return result;
+      }).then((ok) => ok && toast({ title: `Deleted ${whom(people)}` }));
+      return;
+    }
     // Stopping someone's payments can't be taken back, so a delete that includes anyone who pays has no Undo.
     if (people.some(isPaying)) toast({ title: `Deleted ${whom(people)}` });
     else undoable(`Deleted ${whom(people)}`, snap, `Restored ${whom(people)}`);
@@ -2184,12 +2419,24 @@ function Directory() {
     setMembers((list) =>
       list.map((m) =>
         ids.has(m.id)
-          ? { ...m, subscribed: false, activity: [{ id: newId("a"), kind: "status" as const, title: "Unsubscribed from emails", at: TODAY, detail: "By Suhanya" }, ...m.activity] }
+          ? real
+            ? { ...m, subscribed: false }
+            : { ...m, subscribed: false, activity: [{ id: newId("a"), kind: "status" as const, title: "Unsubscribed from emails", at: TODAY, detail: "By Suhanya" }, ...m.activity] }
           : m,
       ),
     );
     setSelected(new Set());
-    undoable(`Unsubscribed ${whom(people)}`, snap, `Resubscribed ${whom(people)}`);
+    if (!real) return undoable(`Unsubscribed ${whom(people)}`, snap, `Resubscribed ${whom(people)}`);
+    /* Real data: no Undo (admins can't resubscribe anyone; launch-gaps/people.md). */
+    void commit(snap, async () => {
+      const result = await unsubscribeMembers([...ids]);
+      if (result.status === "error") router.refresh();
+      return result;
+    }).then((ok) => {
+      if (!ok) return;
+      toast({ title: `Unsubscribed ${whom(people)}` });
+      if (openId && ids.has(openId)) void fetchDetail(openId);
+    });
   }
 
   /**
@@ -2347,7 +2594,9 @@ function Directory() {
       />
 
       {loading && <ListLoading takingLonger={load.takingLonger} />}
-      {!loading && (pageFailed || listFailed) && <ListFailed onRetry={() => setRetried((r) => ({ ...r, list: true }))} />}
+      {!loading && (pageFailed || listFailed) && (
+        <ListFailed onRetry={() => (realListFailed ? router.refresh() : setRetried((r) => ({ ...r, list: true })))} />
+      )}
 
       <FilterArea>
       {/* Nothing to search or filter when the list couldn't load. */}
@@ -2493,7 +2742,7 @@ function Directory() {
                     title: "No one is subscribed",
                     description: "Unsubscribed and cancelled people are hidden",
                     action: (
-                      <Button type="button" $variant="secondary" onClick={() => setFilter("membership", ["subscribed", "unsubscribed", "cancelled", "unpaid"])}>
+                      <Button type="button" $variant="secondary" onClick={() => setFilter("membership", membershipOptions)}>
                         Show everyone
                       </Button>
                     ),
@@ -2595,10 +2844,13 @@ function Directory() {
                 <Icon icon={MailX} size={16} />
                 Unsubscribe from emails
               </DropdownMenuItem>
-              <DropdownMenuItem $variant="danger" onSelect={() => askCancel(target)}>
-                <Icon icon={UserX} size={16} />
-                Cancel membership
-              </DropdownMenuItem>
+              {/* Real data stores no cancellation yet (launch-gaps/people.md). */}
+              {!real && (
+                <DropdownMenuItem $variant="danger" onSelect={() => askCancel(target)}>
+                  <Icon icon={UserX} size={16} />
+                  Cancel membership
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
           <Tooltip content="Delete">
@@ -2619,7 +2871,17 @@ function Directory() {
 
       <MemberSheet
         member={open}
-        open={Boolean(open)}
+        open={Boolean(open) || openMissing}
+        notFound={openMissing}
+        detail={
+          real && openRow
+            ? {
+                loading: !details[openRow.id] && !detailFailed[openRow.id],
+                failed: !details[openRow.id] && Boolean(detailFailed[openRow.id]),
+                onRetry: () => setDetailFailed((f) => withoutId(f, openRow.id)),
+              }
+            : undefined
+        }
         onOpenChange={(o) => !o && setOpenId(null)}
         tagColors={tagColors}
         allTags={allTags}
@@ -2629,19 +2891,44 @@ function Directory() {
             if (!open) return;
             if (text === (open.note?.text ?? "")) return;
             /* No toast: the note is edited in place, so the saved text on screen is the confirmation. */
-            update(open.id, (m) => ({ ...m, note: text ? { text, updatedAt: TODAY, by: "Suhanya" } : undefined }));
+            if (!real) return update(open.id, (m) => ({ ...m, note: text ? { text, updatedAt: TODAY, by: "Suhanya" } : undefined }));
+            /* Real data: the running note is the person's latest stored note; saving it empty deletes it. */
+            const id = open.id;
+            const noteId = open.note?.id;
+            const before = details[id];
+            if (before) {
+              const kept = before.member.notes.filter((n) => n.id !== noteId);
+              const now = new Date().toISOString();
+              const notes = text ? [{ id: noteId ?? "new", body: text, createdAt: now, createdBy: null, editedAt: noteId ? now : null }, ...kept] : kept;
+              setDetails((d) => ({ ...d, [id]: { ...before, member: { ...before.member, notes } } }));
+            }
+            void commit(null, async () => {
+              const result = noteId ? (text ? await editNote(id, noteId, text) : await deleteNote(id, noteId)) : await addNote(id, text);
+              if (result.status === "error" && before) setDetails((d) => ({ ...d, [id]: before }));
+              return result;
+            }).then((ok) => {
+              if (ok) void fetchDetail(id);
+            });
           },
-          onEditDetails: () => setDialog({ kind: "details" }),
+          /* Real data: editing details, cancelling and payments have no backend yet (launch-gaps/people.md). */
+          onEditDetails: real ? undefined : () => setDialog({ kind: "details" }),
           onUnsubscribe: () => open && askUnsubscribe([open]),
-          onCancelMembership: () => open && askCancel([open]),
-          onRecordPayment: () => setDialog({ kind: "payment" }),
-          onEditPayment: (payment) => setDialog({ kind: "payment", payment }),
+          onCancelMembership: real ? undefined : () => open && askCancel([open]),
+          onRecordPayment: real ? undefined : () => setDialog({ kind: "payment" }),
+          onEditPayment: real ? undefined : (payment) => setDialog({ kind: "payment", payment }),
           onDelete: () => setDialog({ kind: "deletePerson" }),
           onSetTags: (tags) => {
             if (!open) return;
             if (tagSession.current && tagSession.current.id !== open.id) flushTagSession();
             tagSession.current ??= { id: open.id, before: open };
-            setTags(open.id, tags);
+            const snap = snapshotOf(members, [open.id]);
+            const id = open.id;
+            const add = tags.filter((t) => !open.tags.includes(t)).map((t): [string, string[]] => [t, [id]]);
+            const remove = open.tags.filter((t) => !tags.includes(t)).map((t): [string, string[]] => [t, [id]]);
+            setTags(id, tags);
+            if (real) void commit(snap, () => saveTagChanges(add, remove)).then((ok) => {
+              if (ok) void fetchDetail(id);
+            });
           },
           onTagsDone: flushTagSession,
           onCopy: copy,
@@ -2654,6 +2941,35 @@ function Directory() {
           onOpenChange={close}
           emailTaken={(e) => emailTaken(e)}
           onSave={(d) => {
+            if (real) {
+              close();
+              void (async () => {
+                const result = await addPerson(d.firstName, d.lastName, d.email).catch(() => null);
+                if (result?.status !== "success" || !result.data) {
+                  return toast({ title: result?.fieldErrors?.email ?? SAVE_FAILED, tone: "danger" });
+                }
+                const id = result.data.personId;
+                const m: Member = {
+                  id,
+                  firstName: d.firstName,
+                  lastName: d.lastName,
+                  email: d.email,
+                  joinedAt: TODAY,
+                  subscribed: true,
+                  tags: [],
+                  payments: [],
+                  activity: [],
+                  howJoined: "",
+                  referrals: [],
+                };
+                setMembers((list) => (list.some((x) => x.id === id) ? list : [m, ...list]));
+                setOpenId(id);
+                undoable(`Added ${nameOf(m)}`, { before: [], created: [id] }, `Removed ${nameOf(m)}`, () => setOpenId((o) => (o === id ? null : o)), () =>
+                  deletePeopleAction([id]),
+                );
+              })();
+              return;
+            }
             const m: Member = {
               id: newId("m"),
               firstName: d.firstName,

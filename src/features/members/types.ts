@@ -124,3 +124,38 @@ export interface MemberDetail {
   timeline: TimelineEntry[];
   emails: EmailHistoryEntry[];
 }
+
+/** One person on the People page's list. Dates are timestamps; tags are in the order they were added. */
+export interface DirectoryPerson {
+  id: string;
+  firstName: string | null;
+  lastName: string | null;
+  email: string;
+  joinedAt: string;
+  unsubscribedAt: string | null;
+  tags: { id: string; name: string; addedAt: string }[];
+  /** The referrer's name, or their email when there's no name. */
+  referredBy: string | null;
+}
+
+/** A payment matched to a person (PayPal). */
+export interface PersonPayment {
+  id: string;
+  personId: string;
+  amountCents: number;
+  currency: string;
+  paidAt: string;
+}
+
+export interface DirectoryTag {
+  id: string;
+  name: string;
+  /** One of the kit's tag colours; null where the tag colours migration hasn't run. */
+  color: string | null;
+}
+
+/** One person's panel: everything getMember reads, plus their payments. */
+export interface PersonDetail {
+  member: MemberDetail;
+  payments: PersonPayment[];
+}

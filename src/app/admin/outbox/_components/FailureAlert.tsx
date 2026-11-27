@@ -58,7 +58,7 @@ const ExternalLink = styled.a`
 
 /** Why an email couldn't send and what to do about it. */
 export function FailureAlert({ send }: { send: Send }) {
-  const { members } = useOutboxData();
+  const { members, templates } = useOutboxData();
   const m = members[send.member];
   return (
     <Alert role="alert">
@@ -78,7 +78,7 @@ export function FailureAlert({ send }: { send: Send }) {
             <span>
               The problem is on our side, and it failed after a few tries. We&apos;ll try again tomorrow at {SEND_TIME}. If it can&apos;t wait, send it yourself from Gmail.
             </span>
-            <ExternalLink href={gmailComposeUrl(m.email, plainFor(subjectOf(send), m), plainFor(bodyOf(send), m))} target="_blank" rel="noopener noreferrer">
+            <ExternalLink href={gmailComposeUrl(m.email, plainFor(subjectOf(send, templates), m), plainFor(bodyOf(send, templates), m))} target="_blank" rel="noopener noreferrer">
               Send it from Gmail (opens in a new tab)
             </ExternalLink>
           </>

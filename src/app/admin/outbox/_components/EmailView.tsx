@@ -2,13 +2,16 @@
 
 import * as React from "react";
 import { styled } from "next-yak";
+import type { JSONContent } from "@tiptap/react";
 import { ArrowLeft, ArrowUpRight, Info, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
 import { Icon } from "@/components/ui/Icon";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { EmailEditor } from "@/app/design/email-editor";
+import { EmailEditor as DemoEmailEditor } from "@/app/design/email-editor";
+import { EmailEditor } from "@/features/email-editor";
+import { FooterContent } from "@/features/email-footer/FooterContent";
 import { EmailDocView } from "./EmailDocView";
 import {
   automaticEmailHref,
@@ -311,7 +314,8 @@ interface EmailViewProps {
   onBack: () => void;
   onSave: () => void;
   onApprove: () => void;
-  onResend: () => void;
+  /** Absent when Resend has no backend: the Resend button doesn't show. */
+  onResend?: () => void;
   onDelete: () => void;
   onReset: () => void;
   onResetDraft: () => void;
@@ -333,7 +337,8 @@ interface EmailViewProps {
 }
 
 export function EmailView({ send, open, onChange, onBack, onSave, onApprove, onResend, onDelete, onReset, onResetDraft, errors, sentNote, sends, hasPrev, hasNext, canOpenPrev, canOpenNext, onPrev, onNext }: EmailViewProps) {
-  const { members, templates } = useOutboxData();
+  // Real data has the footer saved in Settings and no Resend yet; the demo shows a sample footer.
+  const { members, templates, footer, canResend } = useOutboxData();
   // The email stays readable and its draft editable while changes are locked (offline, signed out, saving...).
   const { locked, reason, busy } = useOutboxLock();
   const m = members[send.member];
@@ -366,13 +371,18 @@ export function EmailView({ send, open, onChange, onBack, onSave, onApprove, onR
     });
     return () => cancelAnimationFrame(frame);
   }, [editing, editorKey]); // eslint-disable-line react-hooks/exhaustive-deps -- the ids are stable for this panel
+  const onDraft = (subject: JSONContent, body: JSONContent) => {
+    if (docsEqual(subject, open.draftSubject) && docsEqual(body, open.draftBody)) return;
+    setTyped({ subject, body });
+    onChange({ ...open, draftSubject: subject, draftBody: body });
+  };
   const draftT = templateFor(templates[send.template], m);
   const draftEdited = !docsEqual(open.draftSubject, draftT.subject) || !docsEqual(open.draftBody, draftT.body);
   const personalized = editing ? draftEdited : isEdited(send);
   const templateName = templates[send.template].name;
   // The read view: this member's own subject and message, with their details where the email has personalized text.
-  const readSubject = React.useMemo(() => fillFor(subjectOf(send), m), [send, m]);
-  const readBody = React.useMemo(() => fillFor(bodyOf(send), m), [send, m]);
+  const readSubject = React.useMemo(() => fillFor(subjectOf(send, templates), m), [send, m, templates]);
+  const readBody = React.useMemo(() => fillFor(bodyOf(send, templates), m), [send, m, templates]);
   const templateLabel = personalized ? `Personalized, based on ${templateName}` : templateName;
   // Reset shows once the subject or message differs from the template's.
   const canReset = editing ? draftEdited : isEdited(send);
@@ -382,7 +392,7 @@ export function EmailView({ send, open, onChange, onBack, onSave, onApprove, onR
   const primary: "approve" | "resend" | null =
     send.status === "review" || (send.status === "couldnt" && send.fail === "admin")
       ? "approve"
-      : send.status === "couldnt" && send.fail === "bounce"
+      : send.status === "couldnt" && send.fail === "bounce" && canResend && onResend
         ? "resend"
         : null;
 
@@ -397,7 +407,7 @@ export function EmailView({ send, open, onChange, onBack, onSave, onApprove, onR
       const k = e.key.toLowerCase();
       if (k === "j" && hasNext && canOpenNext) onNext();
       else if (k === "k" && hasPrev && canOpenPrev) onPrev();
-      else if (k === "a" && primary && !locked) (primary === "approve" ? onApprove : onResend)();
+      else if (k === "a" && primary && !locked) (primary === "approve" ? onApprove : onResend)?.();
       else if ((k === "delete" || k === "backspace") && !locked) onDelete();
       else return;
       e.preventDefault();
@@ -471,7 +481,7 @@ export function EmailView({ send, open, onChange, onBack, onSave, onApprove, onR
         <HeaderActions>
           {editing ? (
             <>
-              <Button $variant="outline" onClick={() => onChange({ ...open, editing: false, ...draftOf(send, m) })}>
+              <Button $variant="outline" onClick={() => onChange({ ...open, editing: false, ...draftOf(send, m, templates) })}>
                 Cancel
               </Button>
               <OfflineGate reason={doing("save") ? null : why("save your changes")}>
@@ -484,7 +494,7 @@ export function EmailView({ send, open, onChange, onBack, onSave, onApprove, onR
             <OfflineGate reason={why("edit")}>
               <Button
                 $variant="outline"
-                onClick={() => onChange({ ...open, editing: true, ...draftOf(send, m) })}
+                onClick={() => onChange({ ...open, editing: true, ...draftOf(send, m, templates) })}
               >
                 <Icon icon={Pencil} size={16} />
                 Edit email
@@ -527,36 +537,55 @@ export function EmailView({ send, open, onChange, onBack, onSave, onApprove, onR
         {editing ? (
           /* Edited in place: the subject stays in its row, the toolbar slides in above the message, the footer stays put.
              No attachments or preview: only the subject and message are stored for a send. */
-          <EmailEditor
-            key={`${send.id}-${editorKey}`}
-            moment="one_off"
-            initialSubject={open.draftSubject}
-            initialBody={open.draftBody}
-            footer={EMAIL_FOOTER}
-            hidePreview
-            embedded
-            personalize={false}
-            subjectRow={(field) => <Meta>{subjectRow(field)}</Meta>}
-            onChange={(d) => {
-              if (docsEqual(d.subject, open.draftSubject) && docsEqual(d.body, open.draftBody)) return;
-              setTyped({ subject: d.subject, body: d.body });
-              onChange({ ...open, draftSubject: d.subject, draftBody: d.body });
-            }}
-          />
+          footer ? (
+            // Real data: the product editor, with the footer saved in Settings and no image or file uploads (a send stores only its subject and message).
+            <EmailEditor
+              key={`${send.id}-${editorKey}`}
+              moment="one_off"
+              initialSubject={open.draftSubject}
+              initialBody={open.draftBody}
+              footer={<FooterContent doc={footer} />}
+              hidePreview
+              embedded
+              files={false}
+              personalize={false}
+              subjectRow={(field) => <Meta>{subjectRow(field)}</Meta>}
+              onChange={(d) => onDraft(d.subject, d.body)}
+            />
+          ) : (
+            <DemoEmailEditor
+              key={`${send.id}-${editorKey}`}
+              moment="one_off"
+              initialSubject={open.draftSubject}
+              initialBody={open.draftBody}
+              footer={EMAIL_FOOTER}
+              hidePreview
+              embedded
+              personalize={false}
+              subjectRow={(field) => <Meta>{subjectRow(field)}</Meta>}
+              onChange={(d) => onDraft(d.subject, d.body)}
+            />
+          )
         ) : (
           <>
             <ReadBody>
               <EmailDocView doc={readBody} tight />
             </ReadBody>
             <ReadFooter>
-              <div>
-                {EMAIL_FOOTER.organization}
-                <br />
-                {`${EMAIL_FOOTER.address} · ${EMAIL_FOOTER.contact}`}
-              </div>
-              <FooterSmall>
-                {EMAIL_FOOTER.reason} <u>Unsubscribe from emails</u> · <u>Cancel membership</u>
-              </FooterSmall>
+              {footer ? (
+                <FooterContent doc={footer} />
+              ) : (
+                <>
+                  <div>
+                    {EMAIL_FOOTER.organization}
+                    <br />
+                    {`${EMAIL_FOOTER.address} · ${EMAIL_FOOTER.contact}`}
+                  </div>
+                  <FooterSmall>
+                    {EMAIL_FOOTER.reason} <u>Unsubscribe from emails</u> · <u>Cancel membership</u>
+                  </FooterSmall>
+                </>
+              )}
             </ReadFooter>
           </>
         )}
