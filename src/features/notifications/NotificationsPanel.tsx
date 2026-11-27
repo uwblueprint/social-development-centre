@@ -831,17 +831,20 @@ const Count = styled.span`
 `;
 
 /*
- * A short, gentle slide in from the left with a fade, like the toasts' 16px slide (docs/design/motion.md), and the
- * same back out. No full-width travel and no clip against the sidebar's edge (PM, 27 Nov).
+ * A short, gentle slide out from behind the sidebar (PM, 27 Nov): 16px with a fade, like the toasts' slide
+ * (docs/design/motion.md). The clip moves with it, so nothing ever shows over the sidebar: the panel's left
+ * edge stays on the sidebar's edge and the panel comes out from under it. Back the same way on close.
  */
 const slideFromNav = keyframes`
   from {
     opacity: 0;
     transform: translateX(calc(-1 * var(--space-4)));
+    clip-path: inset(0 0 0 var(--space-4));
   }
   to {
     opacity: 1;
     transform: translateX(0);
+    clip-path: inset(0 0 0 0);
   }
 `;
 
@@ -849,10 +852,12 @@ const slideBehindNav = keyframes`
   from {
     opacity: 1;
     transform: translateX(0);
+    clip-path: inset(0 0 0 0);
   }
   to {
     opacity: 0;
     transform: translateX(calc(-1 * var(--space-4)));
+    clip-path: inset(0 0 0 var(--space-4));
   }
 `;
 
