@@ -41,7 +41,7 @@ begin
   if v_label is not null and (
        v_label <> btrim(v_label)
        or char_length(v_label) not between 1 and 40
-       or v_label ~ '[<>@[:cntrl:]­​-‏‪-‮⁠-⁩﻿]'
+       or v_label ~ '[<>@[:cntrl:]\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]'
        or v_label ~* '(://|www\.)'
        or v_label ~ '\s{2,}'
      ) then
