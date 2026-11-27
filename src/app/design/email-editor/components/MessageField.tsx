@@ -390,7 +390,7 @@ export function MessageField({
                 {`${footer.address} · ${footer.contact}`}
               </div>
               <FooterSmall>
-                {footer.reason} <u>Unsubscribe from emails</u> · <u>Cancel membership</u> · <u>{footer.referLink ?? "Invite a friend"}</u>
+                {footer.reason} <u>Unsubscribe from emails</u> · <u>{footer.referLink ?? "Invite a friend"}</u> · <u>Cancel membership</u>
               </FooterSmall>
             </Footer>
           </TooltipTrigger>

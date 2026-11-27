@@ -53,7 +53,7 @@ These are in `supabase/migrations`, in this order. They add tables, columns and 
 7. `20261124000000_email_footer.sql`
 8. `20261124000000_payments.sql`: rename it first (see item 2 above)
 9. `20261126000000_community_survey.sql`: the Community survey and the personal survey links
-10. `20261127000000_refer_link_text.sql`: the refer link in every email footer (`email_settings`, `set_refer_link_text`, `email_deliveries.can_refer`). It keeps the `community_survey_link` field and `survey_invites` join that number 9 added (fixed when PR #95 was merged here).
+10. `20261127000100_footer_refer_link.sql` (Carolyn's #99): the refer link in every email footer. A new `set_email_footer` (exactly one refer link, and rules for its words in `attrs.label`) and `email_deliveries` again with `can_refer`. Its copy on this branch keeps the `community_survey_link` field and `survey_invites` join that number 9 added; #99 itself, written against main, drops them, so use this branch's file.
 
 [../database-changes-to-apply.md](../database-changes-to-apply.md) has the older list and how to apply them. Afterwards run `notify pgrst, 'reload schema';`.
 

@@ -24,7 +24,8 @@ import { Input } from "@/components/ui/Input";
 import { TagCombobox } from "@/components/ui/TagCombobox";
 import { CommunityPhotos, type PhotoDraft } from "@/features/account/CommunityPhotos";
 import { LazyFooterEditor as FooterEditor } from "@/features/email-footer/LazyFooterEditor";
-import { footerProblem } from "@/features/email-footer/doc";
+import { footerProblem, referText, withReferText } from "@/features/email-footer/doc";
+import { ReferLinkContext, type ReferLink } from "@/features/email-footer/ReferLinkEditor";
 import { Toast, ToastAction, ToastTitle, useToast } from "@/components/ui/Toast";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { ADMINS, ALERTS, ALERT_GROUPS, ALERT_GROUP_TITLES, LOGIN_EMAIL, SEED, isEmail, splitName, type Settings } from "./data";
@@ -192,13 +193,18 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
   const router = useRouter();
   const { toast } = useToast();
   const loginEmail = initial?.email ?? LOGIN_EMAIL;
-  const start = React.useMemo<Settings>(
-    () => (initial ? { ...SEED, name: initial.name, footer: initial.footer } : SEED),
-    [initial],
-  );
+  const start = React.useMemo<Settings>(() => {
+    const base = initial ? { ...SEED, name: initial.name, footer: initial.footer } : SEED;
+    // The refer link's words written onto it, so a footer that has none yet doesn't count as changed.
+    return { ...base, footer: withReferText(base.footer, referText(base.footer)) };
+  }, [initial]);
   const [saved, setSaved] = React.useState<Settings>(start);
   // Edits live here until Save.
   const [draft, setDraft] = React.useState<Settings>(start);
+  // The refer link's words are kept here, not in the editor (#99): its tag's popover saves them straight away, for
+  // every email, and Save always sends them with the rest of the footer.
+  const [referWords, setReferWords] = React.useState(() => referText(start.footer));
+  const current = React.useMemo<Settings>(() => ({ ...draft, footer: withReferText(draft.footer, referWords) }), [draft, referWords]);
   const [saving, setSaving] = React.useState(false);
   const [, startDelete] = React.useTransition();
   const [errors, setErrors] = React.useState<Errors>({});
@@ -223,19 +229,19 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
   const [photo, setPhoto] = React.useState<PhotoDraft>({ url: null, fileName: null, alt: "", uploading: false });
   const photoChanged = photo.url !== savedPhoto.url || photo.alt !== savedPhoto.alt;
 
-  const dirty = JSON.stringify(saved) !== JSON.stringify(draft) || photoChanged;
+  const dirty = JSON.stringify(saved) !== JSON.stringify(current) || photoChanged;
   // Your name is yours; a reply-to, the footer, an alert or the photo changes things for every admin.
   const sharedChanged =
     photoChanged ||
     draft.replyTo !== saved.replyTo ||
-    JSON.stringify(draft.footer) !== JSON.stringify(saved.footer) ||
+    JSON.stringify(current.footer) !== JSON.stringify(saved.footer) ||
     JSON.stringify(draft.alerts) !== JSON.stringify(saved.alerts);
 
   const saveLabel = sharedChanged ? "Save for all admins" : "Save";
 
   const save = async () => {
     if (photo.uploading || saving) return;
-    const found = validate(draft, saved);
+    const found = validate(current, saved);
     setErrors(found);
     if (Object.values(found).some(Boolean)) {
       // The toast can be far from the problem: take them to the first field that needs fixing.
@@ -247,8 +253,8 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
       return;
     }
     if (DEMO_DATA) {
-      toast(describeChanges(saved, draft, photoChanged));
-      setSaved(draft);
+      toast(describeChanges(saved, current, photoChanged));
+      setSaved(current);
       setSavedPhoto({ url: photo.url, alt: photo.alt });
       return;
     }
@@ -269,9 +275,9 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
         else if (nameError) setErrors((prev) => ({ ...prev, name: nameError }));
         else failed.push(result?.message ?? "We couldn’t save your name. Try again.");
       }
-      if (JSON.stringify(draft.footer) !== JSON.stringify(saved.footer)) {
-        const result = await saveEmailFooter(draft.footer).catch(keepRedirects);
-        if (result?.ok) after = { ...after, footer: draft.footer };
+      if (JSON.stringify(current.footer) !== JSON.stringify(saved.footer)) {
+        const result = await saveEmailFooter(current.footer).catch(keepRedirects);
+        if (result?.ok) after = { ...after, footer: current.footer };
         else failed.push(result && !result.ok ? result.message : "We couldn’t save the footer. Try again.");
       }
     } finally {
@@ -282,6 +288,22 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
       setSaved(after);
     }
     if (failed.length) toast({ title: failed[0], description: failed.slice(1).join(" ") || undefined });
+  };
+
+  // New words from the refer tag change only the words, in the saved footer: other unsaved edits stay a draft.
+  const referLink: ReferLink = {
+    text: referWords,
+    save: async (words) => {
+      const next = withReferText(saved.footer, words);
+      if (!DEMO_DATA) {
+        const result = await saveEmailFooter(next).catch(keepRedirects);
+        if (!result?.ok) return result?.message ?? "We couldn’t save the footer. Try again.";
+      }
+      setSaved((s) => ({ ...s, footer: next }));
+      setReferWords(words);
+      toast({ title: `Every member email now says “${words}” in the footer.` });
+      return undefined;
+    },
   };
 
   // Real: ends your admin access, signs you out and redirects to the goodbye screen. It only returns when it failed.
@@ -370,19 +392,21 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
                 </HintedRow>
               )}
               <HintedRow id={settingTargetId("footer")} label="Email footer" hint="Ends every email members get from SDC, including ones waiting to send.">
-                <Field label="Email footer" error={errors.footer}>
-                  {(props) => (
-                    <FooterEditor
-                      {...props}
-                      aria-label="Email footer"
-                      initial={start.footer}
-                      onChange={(footer) => {
-                        setDraft((d) => ({ ...d, footer }));
-                        setErrors((x) => ({ ...x, footer: undefined }));
-                      }}
-                    />
-                  )}
-                </Field>
+                <ReferLinkContext.Provider value={referLink}>
+                  <Field label="Email footer" error={errors.footer}>
+                    {(props) => (
+                      <FooterEditor
+                        {...props}
+                        aria-label="Email footer"
+                        initial={start.footer}
+                        onChange={(footer) => {
+                          setDraft((d) => ({ ...d, footer }));
+                          setErrors((x) => ({ ...x, footer: undefined }));
+                        }}
+                      />
+                    )}
+                  </Field>
+                </ReferLinkContext.Provider>
               </HintedRow>
             </Section>
 

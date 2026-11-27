@@ -1,5 +1,5 @@
 import { VARIABLES, variableById } from "@/features/email-editor/variables";
-import { defaultFooterDoc, footerHtml, footerText, referLinkTextOrDefault, withReferLink, type FooterDoc } from "@/features/email-footer/doc";
+import { defaultFooterDoc, footerHtml, footerText, type FooterDoc } from "@/features/email-footer/doc";
 import type { OutgoingEmail } from "./sender";
 
 /** Email Editor JSON (TipTap's JSONContent), as stored. Typed loosely: it comes from the database. */
@@ -22,7 +22,7 @@ export type Delivery = {
   fields: Record<string, string>;
   unsubscribe_token: string;
   /**
-   * A current member, so their refer link works (`email_deliveries`, 20261127000000_refer_link_text). Someone whose
+   * A current member, so their refer link works (`email_deliveries`, 20261127000100_footer_refer_link). Someone whose
    * membership ended gets no refer link rather than one that says "This link doesn't work".
    */
   can_refer?: boolean;
@@ -59,8 +59,6 @@ export function renderDelivery(
   fallbacks: Fallbacks,
   /** The footer saved in Settings, read when the email goes out, so emails waiting to send get the latest one. */
   footer: FooterDoc = defaultFooterDoc(),
-  /** The refer link's words (email_settings). Missing or unusable words fall back to the default. */
-  referLinkText?: string | null,
 ): OutgoingEmail {
   const fill = (id: string) => delivery.fields[id]?.trim() || (fallbacks[id] ?? variableById(id)?.fallback ?? "");
   const unsubscribeUrl = new URL(`/unsubscribe/${delivery.unsubscribe_token}`, origin).toString();
@@ -86,17 +84,16 @@ export function renderDelivery(
     unsubscribe: unsubscribeUrl,
     ...(delivery.can_refer ? { refer: new URL(`/refer/${delivery.unsubscribe_token}`, origin).toString() } : {}),
   };
-  const footerDoc = withReferLink(footer, referLinkTextOrDefault(referLinkText));
   return {
     to: delivery.to_email,
     subject,
     unsubscribeUrl,
-    text: `${plain(delivery.body, fill, linkOf).trim()}\n\n--\n${footerText(footerDoc, footerUrls)}\n`,
+    text: `${plain(delivery.body, fill, linkOf).trim()}\n\n--\n${footerText(footer, footerUrls)}\n`,
     html:
       `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:${EMAIL_COLORS.text};max-width:600px">` +
       html(delivery.body, fill, linkOf) +
       `<hr style="border:0;border-top:1px solid ${EMAIL_COLORS.rule};margin:24px 0 12px">` +
-      footerHtml(footerDoc, footerUrls) +
+      footerHtml(footer, footerUrls) +
       `</div>`,
   };
 }

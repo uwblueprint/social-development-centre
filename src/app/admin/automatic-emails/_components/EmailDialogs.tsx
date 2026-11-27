@@ -185,8 +185,8 @@ export function EmailPreviewDialog({
                 <p>{EMAIL_FOOTER.organization}</p>
                 <p>{`${EMAIL_FOOTER.address} · ${EMAIL_FOOTER.contact}`}</p>
                 <p>
-                  {EMAIL_FOOTER.reason} <Underlined>Unsubscribe from emails</Underlined> · <Underlined>Cancel membership</Underlined> ·{" "}
-                  <Underlined>{EMAIL_FOOTER.referLink}</Underlined>
+                  {EMAIL_FOOTER.reason} <Underlined>Unsubscribe from emails</Underlined> · <Underlined>{EMAIL_FOOTER.referLink}</Underlined> ·{" "}
+                  <Underlined>Cancel membership</Underlined>
                 </p>
               </>
             )}

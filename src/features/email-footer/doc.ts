@@ -4,10 +4,9 @@
  * out, so anything not sent yet gets the latest footer. Backend: docs/backend/settings.md.
  *
  * Three links are fixed parts of it, as `footerLink` nodes: the unsubscribe link (the law requires a way out in
- * every email), the cancel-membership link and the refer link (SDC, 27 Nov: "invite a friend" sits next to them).
- * They can be moved by typing around them, never removed or doubled. Only the refer link's words can change: they
- * live in `email_settings.refer_link_text` (supabase/migrations/20261127000000_refer_link_text.sql), and the footer
- * carries them on the node as `attrs.text` while it's on screen (getEmailFooter adds them; saveEmailFooter saves them).
+ * every email), the cancel-membership link, and the refer link to the member's own refer-a-friend page. They can
+ * be moved by typing around them, never removed or doubled. The refer link's words are the admins' to choose
+ * (`attrs.label`); the other two always say the same thing.
  */
 
 import { DEMO_DATA } from "@/lib/demoData";
@@ -29,61 +28,94 @@ export const FOOTER_LINKS = {
 
 export type FooterLinkKind = keyof typeof FOOTER_LINKS;
 
-/**
- * The refer link's words. These rules match `set_refer_link_text` and the `email_settings` table's check, so the
- * editor catches what the database would refuse.
- */
-export const REFER_LINK = {
-  /** The database's default ('Refer a friend'), used until an admin changes it or when it can't be read. */
-  defaultText: FOOTER_LINKS.refer as string,
-  /** What the demo shows: SDC's own words for it in the 27 Nov meeting. */
-  demoText: "Invite a friend",
-  maxLength: 40,
-};
-
-/** Line breaks, tabs and runs of spaces become one space; then trimmed. What the database stores. */
-export function normalizeReferLinkText(value: string) {
-  return value.replace(/\s+/g, " ").trim();
-}
-
-// Control and invisible formatting characters (soft hyphen, zero-width, bidi overrides, BOM), and < >.
-const UNSAFE = /[<>\p{Cc}\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/u;
-// Text that reads as an address: spam filters flag a link whose text doesn't match where it goes.
-const LOOKS_LIKE_ADDRESS = /@|:\/\/|www\./i;
-
-/** The error to show for refer link text, or undefined if it can be saved. Expects normalized text. */
-export function referLinkTextError(text: string): string | undefined {
-  if (!text) return "Enter the link text. The link stays in every email, so it needs words.";
-  // Counted in characters as the database counts them, so an emoji is one.
-  if ([...text].length > REFER_LINK.maxLength) return `Use ${REFER_LINK.maxLength} characters or fewer.`;
-  if (LOOKS_LIKE_ADDRESS.test(text)) return "Use words, not a web or email address.";
-  if (UNSAFE.test(text)) return "Remove the < or > or any hidden characters.";
-  return undefined;
-}
-
-/** Saved text, or the default if it's missing or something the footer can't show. Never blank. */
-export function referLinkTextOrDefault(value: unknown) {
-  const text = normalizeReferLinkText(typeof value === "string" ? value : "");
-  return text && !referLinkTextError(text) ? text : REFER_LINK.defaultText;
-}
-
-/** The words a fixed link shows: the refer link's own, the others' fixed ones. */
-export function linkLabel(node: FooterDoc): string {
-  const kind = node.attrs?.kind as FooterLinkKind;
-  if (kind === "refer") return referLinkTextOrDefault(node.attrs?.text);
-  return FOOTER_LINKS[kind] ?? "";
-}
-
 /** Most footers are a few lines; this stops a pasted document, not a long address. */
 export const FOOTER_MAX_CHARS = 1000;
 
 const text = (t: string): FooterDoc => ({ type: "text", text: t });
 const link = (kind: FooterLinkKind): FooterDoc => ({ type: "footerLink", attrs: { kind } });
-const referLink = (words: string): FooterDoc => ({ type: "footerLink", attrs: { kind: "refer", text: words } });
+
+// ---------- the refer link's words (from #95) ----------
+
+/** The refer link's words: up to this many characters. The database checks the same (set_email_footer). */
+export const REFER_LINK_MAX = 40;
+
+/** The refer link's words on demo data: SDC's own words for it (27 Nov meeting). */
+export const REFER_LINK_DEMO_TEXT = "Invite a friend";
+
+/** Line breaks, tabs and runs of spaces become one space; then trimmed. What gets stored. */
+export const normalizeReferText = (value: string) => value.replace(/\s+/g, " ").trim();
+
+// Control and invisible formatting characters (soft hyphen, zero-width, bidi overrides, BOM), and < >.
+const UNSAFE = /[<>\p{Cc}\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u;
+// Text that reads as an address: spam filters flag a link whose text doesn't match where it goes.
+const LOOKS_LIKE_ADDRESS = /@|:\/\/|www\./i;
+
+/** The error to show for the refer link's words, or undefined if they can be saved. Expects normalized text. */
+export function referTextError(text: string): string | undefined {
+  if (!text) return "Enter the link text. The link stays in every email, so it needs words.";
+  // Counted in characters as the database counts them, so an emoji is one.
+  if ([...text].length > REFER_LINK_MAX) return `Use ${REFER_LINK_MAX} characters or fewer.`;
+  if (LOOKS_LIKE_ADDRESS.test(text)) return "Use words, not a web or email address.";
+  if (UNSAFE.test(text)) return "Remove the < or > or any hidden characters.";
+  return undefined;
+}
+
+/** What a fixed link says. The refer link uses its saved words, or the default if they're missing or unusable. */
+export function linkLabel(node: FooterDoc): string {
+  const kind = node.attrs?.kind as FooterLinkKind;
+  if (kind === "refer") {
+    const saved = normalizeReferText(typeof node.attrs?.label === "string" ? node.attrs.label : "");
+    return saved && !referTextError(saved) ? saved : FOOTER_LINKS.refer;
+  }
+  return FOOTER_LINKS[kind] ?? "";
+}
+
+/** The refer link's words in a footer (its label, or the default). */
+export function referText(doc: FooterDoc): string {
+  let found: FooterDoc | null = null;
+  const walk = (n: FooterDoc) => {
+    if (!found && n.type === "footerLink" && n.attrs?.kind === "refer") found = n;
+    n.content?.forEach(walk);
+  };
+  walk(doc);
+  return found ? linkLabel(found) : FOOTER_LINKS.refer;
+}
+
+/** The footer with the refer link's words set. */
+export function withReferText(doc: FooterDoc, label: string): FooterDoc {
+  const walk = (n: FooterDoc): FooterDoc =>
+    n.type === "footerLink" && n.attrs?.kind === "refer"
+      ? { ...n, attrs: { ...n.attrs, label: normalizeReferText(label) } }
+      : n.content
+        ? { ...n, content: n.content.map(walk) }
+        : n;
+  return walk(doc);
+}
 
 /**
- * The footer before anyone edits it: the one Automatic emails shows today. The refer link carries the demo's words
- * on demo data; on real data getEmailFooter replaces them with the saved ones.
+ * A footer saved before the refer link existed gets it, right after Unsubscribe (" · Refer a friend"), so every
+ * email has it without anyone re-saving. Anything else is returned as is.
+ */
+export function withReferLink(doc: FooterDoc): FooterDoc {
+  if (countLinks(doc).refer > 0) return doc;
+  let added = false;
+  const walk = (n: FooterDoc): FooterDoc => {
+    if (added || !n.content) return n;
+    const i = n.content.findIndex((c) => c.type === "footerLink" && c.attrs?.kind === "unsubscribe");
+    if (i >= 0) {
+      added = true;
+      return { ...n, content: [...n.content.slice(0, i + 1), text(" · "), link("refer"), ...n.content.slice(i + 1)] };
+    }
+    return { ...n, content: n.content.map(walk) };
+  };
+  const next = walk(doc);
+  // No unsubscribe link to sit beside (not a saveable footer): its own line at the end.
+  return added ? next : { ...doc, content: [...(doc.content ?? []), { type: "paragraph", content: [link("refer")] }] };
+}
+
+/**
+ * The footer before anyone edits it: the one Automatic emails shows today. On demo data the refer link carries the
+ * demo's words; on real data it has none, so it says "Refer a friend" until an admin changes it.
  */
 export function defaultFooterDoc(): FooterDoc {
   return {
@@ -97,70 +129,13 @@ export function defaultFooterDoc(): FooterDoc {
           text("You're getting this because you're an SDC member. "),
           link("unsubscribe"),
           text(" · "),
-          link("cancel"),
+          DEMO_DATA ? { type: "footerLink", attrs: { kind: "refer", label: REFER_LINK_DEMO_TEXT } } : link("refer"),
           text(" · "),
-          referLink(DEMO_DATA ? REFER_LINK.demoText : REFER_LINK.defaultText),
+          link("cancel"),
         ],
       },
     ],
   };
-}
-
-/** The refer link node's words as they are (not checked), or undefined when the footer has no refer link. */
-function rawReferText(doc: FooterDoc): unknown {
-  let found: unknown;
-  const walk = (n: FooterDoc) => {
-    if (n.type === "footerLink" && n.attrs?.kind === "refer") found = n.attrs?.text;
-    n.content?.forEach(walk);
-  };
-  walk(doc);
-  return found;
-}
-
-/** The refer link's words in a footer, as the database would store them. Blank when it has none. */
-export function referTextOf(doc: FooterDoc): string {
-  const raw = rawReferText(doc);
-  return normalizeReferLinkText(typeof raw === "string" ? raw : "");
-}
-
-/**
- * The footer with its refer link, showing these words. A footer saved before the refer link existed has none: it's
- * added after the last fixed link (" · Refer a friend"), so every footer has it, as the editor and the sender expect.
- */
-export function withReferLink(doc: FooterDoc, words: string): FooterDoc {
-  const copy = JSON.parse(JSON.stringify(doc)) as FooterDoc;
-  let has = false;
-  const walk = (n: FooterDoc) => {
-    if (n.type === "footerLink" && n.attrs?.kind === "refer") {
-      n.attrs = { ...n.attrs, text: words };
-      has = true;
-    }
-    n.content?.forEach(walk);
-  };
-  walk(copy);
-  if (has) return copy;
-  const paragraphs = copy.content ?? (copy.content = []);
-  const isFixed = (n: FooterDoc) => n.type === "footerLink";
-  const at = paragraphs.findLastIndex((p) => (p.content ?? []).some(isFixed));
-  if (at < 0) {
-    paragraphs.push({ type: "paragraph", content: [referLink(words)] });
-    return copy;
-  }
-  const line = [...(paragraphs[at].content ?? [])];
-  line.splice(line.findLastIndex(isFixed) + 1, 0, text(" · "), referLink(words));
-  paragraphs[at] = { ...paragraphs[at], content: line };
-  return copy;
-}
-
-/** The footer as set_email_footer stores it: the refer link's words live in email_settings, not in the footer. */
-export function withoutReferText(doc: FooterDoc): FooterDoc {
-  const strip = (n: FooterDoc): FooterDoc => {
-    const out: FooterDoc = { ...n };
-    if (n.type === "footerLink" && n.attrs?.kind === "refer") out.attrs = { kind: "refer" };
-    if (n.content) out.content = n.content.map(strip);
-    return out;
-  };
-  return strip(doc);
 }
 
 /** How many of each fixed link a document has. */
@@ -190,11 +165,12 @@ export function footerWords(doc: FooterDoc): string {
 export function footerProblem(doc: FooterDoc): string | null {
   if (doc?.type !== "doc" || !Array.isArray(doc.content)) return "The footer couldn’t be read. Reload the page and try again.";
   const counts = countLinks(doc);
-  if (counts.unsubscribe !== 1 || counts.cancel !== 1 || counts.refer !== 1) return "The footer needs its unsubscribe, cancel and refer links. Reload the page to get them back.";
+  if (counts.unsubscribe !== 1 || counts.cancel !== 1 || counts.refer !== 1)
+    return "The footer needs its unsubscribe, refer and cancel links. Reload the page to get them back.";
+  const refer = referTextError(normalizeReferText(referText(doc)));
+  if (refer) return refer;
   if (!footerWords(doc)) return "Write the footer members see at the end of every email.";
   if (footerWords(doc).length > FOOTER_MAX_CHARS) return `Keep the footer under ${FOOTER_MAX_CHARS} characters.`;
-  const referError = referLinkTextError(referTextOf(doc));
-  if (referError) return `Refer link: ${referError}`;
   return null;
 }
 
@@ -209,8 +185,8 @@ const escape = (s: string) =>
 
 /**
  * The fixed links that go out today, each with the page it opens. Cancel membership has no page yet, so the
- * sender leaves it out (and so do the previews, so they show what members get). The refer link goes to current
- * members; an email to someone whose membership ended leaves it out (render.ts).
+ * sender leaves it out (and so do the previews, so they show what members get). The refer link goes to members
+ * only (`email_deliveries.can_refer`).
  */
 export const SENT_LINKS: FooterLinkKind[] = ["unsubscribe", "refer"];
 

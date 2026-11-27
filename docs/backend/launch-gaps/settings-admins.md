@@ -8,12 +8,7 @@ Screens: `src/app/admin/settings/`, `src/app/admin/admins/`. With `NEXT_PUBLIC_D
 - Your name: one field. Loaded by `getAccount()` (`people.first_name`, `last_name`). Saved by `updateName` (RPC `update_own_name`), split on the first space (`splitName`).
 - Your email: read-only, from `requireAdmin()`.
 - Email footer: `getEmailFooter()` (`email_footer.doc`), saved by `saveEmailFooter` (RPC `set_email_footer`). Same editor as before.
-- Refer link (PR #95, ported onto this footer): a third fixed link next to Unsubscribe and Cancel membership. It can be moved, not removed; clicking it opens a popover to change its words ("Refer link text", up to 40 characters, no addresses or `<` `>`), and Save saves them with the footer. Its words live in `email_settings.refer_link_text`, not in the footer document: `getEmailFooter()` reads them (a failed read shows "Refer a friend" instead of failing the page) and puts them on the footer's refer node; `saveEmailFooter` reads the saved words again, then calls `set_refer_link_text` only when the words changed, then `set_email_footer` without them. A footer saved before this has no refer node: `withReferLink` (`features/email-footer/doc.ts`) adds it after the last fixed link. Demo: the link reads "Invite a friend". Needs `20261127000000_refer_link_text.sql` (see the migrations list in [README.md](./README.md)). What fails when:
-  - The words can be read and are unchanged: `set_refer_link_text` isn't called; only the footer is saved.
-  - The words can be read and changed: `set_refer_link_text` runs first. If it fails, nothing is saved and the toast says "We couldn’t save the footer. Try again." (or, if the database refuses the words, "The refer link’s text can’t be used in emails. Try other words.").
-  - The words can't be read (migration not applied, a blip) and are still "Refer a friend", the default the editor showed: `set_refer_link_text` isn't called; the footer saves as usual.
-  - The words can't be read and the admin changed them: `set_refer_link_text` is still called. Without the migration it fails, so nothing is saved and the toast says "We couldn’t save the footer. Try again."
-  - `set_email_footer` fails: "We couldn’t save the footer. Try again." If the words were saved just before, they stay saved.
+- Refer link (Carolyn's #99, from #95): a third fixed link, right after Unsubscribe. It can be moved, not removed. Its words are on the link in the footer document (`attrs.label`; none means "Refer a friend"). Clicking its tag opens a popover (`ReferLinkEditor.tsx`, "Refer link text", up to 40 characters, no addresses or `<` `>`); **Save for all emails** saves just the words straight away (`saveEmailFooter` on the saved footer with the new words), and other unsaved footer edits stay a draft. The page's Save always sends the current words with the footer. A footer saved before this has no refer link: `withReferLink` (`features/email-footer/doc.ts`) adds it after Unsubscribe when it's read. Demo: the link reads "Invite a friend" and saving only updates the page. Needs `20261127000100_footer_refer_link.sql` (see the migrations list in [README.md](./README.md)); until it's applied, the old `set_email_footer` refuses any footer with a refer link, so the footer can't be saved ("We couldn’t save the footer. Try again.").
 - Theme: local, unchanged.
 - Delete account: `deleteAccount` (RPC `remove_admin` on yourself). It signs you out and goes to /goodbye. A failure shows a toast. `onlyAdmin` comes from `getAccount()` and keeps the disabled button with its reason.
 - Save saves each changed part on its own. A part that fails stays in the draft with an error toast; nothing shows as saved that wasn't.
@@ -29,7 +24,7 @@ Screens: `src/app/admin/settings/`, `src/app/admin/admins/`. With `NEXT_PUBLIC_D
 
 All in `settings/SettingsPage.tsx` behind `DEMO_DATA`.
 - **Email alerts** (13 rows in 3 sections, `settings/data.ts` `ALERTS`). Needs `alert_recipients(type notification_type, person_id uuid)` plus read/write RPCs, e.g. `get_alert_recipients() -> {type, person_id}[]` and `set_alert_recipients(p_type, p_person_ids uuid[])` (admin only; people must be admins), and the daily digest send (`docs/backend/notifications.md`, "Email alerts").
-- **Reply-to address.** Needs a settings row (e.g. `email_settings.reply_to text`), `get`/`set` RPC with email validation, and the email sender reading it as Reply-To.
+- **Reply-to address.** Needs a one-row settings table with a `reply_to text` column, `get`/`set` RPC with email validation, and the email sender reading it as Reply-To.
 - **Community Photos** (`src/features/account/CommunityPhotos.tsx`, demo `communityPhoto.ts`). Needs a storage bucket, an upload, and `community_photo(url, alt)` get/set; see `docs/backend/settings.md`.
 - **Support email row.** The address is a placeholder (`bsf-support@example.com`). Needs the real address (config or setting).
 
@@ -44,10 +39,10 @@ All in `settings/SettingsPage.tsx` behind `DEMO_DATA`.
 
 ## Migrations this section needs
 
-`20261127000000_refer_link_text.sql` for the refer link's words. Otherwise existing: `update_own_name`, `set_email_footer`, `add_admin`, `remove_admin`.
+`20261127000100_footer_refer_link.sql` for the refer link. Otherwise existing: `update_own_name`, `set_email_footer`, `add_admin`, `remove_admin`.
 
 ## Copy to confirm
 
 - Failure toasts (reused from the old backend actions): "We couldn’t save your name. Try again.", "We couldn’t save the footer. Try again.", "We couldn’t remove this admin. Try again.", "We couldn’t delete your account. Try again.", "We couldn’t add this admin. Try again."
 - Leave disabled reason reuses Settings' wording.
-- Refer link popover: label "Refer link text", hint "You can change the words, not remove the link.", buttons Cancel and "Change words". Errors from PR #95: "Enter the link text. The link stays in every email, so it needs words.", "Use 40 characters or fewer.", "Use words, not a web or email address.", "Remove the < or > or any hidden characters." The footer's own error prefixes it with "Refer link: ". A database refusal: "The refer link’s text can’t be used in emails. Try other words."
+- Refer link popover (#99): label "Refer link text" (no hint), buttons Cancel and "Save for all emails", then the toast "Every member email now says “<words>” in the footer." Errors: "Enter the link text. The link stays in every email, so it needs words.", "Use 40 characters or fewer.", "Use words, not a web or email address.", "Remove the < or > or any hidden characters." A failed save: "We couldn’t save the footer. Try again."

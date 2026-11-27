@@ -261,7 +261,7 @@ Walkthrough with Suhanya, Sarah and Meagan, followed by Suhanya clicking around 
 - **What was said.** Suhanya: will "invite a friend" sit in the footer next to unsubscribe and cancel? Gaurav: yes.
 - **What it changes.** The footer needs the refer link.
   - Today `SENT_LINKS` sends only `unsubscribe` (`src/features/email-footer/doc.ts`).
-  - The refer link is in open PR #95 (an editable link text, migration `20261127000000_refer_link_text`). It conflicts with Carolyn's #97 and was left out of `gaurav/admin-launch`.
+  - The refer link is in open PR #95 (an editable link text). It conflicts with Carolyn's #97 and was left out of `gaurav/admin-launch`. Since then Carolyn's #99 folded it into the one footer (`20261127000100_footer_refer_link`), and that is what `gaurav/admin-launch` uses.
   - Cancel membership is also not sent yet, because there's no page for it.
 - **Owner.** PM (merge #95 onto #97), backend (the migration, sending cancel once the page exists).
 - **Priority.** Before handoff. Suhanya expects all three links.

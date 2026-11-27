@@ -27,7 +27,7 @@ import { DateRulePicker, formatDateRule, monthOf, type DateRule } from "@/compon
 import { Tooltip } from "@/components/ui/Tooltip";
 import { EmailEditor as MessageEditor } from "@/app/design/email-editor";
 import { EmailEditor as ProductMessageEditor } from "@/features/email-editor";
-import { REFER_LINK } from "@/features/email-footer/doc";
+import { REFER_LINK_DEMO_TEXT } from "@/features/email-footer/doc";
 import { DEMO_DATA } from "@/lib/demoData";
 import { sortTags } from "@/lib/sortTags";
 import type { Recipient } from "@/features/automatic-emails/model";
@@ -74,8 +74,8 @@ export const EMAIL_FOOTER = {
   organization: "Social Development Centre Waterloo Region",
   address: "Mailing address to come",
   contact: "suhanya@waterlooregion.org",
-  /** The refer link's demo words (REFER_LINK.demoText). Settings' footer editor changes them on real data. */
-  referLink: REFER_LINK.demoText,
+  /** The refer link's demo words. On real data they come from the footer saved in Settings. */
+  referLink: REFER_LINK_DEMO_TEXT,
 };
 import { MemberRows, Notice, Page, PageTitle, SectionTitle } from "./parts";
 
