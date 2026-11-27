@@ -65,6 +65,12 @@ export function InputDemo() {
       <Field label="Email" error="Enter a valid email address">
         {(props) => <Input {...props} type="email" defaultValue="not-an-email" />}
       </Field>
+      <Field label="Option, quiet" hint="No box at rest. Hover for a line, click to edit.">
+        {(props) => <Input {...props} appearance="quiet" defaultValue="Yes, count me in" />}
+      </Field>
+      <Field label="Option, quiet and invalid" error="Enter an option">
+        {(props) => <Input {...props} appearance="quiet" defaultValue="" />}
+      </Field>
     </Section>
   );
 }

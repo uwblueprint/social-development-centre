@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { renderDelivery, type Delivery, type Fallbacks } from "@/features/automatic-emails/render";
+import { missingSurveyLink, renderDelivery, type Delivery, type Fallbacks } from "@/features/automatic-emails/render";
 import { createSender } from "@/features/automatic-emails/sender";
 import type { FooterDoc } from "@/features/email-footer/doc";
 import { createSecretClient } from "@/lib/supabase/secret";
@@ -40,6 +40,11 @@ export async function GET(request: NextRequest) {
     return Response.json({ error: "Couldn't prepare sends" }, { status: 500 });
   }
 
+  // Each send with the Community survey link gets its person's invite before the emails are read. If
+  // this fails, the sends that need a link wait for the next run (below); the others still go.
+  const invited = await supabase.rpc("create_survey_invites");
+  if (invited.error) console.error("[automatic-emails] create_survey_invites failed:", invited.error.message);
+
   const deliveries = await supabase.rpc("email_deliveries");
   if (deliveries.error) {
     console.error("[automatic-emails] email_deliveries failed:", deliveries.error.message);
@@ -65,9 +70,16 @@ export async function GET(request: NextRequest) {
   const started = Date.now();
   let sent = 0;
   let failed = 0;
+  let held = 0;
   // One at a time: Gmail throttles bursts, and SDC sends a few hundred a day at most.
   for (const delivery of deliveries.data as unknown as Delivery[]) {
     if (Date.now() - started > TIME_BUDGET_MS) break;
+    // Never send the survey email without its link: it stays ready and goes in the next run.
+    if (missingSurveyLink(delivery)) {
+      console.error("[automatic-emails] held a send with no survey link:", delivery.send_id);
+      held++;
+      continue;
+    }
     const result = await sender.send(renderDelivery(delivery, request.nextUrl.origin, fallbacks, footer));
     const recorded = await supabase.rpc("record_send_result", {
       p_send_id: delivery.send_id,
@@ -96,7 +108,7 @@ export async function GET(request: NextRequest) {
   const notified = await supabase.rpc("refresh_outbox_notifications");
   if (notified.error) console.error("[automatic-emails] refresh_outbox_notifications failed:", notified.error.message);
 
-  return Response.json({ ready: prepared.data, sent, failed, left: deliveries.data.length - sent - failed });
+  return Response.json({ ready: prepared.data, sent, failed, held, left: deliveries.data.length - sent - failed });
 }
 
 function torontoHour() {

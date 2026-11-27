@@ -20,7 +20,6 @@ import { keyframes, styled } from "next-yak";
 import {
   Banknote,
   CalendarCheck,
-  Check,
   ChevronDown,
   CircleCheck,
   Clock,
@@ -48,7 +47,7 @@ import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/compo
 import { SearchField } from "@/components/ui/SearchField";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { intakeCopy } from "@/features/intake/copy";
+import { PersonSurveyResponses } from "@/features/community-survey/components/ResponseView";
 import { Textarea } from "@/components/ui/Textarea";
 import {
   formatDate,
@@ -663,163 +662,11 @@ const SkeletonText = styled.div`
   gap: var(--space-1);
 `;
 
-/* Blocks stacked at the section's inside spacing: "Answered <date>" over the intake answers. */
+/* Blocks stacked at the section's inside spacing: "Answered <date>" over the answers. */
 const Stack = styled.div`
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-`;
-
-/**
- * The intake answers in the form's own shape: each question as it was asked, then the answer the way it was given
- * (topics ranked 1, 2, 3; ways to connect as ticks; one choice; their own words). A skipped question says so.
- */
-function IntakeAnswers({ intake }: { intake: NonNullable<Member["intake"]> }) {
-  const q = intakeCopy;
-  const skipped = <Muted>Skipped</Muted>;
-  return (
-    <Stack>
-      <Muted>Answered {formatDate(intake.answeredAt)}</Muted>
-      <QuestionList>
-        <li>
-          <Question>{q.topics.heading}</Question>
-          {intake.interests?.length ? (
-            <RankList>
-              {intake.interests.map((t, i) => (
-                <li key={t}>
-                  <Rank aria-hidden="true">{i + 1}</Rank>
-                  <span>{t}</span>
-                </li>
-              ))}
-            </RankList>
-          ) : (
-            skipped
-          )}
-        </li>
-        <li>
-          {/* The form's "(Select all that apply.)" is an instruction for them, not part of the question. */}
-          <Question>{q.ways.heading.replace(/\s*\(.*\)\s*$/, "")}</Question>
-          {intake.ways?.length ? (
-            <TickList>
-              {intake.ways.map((w) => (
-                <li key={w}>
-                  <Icon icon={Check} />
-                  <span>{w}</span>
-                </li>
-              ))}
-            </TickList>
-          ) : (
-            skipped
-          )}
-        </li>
-        <li>
-          <Question>{q.location.heading}</Question>
-          {intake.location ? <AnswerText>{intake.location}</AnswerText> : skipped}
-        </li>
-        <li>
-          <Question>{q.time.heading}</Question>
-          {intake.time ? <AnswerText>{intake.time}</AnswerText> : skipped}
-        </li>
-        <li>
-          <Question>{q.hopes.heading}</Question>
-          {intake.hopes ? <OwnWords>{intake.hopes}</OwnWords> : skipped}
-        </li>
-      </QuestionList>
-    </Stack>
-  );
-}
-
-/* One block per question, split by hairlines with --space-4 either side so each question and its answer read as a pair. */
-const QuestionList = styled.ol`
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  & > li {
-    padding: var(--space-4) 0;
-    border-top: 1px solid var(--color-border);
-  }
-  & > li:last-child {
-    padding-bottom: 0;
-  }
-`;
-
-/* The question as asked: medium weight and muted, a clear label --space-2 above its answer, which reads in body colour. */
-const Question = styled.p`
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-body);
-  color: var(--color-text-muted);
-`;
-
-const AnswerText = styled.p`
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: var(--leading-body);
-`;
-
-/* Ranked topics: their order, as they dragged them. */
-const RankList = styled.ol`
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--text-sm);
-  line-height: var(--leading-body);
-
-  & > li {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-2);
-  }
-`;
-
-/* The rank as a plain muted number in a --space-4 column (the same column as the ticks), so every row is one text line. */
-const Rank = styled.span`
-  flex: none;
-  width: var(--space-4);
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
-`;
-
-/* "Select all that apply": what they ticked. */
-const TickList = styled.ul`
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--text-sm);
-  line-height: var(--leading-body);
-
-  & > li {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-2);
-  }
-  /* The tick is one line tall, so it centres on the first line of a wrapping answer. */
-  & > li > svg {
-    flex: none;
-    width: var(--space-4);
-    height: 1lh;
-    color: var(--color-text-muted);
-  }
-`;
-
-/* Their own words, set off like a quote. */
-const OwnWords = styled.blockquote`
-  margin: 0;
-  padding-left: var(--space-3);
-  border-left: 1px solid var(--color-border-strong);
-  font-size: var(--text-sm);
-  line-height: var(--leading-body);
-  white-space: pre-wrap;
 `;
 
 /* ---------- small pieces ---------- */
@@ -1001,7 +848,7 @@ export function MemberSheet({
     data: [
       { id: "activity-failed", label: "Couldn't load activity", description: "Activity can't load; the rest of the panel works." },
       { id: "notes-failed", label: "Couldn't load the note", description: "The note can't load; the rest of the panel works." },
-      { id: "intake-failed", label: "Couldn't load intake answers", description: "The intake answers can't load; the rest works." },
+      { id: "survey-failed", label: "Couldn't load survey answers", description: "The survey answers can't load; the rest works." },
       { id: "email-body-failed", label: "Couldn't load an email", description: "Opening an email in the timeline fails; offer Try again in place" },
       { id: "slow-activity", label: "Slow activity", description: "Switching activity tabs takes about a second; the rows dim and the tab shows a spinner." },
     ],
@@ -1071,7 +918,7 @@ export interface PanelDetail {
   onRetry: () => void;
 }
 
-type SheetLab = StateLab<"activity-failed" | "notes-failed" | "intake-failed" | "email-body-failed" | "slow-activity">;
+type SheetLab = StateLab<"activity-failed" | "notes-failed" | "survey-failed" | "email-body-failed" | "slow-activity">;
 type Load = ReturnType<typeof useLabLoad>;
 
 const LONG_WORD = "Wolfeschlegelsteinhausenbergerdorff";
@@ -1088,13 +935,10 @@ function labMember(m: Member, longText: boolean, partial: boolean, sectionEmpty:
       email: `${LONG_WORD.toLowerCase()}.${LONG_WORD.toLowerCase()}@a-very-long-organisation-name-for-community-development.example.org`,
       tags: [...v.tags, `${LONG_WORD}-${LONG_WORD}-${LONG_WORD}`],
       note: { text: `${long}. `.repeat(8), updatedAt: v.note?.updatedAt ?? v.activity[0]?.at ?? "", by: LONG_WORD },
-      intake: {
-        ...v.intake,
-        answeredAt: v.intake?.answeredAt ?? v.activity[0]?.at ?? "",
-        hopes: `${long} `.repeat(6),
-        location: long,
-        interests: [long, ...(v.intake?.interests ?? [])],
-      },
+      survey: v.survey?.map((r) => ({
+        ...r,
+        answers: r.answers.map((a) => (a.value?.kind === "text" ? { ...a, value: { ...a.value, text: `${long} `.repeat(6) } } : a)),
+      })),
       activity: v.activity.map((a, i) => (i === 0 ? { ...a, title: `${long} ${long}`, detail: long } : a)),
     };
   }
@@ -1105,10 +949,9 @@ function labMember(m: Member, longText: boolean, partial: boolean, sectionEmpty:
       lastName: "",
       email: "",
       note: v.note ? { ...v.note, by: "" } : v.note,
-      intake: v.intake ? { answeredAt: v.intake.answeredAt, location: v.intake.location ?? "Waterloo" } : v.intake,
     };
   }
-  if (sectionEmpty) v = { ...v, note: undefined, intake: undefined };
+  if (sectionEmpty) v = { ...v, note: undefined, survey: undefined };
   return v;
 }
 
@@ -1136,7 +979,7 @@ function MemberPanel({
   const failed = lab.loadFailed && !loading;
   const noteFailed = lab.is("notes-failed");
   const activityFailed = lab.sectionFailed || lab.is("activity-failed");
-  const intakeFailed = lab.is("intake-failed");
+  const surveyFailed = lab.is("survey-failed");
   const name = fullName(m) || "No name";
   // Slow loading: the header comes from list data, so it is instant. The sections are fetched, on first open
   // and again for each member stepped to (this panel is keyed by member, so the delay starts afresh).
@@ -1296,7 +1139,7 @@ function MemberPanel({
               onRecordPayment={actions.onRecordPayment}
               onEditPayment={actions.onEditPayment}
               failed={activityFailed}
-              intakeFailed={intakeFailed}
+              surveyFailed={surveyFailed}
               lab={lab}
               empty={lab.sectionEmpty}
               many={lab.manyItems}
@@ -1662,8 +1505,8 @@ function StatusAlert({ member: m }: { member: Member }) {
   return null;
 }
 
-type MemberTab = "activity" | "email" | "payments" | "intake";
-/** The tabs that show the timeline; switching between them is a fetch. Payments and Intake form are already loaded. */
+type MemberTab = "activity" | "email" | "payments" | "survey";
+/** The tabs that show the timeline; switching between them is a fetch. Payments and Community survey are already loaded. */
 type TimelineView = "activity" | "email";
 
 /* A tab switch is a fetch: long enough to see the rows dim and the tab spinner, short enough not to slow anyone down. */
@@ -1826,14 +1669,14 @@ const PaymentsHead = styled(SectionHead)`
 
 /**
  * Everything below the note, as one tab set: Activity (emails, member actions and payments, newest first), Emails,
- * Payments (lifetime contribution, Record payment, the payments) and the Intake form answers.
+ * Payments (lifetime contribution, Record payment, the payments) and the Community survey answers.
  */
 function MemberTabs({
   member: m,
   onRecordPayment,
   onEditPayment,
   failed,
-  intakeFailed,
+  surveyFailed,
   lab,
   empty,
   many,
@@ -1846,14 +1689,14 @@ function MemberTabs({
   onEditPayment?: (payment: Payment) => void;
   /** The timeline (Activity and Emails) couldn't load. */
   failed: boolean;
-  intakeFailed: boolean;
+  surveyFailed: boolean;
   lab: SheetLab;
   empty: boolean;
   many: boolean;
   single: boolean;
 }) {
   const [tab, setTab] = React.useState<MemberTab>("activity");
-  /* The timeline tab last chosen: Activity or Emails. Payments and Intake form leave it as it was. */
+  /* The timeline tab last chosen: Activity or Emails. Payments and Community survey leave it as it was. */
   const [view, setView] = React.useState<TimelineView>("activity");
   const [q, setQ] = React.useState("");
   /* How many older years the person has revealed with "Show <year>", beyond the default. */
@@ -1864,7 +1707,7 @@ function MemberTabs({
 
   // Switching between Activity and Emails always fetches: a short load (TAB_LOAD_FOR), about a second with "Slow
   // activity", longer with Slow loading. The previous rows stay, dimmed, with a spinner in the tabs. Payments and
-  // Intake form are already loaded, so they switch at once. A search term only lags with Slow loading.
+  // Community survey are already loaded, so they switch at once. A search term only lags with Slow loading.
   const tabLoadFor = lab.slowLoading ? SLOW_SEARCH_FOR : lab.is("slow-activity") ? SLOW_ACTIVITY_FOR : TAB_LOAD_FOR;
   const viewLag = useLabDeferred(view, tabLoadFor);
   const needleLag = useLabDeferred(needle, SLOW_SEARCH_FOR);
@@ -1946,8 +1789,8 @@ function MemberTabs({
         <TabsTrigger value="activity">Activity ({counts.activity})</TabsTrigger>
         <TabsTrigger value="email">Emails ({counts.email})</TabsTrigger>
         <TabsTrigger value="payments">Payments ({m.payments.length})</TabsTrigger>
-        {/* Intake answers aren't linked to people in the database yet (launch-gaps/people.md). */}
-        {DEMO_DATA && <TabsTrigger value="intake">Intake form</TabsTrigger>}
+        {/* Survey answers on real data: launch-gaps/people.md (listPersonResponses exists; not loaded here yet). */}
+        {DEMO_DATA && <TabsTrigger value="survey">Community survey</TabsTrigger>}
       </DetailTabs>
       <TabPanel value="payments">
         <PaymentsHead>
@@ -1975,13 +1818,11 @@ function MemberTabs({
         )}
       </TabPanel>
       {DEMO_DATA && (
-      <TabPanel value="intake">
-        {intakeFailed ? (
-          <SectionFailed title="Couldn't load the intake answers">Everything else here still works</SectionFailed>
-        ) : m.intake ? (
-          <IntakeAnswers intake={m.intake} />
+      <TabPanel value="survey">
+        {surveyFailed ? (
+          <SectionFailed title="Couldn't load the survey answers">Everything else here still works</SectionFailed>
         ) : (
-          <Muted>They haven&apos;t filled in the intake form yet</Muted>
+          <PersonSurveyResponses responses={m.survey ?? []} />
         )}
       </TabPanel>
       )}

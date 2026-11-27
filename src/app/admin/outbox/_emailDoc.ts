@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/react";
 import { VARIABLES } from "@/app/design/email-editor/variables";
+import { VARIABLES as PRODUCT_VARIABLES } from "@/features/email-editor/variables";
 
 /*
  * The single place the Outbox converts email content. An email's subject and message are the Email Editor's own
@@ -78,7 +79,13 @@ export function fillDoc(doc: JSONContent, resolve: (variableId: string) => strin
   const content: JSONContent[] = [];
   for (const node of doc.content) {
     if (node.type === "personalizedText") {
-      const text = resolve(String(node.attrs?.id));
+      const id = String(node.attrs?.id);
+      // A link chip (the community survey link) is made per person when the email sends, so it stays a chip.
+      if (PRODUCT_VARIABLES.find((v) => v.id === id)?.kind === "link") {
+        content.push(node);
+        continue;
+      }
+      const text = resolve(id);
       if (text) content.push({ type: "text", text });
     } else content.push(fillDoc(node, resolve));
   }

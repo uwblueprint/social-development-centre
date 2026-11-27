@@ -37,6 +37,7 @@ No backend work. When there's no connection, what's on screen stays readable; su
 
 ## Feature requirements
 - [Intake form](./intake-form.md) (public, no sign-in)
+- [Community survey](./community-survey.md) (versions, personal links from automatic emails, answers, insights; intake submissions are version 1)
 - [Automatic emails](./automatic-emails.md) (storage, lifecycle, conditions, Outbox and the daily send)
 - [Search palette (Ctrl K)](./command-k.md) (the search route, row ids for highlighting, what's left)
 - [Outbox](./outbox.md) (design only: what the Outbox screen needs beyond the existing functions)

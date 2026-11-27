@@ -5,6 +5,8 @@
 
 import type { TagColor as KitTagColor } from "@/components/ui/Tag";
 import { DEMO_DATA } from "@/lib/demoData";
+import { demoSurveyForMember } from "@/features/community-survey/demo/responses";
+import type { ResponseDetail } from "@/features/community-survey/model";
 import {
   DEMO_EVENTS,
   INTAKE_TIMES,
@@ -101,6 +103,8 @@ export interface Member {
   address?: string;
   /** Intake form answers, worded as the form's choices. Every question is optional. */
   intake?: { interests?: string[]; ways?: string[]; location?: string; time?: string; hopes?: string; answeredAt: string };
+  /** Every community survey response: their intake form answers (version 1) and any since. The panel shows these; the filters read `intake`. */
+  survey?: ResponseDetail[];
   referredBy?: string;
   referrals: string[];
 }
@@ -429,7 +433,7 @@ function build(s: Spec): Member {
   if (s.mutedAt) add("status", "Unsubscribed from emails", s.mutedAt);
   for (const x of s.extra ?? []) add(x.kind, x.title, x.at, { detail: x.detail, body: x.body });
 
-  return {
+  const member: Member = {
     id: memberId,
     firstName: first,
     lastName: s.last,
@@ -447,6 +451,9 @@ function build(s: Spec): Member {
     intake: s.intake,
     referrals: [],
   };
+  const survey = demoSurveyForMember(member, s.intake);
+  if (survey.length) member.survey = survey;
+  return member;
 }
 
 const byNewest = <T extends { at: string }>(a: T, b: T) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0);

@@ -11,6 +11,7 @@ This is the backend handoff for the admin portal at `/admin`. Every screen is th
 | Signup links | [signup-links.md](./signup-links.md) | `/admin/signup-links` |
 | Admins and Settings | [settings-admins.md](./settings-admins.md) | `/admin/admins`, `/admin/settings` |
 | Notifications (the bell) | [notifications.md](./notifications.md) | every admin page |
+| Community survey | [../community-survey.md](../community-survey.md) | `/admin/community-survey`, public `/survey/<token>` |
 
 Product decisions from the 27 Nov client meeting (annual membership, no pause, cancels take effect immediately, and more) are in [../../product/client-meeting-2026-11-27-implications.md](../../product/client-meeting-2026-11-27-implications.md). Some of them change the backend too.
 
@@ -47,6 +48,7 @@ These are in `supabase/migrations`, in this order. They add tables, columns and 
 6. `20261123000100_referral_names.sql`
 7. `20261124000000_email_footer.sql`
 8. `20261124000000_payments.sql`: rename it first (see item 2 above)
+9. `20261126000000_community_survey.sql`: the Community survey and the personal survey links
 
 [../database-changes-to-apply.md](../database-changes-to-apply.md) has the older list and how to apply them. Afterwards run `notify pgrst, 'reload schema';`.
 

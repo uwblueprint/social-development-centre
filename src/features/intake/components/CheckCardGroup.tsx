@@ -72,7 +72,7 @@ export function CheckCardGroup({
   options,
   value,
   onChange,
-  otherValue,
+  otherValue = "",
   onOtherChange,
   otherLabel,
 }: {
@@ -85,10 +85,10 @@ export function CheckCardGroup({
   options: Choice[];
   value: string[];
   onChange: (next: string[]) => void;
-  otherValue: string;
-  onOtherChange: (text: string) => void;
-  /** Describes the "Other" text field, e.g. "Tell us which issue". */
-  otherLabel: string;
+  otherValue?: string;
+  onOtherChange?: (text: string) => void;
+  /** Describes the "Other" text field, e.g. "Tell us which issue". Without it there is no "Other" card (the community survey sets it per question). */
+  otherLabel?: string;
 }) {
   const toggle = (id: string, checked: boolean) => onChange(checked ? [...value, id] : value.filter((v) => v !== id));
 
@@ -104,15 +104,17 @@ export function CheckCardGroup({
           </Card>
         );
       })}
-      <OtherChoice
-        kind="checkbox"
-        name={name}
-        checked={value.includes(OTHER)}
-        onCheckedChange={(checked) => toggle(OTHER, checked)}
-        text={otherValue}
-        onTextChange={onOtherChange}
-        textLabel={otherLabel}
-      />
+      {otherLabel && (
+        <OtherChoice
+          kind="checkbox"
+          name={name}
+          checked={value.includes(OTHER)}
+          onCheckedChange={(checked) => toggle(OTHER, checked)}
+          text={otherValue}
+          onTextChange={(text) => onOtherChange?.(text)}
+          textLabel={otherLabel}
+        />
+      )}
     </Group>
   );
 }

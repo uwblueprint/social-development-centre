@@ -29,7 +29,7 @@ export function safeAdminPath(path: string | null | undefined): string | undefin
 const PUBLIC_ASSETS = ["/brand/", "/illustrations/"];
 
 /**
- * Every page needs a session except the sign-in pages, /auth, /goodbye, /refer, public assets, the intake form and the join steps,
+ * Every page needs a session except the sign-in pages, /auth, /goodbye, /refer, /survey, public assets, the intake form and the join steps,
  * which are deliberately open to anyone with the link (docs/decisions/intake-form.md).
  */
 export function signInPathFor(pathname: string): string | null {
@@ -43,6 +43,8 @@ export function signInPathFor(pathname: string): string | null {
   if (pathname === "/goodbye") return null;
   // A member's referral link from an email: the token in the URL is the proof (docs/backend/referrals.md).
   if (pathname.startsWith("/refer/")) return null;
+  // A Community survey link from an email: the invite token is the proof (docs/backend/community-survey.md).
+  if (pathname.startsWith("/survey/")) return null;
   if (pathname === "/join" || pathname.startsWith("/join/")) return null;
   if (PUBLIC_ASSETS.some((prefix) => pathname.startsWith(prefix))) return null;
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return portals.admin.signInPath;

@@ -109,9 +109,10 @@ export function TopicRanking({
   answers: IntakeAnswers;
   error?: string;
   hint: string;
-  otherLabel: string;
+  /** Without it there is no "Other" field (the community survey sets it per question). */
+  otherLabel?: string;
   onOrderChange: (orderedIds: string[]) => void;
-  onOtherChange: (value: string) => void;
+  onOtherChange?: (value: string) => void;
 }) {
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const orderedChoices = [...choices].sort((a, b) => {
@@ -194,7 +195,7 @@ export function TopicRanking({
         ))}
       </TopicList>
       {error && <p role="alert">{error}</p>}
-      {hasRanking && (
+      {hasRanking && otherLabel && (
         <OtherField>
           <Field label={otherLabel}>
             {(props) => (
@@ -204,7 +205,7 @@ export function TopicRanking({
                 value={answers.topicsOther}
                 maxLength={120}
                 autoComplete="off"
-                onChange={(event) => onOtherChange(event.target.value)}
+                onChange={(event) => onOtherChange?.(event.target.value)}
               />
             )}
           </Field>
