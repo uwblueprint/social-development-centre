@@ -21,7 +21,9 @@ import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/RadioGroup";
 import { Select } from "@/components/ui/Select";
+import type { TagColor } from "@/components/ui/Tag";
 import { Textarea } from "@/components/ui/Textarea";
+import { TagPicker } from "./TagPicker";
 import { TODAY, fullName, methodLabel, type Member, type PaymentMethod } from "./data";
 import { useStateLab } from "../_state-lab/useStateLab";
 import {
@@ -152,20 +154,19 @@ export interface PaymentDraft {
   date: string;
   method: PaymentMethod;
   note: string;
-  forId?: string;
+  /** A gifted membership, paid into the pot for free memberships. */
+  gift?: boolean;
 }
 
 export function PaymentDialog({
   open,
   onOpenChange,
   member,
-  people,
   initial,
   onSave,
   onDelete,
 }: DialogBase & {
   member: Member;
-  people: Member[];
   initial?: PaymentDraft;
   onSave: (draft: PaymentDraft) => void;
   onDelete?: () => void;
@@ -175,9 +176,8 @@ export function PaymentDialog({
   const [date, setDate] = React.useState(initial?.date ?? TODAY);
   const [method, setMethod] = React.useState<PaymentMethod>(initial?.method ?? "etransfer");
   const [note, setNote] = React.useState(initial?.note ?? "");
-  const [forWhom, setForWhom] = React.useState<"own" | "other">("own");
-  const [forId, setForId] = React.useState("");
-  const [errors, setErrors] = React.useState<{ amount?: string; date?: string; forId?: string }>({});
+  const [forWhom, setForWhom] = React.useState<"own" | "gift">("own");
+  const [errors, setErrors] = React.useState<{ amount?: string; date?: string }>({});
   const lab = useStateLab({ notApplicable: [...DIALOG_NOT_APPLICABLE, ...NO_ITEMS, ...(editing ? [] : NO_CONFLICT)] });
   const sub = useSubmit(
     lab,
@@ -192,7 +192,6 @@ export function PaymentDialog({
       : undefined,
   );
   useWhenOn(lab.longText, () => setNote(LONG_NOTE));
-  const others = people.filter((p) => p.id !== member.id).map((p) => ({ value: p.id, label: fullName(p) }));
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -204,11 +203,10 @@ export function PaymentDialog({
             const next: typeof errors = {};
             if (!(Number(amount) > 0)) next.amount = "Enter an amount, for example 25";
             if (!date || date > TODAY) next.date = "Choose today or an earlier date";
-            if (!editing && forWhom === "other" && !forId) next.forId = "Choose who this payment is for";
             if (!Object.keys(next).length && lab.validationError) next.amount = "We couldn't accept this amount. Check it and try again.";
             setErrors(next);
             if (Object.keys(next).length) return;
-            sub.run(() => onSave({ amount: Number(amount), date, method, note: note.trim(), forId: forWhom === "other" ? forId : undefined }));
+            sub.run(() => onSave({ amount: Number(amount), date, method, note: note.trim(), gift: forWhom === "gift" }));
           }}
         >
           <Lock disabled={sub.busy}>
@@ -231,16 +229,11 @@ export function PaymentDialog({
           {!editing && (
             <Stack>
               <Label id="pays-for">This pays for</Label>
-              <Radios value={forWhom} onValueChange={(v) => setForWhom(v as "own" | "other")} aria-labelledby="pays-for">
+              <Radios value={forWhom} onValueChange={(v) => setForWhom(v as "own" | "gift")} aria-labelledby="pays-for">
                 <PlainRadio value="own" label="Their own membership" />
-                <PlainRadio value="other" label="Someone else's (gifted membership)" />
+                <PlainRadio value="gift" label="A gifted membership" />
               </Radios>
             </Stack>
-          )}
-          {!editing && forWhom === "other" && (
-            <Field label="Who it's for" error={errors.forId}>
-              {(props) => <Select {...props} options={others} value={forId} onValueChange={setForId} placeholder="Choose a person" />}
-            </Field>
           )}
           <Field label="Note">{(props) => <Input {...props} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
           </Lock>
@@ -335,6 +328,7 @@ export interface NewMemberDraft extends PersonDraft {
   method: PaymentMethod;
   joinedAt: string;
   joinEmails: boolean;
+  tags: string[];
 }
 
 export function AddMemberDialog({
@@ -342,17 +336,23 @@ export function AddMemberDialog({
   onOpenChange,
   emailTaken,
   onSave,
-  title = "Add person",
-  submit = "Add person",
-}: DialogBase & { emailTaken: (email: string) => boolean; onSave: (draft: NewMemberDraft) => void; title?: string; submit?: string }) {
-  const gift = title !== "Add person";
-  const [d, setD] = React.useState({ firstName: "", lastName: "", email: "", amount: gift ? "25" : "" });
+  tagOptions = [],
+  tagColors = {},
+}: DialogBase & {
+  emailTaken: (email: string) => boolean;
+  onSave: (draft: NewMemberDraft) => void;
+  /** Existing tags to pick from. A new name can be created too. */
+  tagOptions?: string[];
+  tagColors?: Record<string, TagColor | undefined>;
+}) {
+  const [d, setD] = React.useState({ firstName: "", lastName: "", email: "", amount: "" });
   const [method, setMethod] = React.useState<PaymentMethod>("etransfer");
   const [joinedAt, setJoinedAt] = React.useState(TODAY);
   const [joinEmails, setJoinEmails] = React.useState(true);
+  const [tags, setTags] = React.useState<string[]>([]);
   const [errors, setErrors] = React.useState<{ firstName?: string; email?: string; amount?: string }>({});
   const set = (k: keyof typeof d) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: e.target.value });
-  const paid = gift || d.amount.trim() !== "";
+  const paid = d.amount.trim() !== "";
   const lab = useStateLab({
     notApplicable: [...DIALOG_NOT_APPLICABLE, ...NO_ITEMS, ...NO_CONFLICT],
     actions: [{ id: "duplicate-email", label: "Email already in use", description: "The server says this person is already in the directory." }],
@@ -362,7 +362,7 @@ export function AddMemberDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogTitle>{title}</DialogTitle>
+        <DialogTitle>Add person</DialogTitle>
         <Form
           onSubmit={(e) => {
             e.preventDefault();
@@ -372,7 +372,7 @@ export function AddMemberDialog({
             if (!validEmail(d.email)) next.email = "Enter an email like name@example.com";
             else if (emailTaken(d.email) || lab.is("duplicate-email")) next.email = "This person is already added";
             else if (lab.validationError) next.email = "We couldn't accept this email. Check it and try again.";
-            if (paid && !(Number(d.amount) > 0)) next.amount = gift ? "Enter an amount, for example 25" : "Enter an amount, for example 25, or leave it blank";
+            if (paid && !(Number(d.amount) > 0)) next.amount = "Enter an amount, for example 25, or leave it blank";
             setErrors(next);
             if (Object.keys(next).length) return;
             sub.run(() =>
@@ -384,6 +384,7 @@ export function AddMemberDialog({
               method,
               joinedAt,
               joinEmails,
+              tags,
               }),
             );
           }}
@@ -394,23 +395,33 @@ export function AddMemberDialog({
             <Field label="Last name">{(props) => <Input {...props} value={d.lastName} onChange={set("lastName")} />}</Field>
           </Row>
           <Field label="Email" error={errors.email}>{(props) => <Input {...props} type="email" value={d.email} onChange={set("email")} />}</Field>
+          <Field label="Tags" hint="Optional">
+            {(props) => (
+              <TagPicker
+                {...props}
+                value={tags}
+                options={tagOptions}
+                colors={tagColors}
+                onValueChange={setTags}
+                createLabel={(q) => `Create “${q}”`}
+              />
+            )}
+          </Field>
           <Row>
-              <Field label={gift ? "Amount" : "First payment"} hint={gift ? undefined : "Optional"} error={errors.amount}>
+              <Field label="First payment" hint="Optional" error={errors.amount}>
                 {(props) => <Input {...props} inputMode="decimal" value={d.amount} onChange={set("amount")} />}
               </Field>
               <Field label="Paid by">
                 {(props) => <Select {...props} options={methodOptions} value={method} onValueChange={(v) => setMethod(v as PaymentMethod)} />}
               </Field>
           </Row>
-          {!gift && (
-            <Field label="Join date">
-              {(props) => <DatePicker {...props} value={joinedAt} max={TODAY} onValueChange={setJoinedAt} />}
-            </Field>
-          )}
+          <Field label="Join date">
+            {(props) => <DatePicker {...props} value={joinedAt} max={TODAY} onValueChange={setJoinedAt} />}
+          </Field>
           <Checkbox label="Send join emails" checked={joinEmails} onCheckedChange={(v) => setJoinEmails(v === true)} />
           </Lock>
           <SubmitNote submit={sub} />
-          <SubmitActions submit={submit} icon={Plus} state={sub} />
+          <SubmitActions submit="Add person" icon={Plus} state={sub} />
         </Form>
       </DialogContent>
     </Dialog>

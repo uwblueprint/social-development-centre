@@ -7,7 +7,7 @@ notes on it. Existing schema: `docs/backend/directory.md` (PR #40).
 Items marked **new** don't exist in the PR #40 schema yet.
 
 ## The list
-- Per person: first name, last name, email, tags, lifetime value (sum of their payments), subscribed (from
+- Per person: first name, last name, email, tags, lifetime contribution (sum of their payments), subscribed (from
   `can_email`), joined date, and **cancelled date (new)**. Memberships renew on their own, so there is no end date
   and no status: someone is a member until they cancel.
 - **Cancelled (new):** a member can cancel. Cancelled people leave the list (and the title count) by default but stay
@@ -16,9 +16,9 @@ Items marked **new** don't exist in the PR #40 schema yet.
 - Search across name, email and tag names.
 - Filters: tags, cancelled, subscription (everyone / subscribed only / unsubscribed only), joined date, plus the
   intake-form filters.
-- Sort by name, email, lifetime value, or any optional column (default: name).
+- Sort by name, email, lifetime contribution, or any optional column (default: name).
 - Optional columns: joined, location, referred by.
-- CSV export of the current list or the selected rows: first name, last name, email, tags, lifetime value, the
+- CSV export of the current list or the selected rows: first name, last name, email, tags, lifetime contribution, the
   optional columns shown, subscribed, cancelled date.
 
 ## Bulk actions
@@ -35,10 +35,11 @@ Items marked **new** don't exist in the PR #40 schema yet.
   column on `tags` (nullable, 1–5). The screen shows colours; choosing one isn't designed yet.
 - **Note (new):** one running note per member (client): text, last updated at, last updated by. Edited in place;
   saving it empty clears it.
-- **Payments (new):** amount, date, method (E-transfer / Cash or cheque / Online), optional note, and who it was
-  for when someone pays for another person's membership. Record, edit, delete. The section shows the lifetime
-  value (sum of the member's payments, gifts included), how many payments that was, and the total and recipients of
-  any gift memberships they paid for. Each payment appears in Activity.
+- **Payments (new):** amount, date, method (E-transfer / Cash or cheque / Online), optional note, and whether it
+  was for a gifted membership (`gift`, a flag with no recipient: gifts go into one pot that covers free memberships,
+  decided 25 Nov). Record, edit, delete. The section shows the lifetime contribution (sum of the member's payments,
+  gifts included), how many payments that was, and how much of it went to gifted memberships. Each payment appears in
+  Activity.
 - Activity, newest first, exact dates, filterable by Emails / Member activity, searchable (title, detail, email
   body), 12 at a time with "Show N more" (client, Oct 30: search, filter by type, load more):
   - emails from `email_sends` (title, date, who sent it when an admin did rather than automatically, body without
@@ -47,7 +48,7 @@ Items marked **new** don't exist in the PR #40 schema yet.
   - payments (from Payments above), editable from their row;
   - `tag_events` (Tagged / Removed tag);
   - referrals (`referrals`: "X joined from their invite");
-  - joined, with how they joined (signup source): "Joined via <source>", "Joined with a gift from <name>",
+  - joined, with how they joined (signup source): "Joined via <source>",
     "Added by an admin"; cancelled membership.
 - Intake form answers (interests, location, time they can give, what they hope for) and when they were answered.
 - Edit member: first name, last name, email (unique), address.

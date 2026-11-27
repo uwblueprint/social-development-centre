@@ -984,7 +984,7 @@ type OptionalColumn = "email" | "tags" | "value" | "joined" | "location" | "refe
 const optionalColumns: [OptionalColumn, string][] = [
   ["email", "Email"],
   ["tags", "Tags"],
-  ["value", "Lifetime value"],
+  ["value", "Lifetime contribution"],
   ["joined", "Joined"],
   ["location", "Location"],
   ["referred", "Referred by"],
@@ -1063,7 +1063,7 @@ function csvColumns(shown: Set<OptionalColumn>): { label: string; value: (m: Mem
     { label: "Last name", value: (m) => m.lastName },
     { label: "Email", value: (m) => m.email },
     ...(shown.has("tags") ? [{ label: "Tags", value: (m: Member) => tagsByRecency(m).join("; ") }] : []),
-    ...(shown.has("value") ? [{ label: "Lifetime value", value: (m: Member) => String(totalPaid(m)) }] : []),
+    ...(shown.has("value") ? [{ label: "Lifetime contribution", value: (m: Member) => String(totalPaid(m)) }] : []),
     ...(shown.has("joined") ? [{ label: "Joined", value: (m: Member) => m.joinedAt }] : []),
     ...(shown.has("location") ? [{ label: "Location", value: (m: Member) => m.intake?.location ?? "" }] : []),
     ...(shown.has("referred") ? [{ label: "Referred by", value: (m: Member) => m.referredBy ?? "" }] : []),
@@ -2474,7 +2474,12 @@ function Directory() {
           open
           onOpenChange={close}
           emailTaken={(e) => emailTaken(e)}
+          tagOptions={allTags}
+          tagColors={tagColors}
           onSave={(d) => {
+            d.tags.forEach((t) => {
+              if (!(t in tagColors)) setTagColors((c) => ({ ...c, [t]: undefined }));
+            });
             const m: Member = {
               id: newId("m"),
               firstName: d.firstName,
@@ -2482,7 +2487,7 @@ function Directory() {
               email: d.email,
               joinedAt: d.joinedAt,
               subscribed: true,
-              tags: [],
+              tags: d.tags,
               payments: d.amount ? [{ id: newId("p"), amount: d.amount, date: d.joinedAt, method: d.method }] : [],
               activity: [{ id: newId("a"), kind: "joined", title: joinedTitle("Added by an admin"), at: d.joinedAt }],
               howJoined: "Added by an admin",
@@ -2526,7 +2531,6 @@ function Directory() {
           open
           onOpenChange={close}
           member={open}
-          people={members}
           initial={dialog.payment ? { ...dialog.payment, note: dialog.payment.note ?? "" } : undefined}
           onDelete={() => dialog.payment && setDialog({ kind: "deletePayment", payment: dialog.payment })}
           onSave={(d) => {
@@ -2536,8 +2540,7 @@ function Directory() {
               update(open.id, (m) => ({ ...m, payments: m.payments.map((p) => (p.id === editing.id ? { ...p, amount: d.amount, date: d.date, method: d.method, note: d.note || undefined } : p)) }));
               undoable(`Updated ${nameOf(open)}'s payment`, snap, `Restored the ${cad(editing.amount)} payment`);
             } else {
-              const forName = d.forId ? fullName(members.find((x) => x.id === d.forId) ?? open) : undefined;
-              const payment: Payment = { id: newId("p"), amount: d.amount, date: d.date, method: d.method, note: d.note || undefined, giftFor: forName };
+              const payment: Payment = { id: newId("p"), amount: d.amount, date: d.date, method: d.method, note: d.note || undefined, gift: d.gift || undefined };
               update(open.id, (m) => ({ ...m, payments: [payment, ...m.payments] }));
               undoable(`Recorded ${cad(d.amount)}`, snap, `Removed the ${cad(d.amount)} payment`);
             }
@@ -2551,7 +2554,7 @@ function Directory() {
           open
           onOpenChange={close}
           title={`Delete the ${cad(dialog.payment.amount)} payment?`}
-          description={`${nameOf(open)}'s lifetime value goes down by ${cad(dialog.payment.amount)}`}
+          description={`${nameOf(open)}'s lifetime contribution goes down by ${cad(dialog.payment.amount)}`}
           confirm="Delete payment"
           onConfirm={() => {
             const snap = snapshotOf(members, [open.id]);
