@@ -89,7 +89,7 @@ export async function loadOutbox(): Promise<OutboxInitial> {
     allPages((from, to) =>
       supabase
         .from("email_sends")
-        .select("id, occurrence_id, person_id, automatic_email_id, sent_at, people(full_name, first_name, last_name, email)")
+        .select("id, occurrence_id, person_id, automatic_email_id, sent_at, people!person_id(full_name, first_name, last_name, email)")
         .eq("status", "sent")
         .gte("sent_at", dayStartIso(today))
         .order("id")
