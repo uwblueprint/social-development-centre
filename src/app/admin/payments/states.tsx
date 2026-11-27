@@ -21,7 +21,7 @@ import {
   useLabLoad,
   useStateLab,
 } from "@/app/design/_state-lab/useStateLab";
-import type { Payment, PaymentsData } from "./data";
+import { defaultPeriod, type Payment, type PaymentsData } from "./data";
 
 // ---------- the lab ----------
 
@@ -38,7 +38,7 @@ export const PAYMENTS_LAB = {
     { id: "transactions-failed", label: "Couldn't load transactions", description: "The paged payments query fails." },
     { id: "tiers-failed", label: "Couldn't load tiers", description: "The tiers query fails." },
     // What the data itself can be.
-    { id: "range-empty", label: "No payments in these months", description: "Other months have payments; this one has none." },
+    { id: "range-empty", label: "No payments in these months", description: "Earlier months have payments; the last 12 months (the default range) have none." },
     { id: "refunds", label: "Refunds and chargebacks", description: "payments.kind refund or reversal: negative rows. Totals drop, a day can go below zero." },
     { id: "fees-missing", label: "PayPal fees not in yet", description: "payments.fee_cents is null for some payments, so what SDC kept can't be worked out." },
     { id: "no-tiers", label: "No tiers yet", description: "The tiers table is empty, or every tier was deleted." },
@@ -121,7 +121,8 @@ export function labData(data: PaymentsData, lab: PaymentsLab["lab"]): PaymentsDa
   if (lab.empty) return { ...d, people: [], payments: [] };
   const month = d.today.slice(0, 7);
   if (lab.is("range-empty")) {
-    d = { ...d, payments: d.payments.filter((p) => p.paidAt.slice(0, 7) !== month) };
+    const { from } = defaultPeriod(d);
+    d = { ...d, payments: d.payments.filter((p) => p.paidAt.slice(0, 7) < from) };
   }
   if (lab.is("paypal-behind") || lab.is("paypal-not-set-up")) {
     const cutoff = cutoffOf(d.today);

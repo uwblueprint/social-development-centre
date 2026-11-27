@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/Input";
 import { SortableList } from "@/components/ui/SortableList";
 import { useToast } from "@/components/ui/Toast";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { feesMissing, formatCount, formatMoney, isPaying, noTierRaised, paymentsIn, tierRows, type Tier } from "./data";
+import { feesMissing, formatCount, formatMoney, isPaying, noTierRaised, paymentsIn, tierRows, unlinkedRaised, type Tier } from "./data";
 import { DisabledReason } from "@/components/ui/DisabledReason";
 import { addTierAction, archiveTierAction, reorderTiersAction, updateTierAction, type PaymentsActionCode } from "./actions";
 import { RowsLoading, SplitActions, useLoadedOnce, type PaymentsView, type Recorder } from "./parts";
@@ -170,7 +170,7 @@ const PriceRange = styled.span`
   }
 `;
 
-/* Money not matched to anyone yet, so the tiers add up to Raised on Overview. */
+/* Money in no tier, so the tiers add up to Raised on Overview: recorded without a tier, or not linked to a person. */
 const NoTier = styled.p`
   margin: var(--space-3) 0 0;
   font-size: var(--text-sm);
@@ -467,7 +467,9 @@ export function TiersTab({ view, record, pl, refreshing }: { view: PaymentsView;
   const noFee = `PayPal hasn't sent the fee for ${formatCount(missingFees)} ${missingFees === 1 ? "payment" : "payments"} yet`;
 
   const rows = tierRows(data, view.current);
-  const unmatched = noTierRaised(data, view.current);
+  const noTier = noTierRaised(data, view.current);
+  const unlinked = unlinkedRaised(data, view.current);
+  const shows = (n: number) => Number.isFinite(n) && n > 0;
   const offered = rows.filter((t) => !t.archived);
   const namesExcept = (id?: string) => offered.filter((t) => t.id !== id).map((t) => t.name);
 
@@ -739,7 +741,9 @@ export function TiersTab({ view, record, pl, refreshing }: { view: PaymentsView;
         </StaticCards>
       )}
 
-      {!live && Number.isFinite(unmatched) && unmatched > 0 && offered.length > 0 && <NoTier>{formatMoney(unmatched)} earned from payments not matched to anyone, so not in a tier</NoTier>}
+      {/* Two different cases, never one "unmatched" line (client meeting, 27 Nov). */}
+      {!live && offered.length > 0 && shows(noTier) && <NoTier>{formatMoney(noTier)} earned from payments recorded without a tier</NoTier>}
+      {!live && offered.length > 0 && shows(unlinked) && <NoTier>{formatMoney(unlinked)} earned from payments not linked to a person yet</NoTier>}
     </section>
   );
 }

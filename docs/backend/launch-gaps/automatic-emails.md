@@ -7,7 +7,8 @@
 - **List**: `listAutomaticEmails()` reads `automatic_emails` (all columns in `AUTOMATIC_EMAIL_COLUMNS`, including `description`, `send_to_unsubscribed`, `split_from_id`, `split_tag_id`).
 - **Tags** (pickers, chips, pills): `listTagOptions()` reads `tags` (`id, name, color`).
 - **Backup text**: `getFallbacks()` reads `email_fallbacks`. Changes call `setEmailFallback` (RPC `set_email_fallback`). If a change fails or the call throws, the old value comes back and a toast shows.
-- **Footer** (editor and preview): `getEmailFooter()` reads `email_footer`, drawn with `FooterContent`.
+- **Footer** (editor and preview): `getEmailFooter()` reads `email_footer`, drawn with `FooterContent`. It includes the refer link in its saved words (`email_settings.refer_link_text`; see [settings-admins.md](./settings-admins.md)). Demo: "Invite a friend".
+- **Refer link when sending**: the run route reads `email_settings.refer_link_text` (a failed read sends the default "Refer a friend" rather than holding the day's emails). `renderDelivery` links it to `/refer/<unsubscribe_token>` when `email_deliveries()` says `can_refer` (a current member); otherwise the link is left out of that email. HTML: `… Unsubscribe from emails · <words>`; plain text: `<words>: <url>`. Needs `20261127000000_refer_link_text.sql`; until it's applied, `can_refer` is missing and no email carries the link.
 - **New email**: nothing is written until the first change. Then `createAutomaticEmail` (RPC `create_automatic_email`) runs, and the address changes to the new id without a reload.
 - **Autosave**: `saveAutomaticEmail` (RPC `save_automatic_email`) sends the whole draft. Saves run one at a time; a save that throws (network blip, 5xx, deploy) counts as failed and never blocks later saves, Publish, Duplicate or Split. A failed save shows the design's "Not saved / Retry" state. Each email keeps its own save timer and status. However the editor closes (its Back button, the browser's Back, opening another email), a waiting save is sent at once; if it fails, the list goes back to the last saved version with a toast. "Leave without saving?" only asks when the last save failed, not while one is on its way. Duplicate and Split wait for the email's pending save first. Leaving the page altogether sends waiting saves at once (not keepalive: a tab close can still lose the last 0.7 seconds of typing).
 - **Delay limits**: a delay over the database's maximum (365 days, 52 weeks, 24 months, 5 years) is no longer clamped. It's left out of the save (the database would refuse the whole save) and blocks Publish with "shorten the delay to … or less" until it's shortened. Until then the saved email keeps its previous delay.
@@ -28,6 +29,14 @@
 - **Images and attachments** in the message. No storage or column exists. In production the editor runs with `files={false}`: no Image or Attach buttons, and dropped files are ignored. Needed: a storage bucket, `uploadImage(file) → url`, and `automatic_emails.attachments jsonb` (`[{ name, size, path }]`) handled by `save_automatic_email`. The "Publish without an attachment?" check is off for the same reason.
 - **Tags failed, emails loaded** (the design's "Couldn't load your tags" chips state). Tag names exist only in `tags`, so the pills can't be named without that list. In production a tags failure shows the whole-list error with Try again.
 
+- **Send by tier** (Who gets it: **Tier**, on any of these tiers; **Exclude tier**, on none of them; the list's tier pills and tier filter chips). Demo only: `validate_conditions` and `automatic_email_matches` know nothing about tiers, so a tier condition would save but never filter. On real data the editor hides the Tier and Exclude tier buttons and rows (`tiersOn` in `EmailEditor.tsx`), the list hides the tier chips (`tiersOn` in `EmailList.tsx`), and `toPatch` drops tier rows. To connect it:
+  1. Conditions JSON gains two optional arrays of tier ids, like the tag lists: `"tiers": [uuid…]` (on any of these) and `"not_tiers": [uuid…]` (on none of these). Missing means empty.
+  2. `validate_conditions(p jsonb)`: add `or jsonb_typeof(coalesce(p -> 'tiers', '[]'::jsonb)) <> 'array' or jsonb_typeof(coalesce(p -> 'not_tiers', '[]'::jsonb)) <> 'array'` to the shape check, and add `|| coalesce(p -> 'tiers', '[]'::jsonb) || coalesce(p -> 'not_tiers', '[]'::jsonb)` to the list whose elements are cast to `uuid`.
+  3. `automatic_email_matches(p_email_id, p_person_id)`: in `rules`, add `array(select x::uuid from jsonb_array_elements_text(coalesce(e.conditions -> 'tiers', '[]'::jsonb)) x) as tier_ids` and the same for `not_tiers` as `not_tier_ids`. In the `where`, add `and (cardinality(r.tier_ids) = 0 or m.tier_id = any (r.tier_ids))` and `and (m.tier_id is null or not (m.tier_id = any (r.not_tier_ids)))` (`m` is the person's `memberships` row, which has `tier_id`). Someone with no tier never matches a Tier condition and is never left out by Exclude tier.
+  4. `delete_tier` / archiving: an archived tier keeps its id and its members, so conditions keep working; nothing to do. If tiers are ever hard-deleted, strip their ids from conditions as `delete_tag` does for tags.
+  5. The page loads tiers for the picker: `select id, name from tiers where archived_at is null order by position`. Then in `src/features/automatic-emails/model.ts` add `tiers` and `notTiers` (ids) to `Audience`; map them in `mapping.ts` (`tiers` / `not_tiers`) and in `_real.ts` (`toDesign`, `toPatch`, ids to names like tags); pass the tier names to the editor instead of the demo's `TIERS`; and set `tiersOn` to true on real data.
+- **"Why this email?"** (the Outbox person panel) should name what the person matched, never a tag they lack. `whoReasons` in `src/features/automatic-emails/why.ts` does that for any audience, tiers included, for the Outbox to call from `whyOf`. For tier reasons on real data the Outbox also needs each person's tier (`memberships.tier_id` → `tiers.name`).
+
 ## Wiring to check
 
 - `outbox_upcoming` returns every email's sends. The page asks PostgREST to filter to one email (`.eq("automatic_email_id", …)`), but the function still computes them all. With thousands of people, a `p_email_id` argument would be cheaper.
@@ -40,11 +49,17 @@
 
 ## Migrations this section needs
 
+- `20261127000000_refer_link_text` (the refer link: `email_settings`, `set_refer_link_text`, `email_deliveries.can_refer`). **It's PR #95's file as it was, and it predates the Community survey:** it drops and recreates `email_deliveries()` without `'community_survey_link', si.token::text` and without `left join public.survey_invites si on si.send_id = s.id`. Applied as is after `20261126000000_community_survey`, every email with the survey link is held forever (the run never sends it without its link). Add those two lines before applying. `supabase/tests/refer_link_text.test.sql` checks it.
+
 - `20261121000300_split_automatic_email` (`split_from_id`, `split_tag_id`, `split_automatic_email`, `finish_split`). Without it the emails query fails: sdc-dev shows "Couldn't load automatic emails".
 - `20261121000000_tag_colors` (`tags.color`). Without it the tags query fails, with the same result.
 - Already relied on: `20261111000000_automatic_emails`, `20261112000000_automatic_emails_editor`, `20261119000000_outbox` (`outbox_upcoming` with `first_name` and `last_name`), `20261121000100_automatic_email_description`, `20261121000200_send_to_unsubscribed`.
 
 ## Copy to confirm
+
+- Tier rows: labels "Tier" and "Exclude tier" (also the add buttons), hints "Only members on any of these tiers receive this email." and "Members on any of these tiers won't receive this email.", pill menu "Move to Exclude tier" / "Move to Tier" / "Remove", picker "All tiers are added" / "No tiers match …". Sentence parts: "are on the Champion tier", "except anyone on the Friend tier".
+- Demo seed: "Champion welcome" ("Thanks them for joining at the Champion tier.").
+- "Every member gets this email" is the "Why this email?" reason when an email has no conditions.
 
 - "Something went wrong. Try again." (toast) appears when a backup text or the split Try again fails, including when `finish_split` changed nothing. It's reused from the old built page; the design has no wording for these.
 - "Your latest changes didn't save." (toast) appears when you leave an email whose last save then fails and the list goes back to the saved version. It's the first sentence of the design's editor notice.

@@ -401,10 +401,10 @@ function CheckList({
 }
 
 /**
- * The chart column Transactions is narrowed to ("Nov 14", "March 2026"), as a filter button that is always applied while it
+ * The chart column Transactions is narrowed to ("Nov 1–7, 2026", "March 2026"), as a filter button that is always applied while it
  * is on. Its popover says what it is and offers Clear date; the column itself is picked from the chart on Overview.
  */
-export function DateFilter({ title, unit, onClear }: { title: string; unit: "day" | "month" | "year"; onClear: () => void }) {
+export function DateFilter({ title, onClear }: { title: string; onClear: () => void }) {
   const [open, setOpen] = React.useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -412,7 +412,7 @@ export function DateFilter({ title, unit, onClear }: { title: string; unit: "day
       <WidePopover side="bottom" align="start" sideOffset={4} collisionPadding={16} showClose={false} showArrow={false} aria-label="Date">
         <FilterEditor role="group" aria-label="Date">
           <Note>
-            Showing payments {unit === "day" ? "on" : "in"} {title}
+            Showing payments in {title}
           </Note>
           <StagedActions
             clear={{

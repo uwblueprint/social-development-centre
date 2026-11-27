@@ -14,7 +14,7 @@ export type Period = MonthRange | null;
 export interface Tier {
   id: string;
   name: string;
-  /** Whole Canadian dollars a month. */
+  /** Whole Canadian dollars a year: membership is one annual payment that auto-renews (client meeting, 27 Nov). */
   price: number;
   /** Archived tiers can't be chosen by new people; people already on one keep it and keep paying. */
   archived?: boolean;
@@ -35,10 +35,10 @@ export interface Person {
   name: string;
   email: string;
   tierId: string;
-  /** What this person pays a month, in whole dollars: their tier's cost on the day they joined. */
+  /** What this person pays a year, in whole dollars: their tier's cost on the day they joined. An empty `tierId` is no tier. */
   pays: number;
   /**
-   * Chosen at sign-up ("Gift a membership") and never changed: each monthly charge is then twice `pays`, their own
+   * Chosen at sign-up ("Gift a membership") and never changed: each yearly charge is then twice `pays`, their own
    * membership plus a gifted one of the same amount. Missing on older data; see `chargeAmounts`.
    */
   giftsMembership?: boolean;
@@ -131,11 +131,11 @@ export function chargeAmounts(person: Pick<Person, "pays" | "giftsMembership">, 
 export const received = (items: Payment[]) => items.filter((p) => p.kind !== "declined");
 
 export const tiers: Tier[] = [
-  { id: "friend", name: "Friend", price: 5 },
-  // Supporter was $8 until 1 Mar 2026; people who joined before then still pay $8.
-  { id: "supporter", name: "Supporter", price: 10, history: [{ price: 8, until: "2026-03-01" }] },
-  { id: "sustainer", name: "Sustainer", price: 25 },
-  { id: "champion", name: "Champion", price: 50 },
+  { id: "friend", name: "Friend", price: 10 },
+  // Supporter was $20 a year until 1 Mar 2026; people who joined before then still pay $20.
+  { id: "supporter", name: "Supporter", price: 25, history: [{ price: 20, until: "2026-03-01" }] },
+  { id: "sustainer", name: "Sustainer", price: 50 },
+  { id: "champion", name: "Champion", price: 100 },
 ];
 
 /** What a tier cost on a date: the cost a person joining that day signs up at. */
@@ -146,6 +146,8 @@ export function priceOn(tier: Tier, date: string): number {
 export const sources: Source[] = demoSignupLinks.map((l) => ({ id: l.id, name: l.name }));
 
 export const NO_LINK = "none";
+/** The breakdown row for money not linked to a person. */
+export const UNLINKED = "unlinked";
 
 // ---------- formatting ----------
 
@@ -247,10 +249,10 @@ function generate(): PaymentsData {
       cancelledAt: null,
     };
 
-    // About one in six cancel at some point.
+    // Some cancel at some point. Cancelling ends the membership at once (no refunds), so no later renewal.
     let end = today;
     if (rand() < 0.3) {
-      const months = 1 + Math.floor(rand() * 24);
+      const months = 1 + Math.floor(rand() * 30);
       const cancelled = addMonths(joined, months);
       if (cancelled < today) {
         end = cancelled;
@@ -259,8 +261,9 @@ function generate(): PaymentsData {
       }
     }
 
+    // One payment a year from the join date; PayPal renews it automatically until they cancel.
     for (let n = 0; ; n += 1) {
-      const due = addMonths(joined, n);
+      const due = addMonths(joined, 12 * n);
       if (due > end) {
         if (person.status === "active") person.nextPaymentAt = iso(due);
         break;
@@ -277,8 +280,8 @@ function generate(): PaymentsData {
     people.push(person);
   }
 
-  // Statuses that need someone: the newest few active people with a payment in the last month.
-  const recent = people.filter((p) => p.status === "active" && p.lastPaidAt && p.lastPaidAt >= "2026-10-24");
+  // Statuses that need someone: a few active people whose renewal came up in the last two months.
+  const recent = people.filter((p) => p.status === "active" && p.lastPaidAt && p.lastPaidAt >= "2026-09-22");
   const failedOn = new Map<string, string>();
   const fail = (p: Person, status: Status, missed: number) => {
     for (let k = 0; k < missed; k += 1) {
@@ -304,7 +307,7 @@ function generate(): PaymentsData {
     name: "Noor Haddad",
     email: "noor.haddad@example.org",
     tierId: "supporter",
-    pays: 10,
+    pays: 25,
     giftsMembership: false,
     sourceId: sources[0].id,
     status: "pending",
@@ -315,11 +318,32 @@ function generate(): PaymentsData {
   };
   people.push(waiting);
 
-  // Two payments PayPal couldn't link to anyone.
+  // Two PayPal payments not linked to a person: the payer's email isn't one on file.
   payments.push(
     { id: "unmatched-1", kind: "payment", chargeId: "unmatched-1", personId: null, tierId: null, amount: 25, fee: paypalFee(25), paidAt: "2026-11-14", payerEmail: "m.tremblay.home@example.net" },
     { id: "unmatched-2", kind: "payment", chargeId: "unmatched-2", personId: null, tierId: null, amount: 10, fee: paypalFee(10), paidAt: "2026-11-03", payerEmail: "kitchen.collective@example.com" },
   );
+
+  // Two people who paid cash at an event, recorded by hand without a tier: linked to a person, but in no tier.
+  const byHand = (id: string, name: string, joinedAt: string, amount: number): Person => ({
+    id,
+    name,
+    email: `${name.toLowerCase().replace(" ", ".")}@example.org`,
+    tierId: "",
+    pays: amount,
+    giftsMembership: false,
+    sourceId: null,
+    status: "active",
+    joinedAt,
+    lastPaidAt: joinedAt,
+    nextPaymentAt: null,
+    cancelledAt: null,
+  });
+  for (const p of [byHand("p-cash-1", "Rosa Martin", "2026-09-12", 25), byHand("p-cash-2", "Femi Okafor", "2026-11-08", 20)]) {
+    people.push(p);
+    // Cash has no PayPal fee.
+    payments.push({ id: `${p.id}-0`, kind: "payment", chargeId: `${p.id}-0`, personId: p.id, tierId: null, amount: p.pays, fee: 0, paidAt: p.joinedAt, payerEmail: p.email });
+  }
 
   const personOf = new Map(people.map((p) => [p.id, p]));
   const declined = (p: Person, paidAt: string): Payment => ({
@@ -416,6 +440,21 @@ export const thisMonth = (today: string): MonthRange => ({ from: today.slice(0, 
 export const thisYear = (today: string): MonthRange => ({ from: `${today.slice(0, 4)}-01`, to: today.slice(0, 7) });
 
 /**
+ * The page's default range: the last 12 months, starting no earlier than the first payment. Membership is one yearly
+ * payment, so "this month" would often be nearly empty; 12 months holds exactly one payment from everyone paying.
+ */
+export function defaultPeriod(data: Pick<PaymentsData, "today" | "payments">): MonthRange {
+  const to = data.today.slice(0, 7);
+  const first = (data.payments[0]?.paidAt ?? data.today).slice(0, 7);
+  const from = shiftMonth(to, -11);
+  return { from: from < first ? first : from, to };
+}
+export const isDefaultPeriod = (period: Period, data: Pick<PaymentsData, "today" | "payments">) => {
+  const d = defaultPeriod(data);
+  return period !== null && period.from === d.from && period.to === d.to;
+};
+
+/**
  * The period, and the same number of months just before it (for the change). A period that runs to today
  * is compared with the same stretch of days, so the middle of a month isn't weighed against a whole one.
  */
@@ -487,29 +526,59 @@ export interface Bucket {
   current: boolean;
 }
 
-/** The bar size, from the range: one month = days, up to two years = months, longer or all time = years. */
-export type Unit = "day" | "month" | "year";
+/**
+ * How the chart groups the range, so it never has more than about a dozen wide columns: one month = weeks, up to a
+ * year = months, up to three years = quarters, longer or all time = years.
+ */
+export type Unit = "week" | "month" | "quarter" | "year";
 export function unitOf(period: Period): Unit {
   if (!period) return "year";
   const n = monthCount(period);
-  return n === 1 ? "day" : n <= 24 ? "month" : "year";
+  return n === 1 ? "week" : n <= 12 ? "month" : n <= 36 ? "quarter" : "year";
 }
+
+const monthShort = (key: string) => new Date(`${key}-01T12:00:00`).toLocaleDateString("en-CA", { month: "short" });
 
 export function periodBuckets(period: Period, data: PaymentsData): Bucket[] {
   const unit = unitOf(period);
-  if (period && unit === "day") {
+  if (period && unit === "week") {
+    // Days 1–7, 8–14, 15–21, 22–28 and what's left: whole weeks of the month, the last one short.
     const [y, m] = period.from.split("-").map(Number);
-    return Array.from({ length: lastDay(y, m) }, (_, i) => {
-      const d = new Date(y, m - 1, i + 1);
-      const key = ymd(d);
+    const days = lastDay(y, m);
+    const mon = monthShort(period.from);
+    return Array.from({ length: Math.ceil(days / 7) }, (_, i) => {
+      const first = i * 7 + 1;
+      const last = Math.min(first + 6, days);
+      const from = `${period.from}-${pad(first)}`;
+      const to = `${period.from}-${pad(last)}`;
       return {
-        key,
-        label: d.toLocaleDateString("en-CA", { month: "short", day: "numeric" }),
-        title: d.toLocaleDateString("en-CA", { month: "short", day: "numeric" }),
-        range: { from: key, to: key },
-        current: key === data.today,
+        key: from,
+        label: `${mon} ${first}–${last}`,
+        title: `${mon} ${first}–${last}, ${y}`,
+        range: { from, to },
+        current: data.today >= from && data.today <= to,
       };
     });
+  }
+  if (period && unit === "quarter") {
+    // Calendar quarters, cut to the range at either end.
+    const out: Bucket[] = [];
+    let key = period.from;
+    while (key <= period.to) {
+      const [y, m] = key.split("-").map(Number);
+      const quarterEnd = shiftMonth(`${y}-${pad(Math.floor((m - 1) / 3) * 3 + 1)}`, 2);
+      const end = quarterEnd < period.to ? quarterEnd : period.to;
+      const span = key === end ? monthShort(key) : `${monthShort(key)}–${monthShort(end)}`;
+      out.push({
+        key,
+        label: out.length === 0 || m <= 3 ? `${span} ${y}` : span,
+        title: `${span} ${y}`,
+        range: { from: `${key}-01`, to: endOfMonth(end) },
+        current: data.today.slice(0, 7) >= key && data.today.slice(0, 7) <= end,
+      });
+      key = shiftMonth(end, 1);
+    }
+    return out;
   }
   if (period && unit === "month") {
     const n = monthCount(period);
@@ -545,23 +614,6 @@ export function periodBuckets(period: Period, data: PaymentsData): Bucket[] {
 export const kept = (items: Payment[]) => Math.round(received(items).reduce((t, p) => t + p.amount - p.fee, 0) * 100) / 100;
 export const fees = (items: Payment[]) => Math.round(received(items).reduce((t, p) => t + p.fee, 0) * 100) / 100;
 
-/**
- * What this month should end at: kept so far, plus the payments still due before the month ends from
- * everyone paying (a failed payment PayPal is retrying counts, since it usually goes through).
- */
-export function expectedThisMonth(data: PaymentsData) {
-  const { current } = ranges(thisMonth(data.today), data.today);
-  const [y, m] = data.today.split("-").map(Number);
-  const end = `${y}-${pad(m)}-${pad(new Date(y, m, 0).getDate())}`;
-  const due = data.people
-    .filter((p) => isPaying(p) && p.nextPaymentAt && p.nextPaymentAt > data.today && p.nextPaymentAt <= end)
-    .reduce((t, p) => {
-      const charge = p.giftsMembership ? 2 * p.pays : p.pays;
-      return t + charge - paypalFee(charge);
-    }, 0);
-  return { expected: Math.round(kept(paymentsIn(data, current)) + due), end };
-}
-
 // ---------- insights: what each figure and chart is made of ----------
 
 /** People paying on a date: joined by then and not yet cancelled. Today counts failed-but-retrying payments too. */
@@ -577,7 +629,7 @@ export interface SeriesPoint extends Bucket {
   value: number;
 }
 
-/** The Earned chart's columns: what SDC kept in each day, month or year. */
+/** The Earned chart's periods: what SDC kept in each week, month, quarter or year. */
 export function keptSeries(data: PaymentsData, period: Period): SeriesPoint[] {
   return periodBuckets(period, data).map((b) => ({
     ...b,
@@ -586,9 +638,10 @@ export function keptSeries(data: PaymentsData, period: Period): SeriesPoint[] {
   }));
 }
 
-/** The unit after the big number: "raised this month", "raised in Jan – Mar 2026", "raised in total". */
+/** The unit after the big number: "raised in the last 12 months", "raised this month", "raised in Jan – Mar 2026", "raised in total". */
 export function raisedText(period: Period, today: string): string {
   if (!period) return "raised in total";
+  if (monthCount(period) === 12 && period.to === today.slice(0, 7)) return "raised in the last 12 months";
   const at = (key: string) => new Date(`${key}-01T12:00:00`);
   const from = at(period.from);
   const to = at(period.to);
@@ -621,10 +674,10 @@ export function tierRows(data: PaymentsData, r: Range) {
     return {
       ...t,
       people: on.length,
-      monthly: on.reduce((total, p) => total + p.pays, 0),
+      yearly: on.reduce((total, p) => total + p.pays, 0),
       raised: kept(inPeriod.filter((p) => p.tierId === t.id)),
-      /** "$10 a month", or "$8–$10 a month" when members on the tier pay different amounts. */
-      priceText: varies ? `${formatMoney(amounts[0])}–${formatMoney(amounts[amounts.length - 1])} a month` : `${formatMoney(t.price)} a month`,
+      /** "$25 a year", or "$20–$25 a year" when people on the tier pay different amounts. */
+      priceText: varies ? `${formatMoney(amounts[0])}–${formatMoney(amounts[amounts.length - 1])} a year` : `${formatMoney(t.price)} a year`,
       /** Who pays what, e.g. "$8 for members who joined before Mar 2026, $10 since". Null when everyone pays the same. */
       priceNote: varies ? priceNote(t) : null,
     };
@@ -636,11 +689,25 @@ function priceNote(t: Tier): string {
   return [...parts, `${formatMoney(t.price)} since`].join(", ");
 }
 
-/** Kept from payments with no tier (not matched to anyone yet), so by-tier totals add up to Raised. Gifts have their own row. */
+/**
+ * Two different reasons money isn't in a tier, kept apart (client meeting, 27 Nov: one "unmatched" line read as a
+ * sponsorship pool):
+ * - not linked to a person: a PayPal payment whose payer email isn't one on file. An admin links it from Transactions.
+ * - no tier: linked to a person, but recorded without a tier (a cash or e-transfer payment added by hand).
+ * Gifts have their own row. Refunds and chargebacks follow the payment they undo.
+ */
+const ownMoney = (p: Payment) => p.kind === "payment" || isMoneyBack(p);
+export function unlinkedRaised(data: PaymentsData, r: Range) {
+  return kept(paymentsIn(data, r).filter((p) => ownMoney(p) && !p.personId));
+}
 export function noTierRaised(data: PaymentsData, r: Range) {
   const ids = new Set(data.tiers.map((t) => t.id));
-  return kept(paymentsIn(data, r).filter((p) => p.kind === "payment" && (!p.tierId || !ids.has(p.tierId))));
+  return kept(paymentsIn(data, r).filter((p) => ownMoney(p) && !!p.personId && (!p.tierId || !ids.has(p.tierId))));
 }
+
+/** The words for the two, used everywhere on Payments. */
+export const NOT_LINKED = "Not linked to a person";
+export const NO_TIER = "No tier";
 
 /** Kept from gifted memberships: money with no tier of its own, in its own row of Earned by tier. */
 export function giftedRaised(data: PaymentsData, r: Range) {
@@ -656,10 +723,6 @@ export function personTotals(data: PaymentsData) {
 /** Paying today: active, or a failed payment PayPal is still retrying. */
 export const isPaying = (p: Person) => p.status === "active" || p.status === "payment_problem";
 
-/** Money each month that stops if failed and paused payments aren't fixed. */
-export function atRisk(data: PaymentsData) {
-  return data.people.filter((p) => p.status === "payment_problem" || p.status === "suspended").reduce((total, p) => total + p.pays, 0);
-}
 
 // ---------- where the money came from ----------
 
@@ -674,14 +737,20 @@ export interface SourceRow {
 
 /**
  * Money kept in the range, by the signup link each payer joined through: every payment in the range counts, not
- * only from people who joined in it, so the rows add up to Raised. The top five links, "Other links" and "No link"
- * (people who joined without one, and payments not matched to anyone), all sorted from most to least.
+ * only from people who joined in it, so the rows add up to Raised. The top five links, "Other links", "No link"
+ * (people who joined without one) and "Not linked to a person" (the payer isn't known, so neither is their link),
+ * sorted from most to least.
  */
 export function sourceRows(data: PaymentsData, r: Range): SourceRow[] {
   const sourceOf = new Map(data.people.map((p) => [p.id, p.sourceId]));
   const totals = new Map<string | null, number>();
+  let unlinked = 0;
   for (const pay of received(paymentsIn(data, r))) {
-    const source = pay.personId ? (sourceOf.get(pay.personId) ?? null) : null;
+    if (!pay.personId) {
+      unlinked += pay.amount - pay.fee;
+      continue;
+    }
+    const source = sourceOf.get(pay.personId) ?? null;
     totals.set(source, (totals.get(source) ?? 0) + pay.amount - pay.fee);
   }
   const cents = (n: number) => Math.round(n * 100) / 100;
@@ -696,6 +765,7 @@ export function sourceRows(data: PaymentsData, r: Range): SourceRow[] {
     ...links.slice(0, 5),
     ...(rest.length > 0 ? [{ key: "other", name: "Other links", raised: cents(rest.reduce((t, l) => t + l.raised, 0)), links: rest.length }] : []),
     ...(none > 0 ? [{ key: NO_LINK, name: "No link", raised: none, links: 0 }] : []),
+    ...(cents(unlinked) > 0 ? [{ key: UNLINKED, name: NOT_LINKED, raised: cents(unlinked), links: 0 }] : []),
   ].sort((a, b) => b.raised - a.raised);
 }
 
@@ -718,16 +788,17 @@ export function inPeriodText(period: Period, data: PaymentsData): string {
 export interface TierEarnedRow {
   key: string;
   name: string;
-  /** "$5 a month", "$8–$10 a month", with " · Deleted" after it for a deleted tier. Empty for "No tier". */
+  /** "$25 a year", "$20–$25 a year", with " · Deleted" after it for a deleted tier. Empty for rows that aren't tiers. */
   cost: string;
   /** Kept after PayPal fees, in dollars with cents. */
   raised: number;
 }
 
 /**
- * Earned by tier: money kept in the range from payments carrying each tier's id, most to least. A deleted
- * tier keeps its row only if it earned something; "Gifted memberships" (gift rows have no tier) and "No tier"
- * (unmatched payments) each have a row when above $0, so the rows add up to Raised.
+ * Earned by tier: money kept in the range from payments carrying each tier's id, in the tiers' own order (the order
+ * people see when they join). A deleted tier keeps its row only if it earned something. Then "Gifted memberships"
+ * (gift rows have no tier), "No tier" (linked to a person, recorded without a tier) and "Not linked to a person", each
+ * when not $0, so the rows add up to Raised.
  */
 export function tierEarnedRows(data: PaymentsData, r: Range): TierEarnedRow[] {
   const rows: TierEarnedRow[] = tierRows(data, r)
@@ -735,9 +806,11 @@ export function tierEarnedRows(data: PaymentsData, r: Range): TierEarnedRow[] {
     .map((t) => ({ key: t.id, name: t.name, cost: t.archived ? `${t.priceText} · Deleted` : t.priceText, raised: t.raised }));
   const gifted = giftedRaised(data, r);
   const none = noTierRaised(data, r);
+  const unlinked = unlinkedRaised(data, r);
   return [
     ...rows,
     ...(gifted !== 0 ? [{ key: "gifted", name: "Gifted memberships", cost: "", raised: gifted }] : []),
-    ...(none !== 0 ? [{ key: "none", name: "No tier", cost: "", raised: none }] : []),
-  ].sort((a, b) => b.raised - a.raised);
+    ...(none !== 0 ? [{ key: "none", name: NO_TIER, cost: "", raised: none }] : []),
+    ...(unlinked !== 0 ? [{ key: UNLINKED, name: NOT_LINKED, cost: "", raised: unlinked }] : []),
+  ];
 }

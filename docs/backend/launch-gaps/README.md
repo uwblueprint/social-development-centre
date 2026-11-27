@@ -8,6 +8,7 @@ This is the backend handoff for the admin portal at `/admin`. Every screen is th
 | Tags | [tags.md](./tags.md) | `/admin/tags` |
 | Outbox | [outbox.md](./outbox.md) | `/admin/outbox` |
 | Payments | [payments.md](./payments.md) | `/admin/payments` |
+| How payments and tiers connect to everything else | [payments-connections.md](./payments-connections.md) | Payments, People, Automatic emails, Join, Cancel |
 | Automatic emails | [automatic-emails.md](./automatic-emails.md) | `/admin/automatic-emails` |
 | Signup links | [signup-links.md](./signup-links.md) | `/admin/signup-links` |
 | Admins and Settings | [settings-admins.md](./settings-admins.md) | `/admin/admins`, `/admin/settings` |

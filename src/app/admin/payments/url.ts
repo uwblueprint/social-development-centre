@@ -1,13 +1,13 @@
 /**
  * The Payments page's view state as search params, so any view can be bookmarked, shared or reopened.
  *
- *   range    2026-01..2026-03 | 2026-11 (one month) | all        (default: this month, left out)
+ *   range    2026-01..2026-03 | 2026-11 (one month) | all        (default: the last 12 months, left out)
  *   tab      transactions | tiers                                  (default: overview, left out)
- *   on       2026-11-14 | 2026-03 | 2025   the chart column opened in Transactions
+ *   on       2026-11-08 (a week) | 2026-03 (a month or quarter) | 2025   the chart column opened in Transactions
  *   q        search text (Transactions)
  *   tier     friend,supporter (Transactions)
  *   type     membership | gifted | declined | refund | chargeback   what the row is (Transactions)
- *   status   matched | unmatched   whether the row is tied to a person (Transactions). Old links with
+ *   status   matched | unmatched   linked to a person or not (Transactions). Old links with
  *            status=declined or status=gifted open as the matching type.
  *   page     2 and up (Transactions; 1 is left out)
  *   payment  the payment whose details are open (Transactions)
@@ -15,14 +15,14 @@
  * Anything invalid falls back to its default without a message. Defaults never appear in the URL.
  */
 import type { Period, PaymentsData } from "./data";
-import { periodBuckets, thisMonth } from "./data";
+import { defaultPeriod, periodBuckets } from "./data";
 
 export type Tab = "overview" | "transactions" | "tiers";
 
 export interface PaymentsUrl {
   period: Period;
   tab: Tab;
-  /** The chart column's key ("2026-11-14", "2026-03" or "2025"), or null. */
+  /** The chart column's key ("2026-11-08", "2026-03" or "2025"), or null. */
   on: string | null;
   q: string;
   tiers: string[];
@@ -44,7 +44,7 @@ export function monthBounds(data: PaymentsData) {
 }
 
 function parsePeriod(text: string | null, data: PaymentsData): Period {
-  const fallback = thisMonth(data.today);
+  const fallback = defaultPeriod(data);
   if (!text) return fallback;
   if (text === "all") return null;
   const { min, max } = monthBounds(data);
@@ -91,7 +91,7 @@ const RANGE_KEYS = ["range", "tab", "on", "q", "tier", "type", "status", "page",
 export function toSearch(state: PaymentsUrl, data: PaymentsData, current: URLSearchParams): string {
   const params = new URLSearchParams(current);
   for (const key of RANGE_KEYS) params.delete(key);
-  const fallback = thisMonth(data.today);
+  const fallback = defaultPeriod(data);
   const { period } = state;
   if (period === null) params.set("range", "all");
   else if (period.from !== fallback.from || period.to !== fallback.to) {

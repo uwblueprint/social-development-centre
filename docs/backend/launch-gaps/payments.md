@@ -23,10 +23,14 @@ real rows into the design's `PaymentsData` and sets `data.live`. Everything the 
   holds a sale with `fee_cents` null shows the design's dash: "PayPal hasn't sent the fee for N payments yet". Other
   ranges are unaffected, and the spreadsheets leave that fee and net cell empty. Until the webhook back-fills the fee
   (below), the dash stays for that sale's ranges.
-- **Paying members** (and its change): people whose chosen subscription is active or payment_problem today. For a
+- **Default range**: the last 12 months (from the first payment if that's later). Membership is one yearly payment, so
+  "this month" would often be nearly empty; 12 months holds one payment from everyone paying. Left out of the URL.
+- **Active members** (and its change): people whose chosen subscription is active or payment_problem today. For a
   past date: started paying (the subscription's first payment) on or before it and not cancelled by then.
-- **Earned** chart (per day, month or year), with its spreadsheet download.
-- **Transactions**: search, Type (Membership, Refund, Chargeback) and Status (Matched, Unmatched) filters, paging,
+- **Earned** chart, grouped so it never has more than about a dozen periods: one month = weeks (days 1–7, 8–14 …),
+  up to a year = months, up to three years = quarters, longer or all time = years. Three layouts behind `?chart=a|b|c`
+  (columns, the default; line; bar list) in `SeriesChart.tsx`, for the PM to choose. With its spreadsheet download.
+- **Transactions**: search, Type (Membership, Refund, Chargeback) and Status (Linked to a person, Not linked to a person; `status=matched|unmatched` in the URL) filters, paging,
   the details sheet (paid, PayPal fee, earned, person link to `/admin/people?person=<id>`, email, real PayPal ID).
 - **Match** an unmatched payment: `matchPayment` in `actions.ts` calls `assign_payment(p_payment_id, p_person_id)`.
   The list offers members only. Errors: "not a member" shows the design's "{name} isn't a member any more";
@@ -66,7 +70,10 @@ Each is hidden in production and still works on demo data.
    `assign_payment` from the member's tier, copied onto refunds and reversals). Unlocks the Earned by tier card
    (`Chart.tsx` `TierEarnedCard`, hidden in `PaymentsPage.tsx` `Overview`), the Transactions Tier column and Tier
    filter (`parts.tsx` `Transactions`), the Tier column in the spreadsheet (`parts.tsx` `spreadsheet`), "$N earned"
-   on each tier card and the "not in a tier" line (`Tiers.tsx`). To connect: set `tierId` in `load.ts` and drop the
+   on each tier card and the two "not in a tier" lines (`Tiers.tsx`): "$N earned from payments recorded without a
+   tier" (linked to a person, no tier: today a manual payment) and "$N earned from payments not linked to a person
+   yet" (payer email not on file). Earned by tier lists the tiers in their own order, then Gifted memberships, No tier,
+   Not linked to a person. To connect: set `tierId` in `load.ts` and drop the
    `data.live` checks.
 2. **Paying members by tier on a past date.** `end_paid_membership` deletes the membership, so a cancelled member's
    tier is lost. Needs the tier kept on the subscription (`subscriptions.tier_id`). Until then "N paying" on a tier
@@ -76,7 +83,8 @@ Each is hidden in production and still works on demo data.
    column. `signup_link_events` (kind `join`, `person_id`) could be used, but it cascades away when a link is deleted,
    so totals would move. To connect: fill `sources` and each person's `sourceId` in `load.ts`.
 4. **Gifted memberships** (`subscriptions.gifts_membership` plus line items, see `payments-insights.md`). Unlocks the
-   Gifted memberships card (`parts.tsx` `Figures`) and the Gifted type filter.
+   Gifted memberships card (`parts.tsx` `Figures`, a dollar amount: what SDC kept from gift rows in the range, since
+   gifts go into one pot, not to a person) and the Gifted type filter.
 5. **Declined cards as rows** (`payments.kind = 'declined'`, one row per failed attempt, from
    `BILLING.SUBSCRIPTION.PAYMENT.FAILED` and `PAYMENT.SALE.DENIED`). Unlocks the Declined type filter.
 6. **`unassign_payment(p_payment_id uuid)`**, admins only, sets `person_id` back to null. Unlocks Undo (toast and
@@ -94,7 +102,7 @@ Each is hidden in production and still works on demo data.
     and `isPayPalConfigured()`). Unlocks the "PayPal is behind" / "PayPal isn't set up" notices and "Up to Nov 18" on
     numbers (`states.tsx` `PageNotices`). Hidden: the design's cutoff date is made up from today on demo data.
 12. **Server-side totals.** The page loads every payment into the browser and computes totals there. That is fine
-    for the first years (a few thousand people, monthly payments), but past ~20,000 payments it needs the RPCs in
+    for the first years (a few thousand people, one payment each a year), but past ~20,000 payments it needs the RPCs in
     `payments-insights.md` ("What loads when"): numbers per range, totals per bucket, paged transactions, and a
     spreadsheet built on the server.
 
@@ -113,13 +121,14 @@ Each is hidden in production and still works on demo data.
   Today Delete (`remove_member`) only drops the membership, so the person still loads under their name. People's
   launch blocker `delete_people` (people.md, "Needs backend") anonymises the `people` row and sets
   `people.deleted_at`, keeping `payments.person_id` set (never null on delete: a null `person_id` reads
-  "Unmatched"). Once that column exists, `load.ts` should select `deleted_at` on its `people` reads (the joins on
+  "Not linked to a person"). Once that column exists, `load.ts` should select `deleted_at` on its `people` reads (the joins on
   `subscriptions` and `memberships` and the by-id read) and leave those rows out of its name map, so they read
   "Deleted person".
 - **When paying starts.** Paying members counts from a subscription's first payment; a subscription cancelled before
   it ever paid never counts. Someone who cancelled and subscribed again is counted from the newer subscription only,
   so past-date counts can be slightly low for them.
-- **Tier price "a month".** `tiers.price_cad` has no billing period; the design writes it as "$X a month".
+- **Tier price "a year".** `tiers.price_cad` has no billing period; the design writes it as "$X a year" (annual
+  membership, 27 Nov). The PayPal Plan for each tier must bill every 12 months to match.
 - **Old tier actions.** `src/features/tiers/actions.ts` revalidates `/admin/settings`, not `/admin/payments`; this page
   uses its own actions in `src/app/admin/payments/actions.ts`. `src/features/tiers/TiersSection.tsx` isn't imported
   anywhere now.
@@ -135,6 +144,12 @@ Each is hidden in production and still works on demo data.
   names) are used here.
 
 ## Copy to confirm
+
+- "Not linked to a person" (Status filter, Earned by tier row, Raised by signup link row, spreadsheet Name), "Not
+  linked" (the short status beside a payer email) and "No tier" (Tier column, details sheet, spreadsheet).
+- Tiers tab footnotes: "$N earned from payments recorded without a tier" and "$N earned from payments not linked to
+  a person yet".
+- "Active members" (was "Paying members") and "raised in the last 12 months".
 
 - Match, when another admin matched the payment first: shows the design's failed note, "Couldn't match the payment.
   Your changes are still here", then refreshes. The design's own version ("Another admin matched this payment to

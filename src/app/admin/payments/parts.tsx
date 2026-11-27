@@ -33,6 +33,9 @@ import {
   formatDate,
   formatMoney,
   feesMissing,
+  giftedRaised,
+  NO_TIER,
+  NOT_LINKED,
   isMoneyBack,
   kept,
   paymentsIn,
@@ -76,7 +79,7 @@ import { monthBounds, parseUrl, toSearch, type PaymentsUrl, type Tab } from "./u
 
 // ---------- page state ----------
 
-/** A chart column picked to see its payments: that day, month or year. */
+/** A chart period picked to see its payments: that week, month, quarter or year. */
 export interface PaymentsBucket {
   key: string;
   title: string;
@@ -423,7 +426,7 @@ type Kind = "unmatched" | "declined" | "refund" | "reversal";
 
 /* `text` is set when the word itself carries the colour too (a declined card), not only the icon. */
 const KIND: Record<Kind, { tag: string; icon: LucideIcon; color: string; text?: string }> = {
-  unmatched: { tag: "Unmatched", icon: Link2Off, color: "var(--color-info)" },
+  unmatched: { tag: "Not linked", icon: Link2Off, color: "var(--color-info)" },
   declined: { tag: "Declined", icon: CircleX, color: "var(--color-danger)", text: "var(--color-danger)" },
   refund: { tag: "Refunded", icon: Undo2, color: "var(--color-warning)" },
   reversal: { tag: "Chargeback", icon: Undo2, color: "var(--color-danger)" },
@@ -433,10 +436,10 @@ const KIND: Record<Kind, { tag: string; icon: LucideIcon; color: string; text?: 
 type RowType = "membership" | "gifted" | "declined" | "refund" | "chargeback";
 const TYPE_OF: Record<Payment["kind"], RowType> = { payment: "membership", gift: "gifted", declined: "declined", refund: "refund", reversal: "chargeback" };
 const typeOf = (p: Payment): RowType => TYPE_OF[p.kind];
-/** Whether the row is tied to a person, for the Status filter. */
-/** A payment matched to someone who has since been deleted. It counts as matched and is never offered for matching. */
+/** A payment linked to someone who has since been deleted. It counts as linked and is never offered for matching. */
 const DELETED_PERSON = "Deleted person";
 
+/** Whether the row is linked to a person, for the Status filter ("matched" and "unmatched" in the URL). */
 type RowStatus = "matched" | "unmatched";
 const statusOf = (p: Payment): RowStatus => (p.personId ? "matched" : "unmatched");
 
@@ -614,8 +617,8 @@ export function Refreshing() {
 }
 
 /**
- * Raised, Paying members and Gifted memberships for the range, all in the same card. Raised and
- * Paying members show their change from the period before. Each card loads, fails and retries on its own place,
+ * Raised, Active members and Gifted memberships (in dollars) for the range, each in its own card. Raised and
+ * Active members show their change from the period before. Each card loads, fails and retries on its own place,
  * and a number that can't be worked out shows a dash with its reason, never 0 or NaN.
  */
 export function Figures({ view, pl, refreshing }: { view: PaymentsView; pl: PaymentsLab; refreshing: boolean }) {
@@ -641,9 +644,9 @@ export function Figures({ view, pl, refreshing }: { view: PaymentsView; pl: Paym
   const payingNow = payingPeople.length;
   const payingBefore = previous ? payingOn(data, previous.to) : 0;
   const net = payingNow - payingBefore;
-  // How many of the people paying at the end of the range also pay for a gifted membership. Gifts go into one
-  // pot for free memberships, never to a person, so this is a count with nobody behind it.
-  const gifted = payingPeople.filter((p) => p.giftsMembership).length;
+  // Money kept in the range for gifted memberships. Gifts go into one pot for free memberships, never to a person,
+  // so it's a dollar amount, not a count of people (client meeting, 27 Nov).
+  const gifted = giftedRaised(data, current);
   // payments.fee_cents is null until PayPal reports the fee: what SDC kept can't be worked out until then.
   const inRange = paymentsIn(data, current);
   const noFee = (n: number) => `PayPal hasn't sent the fee for ${formatCount(n)} ${n === 1 ? "payment" : "payments"} yet`;
@@ -661,19 +664,19 @@ export function Figures({ view, pl, refreshing }: { view: PaymentsView; pl: Paym
     },
     {
       key: "paying",
-      label: "Paying members",
+      label: "Active members",
       value: show(payingNow, formatCount),
       reason: "Some members' payment status is missing",
       note: null,
       change: change(
         net,
         formatCount(Math.abs(net)),
-        `${net > 0 ? `${formatCount(net)} more paying ${net === 1 ? "member" : "members"}` : `${formatCount(-net)} fewer paying ${-net === 1 ? "member" : "members"}`} than on ${previous ? dayText(previous.to, data.today) : ""}`,
+        `${net > 0 ? `${formatCount(net)} more active ${net === 1 ? "member" : "members"}` : `${formatCount(-net)} fewer active ${-net === 1 ? "member" : "members"}`} than on ${previous ? dayText(previous.to, data.today) : ""}`,
         payingCovered,
       ),
     },
     // Real data has no gifted memberships yet (docs/backend/launch-gaps/payments.md): that card isn't drawn.
-    ...(data.live ? [] : [{ key: "gifts", label: "Gifted memberships", value: show(gifted, formatCount), reason: "Some members' payment status is missing", note: null, change: null }]),
+    ...(data.live ? [] : [{ key: "gifts", label: "Gifted memberships", value: show(gifted, formatMoney), reason: noFee(feesMissing(inRange)), note: partial, change: null }]),
   ];
 
   function body(f: FigureInfo) {
@@ -835,7 +838,7 @@ export function Transactions({
   const phoneKind = (p: Payment) =>
     data.live
       ? !p.personId
-        ? "Unmatched"
+        ? "Not linked"
         : p.kind === "refund"
           ? "Refunded"
           : p.kind === "reversal"
@@ -844,8 +847,8 @@ export function Transactions({
       : p.kind === "gift"
       ? GIFTED
       : !p.personId
-        ? "Unmatched"
-        : `${tierName.get(p.tierId ?? "") ?? "No tier"}${p.kind === "declined" ? " · Declined" : p.kind === "refund" ? " · Refunded" : p.kind === "reversal" ? " · Chargeback" : ""}`;
+        ? "Not linked"
+        : `${tierName.get(p.tierId ?? "") ?? NO_TIER}${p.kind === "declined" ? " · Declined" : p.kind === "refund" ? " · Refunded" : p.kind === "reversal" ? " · Chargeback" : ""}`;
   const allColumns: TableColumn<Payment>[] = [
     { key: "date", header: "Date", width: LEAD, render: (p) => shortDate(p.paidAt, data.today) },
     {
@@ -879,7 +882,10 @@ export function Transactions({
       key: "tier",
       header: "Tier",
       width: "160px",
-      render: (p) => <TruncatedText tooltip>{p.kind === "gift" ? GIFTED : ((p.tierId ? tierName.get(p.tierId) : undefined) ?? "–")}</TruncatedText>,
+      // Linked to a person but recorded without a tier says so; a payment not linked to anyone has no tier to show.
+      render: (p) => (
+        <TruncatedText tooltip>{p.kind === "gift" ? GIFTED : ((p.tierId ? tierName.get(p.tierId) : undefined) ?? (p.personId ? NO_TIER : "–"))}</TruncatedText>
+      ),
     },
     {
       key: "amount",
@@ -906,8 +912,8 @@ export function Transactions({
     // Real data has no gifted memberships or declined cards as rows yet.
   ].filter((o) => !data.live || (o.value !== "gifted" && o.value !== "declined"));
   const statusOptions = [
-    { value: "matched", label: "Matched", count: statusCounts.matched },
-    { value: "unmatched", label: "Unmatched", count: statusCounts.unmatched },
+    { value: "matched", label: "Linked to a person", count: statusCounts.matched },
+    { value: "unmatched", label: NOT_LINKED, count: statusCounts.unmatched },
   ];
   const toolbar = (
     <FilterArea>
@@ -925,7 +931,7 @@ export function Transactions({
         {!data.live && <CheckFilter label="Tier" options={tierOptions} value={tiers} onApply={view.setTierFilter} />}
         <CheckFilter label="Type" options={typeOptions} value={types} onApply={view.setTypeFilter} />
         <CheckFilter label="Status" options={statusOptions} value={statuses} onApply={view.setStatusFilter} />
-        {bucket && <DateFilter title={bucket.title} unit={bucket.unit} onClear={() => view.setBucket(null)} />}
+        {bucket && <DateFilter title={bucket.title} onClear={() => view.setBucket(null)} />}
       </FilterToolbar>
     </FilterArea>
   );
@@ -963,7 +969,7 @@ export function Transactions({
         view.setSearch("");
         clearFilters();
       }}
-      empty={{ icon: ReceiptText, title: bucket ? `No payments ${bucket.unit === "day" ? "on" : "in"} ${bucket.title}` : "No payments in this period" }}
+      empty={{ icon: ReceiptText, title: bucket ? `No payments in ${bucket.title}` : "No payments in this period" }}
     />
   );
 
@@ -1070,10 +1076,10 @@ export function PaymentSheet({ view, payment, onClose }: { view: PaymentsView; p
                   <dd>{feeKnown ? formatMoney(payment.amount - payment.fee) : "—"}</dd>
                 </>
               )}
-              {(tier || payment.kind === "gift") && (
+              {(tier || payment.kind === "gift" || (payment.personId && !view.data.live)) && (
                 <>
                   <dt>Tier</dt>
-                  <dd>{payment.kind === "gift" ? GIFTED : tier?.name}</dd>
+                  <dd>{payment.kind === "gift" ? GIFTED : (tier?.name ?? NO_TIER)}</dd>
                 </>
               )}
               {person && (
@@ -1161,9 +1167,9 @@ function spreadsheet(data: PaymentsData, period: Period) {
         p.kind === "gift" ? GIFTED : p.kind === "refund" ? "Refund" : p.kind === "reversal" ? "Chargeback" : "Payment",
         p.kind === "declined" ? "Declined" : isMoneyBack(p) ? "Returned" : "Paid",
         paypalId(p),
-        deleted ? DELETED_PERSON : (person?.name ?? ""),
+        deleted ? DELETED_PERSON : p.personId ? (person?.name ?? "") : NOT_LINKED,
         deleted ? "" : (person?.email ?? p.payerEmail),
-        p.tierId ? (tierName.get(p.tierId) ?? "") : "",
+        p.tierId ? (tierName.get(p.tierId) ?? "") : p.personId && p.kind !== "gift" && p.kind !== "declined" ? NO_TIER : "",
         p.amount.toFixed(2),
         // A fee PayPal hasn't sent yet is an empty cell, never "NaN".
         Number.isFinite(p.fee) ? p.fee.toFixed(2) : "",

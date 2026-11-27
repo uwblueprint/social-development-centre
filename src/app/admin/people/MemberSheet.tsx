@@ -88,10 +88,7 @@ const Panel = styled(SheetContent)`
   /* The sheet's own fill: reveal overlays and activity dot rings read it so they blend in. */
   --section-bg: var(--color-surface-raised);
 
-  /* A little wider than the kit's 480px (PM request) so long names, tags and emails have room: 576px (nine --space-8), full width on phones. */
-  &&& {
-    width: min(calc(var(--space-8) * 9), 100vw);
-  }
+  /* Width: the kit Sheet's standard --panel-width (576px), like every side panel. */
 `;
 
 /* An icon-only action: the kit's ghost sm Button, square, so it matches the sheet's close button. See the rule at the top. */

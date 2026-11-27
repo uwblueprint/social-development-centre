@@ -439,6 +439,15 @@ export function TagCombobox({
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [query, setQuery] = React.useState("");
   const [open, setOpen] = React.useState(false);
+  /* Inside a dialog or sheet, the list opens inside it: the dialog's scroll lock otherwise swallows the mouse wheel
+     over a list portalled to <body> (People: Add person, then tags). */
+  const boxRef = React.useRef<HTMLDivElement>(null);
+  const [portalInto, setPortalInto] = React.useState<HTMLElement | undefined>(undefined);
+  React.useLayoutEffect(() => {
+    if (!open) return;
+    setPortalInto(boxRef.current?.closest<HTMLElement>('[role="dialog"], [role="alertdialog"]') ?? undefined);
+  }, [open]);
+
   const [active, setActive] = React.useState(0);
   // The tag the next Backspace removes, shown selected.
   const [pending, setPending] = React.useState<string | null>(null);
@@ -978,6 +987,7 @@ export function TagCombobox({
     <PopoverPrimitive.Root open={open && !disabled} onOpenChange={setOpen}>
       <PopoverPrimitive.Anchor asChild>
         <Box
+          ref={boxRef}
           data-bare={bare ? "" : undefined}
           onMouseDown={(event) => {
             // Clicking empty space or a gap in the box puts the caret in the field, like a native input.
@@ -1050,7 +1060,7 @@ export function TagCombobox({
       </PopoverPrimitive.Anchor>
       {/* Gone the moment it closes (no fade out), so moving to the next field never shows two lists at once. */}
       {open && !disabled && (
-      <PopoverPrimitive.Portal>
+      <PopoverPrimitive.Portal container={portalInto}>
         <List
           id={listId}
           role="listbox"

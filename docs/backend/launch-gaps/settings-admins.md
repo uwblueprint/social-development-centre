@@ -8,6 +8,7 @@ Screens: `src/app/admin/settings/`, `src/app/admin/admins/`. With `NEXT_PUBLIC_D
 - Your name: one field. Loaded by `getAccount()` (`people.first_name`, `last_name`). Saved by `updateName` (RPC `update_own_name`), split on the first space (`splitName`).
 - Your email: read-only, from `requireAdmin()`.
 - Email footer: `getEmailFooter()` (`email_footer.doc`), saved by `saveEmailFooter` (RPC `set_email_footer`). Same editor as before.
+- Refer link (PR #95, ported onto this footer): a third fixed link next to Unsubscribe and Cancel membership. It can be moved, not removed; clicking it opens a popover to change its words ("Refer link text", up to 40 characters, no addresses or `<` `>`), and Save saves them with the footer. Its words live in `email_settings.refer_link_text`, not in the footer document: `getEmailFooter()` reads them (a failed read shows "Refer a friend" instead of failing the page) and puts them on the footer's refer node; `saveEmailFooter` calls `set_refer_link_text` first, only when the words changed, then `set_email_footer` without them. A footer saved before this has no refer node: `withReferLink` (`features/email-footer/doc.ts`) adds it after the last fixed link. Demo: the link reads "Invite a friend". Needs `20261127000000_refer_link_text.sql` (fix it first: see the migrations list in [README.md](./README.md)); without it, changing the words fails with "We couldn’t save the footer. Try again." and everything else still works.
 - Theme: local, unchanged.
 - Delete account: `deleteAccount` (RPC `remove_admin` on yourself). It signs you out and goes to /goodbye. A failure shows a toast. `onlyAdmin` comes from `getAccount()` and keeps the disabled button with its reason.
 - Save saves each changed part on its own. A part that fails stays in the draft with an error toast; nothing shows as saved that wasn't.
@@ -38,9 +39,10 @@ All in `settings/SettingsPage.tsx` behind `DEMO_DATA`.
 
 ## Migrations this section needs
 
-None beyond existing: `update_own_name`, `set_email_footer`, `add_admin`, `remove_admin`.
+`20261127000000_refer_link_text.sql` for the refer link's words. Otherwise existing: `update_own_name`, `set_email_footer`, `add_admin`, `remove_admin`.
 
 ## Copy to confirm
 
 - Failure toasts (reused from the old backend actions): "We couldn’t save your name. Try again.", "We couldn’t save the footer. Try again.", "We couldn’t remove this admin. Try again.", "We couldn’t delete your account. Try again.", "We couldn’t add this admin. Try again."
 - Leave disabled reason reuses Settings' wording.
+- Refer link popover: label "Refer link text", hint "You can change the words, not remove the link.", buttons Cancel and "Change words". Errors from PR #95: "Enter the link text. The link stays in every email, so it needs words.", "Use 40 characters or fewer.", "Use words, not a web or email address.", "Remove the < or > or any hidden characters." The footer's own error prefixes it with "Refer link: ". A database refusal: "The refer link’s text can’t be used in emails. Try other words."

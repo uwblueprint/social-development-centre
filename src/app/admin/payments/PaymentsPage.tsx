@@ -30,7 +30,7 @@ import { BlockFailed, labData, PageNotices, useRefreshing, useRetry, usePayments
 
 /*
  * An insights page with two jobs: hand finance a spreadsheet that ties out, and answer questions from
- * the board, funders or a member. One month range in the header drives all three tabs. To-dos (failed
+ * the board, funders or a member. One range of months in the header (the last 12 months by default) drives all three tabs. To-dos (failed
  * or paused payments, unmatched money, unfinished approvals) live in Notifications, not here.
  *
  * What loads when (docs/backend/payments-insights.md): the page arrives with the open tab's numbers.
@@ -138,7 +138,7 @@ function Screen({ data, pl }: { data: PaymentsData; pl: PaymentsLab }) {
     record(`Matched ${amount} to ${person.name}`, `Unmatched ${amount} from ${person.name}`, () => set(null));
   }
 
-  // A chart column opens Transactions for that day, month or year, and focus follows so keyboard users land there.
+  // A chart period opens Transactions for that week, month, quarter or year, and focus follows so keyboard users land there.
   const transactionsPanel = React.useRef<HTMLDivElement>(null);
   const focusPanel = React.useRef(false);
   // Only keyboard use paints a ring on the panel; a mouse click lands focus there quietly.
