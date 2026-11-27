@@ -17,11 +17,27 @@ import { Tag as TagIcon } from "lucide-react";
 import { styled } from "next-yak";
 import { useLabLoad, useStateLab } from "@/app/design/_state-lab/useStateLab";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Accordion";
-import { type AutomaticEmail, SEED, TAGS, audienceSentence, tagColor, displayName, effectiveAudience, isDiscardable, upcomingRecipients, missingAttachment, newEmail, timingPhrase } from "../_data";
-import { EmailEditor, PickRow } from "./EmailEditor";
+import {
+  createAutomaticEmail,
+  duplicateAutomaticEmail,
+  finishSplit,
+  loadEmailOutbox,
+  publishAutomaticEmail,
+  saveAutomaticEmail,
+  setEmailFallback,
+  splitAutomaticEmail,
+  trashAutomaticEmail,
+  unpublishAutomaticEmail,
+} from "@/features/automatic-emails/actions";
+import type { Recipient } from "@/features/automatic-emails/model";
+import { FooterContent } from "@/features/email-footer/FooterContent";
+import { type AutomaticEmail, SEED, audienceSentence, displayName, effectiveAudience, isDiscardable, upcomingRecipients, missingAttachment, newEmail, timingPhrase } from "../_data";
+import { type RealInitial, type TagCatalog, markFailedHandovers, tagCatalog, toDesign, toEligible, toPatch } from "../_real";
+import { EmailEditor, PickRow, type RealEditor } from "./EmailEditor";
 import { Notice, Page, PageTitle } from "./parts";
 import { EmailList } from "./EmailList";
 import { MemberRows } from "./parts";
+import { TagsProvider, useTags } from "./tags";
 import { ArrowLeft } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
 
@@ -31,6 +47,12 @@ type ModalKind = "publish" | "unpublish" | "leave" | "split";
 
 /** How long "Undo" works after moving an email to trash. The server call is held back this long. */
 const UNDO_MS = 5000;
+
+/** A failed write whose design has no wording of its own (docs/backend/launch-gaps/automatic-emails.md: Copy to confirm). */
+const SOMETHING_WRONG = "Something went wrong. Try again.";
+
+/** A dialog's action failed: true shows the design's "Couldn't …" line; a string shows that instead. */
+type ConfirmResult = string | true | null;
 
 function clone<T>(x: T): T {
   return JSON.parse(JSON.stringify(x)) as T;
@@ -43,15 +65,22 @@ function norm(v: unknown) {
   return v == null || v === "" || v === 0 || blankDoc ? "" : json;
 }
 
-function snapshotAll(list: AutomaticEmail[]) {
-  return Object.fromEntries(list.map((e) => [e.id, clone(e)]));
-}
+/** A new email on real data has a local id until its first save creates it in the database. */
+const isNew = (id: string) => id.startsWith("new-");
+/** An email by its id, or by the id it had before its first save (still in the URL for a moment). */
+const byKey = (list: AutomaticEmail[], key: string | null) => (key ? list.find((e) => e.id === key || e.clientKey === key) : undefined);
+const stableKey = (e: AutomaticEmail) => e.clientKey ?? e.id;
+let localCount = 0;
+const nextLocalId = () => `new-${++localCount}`;
 
-/** Prototype scenarios come from the URL: `?empty` starts with no emails, `?failSaves` makes every save fail. */
-export function AutomaticEmails({ empty, failSaves }: { empty: boolean; failSaves: boolean }) {
+/**
+ * Prototype scenarios come from the URL: `?empty` starts with no emails, `?failSaves` makes every save fail.
+ * With `initial` (real data, from the server page) the screen reads and writes the database instead of the demo.
+ */
+export function AutomaticEmails({ empty, failSaves, initial }: { empty: boolean; failSaves: boolean; initial?: RealInitial }) {
   return (
     <AppToastProvider>
-      <Screen empty={empty} failSaves={failSaves} />
+      <Screen empty={empty} failSaves={failSaves} initial={initial} />
     </AppToastProvider>
   );
 }
@@ -68,8 +97,16 @@ function longText(e: AutomaticEmail): AutomaticEmail {
   };
 }
 
-function Screen({ empty: emptyProp, failSaves: failSavesProp }: { empty: boolean; failSaves: boolean }) {
+/** The real emails in the design's terms, or null when the emails or the tags (needed to name them) didn't load. */
+function loadReal(initial: RealInitial): { catalog: TagCatalog; emails: AutomaticEmail[] } | null {
+  if (!initial.emails || !initial.tags) return null;
+  const catalog = tagCatalog(initial.tags);
+  return { catalog, emails: markFailedHandovers(initial.emails.map((e) => toDesign(e, catalog))) };
+}
+
+function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty: boolean; failSaves: boolean; initial?: RealInitial }) {
   const { toast } = useToast();
+  const real = !!initial;
   const lab = useStateLab({
     data: [
       { id: "tags-failed", label: "Couldn't load tags", description: "The emails load but the tag list doesn't: the chips say so and offer Try again; pills still show tag names." },
@@ -94,12 +131,27 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp }: { empty: boolean
   const load = useLabLoad(lab);
   const empty = emptyProp || lab.empty;
   const failSaves = failSavesProp || lab.saveFailed;
-  const [emails, setEmails] = useState<AutomaticEmail[]>(() => (emptyProp ? [] : clone(SEED)));
+
+  // Real data: the tag list the page loaded with is kept, so a name on screen always maps back to the same id.
+  const [realLoad, setRealLoad] = useState(() => (initial ? loadReal(initial) : null));
+  const catalog = realLoad?.catalog ?? null;
+  const [emails, setEmails] = useState<AutomaticEmail[]>(() => (initial ? (realLoad?.emails ?? []) : emptyProp ? [] : clone(SEED)));
+  // After Try again, the first load that works replaces the empty list. Later re-renders keep the admin's edits.
+  if (initial && !realLoad) {
+    const next = loadReal(initial);
+    if (next) {
+      setRealLoad(next);
+      setEmails(next.emails);
+    }
+  }
+  const realLoadFailed = real && !realLoad;
+  const [fallbacks, setFallbacks] = useState<Record<string, string>>(() => initial?.fallbacks ?? {});
+
   const restored = useRef(false);
   useEffect(() => {
     // Read storage once: in development React runs effects twice, and a second read would see the
     // starting data the save below has just written, losing the restored drafts.
-    if (emptyProp || restored.current) return;
+    if (real || emptyProp || restored.current) return;
     try {
       const saved = sessionStorage.getItem(DEMO_KEY);
       // Restoring after the first render keeps the server and browser markup the same.
@@ -109,10 +161,10 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp }: { empty: boolean
       // No storage (private window): the demo starts fresh each load.
     }
     restored.current = true;
-  }, [emptyProp]);
+  }, [emptyProp, real]);
   const firstSave = useRef(true);
   useEffect(() => {
-    if (!restored.current) return;
+    if (real || !restored.current) return;
     // Skip the save in the same pass as the restore: state still holds the starting data then.
     if (firstSave.current) {
       firstSave.current = false;
@@ -123,8 +175,12 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp }: { empty: boolean
     } catch {
       // Ignore: storage is a convenience for reviewing.
     }
-  }, [emails]);
-  const [, setLastSaved] = useState<Record<string, AutomaticEmail>>(() => snapshotAll(emails));
+  }, [emails, real]);
+  /* The last version of each email the database has (or the demo "saved"), by stable key. Real data: leaving
+     after a save failed puts the email back to this, so the list never shows a change that didn't save. */
+  const lastSaved = useRef<Map<string, AutomaticEmail> | null>(null);
+  if (lastSaved.current === null) lastSaved.current = new Map(emails.map((e) => [stableKey(e), clone(e)]));
+  const snapshot = (e: AutomaticEmail) => lastSaved.current!.set(stableKey(e), clone(e));
   // Which email is open lives in the URL (?email=…), so the browser's back button returns to the list
   // with its tab and tag filter as they were.
   const router = useRouter();
@@ -138,37 +194,84 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp }: { empty: boolean
     const qs = next.toString();
     router.push(qs ? `${pathname}?${qs}` : pathname);
   };
-  const [saved, setSaved] = useState<SaveStatus>("saved");
-  const [modal, setModal] = useState<{ kind: ModalKind; id: string } | null>(null);
-  // New ids continue after the highest one in use, so restored emails never collide with new ones.
-  const newId = () => `e${Math.max(99, ...emailsRef.current.map((e) => Number(e.id.replace(/\D/g, "")) || 0)) + 1}`;
-  const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(saveTimer.current), []);
   // The save timer reads the latest edits when it fires, not the ones from when it started.
   const emailsRef = useRef(emails);
   useEffect(() => {
     emailsRef.current = emails;
   }, [emails]);
+  const [saved, setSaved] = useState<SaveStatus>("saved");
+  const [modal, setModal] = useState<{ kind: ModalKind; id: string } | null>(null);
+  // New ids continue after the highest one in use, so restored emails never collide with new ones.
+  const newId = () =>
+    real ? nextLocalId() : `e${Math.max(99, ...emailsRef.current.map((e) => Number(e.id.replace(/\D/g, "")) || 0)) + 1}`;
+  const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(saveTimer.current), []);
+  // Real saves run one at a time, so a slow one can't land after a newer one. Only the newest sets the status.
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
+  const saveGen = useRef(0);
 
-  const cur = emails.find((e) => e.id === editId);
+  const cur = byKey(emails, editId);
 
   function patchEmail(id: string, patch: Partial<AutomaticEmail>) {
-    setEmails((list) => list.map((e) => (e.id === id ? { ...e, ...patch } : e)));
+    const apply = (list: AutomaticEmail[]) => list.map((e) => (e.id === id || e.clientKey === id ? { ...e, ...patch } : e));
+    emailsRef.current = apply(emailsRef.current);
+    setEmails(apply);
   }
 
-  // Simulated save. `failSaves` makes every attempt fail; a manual save also confirms with a toast.
+  /**
+   * Real data: writes the email as it is now. A new email is created first; it keeps its local id as its key
+   * (so the editor isn't rebuilt) and the address changes to its real id without a reload.
+   */
+  async function persist(key: string): Promise<boolean> {
+    const e = byKey(emailsRef.current, key);
+    if (!e || !catalog) return false;
+    let id = e.id;
+    if (isNew(id)) {
+      const created = await createAutomaticEmail();
+      if (!created.ok) return false;
+      const local = e.id;
+      id = created.id;
+      const swap = (list: AutomaticEmail[]) => list.map((x) => (x.id === local ? { ...x, id: created.id, clientKey: local } : x));
+      emailsRef.current = swap(emailsRef.current);
+      setEmails(swap);
+      const next = new URLSearchParams(window.location.search);
+      if (next.get("email") === local) {
+        next.set("email", id);
+        window.history.replaceState(null, "", `${pathname}?${next}`);
+      }
+    }
+    const latest = byKey(emailsRef.current, id);
+    if (!latest || latest.state !== "draft") return true;
+    const result = await saveAutomaticEmail(id, toPatch(latest, catalog));
+    if (result.ok) snapshot(latest);
+    return result.ok;
+  }
+
+  // Demo: a simulated save; `failSaves` makes every attempt fail. A manual save also confirms with a toast.
   function save(id: string, manual = false) {
     clearTimeout(saveTimer.current);
     setSaved("saving");
+    const gen = ++saveGen.current;
     saveTimer.current = setTimeout(
       () => {
+        if (real) {
+          saving.current = saving.current.then(async () => {
+            const ok = await persist(id);
+            if (gen !== saveGen.current) return;
+            // A failed save shows inline in the editor (errors aren't toasts: they can vanish unread).
+            setSaved(ok ? "saved" : "error");
+            const e = byKey(emailsRef.current, id);
+            if (ok && manual && e) toast({ title: `“${displayName(e)}” saved as a draft`, description: "It won't send until you publish it." });
+          });
+          return;
+        }
         if (failSaves) {
           // A failed save shows inline in the editor (errors aren't toasts: they can vanish unread).
           setSaved("error");
           return;
         }
         const e = emailsRef.current.find((x) => x.id === id);
-        if (e) setLastSaved((snap) => ({ ...snap, [id]: clone(e) }));
+        if (e) snapshot(e);
         setSaved("saved");
         if (manual && e) toast({ title: `“${displayName(e)}” saved as a draft`, description: "It won't send until you publish it." });
       },
@@ -179,12 +282,51 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp }: { empty: boolean
   function update(patch: Partial<AutomaticEmail>) {
     if (!editId) return;
     // The editors report their content once on mount; only a real change counts as an edit worth saving.
-    const current = emailsRef.current.find((e) => e.id === editId) as Record<string, unknown> | undefined;
+    const current = byKey(emailsRef.current, editId) as Record<string, unknown> | undefined;
     const changed = Object.entries(patch).some(([k, v]) => norm(current?.[k]) !== norm(v));
     if (!changed) return;
     patchEmail(editId, patch);
-    save(editId);
+    if (current?.state === "draft") save(editId);
   }
+
+  // Real data: one fallback per personalized field, shared by every email. Put back if it doesn't save.
+  function changeFallback(id: string, value: string) {
+    const before = fallbacks[id];
+    setFallbacks((f) => ({ ...f, [id]: value }));
+    void setEmailFallback(id, value).then((result) => {
+      if (result.ok) return;
+      setFallbacks((f) => {
+        const next = { ...f };
+        if (before === undefined) delete next[id];
+        else next[id] = before;
+        return next;
+      });
+      toast({ title: SOMETHING_WRONG });
+    });
+  }
+
+  // Real data: who the Outbox has the open email queued for, and its edited / approved / waiting counts.
+  const [outbox, setOutbox] = useState<Record<string, Recipient[] | "failed">>({});
+  const curId = cur?.id;
+  const curState = cur?.state;
+  useEffect(() => {
+    if (!real || !curId || isNew(curId) || curState !== "published") return;
+    let live = true;
+    void loadEmailOutbox(curId).then((result) => {
+      if (!live) return;
+      if (!result.ok) {
+        setOutbox((o) => ({ ...o, [curId]: "failed" }));
+        return;
+      }
+      setOutbox((o) => ({ ...o, [curId]: result.recipients }));
+      const apply = (list: AutomaticEmail[]) => list.map((e) => (e.id === curId ? { ...e, ...result.counts } : e));
+      emailsRef.current = apply(emailsRef.current);
+      setEmails(apply);
+    });
+    return () => {
+      live = false;
+    };
+  }, [real, curId, curState]);
 
   function open(id: string, fresh = false) {
     setSaved(fresh ? "idle" : "saved");
@@ -196,50 +338,67 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp }: { empty: boolean
   const lastOpened = useRef<string | null>(null);
   useEffect(() => {
     if (editId) {
+      const opened = byKey(emailsRef.current, editId);
+      const key = opened ? stableKey(opened) : editId;
+      // A new email getting its real id on first save is the same page: leave focus where the admin is typing.
+      if (lastOpened.current === key) return;
       window.scrollTo({ top: 0 });
-      lastOpened.current = editId;
+      lastOpened.current = key;
       (document.getElementById("title-input") ?? document.getElementById("editor-title"))?.focus();
     } else if (lastOpened.current) {
-      document.querySelector<HTMLButtonElement>(`[data-email-id="${lastOpened.current}"]`)?.focus();
+      const id = byKey(emailsRef.current, lastOpened.current)?.id ?? lastOpened.current;
+      document.querySelector<HTMLButtonElement>(`[data-email-id="${CSS.escape(id)}"]`)?.focus();
       lastOpened.current = null;
     }
   }, [editId]);
 
   function create() {
     const id = newId();
-    const e = newEmail(id);
+    // Real data: a tag email starts from the first tag, as the demo does, so the picker never opens blank.
+    const e = real ? { ...newEmail(id), tag: catalog?.names[0] ?? "" } : newEmail(id);
     setEmails((list) => [...list, e]);
-    setLastSaved((snap) => ({ ...snap, [id]: clone(e) }));
+    snapshot(e);
     open(id, true);
   }
 
+  function duplicateFailed(e: AutomaticEmail) {
+    setBanner(
+      <Notice tone="danger" alert>
+        Couldn&apos;t duplicate “{displayName(e)}”. Check your connection, then try again.{" "}
+        <Button $variant="outline" $size="sm" onClick={() => void duplicate(e)}>
+          Try again
+        </Button>
+      </Notice>,
+    );
+  }
+
   /** A draft "Copy of …" that opens straight away, with a toast. */
-  function duplicate(e: AutomaticEmail) {
-    if (lab.is("duplicate-failed")) {
-      setBanner(
-        <Notice tone="danger" alert>
-          Couldn&apos;t duplicate “{displayName(e)}”. Check your connection, then try again.{" "}
-          <Button $variant="outline" $size="sm" onClick={() => duplicate(e)}>
-            Try again
-          </Button>
-        </Notice>,
-      );
-      return;
+  async function duplicate(e: AutomaticEmail) {
+    if (lab.is("duplicate-failed")) return duplicateFailed(e);
+    let id = newId();
+    if (real) {
+      await saving.current;
+      const result = await duplicateAutomaticEmail(e.id);
+      if (!result.ok) return duplicateFailed(e);
+      id = result.id;
     }
     setBanner(null);
-    const id = newId();
     const copy: AutomaticEmail = {
       ...clone(e),
       id,
-      name: `Copy of ${e.name}`,
+      // As duplicate_automatic_email names it.
+      name: real ? `Copy of ${e.name}`.slice(0, 200) : `Copy of ${e.name}`,
       state: "draft",
       edited: 0,
       approved: 0,
       waiting: 0,
       wasPublished: false,
+      clientKey: undefined,
+      // The database's copy isn't part of a split.
+      ...(real && { splitFrom: undefined, handoverFailed: undefined }),
     };
     setEmails((list) => [...list, copy]);
-    setLastSaved((snap) => ({ ...snap, [id]: clone(copy) }));
+    snapshot(copy);
     open(id);
     toast({ title: `“${displayName(copy)}” created as a draft` });
   }
@@ -247,15 +406,23 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp }: { empty: boolean
   /**
    * Split by a tag: a draft copy for people with the tag (same rule, plus "must have" the tag), opened
    * straight away. The original keeps sending to everyone until the copy is published; then it starts
-   * excluding the tag, so nobody gets both and nobody is left out in between.
+   * excluding the tag, so nobody gets both and nobody is left out in between. False if it didn't happen.
    */
-  function split(e: AutomaticEmail, tag: string) {
-    const id = newId();
+  async function split(e: AutomaticEmail, tag: string): Promise<boolean> {
+    let id = newId();
+    if (real) {
+      const tagId = catalog?.id(tag);
+      if (!tagId) return false;
+      const result = await splitAutomaticEmail(e.id, tagId);
+      if (!result.ok) return false;
+      id = result.id;
+    }
     const a = e.audience;
     const copy: AutomaticEmail = {
       ...clone(e),
       id,
-      name: `${e.name} (${tag})`.slice(0, 80),
+      // split_automatic_email allows 200 characters; the demo kept 80.
+      name: `${e.name} (${tag})`.slice(0, real ? 200 : 80),
       state: "draft",
       audience: {
         ...a,
@@ -269,67 +436,95 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp }: { empty: boolean
       approved: 0,
       waiting: 0,
       wasPublished: false,
+      clientKey: undefined,
+      handoverFailed: undefined,
     };
     setEmails((list) => [...list, copy]);
-    setLastSaved((snap) => ({ ...snap, [id]: clone(copy) }));
+    snapshot(copy);
     open(id);
     toast({
       title: `Split “${displayName(e)}” for ${tag}`,
       description: "Edit the new version, then publish it. Until then, nothing changes for anyone.",
     });
+    return true;
   }
 
-
   /* Moving to trash has no confirmation: the email moves at once and a toast offers Undo for 5 seconds.
-     The server call is "pending" until then. A real app sends it when the timer ends, or straight away
-     (fetch keepalive / sendBeacon) if the page is hidden or closed. In this demo the state is already
-     trash, so committing just drops the entry. */
+     The server call waits until then, so Undo never has to bring anything back. It's sent straight away if
+     the page is hidden, closed or left, and on real data a close while it's still on its way asks the
+     browser to wait. If it fails, the email goes back where it was and a banner says so. */
   /* Discarding a never-published draft is the same call (it goes to trash on the server), but the
      Trash tab never lists emails that were never published, so to the admin it's simply gone. */
-  const pendingTrash = useRef(new Map<string, { prevState: AutomaticEmail["state"]; timer: ReturnType<typeof setTimeout> }>());
+  const pendingTrash = useRef(new Map<string, { email: AutomaticEmail; timer: ReturnType<typeof setTimeout> }>());
+  const trashing = useRef(0);
+  const trashRef = useRef<(e: AutomaticEmail) => void>(() => {});
+  const realRef = useRef(real);
+  function commitTrash(id: string) {
+    const p = pendingTrash.current.get(id);
+    if (!p) return;
+    clearTimeout(p.timer);
+    pendingTrash.current.delete(id);
+    // The demo's state is already trash; a new email that was never saved has nothing on the server.
+    if (!realRef.current || isNew(id)) return;
+    trashing.current += 1;
+    void trashAutomaticEmail(id).then((result) => {
+      trashing.current -= 1;
+      if (result.ok) return;
+      const apply = (list: AutomaticEmail[]) => list.map((x) => (x.id === id ? { ...x, state: p.email.state } : x));
+      emailsRef.current = apply(emailsRef.current);
+      setEmails(apply);
+      trashFailed(p.email);
+    });
+  }
   function commitAllTrash() {
-    for (const p of pendingTrash.current.values()) clearTimeout(p.timer);
-    pendingTrash.current.clear();
+    for (const id of [...pendingTrash.current.keys()]) commitTrash(id);
+  }
+  function trashFailed(e: AutomaticEmail) {
+    setBanner(
+      <Notice tone="danger" alert>
+        Couldn&apos;t {isDiscardable(e) ? "discard" : "move"} “{displayName(e)}”{isDiscardable(e) ? "" : " to trash"}. Check your connection, then try again.{" "}
+        <Button $variant="outline" $size="sm" onClick={() => trashRef.current(e)}>
+          Try again
+        </Button>
+      </Notice>,
+    );
   }
   useEffect(() => {
     const onHide = () => {
       if (document.visibilityState === "hidden") commitAllTrash();
     };
+    const onUnload = (event: BeforeUnloadEvent) => {
+      commitAllTrash();
+      if (trashing.current > 0) event.preventDefault();
+    };
     document.addEventListener("visibilitychange", onHide);
     window.addEventListener("pagehide", commitAllTrash);
-    window.addEventListener("beforeunload", commitAllTrash);
+    window.addEventListener("beforeunload", onUnload);
     return () => {
       document.removeEventListener("visibilitychange", onHide);
       window.removeEventListener("pagehide", commitAllTrash);
-      window.removeEventListener("beforeunload", commitAllTrash);
+      window.removeEventListener("beforeunload", onUnload);
       commitAllTrash();
     };
+    // Registered once; it reads only refs and state setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function trash(e: AutomaticEmail) {
     if (lab.is("trash-failed")) {
       // From the list, a banner says so. From the editor nothing is shown yet: the editor needs an
       // inline error slot for this (it isn't edited here), so for now it stays open and unchanged.
-      if (!editId) {
-        setBanner(
-          <Notice tone="danger" alert>
-            Couldn&apos;t {isDiscardable(e) ? "discard" : "move"} “{displayName(e)}”{isDiscardable(e) ? "" : " to trash"}. Check your connection, then try again.{" "}
-            <Button $variant="outline" $size="sm" onClick={() => trash(e)}>
-              Try again
-            </Button>
-          </Notice>,
-        );
-      }
+      if (!editId) trashFailed(e);
       return;
     }
     setBanner(null);
     const id = e.id;
-    const prevState = e.state;
     const discard = isDiscardable(e);
+    clearTimeout(saveTimer.current);
     patchEmail(id, { state: "trash" });
     if (editId) goTo(null);
-    const timer = setTimeout(() => pendingTrash.current.delete(id), UNDO_MS);
-    pendingTrash.current.set(id, { prevState, timer });
+    const timer = setTimeout(() => commitTrash(id), UNDO_MS);
+    pendingTrash.current.set(id, { email: e, timer });
     toast({
       title: discard ? `“${displayName(e)}” discarded` : `“${displayName(e)}” moved to trash`,
       actionLabel: "Undo",
@@ -344,54 +539,120 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp }: { empty: boolean
         }
         clearTimeout(p.timer);
         pendingTrash.current.delete(id);
-        patchEmail(id, { state: p.prevState });
+        patchEmail(id, { state: p.email.state });
         toast({ title: `“${displayName(e)}” restored` });
       },
     });
   }
+  useEffect(() => {
+    trashRef.current = trash;
+    realRef.current = real;
+  });
 
   function leave() {
-    clearTimeout(saveTimer.current);
-    // A new email left untouched was never saved, so it doesn't stay behind as an empty draft.
-    if (saved === "idle" && editId) setEmails((list) => list.filter((e) => e.id !== editId));
+    const id = editId;
+    if (real && id) {
+      const e = byKey(emailsRef.current, id);
+      if (saved === "idle" && e) {
+        // A new email left untouched was never saved, so it doesn't stay behind as an empty draft.
+        setEmails((list) => list.filter((x) => x !== e));
+      } else if (e && e.state === "draft" && saved !== "saved") {
+        // Finish the last save in the background; if it can't, the list goes back to what's saved.
+        clearTimeout(saveTimer.current);
+        const gen = ++saveGen.current;
+        saving.current = saving.current.then(async () => {
+          if (await persist(id)) return;
+          const key = stableKey(byKey(emailsRef.current, id) ?? e);
+          const last = lastSaved.current!.get(key);
+          const now = byKey(emailsRef.current, id);
+          const revert = (list: AutomaticEmail[]) =>
+            !now || isNew(now.id) ? list.filter((x) => stableKey(x) !== key) : list.map((x) => (stableKey(x) === key && last ? { ...last, id: x.id, clientKey: x.clientKey } : x));
+          emailsRef.current = revert(emailsRef.current);
+          setEmails(revert);
+          if (gen === saveGen.current) toast({ title: "Your latest changes didn't save." });
+        });
+      }
+    } else {
+      clearTimeout(saveTimer.current);
+      // A new email left untouched was never saved, so it doesn't stay behind as an empty draft.
+      if (saved === "idle" && id) setEmails((list) => list.filter((e) => e.id !== id));
+    }
     setSaved("saved");
     goTo(null);
   }
 
-  function confirm(splitTag?: string) {
-    if (!modal) return;
-    const e = emails.find((x) => x.id === modal.id);
-    setModal(null);
-    if (!e) return;
-    if (modal.kind === "unpublish") {
-      patchEmail(e.id, { state: "draft", wasPublished: true, waiting: e.waiting + e.approved, approved: 0, edited: 0 });
-      toast({ title: `“${displayName(e)}” unpublished`, description: "Sending is paused until you publish it again." });
-    } else if (modal.kind === "publish") {
-      patchEmail(e.id, { state: "published", wasPublished: true });
-      const from = e.splitFrom && emails.find((x) => x.id === e.splitFrom!.id && x.state !== "trash");
-      if (from && e.splitFrom && lab.is("handover-failed")) {
-        patchEmail(e.id, { handoverFailed: true });
-        toast({ title: `“${displayName(e)}” published` });
-      } else if (from && e.splitFrom) {
-        // Publishing a split copy hands its tag over: the original now skips people with it.
-        const { tag } = e.splitFrom;
-        const a = from.audience;
-        patchEmail(from.id, {
-          audience: { ...a, rows: a.rows.includes("never") ? a.rows : [...a.rows, "never"], never: a.never.includes(tag) ? a.never : [...a.never, tag] },
-        });
-        toast({ title: `“${displayName(e)}” published`, description: `“${displayName(from)}” no longer goes to people with ${tag}.` });
-      } else {
-        toast({ title: `“${displayName(e)}” published`, description: "It starts sending on schedule." });
-      }
-    } else if (modal.kind === "split") {
-      if (splitTag) split(e, splitTag);
-    } else {
-      // Only reached when the last save failed or is still running.
-      leave();
-    }
+  /** Publishing a split copy hands its tag over: the original now skips people with it. */
+  function handOver(from: AutomaticEmail, tag: string) {
+    const a = from.audience;
+    patchEmail(from.id, {
+      audience: { ...a, rows: a.rows.includes("never") ? a.rows : [...a.rows, "never"], never: a.never.includes(tag) ? a.never : [...a.never, tag] },
+    });
   }
 
-  const modalEmail = modal && emails.find((x) => x.id === modal.id);
+  async function confirm(splitTag?: string): Promise<ConfirmResult> {
+    if (!modal) return null;
+    const e = byKey(emails, modal.id);
+    if (!e) {
+      setModal(null);
+      return null;
+    }
+    if (modal.kind === "leave") {
+      // Only reached when the last save failed or is still running.
+      setModal(null);
+      leave();
+      return null;
+    }
+    if (modal.kind === "split") {
+      if (!splitTag) return null;
+      if (!(await split(e, splitTag))) return true;
+      setModal(null);
+      return null;
+    }
+    if (modal.kind === "unpublish") {
+      if (real) {
+        const result = await unpublishAutomaticEmail(e.id);
+        if (!result.ok) return true;
+      }
+      setModal(null);
+      patchEmail(e.id, { state: "draft", wasPublished: true, waiting: e.waiting + e.approved, approved: 0, edited: 0 });
+      setSaved("saved");
+      toast({ title: `“${displayName(e)}” unpublished`, description: "Sending is paused until you publish it again." });
+      return null;
+    }
+    // Publish. Real data: what's saved is what publishes, so the latest edits go first.
+    let handover: "done" | "none" | "failed" = lab.is("handover-failed") ? "failed" : "done";
+    let id = e.id;
+    if (real) {
+      clearTimeout(saveTimer.current);
+      saveGen.current += 1;
+      await saving.current;
+      if (!(await persist(modal.id))) {
+        setSaved("error");
+        return true;
+      }
+      setSaved("saved");
+      id = byKey(emailsRef.current, modal.id)?.id ?? e.id;
+      const result = await publishAutomaticEmail(id);
+      if (!result.ok) return true;
+      if (result.blockers.length) return `To publish: ${result.blockers.join(", ")}.`;
+      handover = result.handover;
+    }
+    setModal(null);
+    patchEmail(id, { state: "published", wasPublished: true });
+    const from = e.splitFrom && emails.find((x) => x.id === e.splitFrom!.id && x.state !== "trash");
+    if (from && e.splitFrom && handover === "failed") {
+      patchEmail(id, { handoverFailed: true });
+      toast({ title: `“${displayName(e)}” published` });
+    } else if (from && e.splitFrom) {
+      handOver(from, e.splitFrom.tag);
+      toast({ title: `“${displayName(e)}” published`, description: `“${displayName(from)}” no longer goes to people with ${e.splitFrom.tag}.` });
+    } else {
+      toast({ title: `“${displayName(e)}” published`, description: "It starts sending on schedule." });
+    }
+    return null;
+  }
+
+  const modalEmail = modal && byKey(emails, modal.id);
 
   // What the list shows for the State lab's data states.
   let shownEmails = empty ? [] : emails;
@@ -401,23 +662,39 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp }: { empty: boolean
   if (lab.longText) shownEmails = shownEmails.map(longText);
   if (lab.manyItems) shownEmails = manyEmails(shownEmails);
 
-  return (
+  const queued = cur && outbox[cur.id];
+  const realEditor: RealEditor | undefined =
+    real && cur
+      ? {
+          // Only a published email has a queue; a draft's audience has no backend to preview (gaps file).
+          eligible: cur.state === "published" && Array.isArray(queued) ? toEligible(queued) : null,
+          recipients: Array.isArray(queued) ? queued : [],
+          fallbacks,
+          onFallbackChange: changeFallback,
+          footer: initial?.footer ? <FooterContent doc={initial.footer} /> : null,
+        }
+      : undefined;
+
+  const screen = (
     <>
-      {editId && (!cur || lab.notFound) ? (
+      {editId && !realLoadFailed && (!cur || lab.notFound) ? (
         <NotFound onBack={() => goTo(null)} />
-      ) : cur ? (
+      ) : cur && !realLoadFailed ? (
         <EmailEditor
-          key={cur.id}
+          key={stableKey(cur)}
           email={cur}
-          note={splitNote(cur, emails, () => {
+          real={realEditor}
+          note={<SplitNote email={cur} emails={emails} onRetryHandover={async () => {
             const from = cur.splitFrom && emails.find((x) => x.id === cur.splitFrom!.id);
             if (!from || !cur.splitFrom) return;
-            const a = from.audience;
-            const tag = cur.splitFrom.tag;
-            patchEmail(from.id, { audience: { ...a, rows: a.rows.includes("never") ? a.rows : [...a.rows, "never"], never: a.never.includes(tag) ? a.never : [...a.never, tag] } });
+            if (real && !(await finishSplit(cur.id)).ok) {
+              toast({ title: SOMETHING_WRONG });
+              return;
+            }
+            handOver(from, cur.splitFrom.tag);
             patchEmail(cur.id, { handoverFailed: false });
-            toast({ title: `“${displayName(from)}” no longer goes to people with ${tag}` });
-          })}
+            toast({ title: `“${displayName(from)}” no longer goes to people with ${cur.splitFrom.tag}` });
+          }} />}
           saved={saved}
           onUpdate={update}
           onRetrySave={() => save(cur.id)}
@@ -428,14 +705,14 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp }: { empty: boolean
         <EmailList
           emails={shownEmails}
           loading={load}
-          loadFailed={lab.loadFailed}
+          loadFailed={lab.loadFailed || realLoadFailed}
           onRetry={() => router.refresh()}
           tagsFailed={lab.is("tags-failed")}
           onRetryTags={() => router.refresh()}
           banner={banner}
           onCreate={create}
           onOpen={open}
-          onDuplicate={duplicate}
+          onDuplicate={(e) => void duplicate(e)}
           onSplit={(e) => setModal({ kind: "split", id: e.id })}
           onTrash={trash}
         />
@@ -451,6 +728,7 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp }: { empty: boolean
               kind={modal.kind}
               email={modalEmail}
               emails={emails}
+              real={real}
               failed={modal.kind === "publish" && lab.is("publish-failed")}
               onConfirm={() => confirm()}
             />
@@ -459,6 +737,7 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp }: { empty: boolean
       </AlertDialog>
     </>
   );
+  return catalog ? <TagsProvider value={catalog}>{screen}</TagsProvider> : screen;
 }
 
 /** Dialogs open focused on themselves, not on a button: the title and text are read first, and Tab goes in order. */
@@ -467,7 +746,7 @@ function focusDialogItself(event: Event) {
   (event.currentTarget as HTMLElement | null)?.focus();
 }
 
-function confirmCopy(kind: ModalKind, e: AutomaticEmail, emails: AutomaticEmail[]) {
+function confirmCopy(kind: ModalKind, e: AutomaticEmail, emails: AutomaticEmail[], real: boolean) {
   const name = displayName(e);
   if (kind === "unpublish") {
     const lines = ["Sending stops until you publish again."];
@@ -476,7 +755,8 @@ function confirmCopy(kind: ModalKind, e: AutomaticEmail, emails: AutomaticEmail[
     if (e.waiting) lines.push(`${e.waiting}${e.waiting === 1 ? " email waiting for review comes" : " emails waiting for review come"} back when you publish.`);
     return { title: `Unpublish “${name}”?`, lines, confirm: "Unpublish", cancel: "Cancel", danger: false };
   }
-  if (kind === "publish" && missingAttachment(e)) {
+  // Real data has no attachments (nothing stores them yet), so there's nothing to forget.
+  if (kind === "publish" && !real && missingAttachment(e)) {
     return {
       title: "Publish without an attachment?",
       lines: ["The email mentions an attachment, but nothing is attached."],
@@ -492,7 +772,8 @@ function confirmCopy(kind: ModalKind, e: AutomaticEmail, emails: AutomaticEmail[
     if (e.wasPublished) {
       const back = e.waiting + e.approved;
       if (back) lines.push(`${back}${back === 1 ? " email comes" : " emails come"} back for review.`);
-      lines.push("2 members missed this email while it was unpublished. They wait for your approval in Waiting for you.");
+      // Real data: nothing counts who was missed while it was unpublished yet (gaps file), so the line is left out.
+      if (!real) lines.push("2 members missed this email while it was unpublished. They wait for your approval in Waiting for you.");
     }
     return { title: `Publish “${name}”?`, lines, confirm: "Publish", cancel: "Cancel", danger: false };
   }
@@ -509,40 +790,49 @@ function ConfirmContent({
   kind,
   email,
   emails,
+  real,
   failed,
   onConfirm,
 }: {
   kind: ModalKind;
   email: AutomaticEmail;
   emails: AutomaticEmail[];
+  real: boolean;
   /** The action fails (State lab): the dialog stays open and says so. */
   failed?: boolean;
-  onConfirm: () => void;
+  /** Resolves to null when it worked (the dialog closes), else what to say. */
+  onConfirm: () => Promise<ConfirmResult>;
 }) {
-  const copy = confirmCopy(kind, email, emails);
-  const [error, setError] = useState(false);
+  const copy = confirmCopy(kind, email, emails, real);
+  const [error, setError] = useState<ConfirmResult>(null);
+  const busy = useRef(false);
   const what = kind === "publish" ? "publish" : "do that";
   return (
     <AlertDialogContent onOpenAutoFocus={focusDialogItself}>
       <AlertDialogTitle>{copy.title}</AlertDialogTitle>
       {error && (
         <Notice tone="danger" alert>
-          Couldn&apos;t {what}. Check your connection, then try again.
+          {typeof error === "string" ? error : <>Couldn&apos;t {what}. Check your connection, then try again.</>}
         </Notice>
       )}
       {copy.lines.map((line) => (
         <AlertDialogDescription key={line}>{line}</AlertDialogDescription>
       ))}
-      {kind === "publish" && !missingAttachment(email) && <EligibleAccordion email={email} />}
+      {/* Real data can't preview a draft's audience yet (gaps file): the count is left out rather than guessed. */}
+      {kind === "publish" && !real && !missingAttachment(email) && <EligibleAccordion email={email} />}
       <AlertDialogActions>
         <AlertDialogCancel asChild>
           <Button $variant="outline">{copy.cancel}</Button>
         </AlertDialogCancel>
         <Button
           $variant={copy.danger ? "danger" : "primary"}
-          onClick={() => {
-            if (failed) setError(true);
-            else onConfirm();
+          onClick={async () => {
+            if (failed) return setError(true);
+            if (busy.current) return;
+            busy.current = true;
+            const result = await onConfirm();
+            busy.current = false;
+            setError(result);
           }}
         >
           {copy.confirm}
@@ -575,7 +865,7 @@ function EligibleAccordion({ email }: { email: AutomaticEmail }) {
 }
 
 /** "Split from …" on the new version, the pending handover on the original, or a failed handover. */
-function splitNote(e: AutomaticEmail, emails: AutomaticEmail[], onRetryHandover: () => void): ReactNode {
+function SplitNote({ email: e, emails, onRetryHandover }: { email: AutomaticEmail; emails: AutomaticEmail[]; onRetryHandover: () => void }): ReactNode {
   if (e.splitFrom) {
     const from = emails.find((x) => x.id === e.splitFrom!.id && x.state !== "trash");
     if (from && e.handoverFailed)
@@ -642,19 +932,25 @@ const SplitError = styled.p`
  * Split by a tag. The tag field is the editor's own tag picker. Split is never disabled: pressing it
  * without a tag shows the error under the field (NN/g: errors next to the field, not a dead button).
  */
-function SplitContent({ email, failed, onConfirm }: { email: AutomaticEmail; failed?: boolean; onConfirm: (tag: string) => void }) {
+function SplitContent({ email, failed, onConfirm }: { email: AutomaticEmail; failed?: boolean; onConfirm: (tag: string) => Promise<ConfirmResult> }) {
+  const tags = useTags();
   const [tag, setTag] = useState("");
   const [error, setError] = useState<"" | "missing" | "failed">("");
+  const busy = useRef(false);
   const a = effectiveAudience(email);
-  const options = TAGS.filter((t) => !a.never.includes(t) && !a.require.includes(t) && !(email.trigger === "tag" && email.tag === t)).map((t) => ({
+  const options = tags.names.filter((t) => !a.never.includes(t) && !a.require.includes(t) && !(email.trigger === "tag" && email.tag === t)).map((t) => ({
     value: t,
     label: t,
-    color: tagColor(t),
+    color: tags.color(t),
   }));
-  function submit() {
+  async function submit() {
     if (!tag) return setError("missing");
     if (failed) return setError("failed");
-    onConfirm(tag);
+    if (busy.current) return;
+    busy.current = true;
+    const result = await onConfirm(tag);
+    busy.current = false;
+    if (result) setError("failed");
   }
   return (
     <AlertDialogContent onOpenAutoFocus={focusDialogItself}>
@@ -692,7 +988,7 @@ function SplitContent({ email, failed, onConfirm }: { email: AutomaticEmail; fai
         <AlertDialogCancel asChild>
           <Button $variant="outline">Cancel</Button>
         </AlertDialogCancel>
-        <Button onClick={submit}>{tag ? `Split by ${tag}` : "Split email"}</Button>
+        <Button onClick={() => void submit()}>{tag ? `Split by ${tag}` : "Split email"}</Button>
       </AlertDialogActions>
     </AlertDialogContent>
   );

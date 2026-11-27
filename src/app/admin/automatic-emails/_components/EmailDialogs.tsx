@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Send } from "lucide-react";
 import { EMAIL_FOOTER } from "./EmailEditor";
 import { styled } from "next-yak";
@@ -19,6 +19,7 @@ import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/Toast";
 import { VARIABLES } from "@/app/design/email-editor/variables";
 import { type AutomaticEmail, MEMBERS, upcomingRecipients, TODAY, textToDoc } from "../_data";
+import type { Recipient } from "@/features/automatic-emails/model";
 import { renderEmailDoc, renderEmailText } from "./renderEmail";
 
 const SAMPLE = "Maya Chen";
@@ -116,21 +117,31 @@ export function EmailPreviewDialog({
   onOpenChange,
   email,
   fallbacks,
+  real,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   email: AutomaticEmail;
   fallbacks: Record<string, string>;
+  /** Real data: the people the Outbox has queued (empty shows the sample member) and the saved footer. No test send. */
+  real?: { recipients: Recipient[]; footer: ReactNode };
 }) {
   const { toast } = useToast();
-  const eligible = useMemo(() => upcomingRecipients(email).map((m) => m.name), [email]);
-  const [picked, setPicked] = useState(eligible[0] ?? SAMPLE);
-  const sample = eligible.length === 0;
-  const asMember = sample ? SAMPLE : eligible.includes(picked) ? picked : eligible[0];
-  const first = asMember.split(" ")[0];
-  const address = sample ? SAMPLE_ADDRESS : `${asMember.toLowerCase().split(" ").join(".")}@example.org`;
-  const options = eligible.map((n) => ({ value: n, label: n }));
-  const values = valuesFor(asMember);
+  // Who it can be previewed as, by a stable value: the demo member's name, or the person's id.
+  const people = useMemo(() => {
+    if (!real) return upcomingRecipients(email).map((m) => ({ value: m.name, name: m.name, email: `${m.name.toLowerCase().split(" ").join(".")}@example.org`, fields: null }));
+    const seen = new Set<string>();
+    return real.recipients.flatMap((r) => (seen.has(r.personId) ? [] : (seen.add(r.personId), [{ value: r.personId, name: r.name, email: r.email, fields: r.fields }])));
+  }, [email, real]);
+  const [picked, setPicked] = useState("");
+  const sample = people.length === 0;
+  const member = people.find((p) => p.value === picked) ?? people[0];
+  const asMember = member?.name ?? SAMPLE;
+  const first = member?.fields?.first_name ?? asMember.split(" ")[0];
+  const address = member?.email ?? SAMPLE_ADDRESS;
+  const options = people.map((p) => ({ value: p.value, label: p.name }));
+  // A real person's own details; what they don't have stays blank so the backup text shows, as it will when sent.
+  const values = member?.fields ? { ...valuesFor(SAMPLE), first_name: "", last_name: "", full_name: "", join_date: "", ...member.fields } : valuesFor(asMember);
   const subjectDoc = email.subjectDoc ?? (email.subject ? textToDoc(email.subject) : undefined);
   const subject = renderEmailText(subjectDoc, values, fallbacks) || "(No subject yet)";
 
@@ -145,7 +156,7 @@ export function EmailPreviewDialog({
         </DialogDescription>
         {!sample && (
           <Field label="Preview as">
-            {(props) => <Select {...props} options={options} value={asMember} onValueChange={setPicked} />}
+            {(props) => <Select {...props} options={options} value={member?.value ?? ""} onValueChange={setPicked} />}
           </Field>
         )}
         <Mail>
@@ -167,18 +178,27 @@ export function EmailPreviewDialog({
             {email.body ? renderEmailDoc(email.body, values, fallbacks) : <BodyPlaceholder>No message yet.</BodyPlaceholder>}
           </MailBody>
           <MailFooter>
-            <p>{EMAIL_FOOTER.organization}</p>
-            <p>{`${EMAIL_FOOTER.address} · ${EMAIL_FOOTER.contact}`}</p>
-            <p>
-              {EMAIL_FOOTER.reason} <Underlined>Unsubscribe from emails</Underlined> · <Underlined>Cancel membership</Underlined>
-            </p>
+            {real ? (
+              real.footer
+            ) : (
+              <>
+                <p>{EMAIL_FOOTER.organization}</p>
+                <p>{`${EMAIL_FOOTER.address} · ${EMAIL_FOOTER.contact}`}</p>
+                <p>
+                  {EMAIL_FOOTER.reason} <Underlined>Unsubscribe from emails</Underlined> · <Underlined>Cancel membership</Underlined>
+                </p>
+              </>
+            )}
           </MailFooter>
         </Mail>
         <DialogActions>
-          <Button $variant="outline" onClick={() => toast({ title: `Test sent to your inbox, previewed as ${asMember}` })}>
-            <Icon icon={Send} size={14} />
-            Send test to my inbox
-          </Button>
+          {/* No backend sends a test yet (docs/backend/launch-gaps/automatic-emails.md). */}
+          {!real && (
+            <Button $variant="outline" onClick={() => toast({ title: `Test sent to your inbox, previewed as ${asMember}` })}>
+              <Icon icon={Send} size={14} />
+              Send test to my inbox
+            </Button>
+          )}
           <DialogClose asChild>
             <Button>Done</Button>
           </DialogClose>

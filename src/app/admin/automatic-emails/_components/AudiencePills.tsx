@@ -4,7 +4,8 @@ import { styled } from "next-yak";
 import { BadgeCheck, Ban, CalendarDays, Link2, Link2Off, UserPlus } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
 import { Tag } from "@/components/ui/Tag";
-import { type AutomaticEmail, audienceSentence, effectiveAudience, joinedPhrase, tagColor } from "../_data";
+import { type AutomaticEmail, audienceSentence, effectiveAudience, joinedPhrase } from "../_data";
+import { useTags } from "./tags";
 
 /*
  * Who gets an automatic email, as pills, drawn exactly like the tags in the editor's Who gets it rows:
@@ -56,7 +57,7 @@ const SrOnly = styled.span`
  * with a white ban: the icon is what tells "doesn't have" from "has".
  */
 export function TagPill({ tag, mark, selected }: { tag: string; mark?: "must" | "not"; selected?: boolean }) {
-  const color = tagColor(tag);
+  const color = useTags().color(tag);
   return (
     <Tag
       color={color}

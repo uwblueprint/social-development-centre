@@ -76,8 +76,13 @@ export interface AutomaticEmail {
    * excluding the tag, so nobody gets both and nobody is left out in between.
    */
   splitFrom?: { id: string; tag: string };
-  /** Demo: this split copy published, but handing its tag over to the original failed. */
+  /** This split copy published, but handing its tag over to the original failed (the demo, or finish_split). */
   handoverFailed?: boolean;
+  /**
+   * The id this email had before its first save (a new email is only created in the database once it changes).
+   * The screen keys the editor by it, so getting the real id doesn't rebuild the editor mid-typing.
+   */
+  clientKey?: string;
 }
 
 /** The demo clock: today at noon, so send dates and the Join date default agree. Seed data is relative to it. */
@@ -384,6 +389,8 @@ export function displayName(e: AutomaticEmail) {
 export function checkEmail(e: AutomaticEmail) {
   const blockers: string[] = [];
   if (!e.name.trim()) blockers.push("add a name");
+  // A tag email whose tag was never picked (the server makes the same check).
+  if (e.trigger === "tag" && !e.tag) blockers.push("pick a tag");
   if (!e.subject.trim()) blockers.push("add a subject");
   if (!docToText(e.body).trim()) blockers.push("write the message");
   // Switching the trigger can strand personalized text, e.g. a referrer's name on a plain join email.

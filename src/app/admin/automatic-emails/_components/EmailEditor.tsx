@@ -26,15 +26,16 @@ import { Tag, type TagColor } from "@/components/ui/Tag";
 import { DateRulePicker, formatDateRule, monthOf, type DateRule } from "@/components/ui/DateRulePicker";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { EmailEditor as MessageEditor } from "@/app/design/email-editor";
+import { EmailEditor as ProductMessageEditor } from "@/features/email-editor";
+import type { Recipient } from "@/features/automatic-emails/model";
 import {
   type AutomaticEmail,
+  type EligibleMember,
   type Unit,
   type Audience,
   type CondKind,
   type JoinedRule,
   EVERYONE,
-  TAGS,
-  tagColor,
   TRIGGER_OPTIONS,
   audienceSentence,
   checkEmail,
@@ -50,6 +51,19 @@ import {
 } from "../_data";
 import type { SaveStatus } from "./AutomaticEmails";
 import { EmailPreviewDialog } from "./EmailDialogs";
+import { useTags } from "./tags";
+
+/** What the editor reads from the backend instead of the demo, when the page runs on real data. */
+export interface RealEditor {
+  /** Who the Outbox has this email queued for, one row per person. Null hides the count: not loaded, or a draft. */
+  eligible: EligibleMember[] | null;
+  /** The same queue with each person's details, for the preview. */
+  recipients: Recipient[];
+  fallbacks: Record<string, string>;
+  onFallbackChange: (id: string, value: string) => void;
+  /** The footer saved in Settings, drawn; null when it couldn't load. */
+  footer: React.ReactNode;
+}
 
 export const EMAIL_FOOTER = {
   reason: "You're getting this because you're an SDC member.",
@@ -59,7 +73,7 @@ export const EMAIL_FOOTER = {
 };
 import { MemberRows, Notice, Page, PageTitle, SectionTitle } from "./parts";
 
-const TAG_OPTIONS = TAGS.map((t) => ({ value: t, label: t, color: tagColor(t) }));
+
 const DELAY_OPTIONS = [
   { value: "same", label: "Within 24 hours" },
   { value: "days", label: "After a delay" },
@@ -631,7 +645,10 @@ export function EmailEditor({
   onAsk,
   onBack,
   note,
+  real,
 }: {
+  /** Real data: the Outbox's queue, saved fallbacks and footer, and the product editor (no images or files). */
+  real?: RealEditor;
   email: AutomaticEmail;
   /** A notice about this email's link to another (a split): shown under the title. */
   note?: React.ReactNode;
@@ -646,7 +663,13 @@ export function EmailEditor({
   // The empty description says "No description" at rest and invites typing once you're in it.
   const [describing, setDescribing] = useState(false);
   // One fallback per personalized field, shared by every email (Email Editor PRD). Demo: lives here.
-  const [fallbacks, setFallbacks] = useState<Record<string, string>>({});
+  const [demoFallbacks, setFallbacks] = useState<Record<string, string>>({});
+  const fallbacks = real ? real.fallbacks : demoFallbacks;
+  const changeFallback = real ? real.onFallbackChange : (id: string, value: string) => setFallbacks((f) => ({ ...f, [id]: value }));
+  const tags = useTags();
+  const tagOptions = tags.names.map((t) => ({ value: t, label: t, color: tags.color(t) }));
+  // Stays the same when a new email gets its id on first save, so the editor isn't rebuilt mid-typing.
+  const ek = e.clientKey ?? e.id;
 
   const isDraft = e.state === "draft";
   const ro = !isDraft;
@@ -662,14 +685,14 @@ export function EmailEditor({
   const triggerTag = e.trigger === "tag" ? e.tag : null;
   // Display order only (not saved, not in undo): rows present when the email opens keep the canonical order,
   // rows added afterwards stack in the order they were added.
-  const [rowOrder, setRowOrder] = useState<{ id: string; base: CondKind[]; added: CondKind[] }>({ id: e.id, base: a.rows, added: [] });
+  const [rowOrder, setRowOrder] = useState<{ id: string; base: CondKind[]; added: CondKind[] }>({ id: ek, base: a.rows, added: [] });
   {
-    const fresh = rowOrder.id !== e.id;
+    const fresh = rowOrder.id !== ek;
     const base = (fresh ? a.rows : rowOrder.base).filter((k) => a.rows.includes(k));
     const prevAdded = fresh ? [] : rowOrder.added.filter((k) => a.rows.includes(k));
     const added = [...prevAdded, ...a.rows.filter((k) => !base.includes(k) && !prevAdded.includes(k))];
     if (fresh || base.length !== rowOrder.base.length || added.join() !== rowOrder.added.join()) {
-      setRowOrder({ id: e.id, base, added });
+      setRowOrder({ id: ek, base, added });
     }
   }
   const orderedRows: CondKind[] = [...(["joined", "require", "never"] as CondKind[]).filter((k) => rowOrder.base.includes(k)), ...rowOrder.added].filter((k) => a.rows.includes(k));
@@ -686,7 +709,7 @@ export function EmailEditor({
   const [announced, setAnnounced] = useState({ n: 0, text: "" });
   useEffect(() => {
     hist.current = { past: [], future: [], group: null };
-  }, [e.id]);
+  }, [ek]);
   const snap = (): AudienceSnap => ({ audience: a });
   function record() {
     const h = hist.current;
@@ -756,7 +779,7 @@ export function EmailEditor({
     const where = self !== "only" && sendTo.includes(t) ? "Send to" : self !== "require" && must.includes(t) ? "Must have" : self !== "never" && exclude.includes(t) ? "Exclude" : null;
     return where ? `Moves from ${where}` : undefined;
   };
-  const sendToOptions = TAGS.filter((t) => t !== triggerTag).map((t) => ({ value: t, label: t, hint: movesFrom(t, "only") }));
+  const sendToOptions = tags.names.filter((t) => t !== triggerTag).map((t) => ({ value: t, label: t, hint: movesFrom(t, "only") }));
   const hasJoined = a.rows.includes("joined");
   // "-x" / "+x" shortcuts list every matching tag under a heading; picking one moves it to Exclude / Must have.
   const sendToQueryMode = (query: string) => {
@@ -803,7 +826,8 @@ export function EmailEditor({
     });
   }
   function viewMembers(tag: string) {
-    window.open(`/design/members?tag=${encodeURIComponent(tag)}`, "_blank", "noopener");
+    // People's tag filter (?tags=), with commas in a name escaped the way it reads them ("$1,000+").
+    window.open(`/admin/people?tags=${encodeURIComponent(tag.replace(/%/g, "%25").replace(/,/g, "%2C"))}`, "_blank", "noopener");
   }
   const viewAction = (tag: string) => ({ label: "View members with this tag", icon: Users, onSelect: () => viewMembers(tag) });
   const pillActionsFor = (kind: "only" | "require" | "never", current: string[], set: (next: string[]) => void, tag: string) => {
@@ -839,8 +863,8 @@ export function EmailEditor({
     else if (kind === "require") setAudience({ rows, require: [] });
     else setAudience({ rows });
   }
-  const excludeOptions = TAGS.filter((t) => t !== triggerTag).map((t) => ({ value: t, label: t, hint: movesFrom(t, "never") }));
-  const mustOptions = TAGS.filter((t) => t !== triggerTag).map((t) => ({ value: t, label: t, hint: movesFrom(t, "require") }));
+  const excludeOptions = tags.names.filter((t) => t !== triggerTag).map((t) => ({ value: t, label: t, hint: movesFrom(t, "never") }));
+  const mustOptions = tags.names.filter((t) => t !== triggerTag).map((t) => ({ value: t, label: t, hint: movesFrom(t, "require") }));
 
   const sendsRow = (
     <SendsLine>
@@ -891,7 +915,7 @@ export function EmailEditor({
         {e.trigger === "tag" && (
           <>
             <Dot aria-hidden>·</Dot>
-            <PickValue heading="Tag" grow options={TAG_OPTIONS} value={e.tag} onChange={(v) => onUpdate({ tag: v })} disabled={ro} />
+            <PickValue heading="Tag" grow options={tagOptions} value={e.tag} onChange={(v) => onUpdate({ tag: v })} disabled={ro} />
           </>
         )}
       </PickRow>
@@ -902,7 +926,7 @@ export function EmailEditor({
   );
 
   const whoSentence = audienceSentence(effectiveAudience(e));
-  const eligible = upcomingRecipients(e);
+  const eligible = real ? (real.eligible ?? []) : upcomingRecipients(e);
   const sendToText = sendToHint(sendTo, showJoined ? a.joined : null);
   const rowNodes: Partial<Record<CondKind, React.ReactNode>> = {};
   rowNodes.joined = showJoined && (
@@ -942,7 +966,7 @@ export function EmailEditor({
               bare
               aria-label="Must have"
               aria-describedby="must-have-hint"
-              getColor={tagColor}
+              getColor={tags.color}
               options={mustOptions}
               value={must}
               onValueChange={setMust}
@@ -975,7 +999,7 @@ export function EmailEditor({
             value={exclude}
             onValueChange={setExclude}
             autoFocus={focusRow === "never"}
-            getColor={tagColor}
+            getColor={tags.color}
             pillIcon={Ban}
             pillIconTone="danger"
             pillActions={excludePillActions}
@@ -1007,7 +1031,7 @@ export function EmailEditor({
                 options={sendToOptions}
                 value={sendTo}
                 onValueChange={setSendTo}
-                getColor={tagColor}
+                getColor={tags.color}
                 placeholder="Everyone"
                 readOnly={ro}
                 onQueryChange={setSendToQuery}
@@ -1048,30 +1072,51 @@ export function EmailEditor({
     </div>
   );
 
+  function onMessageChange(subjectDoc: AutomaticEmail["subjectDoc"], body: AutomaticEmail["body"], attachments: number) {
+    const subject = docToText(subjectDoc);
+    // Until the admin names the email, the title follows the subject. Renaming it never touches the subject.
+    // A half-typed "@First" isn't copied until it becomes a tag, so the title doesn't flicker while picking.
+    const titleFrom = (text: string) => text.replace(/@\S*$/, "").trim();
+    const follow = !e.name.trim() || e.name === titleFrom(e.subject);
+    onUpdate({ subjectDoc, subject, body, attachments, ...(follow && { name: titleFrom(subject) }) });
+  }
+
   const email = (
       <div>
         {/* Shallot's Email Editor. Keyed by email so switching emails loads that email's content. */}
+        {real ? (
+          // Real data: the product editor, with the footer saved in Settings. No images or attachments: nothing stores them yet.
+          <ProductMessageEditor
+            key={ek}
+            moment={momentFor(e.trigger)}
+            initialSubject={e.subjectDoc ?? (e.subject ? textToDoc(e.subject) : undefined)}
+            initialBody={e.body}
+            footer={real.footer}
+            files={false}
+            fallbacks={fallbacks}
+            onFallbackChange={changeFallback}
+            onChange={(d) => onMessageChange(d.subject, d.body, d.attachments.length)}
+            onPreview={() => setPreviewOpen(true)}
+            readOnly={ro}
+            subjectApart
+            hidePreview
+          />
+        ) : (
         <MessageEditor
-          key={e.id}
+          key={ek}
           moment={momentFor(e.trigger)}
           initialSubject={e.subjectDoc ?? (e.subject ? textToDoc(e.subject) : undefined)}
           initialBody={e.body}
           footer={EMAIL_FOOTER}
           fallbacks={fallbacks}
-          onFallbackChange={(id, value) => setFallbacks((f) => ({ ...f, [id]: value }))}
-          onChange={(d) => {
-            const subject = docToText(d.subject);
-            // Until the admin names the email, the title follows the subject. Renaming it never touches the subject.
-            // A half-typed "@First" isn't copied until it becomes a tag, so the title doesn't flicker while picking.
-            const titleFrom = (text: string) => text.replace(/@\S*$/, "").trim();
-            const follow = !e.name.trim() || e.name === titleFrom(e.subject);
-            onUpdate({ subjectDoc: d.subject, subject, body: d.body, attachments: d.attachments.length, ...(follow && { name: titleFrom(subject) }) });
-          }}
+          onFallbackChange={changeFallback}
+          onChange={(d) => onMessageChange(d.subject, d.body, d.attachments.length)}
           onPreview={() => setPreviewOpen(true)}
           readOnly={ro}
           subjectApart
           hidePreview
         />
+        )}
       </div>
   );
 
@@ -1262,7 +1307,13 @@ export function EmailEditor({
           <MemberRows members={eligible} />
         </DialogContent>
       </Dialog>
-      <EmailPreviewDialog open={previewOpen} onOpenChange={setPreviewOpen} email={e} fallbacks={fallbacks} />
+      <EmailPreviewDialog
+        open={previewOpen}
+        onOpenChange={setPreviewOpen}
+        email={e}
+        fallbacks={fallbacks}
+        real={real && { recipients: real.eligible ? real.recipients : [], footer: real.footer }}
+      />
     </Flow>
   );
 }

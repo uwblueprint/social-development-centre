@@ -316,6 +316,8 @@ export interface Recipient {
   email: string;
   /** "Nov 12". */
   sendDate: string;
+  /** The send day as an ISO date ("2026-11-12"), for sorting. */
+  dueOn: string;
   /** Their details by personalized field id, for the preview. */
   fields: Record<string, string>;
 }

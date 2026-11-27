@@ -15,7 +15,8 @@ import { Tag } from "@/components/ui/Tag";
 import { TruncatedText } from "@/components/ui/TruncatedText";
 import { ListEmptyState, ListPage, ListPageHeader, ListPageToolbar } from "@/components/patterns/ListPage";
 import { SkipLinks } from "@/components/patterns/SkipLinks";
-import { type AutomaticEmail, TAGS, dayOf, displayName, effectiveAudience, isDiscardable, tagColor, timingLabel } from "../_data";
+import { type AutomaticEmail, dayOf, displayName, effectiveAudience, isDiscardable, timingLabel } from "../_data";
+import { type TagList, useTags } from "./tags";
 import { AudiencePills, TagPill } from "./AudiencePills";
 import { SkeletonBlock } from "./Skeleton";
 
@@ -347,7 +348,7 @@ const SKEL_JOURNEYS: { title: string; rows: [string, string, number][] }[] = [
 ];
 
 /** The list's loading skeleton: the header, chip row, tabs and two journeys, in the real rows' boxes. */
-function EmailListSkeleton({ takingLonger }: { takingLonger: boolean }) {
+export function EmailListSkeleton({ takingLonger }: { takingLonger: boolean }) {
   const text = takingLonger ? "Still loading. This is taking longer than usual." : "Loading automatic emails";
   return (
     <ListPage aria-busy="true">
@@ -446,7 +447,7 @@ interface Group {
 }
 
 /** Already in journey order: group by what starts it, then by when. */
-function journeys(ordered: AutomaticEmail[]): Group[] {
+function journeys(ordered: AutomaticEmail[], tagColor: TagList["color"]): Group[] {
   const groups: Group[] = [];
   for (const e of ordered) {
     const key = groupKey(e);
@@ -509,6 +510,7 @@ export function EmailList({
 }) {
   /* The tab, tag filter, search and page live in the URL, so the browser's back button steps back
      through them, and back from an email returns to the list as it was. */
+  const tags = useTags();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -587,7 +589,7 @@ export function EmailList({
      Home and End jump to the ends. */
   const chipsRef = useRef<HTMLDivElement>(null);
   // The chips' one tab stop: the first chosen tag, or All when none is.
-  const stopChip = TAGS.find((t) => filter[t]) ?? "*";
+  const stopChip = tags.names.find((t) => filter[t]) ?? "*";
   const chipKeys = (event: KeyboardEvent<HTMLDivElement>) => {
     const chips = [...(chipsRef.current?.querySelectorAll<HTMLButtonElement>("[data-chip]") ?? [])];
     const at = chips.indexOf(document.activeElement as HTMLButtonElement);
@@ -708,7 +710,7 @@ export function EmailList({
   const journeyView = (list: AutomaticEmail[], total: number) => (
     <>
       <Journeys>
-        {journeys(list).map((g, i) => (
+        {journeys(list, tags.color).map((g, i) => (
           <Journey key={`${g.key}-${i}`}>
             <JourneyTitle>{g.title}</JourneyTitle>
             <Stages>
@@ -888,7 +890,7 @@ export function EmailList({
               All
             </Tag>
           </ChipButton>
-          {TAGS.map((t) => {
+          {tags.names.map((t) => {
             const state = filter[t];
             return (
               <ChipButton
