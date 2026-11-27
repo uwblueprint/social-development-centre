@@ -131,9 +131,9 @@ const LONG_PROMPT =
 const LONG_CHOICE =
   "Receive invitations to occasional workshops, discussions, panels, listening sessions or other community events held in the evenings or on weekends across the region";
 const LONG_WORD = "Maximilian-Alexander Featherstonehaugh-Worthington";
-/** "Fewer than 5 people": the newest version has about 50 sends, so a quarter leaves about 4 who started. */
+/** "Fewer than 5 people": keeps about a quarter of the responses and sends in view (at least one), always under 5. */
 const TINY = 0.25;
-/** Wide counts: about 135,000 sent. */
+/** Wide counts: the demo world's numbers times 350. */
 const MANY = 350;
 
 function longAnswers(data: AnswersInsights): AnswersInsights {

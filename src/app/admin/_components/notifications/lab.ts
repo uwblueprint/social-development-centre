@@ -1,11 +1,17 @@
 import type { AdminNotification, NotificationsSource } from "@/features/notifications/types";
 import { NOTIFICATION_TYPES } from "@/features/notifications/types";
-import { ago, createDemoSource, p, seed } from "./demo";
+import { DEMO_LINKS, UNMATCHED_PAYMENTS } from "@/lib/demo/world";
+import { ago, createDemoSource, person, seed } from "./demo";
 
 /*
  * The notifications lab: other data and timing for the same panel, so every edge case the backend can
  * produce can be designed. It never changes the panel; it only swaps the source the panel is given.
+ * Its people and events are the demo world's (src/lib/demo/world.ts) wherever the edge case allows.
  */
+
+const newest = (a: AdminNotification, b: AdminNotification) => b.occurredAt.localeCompare(a.occurredAt);
+/** Every event the world has, however old. */
+const allEvents = () => seed(Infinity).sort(newest);
 
 /** What's in the list. One at a time. */
 export const LAB_DATA = [
@@ -51,26 +57,25 @@ const FAIL_MS = 800;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const offline = () => new Error("The lab made this call fail.");
 
-/** Every type once, plus the second shape of the ones that have two (with and without a source, a reason). */
+/**
+ * Every type once, plus the second shape of the ones that have two (with and without a source, a reason): the
+ * world's newest event of each. Nobody in the world cancelled without a reason, so that shape is Kira's cancel
+ * with the reason left out.
+ */
 function everyType(): AdminNotification[] {
-  const all: AdminNotification[] = [
-    { id: "t1", type: "outboxWaiting", occurredAt: ago(0.1), data: { count: 4 } },
-    { id: "t2", type: "outboxPastDue", occurredAt: ago(0.5), data: { count: 2 } },
-    { id: "t3", type: "outboxFailed", occurredAt: ago(1), data: { count: 3 } },
-    { id: "t4", type: "paymentDeclined", occurredAt: ago(2), data: { person: p("sam", "Sam Lee") } },
-    { id: "t5", type: "paymentsStopped", occurredAt: ago(3), data: { person: p("marcus", "Marcus Lee") } },
-    { id: "t6", type: "paymentUnmatched", occurredAt: ago(4), data: { amount: 5000, paymentId: "pay-8812" } },
-    // A reversal only: SDC never refunds (23 Nov), so a "refund" row can't happen.
-    { id: "t7", type: "refunds", occurredAt: ago(5), data: { person: p("ola", "Ola Nowak"), amount: 1000, kind: "reversal" } },
-    { id: "t8", type: "paymentReceived", occurredAt: ago(6), data: { person: p("ravi", "Ravi Shah"), amount: 2500 } },
-    { id: "t9", type: "memberJoins", occurredAt: ago(8), data: { person: p("amira", "Amira Khan"), source: "Ride for Refuge" } },
-    { id: "t9b", type: "memberJoins", occurredAt: ago(9), data: { person: p("noah", "Noah Kim") } },
-    { id: "t10", type: "cancels", occurredAt: ago(26), data: { person: p("tom", "Tom Becker"), reason: "moving away" } },
-    { id: "t10b", type: "cancels", occurredAt: ago(27), data: { person: p("ivy", "Ivy Nguyen") } },
-    { id: "t11b", type: "pausesOrTierChanges", occurredAt: ago(31), data: { person: p("sami", "Sam Ito"), change: "tier", tier: "Gold" } },
-    { id: "t12", type: "unsubscribes", occurredAt: ago(50), data: { person: p("jordan", "Jordan Park") } },
-    { id: "t13", type: "referralJoins", occurredAt: ago(80), data: { person: p("leo", "Leo Chen"), referrer: p("priya", "Priya Patel") } },
-  ];
+  const events = allEvents();
+  const first = (match: (n: AdminNotification) => boolean) => events.find(match);
+  const picked = [
+    ...NOTIFICATION_TYPES.filter((t) => t !== "memberJoins" && t !== "cancels").map((t) => first((n) => n.type === t)),
+    first((n) => n.type === "memberJoins" && !!n.data.source),
+    first((n) => n.type === "memberJoins" && !n.data.source),
+  ].filter((n): n is AdminNotification => !!n);
+  const cancel = first((n) => n.type === "cancels");
+  if (cancel?.type === "cancels") {
+    picked.push(cancel);
+    picked.push({ ...cancel, id: `${cancel.id}-no-reason`, occurredAt: ago(30), data: { person: cancel.data.person } });
+  }
+  const all = picked.sort(newest);
   // Kept honest: a new type in types.ts shows up here as a missing one.
   const missing = NOTIFICATION_TYPES.filter((t) => !all.some((n) => n.type === t));
   if (missing.length) console.warn(`Notifications lab: no example for ${missing.join(", ")}`);
@@ -86,46 +91,35 @@ function counts(): AdminNotification[] {
     { id: "c4", type: "outboxWaiting", occurredAt: ago(25), data: { count: 3 } },
     { id: "c5", type: "outboxPastDue", occurredAt: ago(26), data: { count: 3 } },
     { id: "c6", type: "outboxFailed", occurredAt: ago(27), data: { count: 3 } },
-    { id: "c7", type: "paymentReceived", occurredAt: ago(48), data: { person: p("ravi", "Ravi Shah"), amount: 100 } },
-    { id: "c8", type: "paymentUnmatched", occurredAt: ago(49), data: { amount: 123450, paymentId: "pay-1" } },
+    { id: "c7", type: "paymentReceived", occurredAt: ago(48), data: { person: person("m14"), amount: 100 } },
+    { id: "c8", type: "paymentUnmatched", occurredAt: ago(49), data: { amount: 123450, paymentId: UNMATCHED_PAYMENTS[0].id } },
   ];
 }
 
+/**
+ * The world's longest name (Maria-Alexandra Fitzgerald-Montgomery) and signup link name, with the counts, amounts
+ * and reasons pushed past anything the world has.
+ */
 function longText(): AdminNotification[] {
-  const long = p("long-1", "Maximiliana Alexandrina Featherstonehaugh-Montgomery-Oyelaran");
-  const longer = p("long-2", "Bartholomew Christopherson-Vanderbilt-Nakamura-Abernathy");
-  const unbroken = p("long-3", "Wolfeschlegelsteinhausenbergerdorff");
+  const long = person("m28");
+  const link = DEMO_LINKS.reduce((a, b) => (b.name.length > a.name.length ? b : a));
   return [
-    { id: "l1", type: "referralJoins", occurredAt: ago(0.2), data: { person: long, referrer: longer } },
-    { id: "l2", type: "memberJoins", occurredAt: ago(1), data: { person: unbroken, source: "Waterloo Region Community Foundation Annual Ride for Refuge Fundraiser and Family Picnic 2026" } },
-    { id: "l3", type: "cancels", occurredAt: ago(2), data: { person: longer, reason: "We're moving across the country for a new job and won't be able to come to events anymore, but we loved being part of it" } },
+    { id: "l1", type: "referralJoins", occurredAt: ago(0.2), data: { person: long, referrer: person("m1") } },
+    { id: "l2", type: "memberJoins", occurredAt: ago(1), data: { person: long, source: link.name } },
+    { id: "l3", type: "cancels", occurredAt: ago(2), data: { person: long, reason: "We're moving across the country for a new job and won't be able to come to events anymore, but we loved being part of it" } },
     { id: "l4", type: "pausesOrTierChanges", occurredAt: ago(3), data: { person: long, change: "tier", tier: "Community Champion Plus (sliding scale, with family add-on)" } },
-    { id: "l5", type: "refunds", occurredAt: ago(4), data: { person: unbroken, amount: 1_234_567, kind: "reversal" } },
+    { id: "l5", type: "refunds", occurredAt: ago(4), data: { person: long, amount: 1_234_567, kind: "reversal" } },
     { id: "l6", type: "outboxWaiting", occurredAt: ago(5), data: { count: 1248 } },
-    { id: "l7", type: "paymentsStopped", occurredAt: ago(6), data: { person: longer } },
-    { id: "l8", type: "paymentUnmatched", occurredAt: ago(24 * 40), data: { amount: 99_999_999, paymentId: "pay-long" } },
+    { id: "l7", type: "paymentsStopped", occurredAt: ago(6), data: { person: long } },
+    { id: "l8", type: "paymentUnmatched", occurredAt: ago(24 * 40), data: { amount: 99_999_999, paymentId: UNMATCHED_PAYMENTS[0].id } },
   ];
 }
 
-/** `n` notifications a few minutes apart, cycling through the person types. */
+/** `n` notifications a few minutes apart: the world's joins, payments, declines and unsubscribes, repeated over time. */
 function many(n: number, prefix: string): AdminNotification[] {
-  const first = ["Noah", "Fatima", "Ben", "Chloe", "Arjun", "Mei", "Owen", "Sara", "Luca", "Ana", "Kofi", "Ella"];
-  const last = ["Kim", "Ali", "Ortiz", "Martin", "Rao", "Lin", "Clark", "Haddad", "Rossi", "Silva"];
-  return Array.from({ length: n }, (_, i): AdminNotification => {
-    const person = p(`${prefix}-${i}`, `${first[i % first.length]} ${last[(i * 7) % last.length]}`);
-    const occurredAt = ago(0.05 + i * 0.4);
-    const id = `${prefix}${i}`;
-    switch (i % 4) {
-      case 0:
-        return { id, type: "memberJoins", occurredAt, data: { person } };
-      case 1:
-        return { id, type: "paymentReceived", occurredAt, data: { person, amount: 2500 } };
-      case 2:
-        return { id, type: "paymentDeclined", occurredAt, data: { person } };
-      default:
-        return { id, type: "unsubscribes", occurredAt, data: { person } };
-    }
-  });
+  const kinds = new Set<AdminNotification["type"]>(["memberJoins", "paymentReceived", "paymentDeclined", "unsubscribes"]);
+  const events = allEvents().filter((e) => kinds.has(e.type));
+  return Array.from({ length: n }, (_, i): AdminNotification => ({ ...events[i % events.length], id: `${prefix}${i}`, occurredAt: ago(0.05 + i * 0.4) }));
 }
 
 /** A fresh in-memory source for one data choice. Marking done and seen last until the choice changes. */

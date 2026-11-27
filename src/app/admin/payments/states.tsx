@@ -39,7 +39,7 @@ export const PAYMENTS_LAB = {
     { id: "tiers-failed", label: "Couldn't load tiers", description: "The tiers query fails." },
     // What the data itself can be.
     { id: "range-empty", label: "No payments in these months", description: "Earlier months have payments; the last 12 months (the default range) have none." },
-    { id: "refunds", label: "Refunds and chargebacks", description: "payments.kind refund or reversal: negative rows. Totals drop, a day can go below zero." },
+    { id: "chargebacks", label: "Chargebacks", description: "payments.kind reversal: negative rows when a payer's bank takes a payment back. Totals drop, a day can go below zero." },
     { id: "fees-missing", label: "PayPal fees not in yet", description: "payments.fee_cents is null for some payments, so what SDC kept can't be worked out." },
     { id: "no-tiers", label: "No tiers yet", description: "The tiers table is empty, or every tier was deleted." },
     // PayPal.
@@ -129,15 +129,15 @@ export function labData(data: PaymentsData, lab: PaymentsLab["lab"]): PaymentsDa
     d = { ...d, payments: d.payments.filter((p) => p.paidAt <= cutoff) };
   }
   if (lab.is("no-tiers")) d = { ...d, tiers: d.tiers.map((t) => ({ ...t, archived: true })) };
-  if (lab.is("refunds")) {
-    // A refund of an earlier payment, and a chargeback today big enough to take the day below zero.
+  if (lab.is("chargebacks")) {
+    // A chargeback of an earlier payment, and one today big enough to take the day below zero.
     const here = d.payments.filter((p) => p.paidAt.slice(0, 7) === month && p.kind === "payment" && p.personId);
     const [first, second] = [here[2], here[here.length - 1]];
     const back: Payment[] = [];
-    if (first) back.push({ ...first, id: `${first.id}-refund`, kind: "refund", chargeId: `${first.id}-refund`, amount: -first.amount, fee: 0, paidAt: shiftDay(first.paidAt, 3) });
+    if (first) back.push({ ...first, id: `${first.id}-reversal`, kind: "reversal", chargeId: `${first.id}-reversal`, amount: -first.amount, fee: 0, paidAt: shiftDay(first.paidAt, 3) });
     // Bigger than everything kept today, so today's column hangs below zero.
     const keptToday = d.payments.filter((p) => p.paidAt === d.today && p.kind !== "declined").reduce((t, p) => t + p.amount - p.fee, 0);
-    if (second) back.push({ ...second, id: `${second.id}-reversal`, kind: "reversal", chargeId: `${second.id}-reversal`, amount: -Math.round(keptToday + 40), fee: 0, paidAt: d.today });
+    if (second) back.push({ ...second, id: `${second.id}-reversal-today`, kind: "reversal", chargeId: `${second.id}-reversal-today`, amount: -Math.round(keptToday + 40), fee: 0, paidAt: d.today });
     d = { ...d, payments: [...d.payments, ...back].sort((a, b) => a.paidAt.localeCompare(b.paidAt)) };
   }
   if (lab.is("fees-missing")) {
@@ -172,7 +172,7 @@ export function labData(data: PaymentsData, lab: PaymentsLab["lab"]): PaymentsDa
       tiers: d.tiers.map((t, i) => (i === 1 ? { ...t, name: "Supporter of the Community Food Programme" } : t)),
       sources: d.sources.map((s, i) => (i === 0 ? { ...s, name: "Spring open house at the Westside Community Centre, table by the door" } : s)),
       people: d.people.map((p, i) => (i < 4 ? { ...p, name: long, email: "maximilian.featherstonehaugh-worthington@example.org" } : p)),
-      // The latest real payment (not a refund or chargeback, which are negative) gets a very large amount.
+      // The latest real payment (not a chargeback, which is negative) gets a very large amount.
       payments: d.payments.map((p) => (p.id === lastPaymentId ? { ...p, amount: 123456.78, fee: 3580.54 } : p)),
     };
   }

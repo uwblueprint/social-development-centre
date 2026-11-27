@@ -6,7 +6,7 @@
  *   on       2026-11-08 (a week) | 2026-03 (a month or quarter) | 2025   the chart column opened in Transactions
  *   q        search text (Transactions)
  *   tier     friend,supporter (Transactions)
- *   type     membership | gifted | declined | refund | chargeback   what the row is (Transactions)
+ *   type     membership | gifted | declined | chargeback   what the row is (Transactions)
  *   status   matched | unmatched   linked to a person or not (Transactions). Old links with
  *            status=declined or status=gifted open as the matching type.
  *   page     2 and up (Transactions; 1 is left out)
@@ -33,7 +33,7 @@ export interface PaymentsUrl {
 }
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
-export const TYPE_VALUES = ["membership", "gifted", "declined", "refund", "chargeback"];
+export const TYPE_VALUES = ["membership", "gifted", "declined", "chargeback"];
 export const STATUS_VALUES = ["matched", "unmatched"];
 /** Status values from before the Type filter existed: they now name a type. */
 const OLD_STATUS_TYPES = ["declined", "gifted"];

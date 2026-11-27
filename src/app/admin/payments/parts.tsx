@@ -428,13 +428,15 @@ type Kind = "unmatched" | "declined" | "refund" | "reversal";
 const KIND: Record<Kind, { tag: string; icon: LucideIcon; color: string; text?: string }> = {
   unmatched: { tag: "Not linked", icon: Link2Off, color: "var(--color-info)" },
   declined: { tag: "Declined", icon: CircleX, color: "var(--color-danger)", text: "var(--color-danger)" },
-  refund: { tag: "Refunded", icon: Undo2, color: "var(--color-warning)" },
+  // SDC doesn't give money back. PayPal's webhook can still store a "refund" row (money returned in PayPal): it
+  // reads as neutrally as a chargeback, and never says refund.
+  refund: { tag: "Reversed", icon: Undo2, color: "var(--color-danger)" },
   reversal: { tag: "Chargeback", icon: Undo2, color: "var(--color-danger)" },
 };
 
-/** What a Transactions row is, for the Type filter (the URL's `type` values). */
-type RowType = "membership" | "gifted" | "declined" | "refund" | "chargeback";
-const TYPE_OF: Record<Payment["kind"], RowType> = { payment: "membership", gift: "gifted", declined: "declined", refund: "refund", reversal: "chargeback" };
+/** What a Transactions row is, for the Type filter (the URL's `type` values). A "refund" row files under chargeback. */
+type RowType = "membership" | "gifted" | "declined" | "chargeback";
+const TYPE_OF: Record<Payment["kind"], RowType> = { payment: "membership", gift: "gifted", declined: "declined", refund: "chargeback", reversal: "chargeback" };
 const typeOf = (p: Payment): RowType => TYPE_OF[p.kind];
 /** A payment linked to someone who has since been deleted. It counts as linked and is never offered for matching. */
 const DELETED_PERSON = "Deleted person";
@@ -805,7 +807,7 @@ export function Transactions({
     // Each option's count leaves its own filter out, so it says what ticking it would find.
     const tierCounts = new Map<string, number>();
     for (const p of searched) if (typeOk(p) && statusOk(p) && p.tierId) tierCounts.set(p.tierId, (tierCounts.get(p.tierId) ?? 0) + 1);
-    const typeCounts: Record<RowType, number> = { membership: 0, gifted: 0, declined: 0, refund: 0, chargeback: 0 };
+    const typeCounts: Record<RowType, number> = { membership: 0, gifted: 0, declined: 0, chargeback: 0 };
     for (const p of searched) if (tierOk(p) && statusOk(p)) typeCounts[typeOf(p)] += 1;
     const statusCounts: Record<RowStatus, number> = { matched: 0, unmatched: 0 };
     for (const p of searched) if (tierOk(p) && typeOk(p)) statusCounts[statusOf(p)] += 1;
@@ -840,7 +842,7 @@ export function Transactions({
       ? !p.personId
         ? "Not linked"
         : p.kind === "refund"
-          ? "Refunded"
+          ? "Reversed"
           : p.kind === "reversal"
             ? "Chargeback"
             : ""
@@ -848,7 +850,7 @@ export function Transactions({
       ? GIFTED
       : !p.personId
         ? "Not linked"
-        : `${tierName.get(p.tierId ?? "") ?? NO_TIER}${p.kind === "declined" ? " · Declined" : p.kind === "refund" ? " · Refunded" : p.kind === "reversal" ? " · Chargeback" : ""}`;
+        : `${tierName.get(p.tierId ?? "") ?? NO_TIER}${p.kind === "declined" ? " · Declined" : p.kind === "refund" ? " · Reversed" : p.kind === "reversal" ? " · Chargeback" : ""}`;
   const allColumns: TableColumn<Payment>[] = [
     { key: "date", header: "Date", width: LEAD, render: (p) => shortDate(p.paidAt, data.today) },
     {
@@ -907,7 +909,6 @@ export function Transactions({
     { value: "membership", label: "Membership", count: typeCounts.membership },
     { value: "gifted", label: GIFTED, count: typeCounts.gifted },
     { value: "declined", label: "Declined", count: typeCounts.declined },
-    { value: "refund", label: "Refund", count: typeCounts.refund },
     { value: "chargeback", label: "Chargeback", count: typeCounts.chargeback },
     // Real data has no gifted memberships or declined cards as rows yet.
   ].filter((o) => !data.live || (o.value !== "gifted" && o.value !== "declined"));
@@ -1062,7 +1063,7 @@ export function PaymentSheet({ view, payment, onClose }: { view: PaymentsView; p
           <SheetBody>
             {payment.kind === "declined" && <SheetNote>The card was declined on {formatDate(payment.paidAt)}. No money received</SheetNote>}
             {payment.kind === "gift" && <SheetNote>Gifted membership bought by {name}</SheetNote>}
-            {payment.kind === "refund" && <SheetNote>Refunded in PayPal on {formatDate(payment.paidAt)}</SheetNote>}
+            {payment.kind === "refund" && <SheetNote>This payment was reversed in PayPal on {formatDate(payment.paidAt)}</SheetNote>}
             {payment.kind === "reversal" && <SheetNote>The payer&apos;s bank took this payment back on {formatDate(payment.paidAt)}</SheetNote>}
             {together && <SheetNote>{together}</SheetNote>}
             <Details>
@@ -1164,7 +1165,7 @@ function spreadsheet(data: PaymentsData, period: Period) {
       return [
         p.paidAt,
         paidTime(p),
-        p.kind === "gift" ? GIFTED : p.kind === "refund" ? "Refund" : p.kind === "reversal" ? "Chargeback" : "Payment",
+        p.kind === "gift" ? GIFTED : p.kind === "refund" ? "Reversed" : p.kind === "reversal" ? "Chargeback" : "Payment",
         p.kind === "declined" ? "Declined" : isMoneyBack(p) ? "Returned" : "Paid",
         paypalId(p),
         deleted ? DELETED_PERSON : p.personId ? (person?.name ?? "") : NOT_LINKED,

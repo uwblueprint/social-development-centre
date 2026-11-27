@@ -3,7 +3,7 @@
  * for the server action. The real rules live in `refer_friend` (supabase/migrations/20261120000000_referrals.sql).
  *
  * Try these in the email field (every state is also laid out at /design/referrals/states):
- * - amara@example.org: the referrer's own address (refused)
+ * - dan.petrov@example.org: the referrer's own address (refused). Dan Petrov is the demo world's referrer (src/lib/demo/world.ts).
  * - sam@example.org: already referred on Nov 3 (never a second email; you get their link instead).
  *   Sam+sdc@example.org and SAM@Example.org count as the same person (see normalizeEmail).
  * - lee@example.org: already a member, and taken@example.org: already invited by another member. Both look
@@ -16,13 +16,13 @@
 import { copy } from "./copy";
 import type { ReferralResult, ReferralValues } from "@/features/referrals/types";
 
-export const REFERRER = { firstName: "Amara", email: "amara@example.org" };
+export const REFERRER = { firstName: "Dan", email: "dan.petrov@example.org" };
 
 /**
  * The member's own invite link, ready to share anywhere. It opens the join page as a referral (the join
- * page reads `via=referral` and greets the friend with "Amara invited you to join SDC"). Demo value.
+ * page reads `via=referral` and greets the friend with "Dan invited you to join SDC"). Demo value.
  */
-export const INVITE_LINK = "https://sdc.example.org/join?via=referral&ref=amara-k4p";
+export const INVITE_LINK = "https://sdc.example.org/join?via=referral&ref=dan-k4p";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 /**

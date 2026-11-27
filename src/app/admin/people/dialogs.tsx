@@ -13,7 +13,7 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from "@/components/ui/AlertDialog";
-import { BellOff, CreditCard, MailX, Pencil, Plus, ReceiptText, Trash2, UserX, type LucideIcon } from "lucide-react";
+import { BellOff, CreditCard, MailX, Pencil, Plus, Trash2, UserX, type LucideIcon } from "lucide-react";
 import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
@@ -787,8 +787,8 @@ export function UnsubscribePeopleDialog({
 }
 
 /**
- * An admin ends these people's memberships. They move to Cancelled and stay findable. Nothing already paid is refunded
- * (SDC never refunds). When anyone here pays, their payments stop for good: a warning names them and there's no Undo.
+ * An admin ends these people's memberships. They move to Cancelled and stay findable. Their past payments stay as
+ * they are. When anyone here pays, their payments stop for good: a warning names them and there's no Undo.
  * The dismiss button says "Keep membership", so it can't be mistaken for the confirm button.
  */
 export function CancelMembershipDialog({
@@ -818,10 +818,6 @@ export function CancelMembershipDialog({
           {skippedText(skipped, "has already cancelled", "have already cancelled")}
         </WrapDescription>
         <Consequences>
-          <li>
-            <Icon icon={ReceiptText} size={16} />
-            <span>Nothing they&apos;ve paid is refunded</span>
-          </li>
           <li>
             <Icon icon={BellOff} size={16} />
             <span>They aren&apos;t notified, so tell them yourself if needed</span>

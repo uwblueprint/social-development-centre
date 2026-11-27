@@ -9,9 +9,8 @@ import { CAST, DEMO_LINKS, DEMO_PAYMENTS, DEMO_SENDS, DEMO_TODAY, UNMATCHED_PAYM
 
 /*
  * An in-memory stand-in for the backend, so the panel runs end to end: paging, seen and done. The default list is
- * the demo world's last three months (src/lib/demo/world.ts): its joins, payments, declined cards, cancels,
- * unsubscribes, tier changes and Outbox emails, about the same people People and Payments show. The world has no
- * chargebacks (SDC never refunds), so "Refund or chargeback" only shows in the lab's "One of each type".
+ * the demo world's last three months (src/lib/demo/world.ts): its joins, payments, declined cards, a chargeback,
+ * cancels, unsubscribes, tier changes and Outbox emails, about the same people People and Payments show.
  * The notifications lab (lab.ts) builds other data on the same source to show each edge case.
  */
 export const HOUR = 3_600_000;
@@ -25,16 +24,17 @@ export const p = (id: string, name: string): PersonRef => ({ id, name });
 
 /** Hours from a world date to now, with the world's today as today: `at` hours into that day (10.5 is 10:30 AM). */
 const hoursAgo = (date: string, at: number) => diffDays(date, DEMO_TODAY) * 24 + (14 - at);
-const person = (id: string) => {
+export const person = (id: string) => {
   const c = castById(id);
   return p(id, c ? nameOf(c) : id);
 };
 /** How far back the default list goes. */
 const SINCE = 90;
 
-export function seed(): AdminNotification[] {
+/** The world's events as notifications, from the last `since` days (Infinity: all of them). */
+export function seed(since = SINCE): AdminNotification[] {
   const out: AdminNotification[] = [];
-  const recent = (date: string) => date <= DEMO_TODAY && diffDays(date, DEMO_TODAY) <= SINCE;
+  const recent = (date: string) => date <= DEMO_TODAY && diffDays(date, DEMO_TODAY) <= since;
   const add = (id: string, date: string, at: number, n: Omit<AdminNotification, "id" | "occurredAt">) => {
     if (recent(date)) out.push({ id, occurredAt: ago(Math.max(0.1, hoursAgo(date, at))), ...n } as AdminNotification);
   };
@@ -55,6 +55,7 @@ export function seed(): AdminNotification[] {
   for (const x of DEMO_PAYMENTS) {
     if (!x.personId || !castById(x.personId)) continue;
     if (x.kind === "declined") add(`declined-${x.id}`, x.date, 9.2, { type: "paymentDeclined", data: { person: person(x.personId) } });
+    else if (x.kind === "reversal") add(`chargeback-${x.id}`, x.date, 12, { type: "refunds", data: { person: person(x.personId), amount: Math.round(-x.amount * 100), kind: "reversal" } });
     else if (x.method === "online") {
       const c = charges.get(x.chargeId) ?? { date: x.date, personId: x.personId, cents: 0 };
       c.cents += Math.round(x.amount * 100);

@@ -144,21 +144,26 @@ export interface SurveyAnswers {
 }
 
 /**
- * One survey response. "intake": the intake form (version 1, no invite). "email": the survey sent with the monthly
- * update; `send` is which of the four sends (0 to 3, see SURVEY_SENDS). `stoppedAfter` marks an unfinished one: they
- * answered that many questions and left.
+ * One survey response. "intake": the intake form (version 1, no invite). "email": the survey link in an automatic
+ * email; `email` is which one (SURVEY_EMAIL_IDS), and the response answers the invite that email sent them (see
+ * SURVEY_INVITES). `stoppedAfter` marks an unfinished one: they answered that many questions and left.
  */
 export type WorldResponse =
   | { via: "intake"; on: string; answers: SurveyAnswers }
-  | { via: "email"; send: number; on: string; answers: SurveyAnswers; stoppedAfter?: number };
+  | { via: "email"; email: string; on: string; answers: SurveyAnswers; stoppedAfter?: number };
 
-/** The survey's sends: the day and the version published then. */
-export const SURVEY_SENDS = [
-  { on: "2026-10-08", version: 1 },
-  { on: "2026-10-22", version: 2 },
-  { on: "2026-11-05", version: 2 },
-  { on: "2026-11-19", version: 3 },
+/** The survey's published versions and the day each was published. An invite gets the newest one on its day. */
+export const SURVEY_VERSIONS = [
+  { number: 1, on: "2026-09-01" },
+  { number: 2, on: "2026-10-20" },
+  { number: 3, on: "2026-11-12" },
 ];
+
+/**
+ * The automatic emails whose message carries the Community survey link: every one of them sent since version 1 is a
+ * survey invite (docs/backend/community-survey.md: the survey only goes out through automatic emails).
+ */
+export const SURVEY_EMAIL_IDS = ["welcome", "three-month"];
 
 export interface CastPerson {
   id: string;
@@ -191,6 +196,10 @@ export interface CastPerson {
   bouncedAt?: string;
   address?: string;
   survey?: WorldResponse[];
+  /** Opened a survey invite and didn't start it. Everyone with an email response opened theirs too. */
+  surveyOpened?: boolean;
+  /** Their bank took a payment back (a chargeback): the day of the payment, and the day it was reversed. */
+  chargeback?: { of: string; on: string };
   /** People history flavour: personal emails from Suhanya, and how long the history may get. */
   personal?: number;
   cap?: number;
@@ -205,13 +214,16 @@ const tier = (on: string, tierId: string, pays = demoPriceOn(tierId, on)) => ({ 
  *   Ben, Owen · both: Dan, Margaret, Helen, Ines, Kofi, Fatima, Maria-Alexandra · neither: Grace, Tomas, Priya, Jordan,
  *   Tara, Kira, Lakshmi, Diego, Samira, Chloe, Liam
  * - no activity beyond joining: Tomas (added today; the welcome email goes tomorrow) · just joined and paid: Jordan
- * - survey finished: Dan, Fay, Tomas, Tara, Sam, Amara, Kofi, Lakshmi, Wei, Maria-Alexandra · partly: Bea, Helen
+ * - survey finished: by the intake form Dan, Fay, Tomas, Tara, Sam, Maria-Alexandra; by an email invite Kofi, Amara
+ *   (three-month check-in), Lakshmi, Wei (welcome, version 1), Fatima (version 2), Chloe (version 3) · partly: Bea
+ *   (version 1), Priya (version 3) · opened an invite and didn't start: Hana, Owen, Liam
  * - no tier: Fay, Bea, Xavier (Ride for Refuge), Tomas, Quinn (added by an admin), Noah (cash, recorded without one)
  * - gifts a membership: Helen · tier changed: Dan (up), Hana (down)
  * - unsubscribed: Farid, Xavier · cancelled: Leo, Kira · rejoined: Ines
- * - signup links: Amara, Kofi (l1), Lakshmi, Hana (l2), Wei (l3), Fatima, Samira (l4), Priya (l5), Noor, who is still
- *   approving in PayPal (l6, Payments only) · referred by Dan: Tara, Sam
+ * - signup links: Amara, Kofi (l1), Lakshmi, Hana (l2), Wei (l3), Fatima, Samira (l4), Priya (l5); nobody has joined
+ *   through l6 yet: Noor started there and is still approving in PayPal (PENDING_PAYER) · referred by Dan: Tara, Sam
  * - cash: Noah · e-transfer: Rosa · declined then paid: Margaret · declined, retrying: Grace · payments stopped: Diego
+ * - chargeback: Owen (his bank took back his first payment)
  * - bounced address: Samira · long name and email: Maria-Alexandra · admin who is a member: Sarah Ranco
  * - Payments only: two payments not linked to a person, and payments from a deleted person (DELETED_PAYER)
  */
@@ -224,7 +236,6 @@ export const CAST: CastPerson[] = [
     note: { text: "Called to thank him for the referrals. Asked after his daughter, who starts at Conestoga in the fall.", updatedAt: "2026-11-15", by: "Suhanya" },
     survey: [
       { via: "intake", on: "2026-09-14", answers: { topics: ["homelessness", "housing"], ways: ["expertise"], location: "kitchener", time: "ongoing", hopes: "Hearing from people with lived experience, and not only from the experts." } },
-      { via: "email", send: 3, on: "2026-11-20", answers: { topics: ["homelessness", "housing", "grassroots"], ways: ["expertise", "campaigns"], frequency: "monthly", time: "ongoing", hopes: "Hearing from people with lived experience, and not only from the experts.", next: "Publish what SDC heard from people and what changed because of it." } },
     ],
     personal: 4, cap: 60,
   },
@@ -241,7 +252,6 @@ export const CAST: CastPerson[] = [
     tiers: [tier("2023-02-18", "sustainer")], gifts: true,
     tags: { Volunteer: "2023-05-01" },
     note: { text: "Pays for a gifted membership too. Glad it helps cover free memberships for people from our programs.", updatedAt: "2026-11-21", by: "Suhanya" },
-    survey: [{ via: "email", send: 1, on: "2026-10-24", answers: { topics: ["neighbourhood", "housing"] }, stoppedAfter: 1 }],
     personal: 2, cap: 55,
   },
   {
@@ -278,7 +288,7 @@ export const CAST: CastPerson[] = [
   {
     id: "m9", first: "Bea", last: "Morland", email: "bea.morland@example.org", joinedAt: "2026-10-18", howJoined: "Ride for Refuge",
     tags: { "Ride for Refuge": "2026-10-18" },
-    survey: [{ via: "email", send: 3, on: "2026-11-20", answers: { topics: ["climate", "homelessness"], ways: ["informed"] }, stoppedAfter: 2 }],
+    survey: [{ via: "email", email: "welcome", on: "2026-10-20", answers: { topics: ["climate", "homelessness"], ways: ["informed"] }, stoppedAfter: 2 }],
   },
   {
     id: "m10", first: "Xavier", last: "Roy", email: "xavier.roy@example.org", joinedAt: "2026-10-18", howJoined: "Ride for Refuge",
@@ -296,6 +306,7 @@ export const CAST: CastPerson[] = [
   {
     id: "m13", first: "Priya", last: "Raman", email: "priya.raman@example.org", joinedAt: "2026-11-20", howJoined: "Volunteer open house", source: "l5",
     tiers: [tier("2026-11-20", "supporter")],
+    survey: [{ via: "email", email: "welcome", on: "2026-11-22", answers: { topics: ["grassroots", "neighbourhood"] }, stoppedAfter: 1 }],
   },
   {
     id: "m14", first: "Jordan", last: "Lee", email: "jordan.lee@example.org", joinedAt: DEMO_TODAY, howJoined: "Website",
@@ -330,21 +341,20 @@ export const CAST: CastPerson[] = [
     id: "m20", first: "Amara", last: "Okafor", email: "amara.okafor@example.org", joinedAt: "2026-07-11", howJoined: "Summer block party", source: "l1",
     tiers: [tier("2026-07-11", "supporter")],
     tags: { Newcomer: "2026-07-11" },
-    survey: [{ via: "email", send: 3, on: "2026-11-21", answers: { topics: ["neighbourhood", "lived-expertise"], ways: ["events"], frequency: "monthly", time: "few-hours", hopes: "I'm new to the area and want to get to know it through people doing good work.", next: "Connect people who live on the same street." } }],
+    survey: [{ via: "email", email: "three-month", on: "2026-10-10", answers: { topics: ["neighbourhood", "lived-expertise"], ways: ["events"], location: "kitchener", time: "few-hours", hopes: "I'm new to the area and want to get to know it through people doing good work." } }],
   },
   {
     id: "m21", first: "Kofi", last: "Mensah", email: "kofi.mensah@example.org", joinedAt: "2026-07-11", howJoined: "Summer block party", source: "l1",
     tiers: [tier("2026-07-11", "sustainer")],
     tags: { "Tenant organizer": "2026-07-11", Volunteer: "2026-07-20" },
     note: { text: "Organizes his building on Weber St. Happy to speak at the next tenant workshop.", updatedAt: "2026-09-30", by: "Suhanya" },
-    survey: [{ via: "email", send: 0, on: "2026-10-09", answers: { topics: ["housing", "grassroots", "research"], ways: ["campaigns", "expertise"], location: "kitchener", time: "ongoing", hopes: "A way to turn caring into something practical." } }],
+    survey: [{ via: "email", email: "three-month", on: "2026-10-09", answers: { topics: ["housing", "grassroots", "research"], ways: ["campaigns", "expertise"], location: "kitchener", time: "ongoing", hopes: "A way to turn caring into something practical." } }],
   },
   {
     id: "m22", first: "Lakshmi", last: "Nair", email: "lakshmi.nair@example.org", joinedAt: "2026-09-19", howJoined: "Fall community fair", source: "l2",
     tiers: [tier("2026-09-19", "friend")],
     survey: [
-      { via: "intake", on: "2026-09-20", answers: { topics: ["climate"], ways: ["informed"], location: "waterloo", time: "informed" } },
-      { via: "email", send: 1, on: "2026-10-23", answers: { topics: ["climate", "neighbourhood"], ways: ["informed"], frequency: "quarterly", location: "waterloo", time: "quick", hopes: "Short, honest updates. I don't have much time but I want to stay connected." } },
+      { via: "email", email: "welcome", on: "2026-09-21", answers: { topics: ["climate", "neighbourhood"], ways: ["informed"], location: "waterloo", time: "quick", hopes: "Short, honest updates. I don't have much time but I want to stay connected." } },
     ],
   },
   {
@@ -355,19 +365,20 @@ export const CAST: CastPerson[] = [
   {
     id: "m24", first: "Hana", last: "Kim", email: "hana.kim@example.org", joinedAt: "2026-09-19", howJoined: "Fall community fair", source: "l2",
     tiers: [tier("2026-09-19", "supporter"), tier("2026-11-15", "friend")],
-    tags: { Student: "2026-09-19" },
+    tags: { Student: "2026-09-19" }, surveyOpened: true,
   },
   {
     id: "m25", first: "Wei", last: "Zhang", email: "wei.zhang@example.org", joinedAt: "2026-10-07", howJoined: "Community conversation on housing, tenant rights and eviction prevention: Waterloo Region town hall", source: "l3",
     tiers: [tier("2026-10-07", "supporter")],
     tags: { "Tenant organizer": "2026-10-07" },
-    survey: [{ via: "email", send: 2, on: "2026-11-06", answers: { topics: ["housing", "homelessness"], ways: ["campaigns"], frequency: "monthly", location: "cambridge", time: "few-hours", hopes: "Meeting other people in Cambridge who are working on this." } }],
+    survey: [{ via: "email", email: "welcome", on: "2026-10-09", answers: { topics: ["housing", "homelessness"], ways: ["campaigns"], location: "cambridge", time: "few-hours", hopes: "Meeting other people in Cambridge who are working on this." } }],
   },
   {
     id: "m26", first: "Fatima", last: "Haddad", email: "fatima.haddad@example.org", joinedAt: "2026-10-30", howJoined: "Newcomer welcome night", source: "l4",
     tiers: [tier("2026-10-30", "friend")],
     tags: { Newcomer: "2026-10-30" },
     note: { text: "Arrived from Amman in the spring. Asked about English conversation groups; sent her the library's list.", updatedAt: "2026-11-02", by: "Sarah" },
+    survey: [{ via: "email", email: "welcome", on: "2026-11-01", answers: { topics: ["neighbourhood", "housing"], ways: ["events"], frequency: "monthly", location: "kitchener", time: "few-hours", hopes: "Meeting neighbours, practising my English, and learning how things work here." } }],
   },
   {
     id: "m27", first: "Samira", last: "Abdi", email: "samira.abdi@exmaple.org", joinedAt: "2026-11-24", howJoined: "Newcomer welcome night", source: "l4",
@@ -385,8 +396,7 @@ export const CAST: CastPerson[] = [
       updatedAt: "2026-10-09", by: "Suhanya",
     },
     survey: [
-      { via: "intake", on: "2026-09-03", answers: { topics: ["housing", "lived-expertise", "neighbourhood", "arts"], ways: ["events", "expertise"], wayOther: "Introduce SDC to my congregation", location: "kitchener", time: "ongoing", hopes: "To feel less alone about how bad things are getting, and to find something useful to do." } },
-      { via: "email", send: 2, on: "2026-11-07", answers: { topics: ["housing", "lived-expertise", "neighbourhood"], ways: ["events", "expertise"], frequency: "monthly", location: "kitchener", time: "ongoing", hopes: "I've lived in Kitchener for twenty years and watched the street I grew up on change completely. Neighbours I knew for decades were pushed out when the building sold, and nobody seemed to know where to turn. I'd like SDC to be the place people hear about before it gets to that point: renters' rights workshops in plain language, a phone number that a person answers, and a way for those of us who've been through it to help the next family." } },
+      { via: "intake", on: "2026-09-03", answers: { topics: ["housing", "lived-expertise", "neighbourhood", "arts"], ways: ["events", "expertise"], wayOther: "Introduce SDC to my congregation", location: "kitchener", time: "ongoing", hopes: "I've lived in Kitchener for twenty years and watched the street I grew up on change completely. Neighbours I knew for decades were pushed out when the building sold, and nobody seemed to know where to turn. I'd like SDC to be the place people hear about before it gets to that point: renters' rights workshops in plain language, a phone number that a person answers, and a way for those of us who've been through it to help the next family." } },
     ],
     personal: 1, cap: 45,
   },
@@ -399,6 +409,7 @@ export const CAST: CastPerson[] = [
   {
     id: "m30", first: "Chloe", last: "Martin", email: "chloe.martin@example.org", joinedAt: "2026-11-17", howJoined: "Website",
     tiers: [tier("2026-11-17", "champion")],
+    survey: [{ via: "email", email: "welcome", on: "2026-11-19", answers: { topics: ["housing", "research", "homelessness"], ways: ["campaigns", "expertise"], frequency: "quarterly", time: "depends", next: "Publish what SDC heard from people and what changed because of it." } }],
   },
   {
     id: "m31", first: "Ben", last: "Tran", email: "ben.tran@example.org", joinedAt: "2025-06-01", howJoined: "Website",
@@ -408,19 +419,24 @@ export const CAST: CastPerson[] = [
   },
   {
     id: "m32", first: "Owen", last: "Clark", email: "owen.clark@example.org", joinedAt: "2026-10-27", howJoined: "Website",
-    tiers: [tier("2026-10-27", "supporter")],
-    tags: { Board: "2026-11-20" },
+    tiers: [tier("2026-10-27", "supporter")], chargeback: { of: "2026-10-27", on: "2026-11-18" },
+    tags: { Board: "2026-11-20" }, surveyOpened: true,
   },
   {
     id: "m33", first: "Liam", last: "Walker", email: "liam.walker@example.org", joinedAt: "2026-11-10", howJoined: "Website",
-    tiers: [tier("2026-11-10", "champion")],
+    tiers: [tier("2026-11-10", "champion")], surveyOpened: true,
   },
 ];
 
 export const castById = (id: string | undefined) => CAST.find((p) => p.id === id);
 export const nameOf = (p: Pick<CastPerson, "first" | "last">) => `${p.first} ${p.last}`;
 
-/** Started joining through a signup link and hasn't approved in PayPal yet: Payments shows them, People doesn't (not a member yet). */
+/**
+ * Started joining through a signup link and hasn't approved in PayPal yet. As in the real backend
+ * (docs/backend/join.md), the join is only recorded once PayPal activates the payment: until then she has a pending
+ * subscription in Payments and no membership, so she isn't on People, isn't a join of the link and can't be matched
+ * to a payment.
+ */
 export const PENDING_PAYER = { id: "p-pending", name: "Noor Haddad", email: "noor.haddad@example.org", tierId: "supporter", source: "l6", joinedAt: "2026-11-25" };
 
 /** Someone an admin deleted after they had paid: their payments stay in Payments, with no person behind them. */
@@ -463,7 +479,8 @@ export interface WorldPayment {
   id: string;
   /** PayPal's charge: a gifter's charge is two rows (their own membership and the gift). */
   chargeId: string;
-  kind: "payment" | "gift" | "declined";
+  /** "reversal": a chargeback, the payer's bank took the payment back. Negative, same person and tier, no fee. */
+  kind: "payment" | "gift" | "declined" | "reversal";
   personId: string | null;
   tierId: string | null;
   amount: number;
@@ -529,6 +546,13 @@ export function paymentsOf(p: CastPerson): WorldPayment[] {
     }
     out.push(...charge(p.id, p.email, d, tierId, amount, method, !!p.gifts));
   });
+  if (p.chargeback) {
+    const cb = p.chargeback;
+    const taken = out.filter((x) => x.date === cb.of && (x.kind === "payment" || x.kind === "gift"));
+    const amount = taken.reduce((t, x) => t + x.amount, 0);
+    const id = `reversal-${p.id}-${cb.on}`;
+    if (amount) out.push({ id, chargeId: id, kind: "reversal", personId: p.id, tierId: taken[0].tierId, amount: -amount, fee: 0, date: cb.on, method, payerEmail: p.email });
+  }
   return out;
 }
 
@@ -539,12 +563,15 @@ export const DEMO_PAYMENTS: WorldPayment[] = [
   ...UNMATCHED_PAYMENTS.flatMap((u) => charge(null, u.email, u.on, null, u.amount, "online", false).map((r) => ({ ...r, id: u.id, chargeId: u.id }))),
 ].sort((a, b) => a.date.localeCompare(b.date));
 
-/** Joins and what the people who joined through a link paid, after PayPal fees, in whole dollars. */
+/**
+ * Joins and what the people who joined through a link paid, after PayPal fees and chargebacks, in whole dollars.
+ * Someone still approving in PayPal (PENDING_PAYER) hasn't joined yet, so isn't counted.
+ */
 export function linkStats(linkId: string): { joins: number; raised: number } {
   const people = CAST.filter((p) => p.source === linkId);
   const ids = new Set(people.map((p) => p.id));
   const kept = DEMO_PAYMENTS.filter((x) => x.kind !== "declined" && x.personId && ids.has(x.personId)).reduce((t, x) => t + x.amount - x.fee, 0);
-  return { joins: people.length + (PENDING_PAYER.source === linkId ? 1 : 0), raised: Math.round(kept) };
+  return { joins: people.length, raised: Math.round(kept) };
 }
 
 /* ---------- automatic emails and what they sent ---------- */
@@ -623,19 +650,12 @@ export const DEMO_EMAILS: WorldEmail[] = [
   },
 ];
 
-/** The Outbox's two emails that aren't automatic emails: the monthly update (on the 1st) and today's one-off. */
-export const MONTHLY_UPDATE = {
-  id: "monthly-update", name: "Monthly member update",
-  subject: "What's new at SDC this month, [First name]",
-  body: "Hi [First name],\nHere is what happened at SDC this month, and what is coming up next.\nThe SDC team",
-};
-export const ONE_OFF = {
-  id: "winter-volunteers", name: "Winter warm-up: volunteers wanted", by: "Suhanya", requires: "Volunteer", on: DEMO_TODAY,
-  subject: "Can you help at the winter warm-up, [First name]?",
-  body: "Hi [First name],\nWe're looking for volunteers for the winter warm-up on December 2 at the Civic Hub. Reply to this email if you can help.\nThanks,\nSuhanya",
-};
+/*
+ * The Outbox only sends automatic emails: Potluck has no monthly schedule and no one-off emails, so the demo has
+ * neither. Monthly updates before June came from the old system and only show in People's history.
+ */
 
-export type SendStatus = "sent" | "scheduled" | "review" | "pending" | "couldnt";
+export type SendStatus = "sent" | "scheduled" | "review" | "couldnt";
 
 export interface WorldSend {
   id: string;
@@ -700,18 +720,6 @@ function computeSends(): WorldSend[] {
       }
     }
   }
-  // The monthly update, on the 1st, to everyone it can reach.
-  for (let month = `${AUTOMATIC_EMAILS_SINCE.slice(0, 7)}-01`; month <= LAST_DAY; month = addMonths(month, 1)) {
-    for (const p of CAST) {
-      if (!reachable(p, month) || p.joinedAt === month) continue;
-      out.push({ id: `${MONTHLY_UPDATE.id}:${p.id}:${month}`, emailId: MONTHLY_UPDATE.id, personId: p.id, date: month, status: month < DEMO_TODAY ? "sent" : "scheduled" });
-    }
-  }
-  // Today's one-off to every volunteer.
-  for (const p of CAST) {
-    if (!reachable(p, ONE_OFF.on) || !tagsOn(p, ONE_OFF.on).includes(ONE_OFF.requires)) continue;
-    out.push({ id: `${ONE_OFF.id}:${p.id}`, emailId: ONE_OFF.id, personId: p.id, date: ONE_OFF.on, status: "pending" });
-  }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
 }
 
@@ -727,9 +735,43 @@ export function fillText(text: string, p: CastPerson, referred?: CastPerson): st
     .replaceAll("[Referred person's first name]", referred?.first ?? "a friend");
 }
 
-/** The subject and body an email had, by id (automatic emails, the monthly update and the one-off). */
+/** The subject and body an automatic email had, by id. */
 export function emailText(id: string): { name: string; subject: string; body: string } | undefined {
-  if (id === MONTHLY_UPDATE.id) return MONTHLY_UPDATE;
-  if (id === ONE_OFF.id) return ONE_OFF;
   return DEMO_EMAILS.find((e) => e.id === id);
 }
+
+/* ---------- community survey invites ---------- */
+
+export interface SurveyInvite {
+  /** The send that carried the link (a DEMO_SENDS id). */
+  id: string;
+  emailId: string;
+  personId: string;
+  /** The day it was sent. */
+  date: string;
+  /** The version published that day. */
+  version: number;
+  /** Their 1st, 2nd... invite. */
+  nth: number;
+  opened: boolean;
+}
+
+/** The version published on a day, or 0 before the first. */
+export const surveyVersionOn = (date: string) => SURVEY_VERSIONS.filter((v) => v.on <= date).at(-1)?.number ?? 0;
+
+function computeInvites(): SurveyInvite[] {
+  const nth = new Map<string, number>();
+  return DEMO_SENDS.filter((s) => s.status === "sent" && SURVEY_EMAIL_IDS.includes(s.emailId) && surveyVersionOn(s.date) > 0).map((s) => {
+    const p = castById(s.personId);
+    const n = (nth.get(s.personId) ?? 0) + 1;
+    nth.set(s.personId, n);
+    const answered = !!p?.survey?.some((r) => r.via === "email" && r.email === s.emailId);
+    return { id: s.id, emailId: s.emailId, personId: s.personId, date: s.date, version: surveyVersionOn(s.date), nth: n, opened: answered || !!p?.surveyOpened };
+  });
+}
+
+/** Every survey invite the automatic emails sent, oldest first. An email response answers its person's invite from that email. */
+export const SURVEY_INVITES: SurveyInvite[] = computeInvites();
+
+/** The invite an email response answers. */
+export const surveyInviteFor = (personId: string, emailId: string) => SURVEY_INVITES.find((i) => i.personId === personId && i.emailId === emailId);

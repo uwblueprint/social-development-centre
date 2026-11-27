@@ -9,7 +9,7 @@ import type { JSONContent } from "@tiptap/react";
 import { VARIABLES } from "@/app/design/email-editor/variables";
 import { whyLines, type WhyLine } from "@/features/automatic-emails/why";
 import { DEMO_DATA } from "@/lib/demoData";
-import { CAST, DEMO_EMAILS, DEMO_SENDS, DEMO_TODAY, MONTHLY_UPDATE, ONE_OFF, diffDays, latestJoin, nameOf, type WorldEmail } from "@/lib/demo/world";
+import { CAST, DEMO_EMAILS, DEMO_SENDS, DEMO_TODAY, diffDays, latestJoin, nameOf, type WorldEmail } from "@/lib/demo/world";
 import { docToPlainText, fillDoc, templateDocs } from "./_emailDoc";
 
 /** An automatic email's id (the demo's are "thanks", "big", ...). */
@@ -141,31 +141,13 @@ function ruleOf(e: WorldEmail): Rule {
 /** The world writes a paragraph a line; the Outbox's text has a blank line between paragraphs. */
 const paragraphs = (text: string) => text.split("\n").join("\n\n");
 
-const NO_AUDIENCE = { only: [], require: [], never: [] };
-
-/** The published automatic emails, the monthly update and today's one-off: keyed by the Automatic emails id. */
-export const TEMPLATES: Record<TemplateKey, Template> = {
-  ...Object.fromEntries(
-    DEMO_EMAILS.filter((e) => e.state === "published").map((e): [TemplateKey, Template] => [
-      e.id,
-      { key: e.id, name: e.name, subject: e.subject, body: paragraphs(e.body), rule: ruleOf(e) },
-    ]),
-  ),
-  [MONTHLY_UPDATE.id]: {
-    key: MONTHLY_UPDATE.id,
-    name: MONTHLY_UPDATE.name,
-    subject: MONTHLY_UPDATE.subject,
-    body: paragraphs(MONTHLY_UPDATE.body),
-    rule: { trigger: { kind: "monthly", day: 1 }, delay: null, audience: NO_AUDIENCE },
-  },
-  [ONE_OFF.id]: {
-    key: ONE_OFF.id,
-    name: ONE_OFF.name,
-    subject: ONE_OFF.subject,
-    body: paragraphs(ONE_OFF.body),
-    rule: { trigger: { kind: "one_off", by: ONE_OFF.by }, delay: null, audience: { only: [], require: [ONE_OFF.requires], never: [] } },
-  },
-};
+/** The published automatic emails, keyed by the Automatic emails id: every Outbox row opens one that exists. */
+export const TEMPLATES: Record<TemplateKey, Template> = Object.fromEntries(
+  DEMO_EMAILS.filter((e) => e.state === "published").map((e): [TemplateKey, Template] => [
+    e.id,
+    { key: e.id, name: e.name, subject: e.subject, body: paragraphs(e.body), rule: ruleOf(e) },
+  ]),
+);
 
 export const TEMPLATE_KEYS = Object.keys(TEMPLATES) as TemplateKey[];
 

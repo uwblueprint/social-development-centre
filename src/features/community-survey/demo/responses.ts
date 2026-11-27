@@ -16,12 +16,25 @@ import {
   type ResponsesData,
   type SurveyVersion,
 } from "../model";
-import { CAST, DEMO_TODAY, SURVEY_SENDS, isCancelled, nameOf, type CastPerson, type SurveyAnswers, type WorldResponse } from "@/lib/demo/world";
+import {
+  CAST,
+  DEMO_EMAILS,
+  DEMO_TAGS as WORLD_TAGS,
+  DEMO_TODAY,
+  SURVEY_VERSIONS,
+  isCancelled,
+  nameOf,
+  surveyInviteFor,
+  type CastPerson,
+  type SurveyAnswers,
+  type WorldResponse,
+} from "@/lib/demo/world";
 
 /*
  * Demo responses: the demo world's cast (src/lib/demo/world.ts) who answered the intake form or the survey, with
- * their own answers, so People's survey tab and this screen show the same responses. Three published versions,
- * invites 1st to 4th, finished and unfinished, plus intake form rows as version 1.
+ * their own answers, so People's survey tab and this screen show the same responses. Three published versions;
+ * each email response answers the invite an automatic email sent them (the world's SURVEY_INVITES), plus intake
+ * form rows as version 1. The Answers and Sends tabs count these same responses and invites (demo/insights.ts).
  */
 
 export const DEMO_NOW = DEMO_TODAY;
@@ -67,23 +80,30 @@ const nextQ = q("next", "long_text", "What is one thing SDC should do next?", { 
 const housingRelabelled = topics.map((c) => (c.id === "housing" ? { ...c, label: "Housing, tenants’ rights and eviction prevention" } : c));
 const topicsV3 = housingRelabelled.filter((c) => c.id !== "arts");
 
+/** The world's publish days (SURVEY_VERSIONS), with a time of day. */
+const published = (n: number, time: string) => `${SURVEY_VERSIONS[n - 1].on}T${time}Z`;
+
 export const DEMO_VERSIONS: SurveyVersion[] = [
-  { id: "ver-1", number: 1, publishedAt: "2026-09-01T09:00:00Z", questions: [topicsQ(topics), waysQ, locationQ, timeQ, hopesQ] },
-  { id: "ver-2", number: 2, publishedAt: "2026-10-20T14:30:00Z", questions: [topicsQ(housingRelabelled), waysQ, frequencyQ, locationQ, timeQ, hopesQ] },
-  { id: "ver-3", number: 3, publishedAt: "2026-11-12T10:15:00Z", questions: [topicsQ(topicsV3), waysQ, frequencyQ, timeQ, hopesQ, nextQ] },
+  { id: "ver-1", number: 1, publishedAt: published(1, "09:00:00"), questions: [topicsQ(topics), waysQ, locationQ, timeQ, hopesQ] },
+  { id: "ver-2", number: 2, publishedAt: published(2, "14:30:00"), questions: [topicsQ(housingRelabelled), waysQ, frequencyQ, locationQ, timeQ, hopesQ] },
+  { id: "ver-3", number: 3, publishedAt: published(3, "10:15:00"), questions: [topicsQ(topicsV3), waysQ, frequencyQ, timeQ, hopesQ, nextQ] },
 ];
 
-/** The automatic email's sends, and the version published at each: the world's. */
-const SENDS = SURVEY_SENDS;
-const EMAIL_NAME = "Monthly update";
-
-/** Tags the demo people carry, so the shell's tag filter has something to match. */
-export const DEMO_TAG_IDS = ["volunteer", "ride-for-refuge", "board"] as const;
-
 /** "Ride for Refuge" is "ride-for-refuge": the tag ids the filters use. */
-const tagId = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+export const tagId = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
-const at = (date: string, minutes = 0) => new Date(Date.parse(`${date}T09:00:00Z`) + minutes * 60_000).toISOString();
+/** The world's tags, as the filters list them. */
+export const DEMO_SURVEY_TAGS = WORLD_TAGS.map((t) => ({ id: tagId(t.name), name: t.name }));
+
+const emailName = (id: string) => DEMO_EMAILS.find((e) => e.id === id)?.name ?? id;
+
+/** Every email goes out at 10:30 Waterloo Region time (14:30 UTC in the fall's daylight time, 15:30 after). */
+export const sentAtOf = (date: string) => `${date}T${date >= "2026-11-01" ? "15" : "14"}:30:00Z`;
+
+/** Seconds a question usually takes, by its type: the demo's answering pace. */
+const PACE: Record<Question["type"], number> = { ranking: 45, multi_choice: 20, single_choice: 9, short_text: 30, long_text: 75 };
+
+const at = (date: string, minutes = 0) => new Date(Date.parse(`${date}T16:00:00Z`) + minutes * 60_000).toISOString();
 const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
 function labelsFor(question: Question, ids: string[]): Record<string, string> {
@@ -133,15 +153,19 @@ function valueFor(question: Question, a: SurveyAnswers): AnswerValue | null {
   }
 }
 
-/** Which invite this send was for them: sends since they joined, counted from 1. */
-const nthFor = (p: CastPerson, send: number) => SENDS.slice(0, send + 1).filter((s) => s.on >= p.joinedAt).length;
-
 function fromWorld(p: CastPerson, r: WorldResponse, index: number): ResponseDetail {
-  const version = DEMO_VERSIONS[(r.via === "intake" ? 1 : SENDS[r.send].version) - 1];
+  const invite = r.via === "email" ? surveyInviteFor(p.id, r.email) : undefined;
+  if (r.via === "email" && !invite) throw new Error(`Demo world: ${p.id} answered a ${r.email} email that never sent them the survey`);
+  const version = DEMO_VERSIONS[(invite ? invite.version : 1) - 1];
   const qs = version.questions;
   const stop = r.via === "email" && r.stoppedAfter !== undefined ? r.stoppedAfter : qs.length;
   const startedAt = at(r.on, 30);
-  const answers = qs.slice(0, stop).map((question, k) => makeAnswer(question, valueFor(question, r.answers), new Date(Date.parse(startedAt) + (k + 1) * 3 * 60_000).toISOString()));
+  let elapsed = 0;
+  const answers = qs.slice(0, stop).map((question, k) => {
+    // A little faster or slower per person and question, so the medians aren't all the same.
+    elapsed += PACE[question.type] + ((index * 7 + k * 5 + p.id.length * 3) % 11) - 5;
+    return makeAnswer(question, valueFor(question, r.answers), new Date(Date.parse(startedAt) + elapsed * 1000).toISOString());
+  });
   const last = answers.at(-1)?.answeredAt ?? startedAt;
   const finished = stop >= qs.length;
   const email = r.via === "email";
@@ -152,9 +176,9 @@ function fromWorld(p: CastPerson, r: WorldResponse, index: number): ResponseDeta
     email: p.email,
     source: email ? "email" : "intake_form",
     versionNumber: version.number,
-    nth: email ? nthFor(p, r.send) : null,
-    emailName: email ? EMAIL_NAME : null,
-    sentAt: email ? at(SENDS[r.send].on) : null,
+    nth: invite ? invite.nth : null,
+    emailName: invite ? emailName(invite.emailId) : null,
+    sentAt: invite ? sentAtOf(invite.date) : null,
     startedAt,
     lastActivityAt: last,
     completedAt: finished ? last : null,
@@ -172,9 +196,14 @@ function build(): ResponseDetail[] {
 }
 
 let cache: ResponseDetail[] | null = null;
-const all = () => (cache ??= build());
+/** Every response, newest first. */
+export const allResponses = () => (cache ??= build());
+const all = allResponses;
 
 const PERIOD_DAYS: Record<Period, number | null> = { "30d": 30, "90d": 90, "12m": 365, all: null };
+
+/** The first day a period takes in, or null for all time. */
+export const periodStart = (period: Period) => (PERIOD_DAYS[period] === null ? null : addDays(DEMO_NOW, -(PERIOD_DAYS[period] as number)));
 
 function choiceIds(answer: Answer | undefined): string[] {
   const v = answer?.value;
@@ -201,7 +230,7 @@ export function demoPersonFacts(personId: string) {
 }
 
 /** True when the person fits every filter on people. Someone with no person record only fits the default view. */
-function personMatches(personId: string | null, f: PersonFilters): boolean {
+export function personMatches(personId: string | null, f: PersonFilters): boolean {
   const any = (chosen: string[], has: string[]) => !chosen.length || chosen.some((v) => has.includes(v));
   if (!personId) {
     const defaultView = !f.tags.length && !f.notTags.length && !f.joined.from && !f.joined.to && isDefaultMembership(f.membership);

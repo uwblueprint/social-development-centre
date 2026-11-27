@@ -341,7 +341,16 @@ function build(p: CastPerson): Member {
   const own = paymentsOf(p).filter((x) => x.kind !== "declined");
   own.forEach((x) => {
     const t = tierById(x.tierId);
-    payments.push({ id: x.id, amount: x.amount, date: x.date, method: x.method, ...(x.kind === "gift" ? { gift: true } : {}), ...(t ? { tier: { id: t.id, name: t.name } } : {}) });
+    payments.push({
+      id: x.id,
+      amount: x.amount,
+      date: x.date,
+      method: x.method,
+      ...(x.kind === "gift" ? { gift: true } : {}),
+      // A chargeback is a negative row, as in Payments, so the lifetime contribution matches its total.
+      ...(x.kind === "reversal" ? { note: "Chargeback: their bank took this payment back" } : {}),
+      ...(t ? { tier: { id: t.id, name: t.name } } : {}),
+    });
   });
   own.filter((x) => x.kind === "payment").forEach((x, k) => {
     const charged = own.filter((y) => y.chargeId === x.chargeId).reduce((s, y) => s + y.amount, 0);
@@ -360,7 +369,7 @@ function build(p: CastPerson): Member {
   }
   for (const x of p.extraEmails ?? []) add("email", x.title, x.at, { detail: `Sent by ${x.by}`, body: x.body });
 
-  /* Every email the Outbox sent them: automatic emails and the monthly update, with the same subject and message. */
+  /* Every email the Outbox sent them: its automatic emails, with the same subject and message. */
   for (const s of DEMO_SENDS) {
     if (s.personId !== p.id || s.status !== "sent") continue;
     const text = emailText(s.emailId);

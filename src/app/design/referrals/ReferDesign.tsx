@@ -1242,7 +1242,7 @@ const CASES: { section: string; cases: GalleryCase[] }[] = [
         start: {
           view: {
             result: { status: "invalid", fieldErrors: { email: copy.ownEmail } },
-            values: { name: "Amara", email: "amara@example.org", delivery: "email" },
+            values: { name: "Dan", email: "dan.petrov@example.org", delivery: "email" },
           },
         },
       },

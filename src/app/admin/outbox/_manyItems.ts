@@ -33,7 +33,7 @@ export const manySends = (): Send[] =>
   MANY_MEMBERS.map((_, i) => ({
     id: `${MANY_PREFIX}${i}`,
     member: MANY_FIRST_MEMBER + i,
-    template: "monthly-update",
+    template: "champion-welcome",
     day: MANY_DAY,
     status: "review",
     subject: null,

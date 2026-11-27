@@ -57,8 +57,9 @@ export interface Person {
 /**
  * What a row in Transactions is. "payment": money for the payer's own membership. "gift": money for a membership
  * the payer bought for someone else (the person is the giver; there is no tier). "declined": PayPal tried the
- * payer's card and it was declined, so no money came in. "refund": SDC gave money back in PayPal. "reversal": the
- * payer's bank took it back (a chargeback). Refunds and reversals are negative, on the same person and tier as the
+ * payer's card and it was declined, so no money came in. "reversal": the payer's bank took it back (a chargeback).
+ * "refund": money returned in PayPal; SDC doesn't do that, but PayPal's webhook can still send one, so the screens
+ * show it like a chargeback and never call it a refund. Both are negative, on the same person and tier as the
  * payment they undo, as the backend stores them (payments.kind, docs/backend/payments.md).
  */
 export type PaymentKind = "payment" | "gift" | "declined" | "refund" | "reversal";
@@ -213,7 +214,8 @@ function generate(): PaymentsData {
       cancelledAt: isCancelled(c) ? (c.cancelledAt ?? null) : null,
     });
   }
-  // Started joining this week and hasn't approved in PayPal yet.
+  // Started joining this week and hasn't approved in PayPal yet: a pending subscription, not a member (so not on
+  // People, and never offered when linking a payment). The join is recorded once PayPal activates it.
   const t = tiers.find((x) => x.id === PENDING_PAYER.tierId);
   people.push({
     id: PENDING_PAYER.id,
@@ -228,6 +230,7 @@ function generate(): PaymentsData {
     lastPaidAt: null,
     nextPaymentAt: null,
     cancelledAt: null,
+    member: false,
   });
   const payments: Payment[] = DEMO_PAYMENTS.map((r) => ({
     id: r.id,

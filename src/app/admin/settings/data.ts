@@ -30,7 +30,8 @@ export const ALERTS: {
   { key: "paymentDeclined", group: "Payments", label: "Card declined", when: "someone's card is declined" },
   { key: "paymentsStopped", group: "Payments", label: "Payments stopped", when: "someone's payments stop after 2 declined cards" },
   { key: "paymentUnmatched", group: "Payments", label: "Payment not matched", when: "a payment comes in that we can't match to a person" },
-  { key: "refunds", group: "Payments", label: "Refund or chargeback", when: "a payment is refunded or reversed" },
+  // The key stays "refunds": the backend owns it. SDC never gives money back, so the alert is for chargebacks.
+  { key: "refunds", group: "Payments", label: "Chargeback", when: "a payer's bank takes a payment back" },
   { key: "paymentReceived", group: "Payments", label: "Payment received", when: "a payment comes in" },
   { key: "memberJoins", group: "Members", label: "Someone joins", when: "someone joins" },
   { key: "cancels", group: "Members", label: "Membership cancelled", when: "someone cancels their membership" },

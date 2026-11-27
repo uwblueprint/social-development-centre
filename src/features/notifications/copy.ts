@@ -19,7 +19,7 @@ export interface NotificationCopy {
 
 /* Where each action goes: pages that exist in the admin portal, with the params those pages read.
  * - Payments (payments/url.ts) reads its filters only on the Transactions tab: ?tab=transactions with
- *   type= (membership, gifted, declined, refund, chargeback), q= (name or email), payment= (an open row).
+ *   type= (membership, gifted, declined, chargeback), q= (name or email), payment= (an open row).
  * - People (people/MemberDirectory.tsx) reads q= (search) and person= (opens that person's sheet). A person link
  *   carries both, so the list behind the sheet is searched to them too.
  * - Outbox (outbox/page.tsx) reads tab= (all, couldnt-send); without it the page opens on For review.
@@ -55,7 +55,8 @@ export const FILTER_GROUPS: { area: NotificationCopy["area"]; kinds: { type: Not
       { type: "paymentDeclined", label: "Card declined" },
       { type: "paymentsStopped", label: "Payments stopped" },
       { type: "paymentUnmatched", label: "Payment not matched" },
-      { type: "refunds", label: "Refund or chargeback" },
+      // The type stays "refunds" (the backend's key); SDC never gives money back, so it's about chargebacks.
+      { type: "refunds", label: "Chargeback" },
       { type: "paymentReceived", label: "Payment received" },
     ],
   },
@@ -123,7 +124,8 @@ export function describe(n: AdminNotification): NotificationCopy {
     case "refunds":
       return {
         area: "Payments",
-        title: `${n.data.person.name}'s ${money(n.data.amount)} payment was ${n.data.kind === "refund" ? "refunded" : "reversed"}`,
+        // A "refund" from PayPal reads the same way: the word refund never shows.
+        title: `${n.data.person.name}'s ${money(n.data.amount)} payment was reversed`,
         people: [n.data.person],
         body:
           n.data.kind === "reversal" ? "They disputed it with PayPal or their bank, and the money went back to them." : undefined,

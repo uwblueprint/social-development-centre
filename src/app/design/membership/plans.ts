@@ -57,9 +57,9 @@ export function channelFrom(via: string | string[] | undefined): Channel {
 }
 
 /** Demo stand-ins for what the link would look up: the referrer's first name and the event's name. */
-// Matches the member on the referral page (/design/referrals), whose invite link opens this page.
-export const DEMO_REFERRER = "Amara";
-export const DEMO_EVENT = "Housing Forum";
+// The demo world's referrer and a signup link (src/lib/demo/world.ts), as on the referral page (/design/referrals).
+export const DEMO_REFERRER = "Dan";
+export const DEMO_EVENT = "Fall community fair";
 
 /** The welcome screen's heading and opening line for each channel. `{range}` is the price range. */
 export const WELCOME: Record<Channel, { title: string; lede: string }> = {

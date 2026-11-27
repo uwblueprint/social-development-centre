@@ -2454,7 +2454,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   }
 
   /**
-   * Ends their memberships: they move to Cancelled (out of the default view) and stay findable. Nothing is refunded.
+   * Ends their memberships: they move to Cancelled (out of the default view) and stay findable.
+   * Their past payments stay as they are.
    * Stopping someone's payments can't be taken back, so cancelling anyone who pays has no Undo.
    */
   function cancelMemberships(people: Member[]) {
