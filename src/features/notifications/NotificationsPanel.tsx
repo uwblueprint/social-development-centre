@@ -101,6 +101,16 @@ function floatingSize(sidebar: HTMLElement | null) {
 
 const isNew = (n: AdminNotification, since: string | null) => !since || n.occurredAt > since;
 
+/** A toast names the notification, but a long title (long names, a long tier) would fill a phone screen: cut it at a word. */
+const TOAST_NAME_MAX = 60;
+function toastName(n: AdminNotification) {
+  const title = describe(n).title;
+  if (title.length <= TOAST_NAME_MAX) return title;
+  const cut = title.slice(0, TOAST_NAME_MAX);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > TOAST_NAME_MAX / 2 ? cut.slice(0, space) : cut).replace(/[\s,.'’-]+$/, "")}…`;
+}
+
 /**
  * The kinds the filter shows, kept in this browser. The panel has no URL state (see above), so the filter
  * lives in localStorage; a blocked or cleared store just means no filter.
@@ -337,7 +347,7 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
         });
         if (item) putBack(item, index);
         toast({
-          title: item ? `Couldn’t mark “${describe(item).title}” as done` : "Couldn’t mark it as done",
+          title: item ? `Couldn’t mark “${toastName(item)}” as done` : "Couldn’t mark it as done",
           tone: "danger",
           // Nothing was typed, so a toast is enough; Try again checks it off again from where it was put back.
           ...(item ? { actionLabel: "Try again", onAction: () => markDone(id, null) } : {}),
@@ -374,7 +384,7 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
       });
       setList((now) => (now.status === "ready" ? { ...now, items: now.items.filter((n) => n.id !== id) } : now));
       toast({
-        title: `“${describe(item).title}” marked as done`,
+        title: `“${toastName(item)}” marked as done`,
         actionLabel: "Undo",
         onAction: () => undoDone(item, index),
       });
@@ -386,7 +396,7 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
       // Still done on the server: take it back out, say what's true now, and offer the Undo again.
       setList((l) => (l.status === "ready" ? { ...l, items: l.items.filter((n) => n.id !== item.id) } : l));
       toast({
-        title: `Couldn’t undo. “${describe(item).title}” is still marked as done`,
+        title: `Couldn’t undo. “${toastName(item)}” is still marked as done`,
         tone: "danger",
         actionLabel: "Try again",
         onAction: () => undoDone(item, index),
@@ -440,6 +450,8 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
 
   const items = list.status === "ready" ? list.items : [];
   const shown = filter.size ? items.filter((n) => filter.has(n.type)) : items;
+  const searching =
+    list.status === "ready" && shown.length === 0 && !!list.nextCursor && !stalled && !list.moreFailed;
 
   return (
     <Popover
@@ -524,7 +536,7 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
           </HeadButton>
         </Head>
 
-        <Scroll ref={scrollRef} aria-busy={list.status === "loading" || (list.status === "ready" && list.loadingMore)}>
+        <Scroll ref={scrollRef} aria-busy={list.status === "loading" || (list.status === "ready" && list.loadingMore) || searching}>
           {list.status === "loading" ? (
             <LoadingRows label="Loading notifications" rows={6} takingLonger={takingLonger} />
           ) : list.status === "error" ? (
@@ -558,9 +570,17 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
                   icon={ListFilter}
                   title="No notifications match your filter"
                   action={
-                    <Button type="button" $variant="outline" $size="sm" onClick={() => applyFilter(new Set())}>
-                      Clear filters
-                    </Button>
+                    <>
+                      <Button type="button" $variant="outline" $size="sm" onClick={() => applyFilter(new Set())}>
+                        Clear filters
+                      </Button>
+                      {/* Older ones haven't been searched yet: the way on sits with the message, not apart from it. */}
+                      {stalled && hasMore && (
+                        <Button type="button" $variant="outline" $size="sm" onClick={loadOlder}>
+                          Load older
+                        </Button>
+                      )}
+                    </>
                   }
                 />
               )}
@@ -579,8 +599,12 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
                 ))}
               </List>
               <div ref={endRef} />
-              {list.loadingMore && <LoadingRows label="Loading more notifications" rows={2} />}
-              {stalled && hasMore && !list.loadingMore && (
+              {/* While the filter has hidden everything so far and older pages are still being searched, the loading
+                  rows stay up between pages, so the panel never sits blank or flickers. */}
+              {(list.loadingMore || searching) && (
+                <LoadingRows label={searching ? "Loading notifications" : "Loading more notifications"} rows={searching ? 6 : 2} />
+              )}
+              {stalled && hasMore && !list.loadingMore && shown.length > 0 && (
                 <Status>
                   <Button type="button" $variant="outline" $size="sm" onClick={loadOlder}>
                     Load older
