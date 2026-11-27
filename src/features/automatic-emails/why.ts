@@ -38,22 +38,37 @@ const andList = (items: readonly string[]) =>
 const orList = (items: readonly string[]) =>
   items.length <= 2 ? items.join(" or ") : `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
 
-/** One line per condition the person met, in the editor's order: join date, tier, tags. Never empty. */
-export function whoReasons(a: WhyAudience, p: WhyPerson): string[] {
-  const lines: string[] = [];
-  if (a.joined && p.joinedOn) lines.push(`Joined ${p.joinedOn}`);
+/** One reason, and the person's own tags it names (for the tag pills beside it). */
+export interface WhyLine {
+  text: string;
+  tags: string[];
+}
+
+/**
+ * One line per condition the person met, in the editor's order: join date, tier, tags. With no conditions, the
+ * every-member reason. A tag condition the person no longer meets (a tag removed since the send was scheduled) gives
+ * no line: "Has Monthly donor" would be untrue, so it can come back empty.
+ */
+export function whyLines(a: WhyAudience, p: WhyPerson): WhyLine[] {
+  const lines: WhyLine[] = [];
+  if (a.joined && p.joinedOn) lines.push({ text: `Joined ${p.joinedOn}`, tags: [] });
 
   const tiers = a.tiers ?? [];
   if (tiers.length) {
     // Their tier when it's one of them; otherwise (it changed since the email was scheduled) the rule itself.
-    lines.push(p.tier && tiers.includes(p.tier) ? `On the ${p.tier} tier` : `On the ${orList(tiers)} tier`);
+    lines.push({ text: p.tier && tiers.includes(p.tier) ? `On the ${p.tier} tier` : `On the ${orList(tiers)} tier`, tags: [] });
   }
 
+  const hasConditions = a.joined || tiers.length > 0 || a.require.length > 0 || a.only.length > 0;
   if (a.require.length || a.only.length) {
     const has = [...a.require, ...a.only.filter((t) => !a.require.includes(t))].filter((t) => p.tags.includes(t));
-    if (has.length) lines.push(`Has ${andList(has)}`);
-    else lines.push(`Has ${a.require.length ? andList(a.require) : orList(a.only)}`);
+    if (has.length) lines.push({ text: `Has ${andList(has)}`, tags: has });
   }
 
-  return lines.length ? lines : [EVERY_MEMBER_REASON];
+  return lines.length || hasConditions ? lines : [{ text: EVERY_MEMBER_REASON, tags: [] }];
+}
+
+/** whyLines as plain text. */
+export function whoReasons(a: WhyAudience, p: WhyPerson): string[] {
+  return whyLines(a, p).map((l) => l.text);
 }

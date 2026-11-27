@@ -47,7 +47,7 @@ export function normalizeReferLinkText(value: string) {
 }
 
 // Control and invisible formatting characters (soft hyphen, zero-width, bidi overrides, BOM), and < >.
-const UNSAFE = /[<>\p{Cc}­​-‏‪-‮⁠-⁩﻿]/u;
+const UNSAFE = /[<>\p{Cc}\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/u;
 // Text that reads as an address: spam filters flag a link whose text doesn't match where it goes.
 const LOOKS_LIKE_ADDRESS = /@|:\/\/|www\./i;
 
@@ -214,15 +214,38 @@ const escape = (s: string) =>
  */
 export const SENT_LINKS: FooterLinkKind[] = ["unsubscribe", "refer"];
 
-/** A paragraph's inline nodes, with any link that has no address dropped along with the " · " before it. */
+/**
+ * A paragraph's inline nodes, with any link that has no address dropped along with one " · " next to it: the one
+ * before it, or the one after it when there's none before (a link first on its line). No double spaces are left.
+ */
 export function inline(nodes: FooterDoc[] = [], urls: FooterUrls): FooterDoc[] {
   const out: FooterDoc[] = [];
+  let afterDrop = false;
+  let stripNextSeparator = false;
   for (const n of nodes) {
     if (n.type === "footerLink" && !urls[n.attrs?.kind as FooterLinkKind]) {
       const prev = out.at(-1);
-      if (prev?.type === "text" && prev.text) out[out.length - 1] = { ...prev, text: prev.text.replace(/\s*·\s*$/, " ") };
+      if (prev?.type === "text" && prev.text && /·\s*$/.test(prev.text)) {
+        const rest = prev.text.replace(/\s*·\s*$/, "");
+        if (rest) out[out.length - 1] = { ...prev, text: rest };
+        else out.pop();
+      } else {
+        stripNextSeparator = true;
+      }
+      afterDrop = true;
       continue;
     }
+    if (afterDrop && n.type === "text" && n.text) {
+      let rest = stripNextSeparator ? n.text.replace(/^\s*·\s*/, "") : n.text;
+      const prev = out.at(-1);
+      // One space where the link was, never two.
+      if (prev?.type === "text" && /\s$/.test(prev.text ?? "")) rest = rest.replace(/^\s+/, "");
+      else if (stripNextSeparator && prev && rest && !/^\s/.test(rest)) rest = ` ${rest}`;
+      afterDrop = stripNextSeparator = false;
+      if (rest) out.push({ ...n, text: rest });
+      continue;
+    }
+    afterDrop = stripNextSeparator = false;
     out.push(n);
   }
   return out;

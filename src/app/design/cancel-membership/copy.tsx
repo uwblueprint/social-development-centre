@@ -87,7 +87,7 @@ export const cancelCopy = {
     heading: "Confirm your plan change", // Shallot.
     change: (tier: string, date: ReactNode, amount: ReactNode) => (
       <>
-        From <strong>{date}</strong>, you{"'"}ll be a {tier} member for <strong>{amount}</strong> a month. You{"'"}ll have
+        From <strong>{date}</strong>, you{"'"}ll be a {tier} member for <strong>{amount}</strong> a year. You{"'"}ll have
         access to:
       </>
     ), // Not in doc.

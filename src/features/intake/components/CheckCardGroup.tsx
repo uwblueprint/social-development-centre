@@ -5,6 +5,7 @@ import { keyframes, styled } from "next-yak";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { OTHER, type Choice } from "../copy";
 import { OtherChoice } from "./OtherChoice";
+import { useReadOnly } from "./readOnly";
 
 /*
  * Pick any number of options, shown as cards like the kit's RadioCard: the whole card is the click target,
@@ -55,6 +56,19 @@ const Card = styled.label`
   &:has(:focus-visible) {
     box-shadow: var(--focus-ring);
   }
+
+  /* Read-only: an answer to look at, so no entrance, no lift and no pointer. */
+  &[data-readonly] {
+    animation: none;
+    cursor: default;
+  }
+  &[data-readonly]:hover {
+    translate: none;
+    background: var(--color-bg);
+  }
+  &[data-readonly][data-checked]:hover {
+    background: var(--color-bg-hover);
+  }
 `;
 
 const Text = styled.span`
@@ -75,6 +89,7 @@ export function CheckCardGroup({
   otherValue = "",
   onOtherChange,
   otherLabel,
+  readOnly: readOnlyProp,
 }: {
   /** Form field name: one value is submitted per selected option. */
   name: string;
@@ -89,8 +104,14 @@ export function CheckCardGroup({
   onOtherChange?: (text: string) => void;
   /** Describes the "Other" text field, e.g. "Tell us which issue". Without it there is no "Other" card (the community survey sets it per question). */
   otherLabel?: string;
+  /** Shows someone's choices rather than asking: nothing can be ticked or typed. Defaults to the ReadOnlyAnswers context (off). */
+  readOnly?: boolean;
 }) {
-  const toggle = (id: string, checked: boolean) => onChange(checked ? [...value, id] : value.filter((v) => v !== id));
+  const readOnly = useReadOnly(readOnlyProp);
+  const toggle = (id: string, checked: boolean) => {
+    if (readOnly) return;
+    onChange(checked ? [...value, id] : value.filter((v) => v !== id));
+  };
 
   return (
     <Group role="group" aria-labelledby={labelledBy} aria-describedby={describedBy}>
@@ -98,9 +119,25 @@ export function CheckCardGroup({
         const checked = value.includes(option.id);
         const id = `${name}-${option.id}`;
         return (
-          <Card key={option.id} htmlFor={id} data-checked={checked ? "" : undefined} style={{ "--i": i } as CSSProperties}>
+          <Card
+            key={option.id}
+            htmlFor={id}
+            data-checked={checked ? "" : undefined}
+            data-readonly={readOnly ? "" : undefined}
+            style={{ "--i": i } as CSSProperties}
+          >
             <Text>{option.label}</Text>
-            <Checkbox id={id} name={name} value={option.id} checked={checked} onCheckedChange={(next) => toggle(option.id, next === true)} />
+            {readOnly ? (
+              <Checkbox id={id} name={name} value={option.id} checked={checked} readOnly disabledReason={null} />
+            ) : (
+              <Checkbox
+                id={id}
+                name={name}
+                value={option.id}
+                checked={checked}
+                onCheckedChange={(next) => toggle(option.id, next === true)}
+              />
+            )}
           </Card>
         );
       })}
@@ -113,6 +150,7 @@ export function CheckCardGroup({
           text={otherValue}
           onTextChange={(text) => onOtherChange?.(text)}
           textLabel={otherLabel}
+          readOnly={readOnly}
         />
       )}
     </Group>

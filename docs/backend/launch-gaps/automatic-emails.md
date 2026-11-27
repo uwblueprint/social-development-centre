@@ -35,7 +35,7 @@
   3. `automatic_email_matches(p_email_id, p_person_id)`: in `rules`, add `array(select x::uuid from jsonb_array_elements_text(coalesce(e.conditions -> 'tiers', '[]'::jsonb)) x) as tier_ids` and the same for `not_tiers` as `not_tier_ids`. In the `where`, add `and (cardinality(r.tier_ids) = 0 or m.tier_id = any (r.tier_ids))` and `and (m.tier_id is null or not (m.tier_id = any (r.not_tier_ids)))` (`m` is the person's `memberships` row, which has `tier_id`). Someone with no tier never matches a Tier condition and is never left out by Exclude tier.
   4. `delete_tier` / archiving: an archived tier keeps its id and its members, so conditions keep working; nothing to do. If tiers are ever hard-deleted, strip their ids from conditions as `delete_tag` does for tags.
   5. The page loads tiers for the picker: `select id, name from tiers where archived_at is null order by position`. Then in `src/features/automatic-emails/model.ts` add `tiers` and `notTiers` (ids) to `Audience`; map them in `mapping.ts` (`tiers` / `not_tiers`) and in `_real.ts` (`toDesign`, `toPatch`, ids to names like tags); pass the tier names to the editor instead of the demo's `TIERS`; and set `tiersOn` to true on real data.
-- **"Why this email?"** (the Outbox person panel) should name what the person matched, never a tag they lack. `whoReasons` in `src/features/automatic-emails/why.ts` does that for any audience, tiers included, for the Outbox to call from `whyOf`. For tier reasons on real data the Outbox also needs each person's tier (`memberships.tier_id` → `tiers.name`).
+- **"Why this email?"** (the Outbox person panel) should name what the person matched, never a tag they lack. `whyLines` / `whoReasons` in `src/features/automatic-emails/why.ts` do that for any audience, tiers included, and the Outbox's `whyOf` now calls `whyLines`. A tag the person no longer has gives no line (it used to say "Has <tag>" anyway). The Outbox's Rule has no tiers yet, so it passes tags only. For tier reasons on real data the Outbox also needs each person's tier (`memberships.tier_id` → `tiers.name`).
 
 ## Wiring to check
 
@@ -49,8 +49,7 @@
 
 ## Migrations this section needs
 
-- `20261127000000_refer_link_text` (the refer link: `email_settings`, `set_refer_link_text`, `email_deliveries.can_refer`). **It's PR #95's file as it was, and it predates the Community survey:** it drops and recreates `email_deliveries()` without `'community_survey_link', si.token::text` and without `left join public.survey_invites si on si.send_id = s.id`. Applied as is after `20261126000000_community_survey`, every email with the survey link is held forever (the run never sends it without its link). Add those two lines before applying. `supabase/tests/refer_link_text.test.sql` checks it.
-
+- `20261127000000_refer_link_text` (the refer link: `email_settings`, `set_refer_link_text`, `email_deliveries.can_refer`). Apply it after `20261126000000_community_survey`; it keeps that migration's `community_survey_link` field and `survey_invites` join. `supabase/tests/refer_link_text.test.sql` checks it.
 - `20261121000300_split_automatic_email` (`split_from_id`, `split_tag_id`, `split_automatic_email`, `finish_split`). Without it the emails query fails: sdc-dev shows "Couldn't load automatic emails".
 - `20261121000000_tag_colors` (`tags.color`). Without it the tags query fails, with the same result.
 - Already relied on: `20261111000000_automatic_emails`, `20261112000000_automatic_emails_editor`, `20261119000000_outbox` (`outbox_upcoming` with `first_name` and `last_name`), `20261121000100_automatic_email_description`, `20261121000200_send_to_unsubscribed`.

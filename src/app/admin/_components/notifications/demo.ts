@@ -32,7 +32,7 @@ export function seed(): AdminNotification[] {
     { id: "n8", type: "cancels", occurredAt: ago(28), data: { person: p("tom", "Tom Becker"), reason: "moving away" } },
     { id: "n9", type: "paymentsStopped", occurredAt: ago(30), data: { person: p("marcus", "Marcus Lee") } },
     { id: "n10", type: "paymentReceived", occurredAt: ago(33), data: { person: p("ravi", "Ravi Shah"), amount: 2500 } },
-    { id: "n11", type: "pausesOrTierChanges", occurredAt: ago(50), data: { person: p("lena", "Lena Ortiz"), change: "paused", until: "2027-02-22" } },
+    { id: "n11", type: "pausesOrTierChanges", occurredAt: ago(50), data: { person: p("lena", "Lena Ortiz"), change: "tier", tier: "Friend" } },
     { id: "n12", type: "refunds", occurredAt: ago(60), data: { person: p("dana", "Dana Wright"), amount: 2500, kind: "reversal" } },
     { id: "n13", type: "paymentUnmatched", occurredAt: ago(75), data: { amount: 5000, paymentId: "pay-8812" } },
     { id: "n14", type: "unsubscribes", occurredAt: ago(80), data: { person: p("jordan", "Jordan Park") } },

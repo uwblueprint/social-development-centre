@@ -47,7 +47,7 @@ const FAIL_MS = 800;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const offline = () => new Error("The lab made this call fail.");
 
-/** Every type once, plus the second shape of the ones that have two (refund or reversal, pause or new tier, ...). */
+/** Every type once, plus the second shape of the ones that have two (refund or reversal, ...). */
 function everyType(): AdminNotification[] {
   const all: AdminNotification[] = [
     { id: "t1", type: "outboxWaiting", occurredAt: ago(0.1), data: { count: 4 } },
@@ -63,7 +63,6 @@ function everyType(): AdminNotification[] {
     { id: "t9b", type: "memberJoins", occurredAt: ago(9), data: { person: p("noah", "Noah Kim") } },
     { id: "t10", type: "cancels", occurredAt: ago(26), data: { person: p("tom", "Tom Becker"), reason: "moving away" } },
     { id: "t10b", type: "cancels", occurredAt: ago(27), data: { person: p("ivy", "Ivy Nguyen") } },
-    { id: "t11", type: "pausesOrTierChanges", occurredAt: ago(30), data: { person: p("lena", "Lena Ortiz"), change: "paused", until: "2027-02-22" } },
     { id: "t11b", type: "pausesOrTierChanges", occurredAt: ago(31), data: { person: p("sami", "Sam Ito"), change: "tier", tier: "Gold" } },
     { id: "t12", type: "unsubscribes", occurredAt: ago(50), data: { person: p("jordan", "Jordan Park") } },
     { id: "t13", type: "referralJoins", occurredAt: ago(80), data: { person: p("leo", "Leo Chen"), referrer: p("priya", "Priya Patel") } },
@@ -96,7 +95,7 @@ function longText(): AdminNotification[] {
     { id: "l1", type: "referralJoins", occurredAt: ago(0.2), data: { person: long, referrer: longer } },
     { id: "l2", type: "memberJoins", occurredAt: ago(1), data: { person: unbroken, source: "Waterloo Region Community Foundation Annual Ride for Refuge Fundraiser and Family Picnic 2026" } },
     { id: "l3", type: "cancels", occurredAt: ago(2), data: { person: longer, reason: "We're moving across the country for a new job and won't be able to come to events anymore, but we loved being part of it" } },
-    { id: "l4", type: "pausesOrTierChanges", occurredAt: ago(3), data: { person: long, change: "tier", tier: "Community Champion Plus (monthly, sliding scale, with family add-on)" } },
+    { id: "l4", type: "pausesOrTierChanges", occurredAt: ago(3), data: { person: long, change: "tier", tier: "Community Champion Plus (sliding scale, with family add-on)" } },
     { id: "l5", type: "refunds", occurredAt: ago(4), data: { person: unbroken, amount: 1_234_567, kind: "reversal" } },
     { id: "l6", type: "outboxWaiting", occurredAt: ago(5), data: { count: 1248 } },
     { id: "l7", type: "paymentsStopped", occurredAt: ago(6), data: { person: longer } },

@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireAdmin } from "@/features/auth/session";
 import type { Json } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
-import { footerProblem, referTextOf, withoutReferText, type FooterDoc } from "./doc";
+import { footerProblem, REFER_LINK, referTextOf, withoutReferText, type FooterDoc } from "./doc";
 import { readReferLinkText } from "./queries";
 
 export type SaveFooterResult = { ok: true } | { ok: false; message: string };
@@ -16,6 +16,10 @@ export type SaveFooterResult = { ok: true } | { ok: false; message: string };
  *
  * The refer link's words are saved first, and only when they changed (set_refer_link_text checks the same rules as
  * the editor). If that fails, the footer isn't saved either, so nothing shows as saved that wasn't.
+ *
+ * If the saved words can't be read (the migration isn't applied, a blip), the editor showed the default words
+ * (getEmailFooter). Words still at the default weren't changed, so only the footer is saved. Words the admin did
+ * change are still sent to set_refer_link_text, and if that fails the save fails rather than dropping them.
  */
 export async function saveEmailFooter(doc: FooterDoc): Promise<SaveFooterResult> {
   await requireAdmin();
@@ -25,7 +29,8 @@ export async function saveEmailFooter(doc: FooterDoc): Promise<SaveFooterResult>
   const supabase = await createClient();
   const words = referTextOf(doc);
   const stored = await readReferLinkText(supabase);
-  if (stored.error || stored.text !== words) {
+  const changed = stored.error ? words !== REFER_LINK.defaultText : stored.text !== words;
+  if (changed) {
     // set_refer_link_text: 20261127000000_refer_link_text.sql, not in database.types.ts yet.
     const { error } = await (supabase as unknown as SupabaseClient).rpc("set_refer_link_text", { p_text: words });
     if (error) {

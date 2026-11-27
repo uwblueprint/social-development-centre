@@ -6,6 +6,7 @@ import { LogOut } from "lucide-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Accordion";
 import { Badge } from "@/components/ui/Badge";
 import { Icon } from "@/components/ui/Icon";
+import { ReadOnlyAnswers } from "@/features/intake/components/readOnly";
 import { OTHER_CHOICE_ID as OTHER } from "../model";
 import type { Answer, AnswerValue, Question, ResponseDetail, ResponseSummary } from "../model";
 import { VisuallyHidden } from "./charts";
@@ -180,24 +181,15 @@ const OwnWords = styled.p`
 /*
  * The public survey's own controls, frozen: `inert` takes them out of the tab order and pointer, so nothing looks
  * or acts clickable (no hover lift, no drag). Inert content is also hidden from screen readers, so each answer
- * carries a visually hidden text version beside it. The ranking's drag handle and arrows are hidden here (the
- * order is the answer, not something to change), and the cards don't replay their entrance on every open.
+ * carries a visually hidden text version beside it. ReadOnlyAnswers puts the intake parts in their read-only state:
+ * the ranking without its hint, drag handle and arrows (the order is the answer, not something to change), check
+ * boxes and "Other" text that can't change. The kit's cards don't replay their entrance on every open.
  */
 const Frozen = styled.div`
   align-self: stretch;
 
   && * {
     animation: none;
-  }
-  && ol > li {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  && ol > li > :not(:nth-child(2)) {
-    display: none;
-  }
-  /* The ranking's "drag to reorder" hint: an instruction for whoever is answering. */
-  && > div > p:first-child {
-    display: none;
   }
 `;
 
@@ -350,7 +342,9 @@ function AnswerBody({ question, answer, headingId }: { question: Question; answe
   return (
     <>
       <Frozen inert>
-        <QuestionInput question={shown} draft={toDraft(shown, value)} onChange={() => {}} headingId={headingId} />
+        <ReadOnlyAnswers>
+          <QuestionInput question={shown} draft={toDraft(shown, value)} onChange={() => {}} headingId={headingId} />
+        </ReadOnlyAnswers>
       </Frozen>
       <VisuallyHidden>{spokenAnswer(question, answer, value)}</VisuallyHidden>
       {value.kind === "rank" && <NotRanked question={question} answer={answer} ranked={value.ranked} />}

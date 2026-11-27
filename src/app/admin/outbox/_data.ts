@@ -5,6 +5,7 @@
 
 import type { JSONContent } from "@tiptap/react";
 import { VARIABLES } from "@/app/design/email-editor/variables";
+import { whyLines, type WhyLine } from "@/features/automatic-emails/why";
 import { DEMO_DATA } from "@/lib/demoData";
 import { docToPlainText, fillDoc, templateDocs } from "./_emailDoc";
 
@@ -430,15 +431,10 @@ export function joinedDay(m: Member, member: number, sends: Send[], templates: R
   return m.since;
 }
 
-const orList = (tags: string[]) => (tags.length <= 2 ? tags.join(" or ") : `${tags.slice(0, -1).join(", ")} or ${tags[tags.length - 1]}`);
-const andList = (tags: string[]) => (tags.length <= 2 ? tags.join(" and ") : `${tags.slice(0, -1).join(", ")} and ${tags[tags.length - 1]}`);
 const delayText = (r: Rule) => (r.delay ? `${plural(r.delay.n, r.delay.unit.slice(0, -1), r.delay.unit)} after` : "Within 24 hours after");
 
-/** One audience condition, and the member's own tags that satisfy it (none for "Any member" and exclusions). */
-export interface WhoLine {
-  text: string;
-  tags: string[];
-}
+/** One audience condition, and the member's own tags that satisfy it (none for the every-member reason). */
+export type WhoLine = WhyLine;
 export interface Why {
   who: WhoLine[];
   /** The trigger, from the rule: "1 day after joining". */
@@ -453,11 +449,9 @@ export interface Why {
  */
 export function whyOf(s: Send, m: Member, rule: Rule): Why {
   const { trigger, audience } = rule;
-  const who: WhoLine[] = [];
-  if (audience.require.length) who.push({ text: `Has ${audience.require.length > 1 ? "all of the tags" : "the tag"} ${andList(audience.require)}`, tags: m.tags.filter((t) => audience.require.includes(t)) });
-  if (audience.only.length) who.push({ text: `Has ${audience.only.length > 1 ? "one of the tags" : "the tag"} ${orList(audience.only)}`, tags: m.tags.filter((t) => audience.only.includes(t)) });
-  // Reasons name what the person matched; tags they lack (exclusions) aren't a reason (PM, 27 Nov).
-  if (!who.length) who.push({ text: "Any member", tags: [] });
+  // The same reasons as every screen that explains a send (features/automatic-emails/why.ts): what the person
+  // matched, never what they lack (exclusions), and nothing for a tag they no longer have (PM, 27 Nov).
+  const who: WhoLine[] = whyLines(audience, { tags: m.tags });
 
   const verb = s.status === "sent" ? "Sent" : s.status === "couldnt" || s.day < 0 ? "Due" : "Sends";
   const send = `${verb} ${shortDate(dayDate(s.day))}`;

@@ -64,6 +64,7 @@ Each of these is hidden when demo data is off, and still works on demo data.
 - No dependency on the migrations missing from sdc-dev (`tag_colors`, `split_automatic_email`, `admin_notifications`, `referral_names`).
 
 ## Copy to confirm
+- "Why this email" now uses the shared reasons (`features/automatic-emails/why.ts`): "Has Volunteer and Board" instead of "Has the tag …" / "Has one of the tags …", and "Every member gets this email" instead of "Any member". When the person no longer has the email's tags, no who-line shows (nothing true to say; no copy exists for it).
 
 - Couldn't send rows: "Address bounced · emails to it have stopped", "Our error · failed 3 times".
 - Email view, our failure: "The problem is on our side. It failed 3 times, so we've stopped trying. If it still needs to go, send it yourself from Gmail."

@@ -30,6 +30,7 @@ import {
 } from "./data";
 import { DisabledReason } from "@/components/ui/DisabledReason";
 import { useSearchParams } from "next/navigation";
+import { DEMO_DATA } from "@/lib/demoData";
 import { SeriesChart, type SeriesLayout } from "./SeriesChart";
 import { BoxCard, csvFile, Refreshing, saveFile } from "./parts";
 import { lockReason, RegionFailed, SkeletonBar, STILL_LOADING, upToText, useRetry, type PaymentsLab } from "./states";
@@ -250,11 +251,12 @@ const UNIT_HEADER: Record<Unit, string> = { week: "Week", month: "Month", quarte
 
 /**
  * The Earned chart's layout, from ?chart=a|b|c so the PM can compare the three (SeriesChart.tsx). Columns are the
- * default and stay out of the URL.
+ * default and stay out of the URL. Demo data only: production always shows columns, whatever the URL says.
  */
 const LAYOUTS: Record<string, SeriesLayout> = { a: "columns", b: "line", c: "list" };
 function useChartLayout(): SeriesLayout {
   const params = useSearchParams();
+  if (!DEMO_DATA) return "columns";
   return LAYOUTS[params.get("chart") ?? ""] ?? "columns";
 }
 

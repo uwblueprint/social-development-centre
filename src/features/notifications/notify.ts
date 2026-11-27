@@ -5,7 +5,7 @@ import type { NotificationData, NotificationType } from "./types";
 
 /**
  * Writes an admin notification from server code that runs without an admin signed in: the PayPal webhook,
- * the cancel and pause flow. Database events (joins, unsubscribes) and the Outbox write their own.
+ * the cancel and tier-change flows. Database events (joins, unsubscribes) and the Outbox write their own.
  *
  * `groupKey` names the situation, so a webhook PayPal sends twice still makes one notification: use the
  * provider's event or payment id, e.g. `paymentDeclined:${event.id}`. Timed now, when it's written, never

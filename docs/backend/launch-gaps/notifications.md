@@ -29,19 +29,19 @@ Which types have a backend trigger today:
 | `unsubscribes` | DB trigger `notify_subscription_event` (not for imports) |
 | `outboxWaiting`, `outboxPastDue`, `outboxFailed` | `refresh_outbox_notifications()`, called by `src/app/api/automatic-emails/run/route.ts` in the daily run |
 | `paymentDeclined`, `paymentsStopped`, `paymentUnmatched`, `refunds`, `paymentReceived` | Design only. `notifyAdmins()` (`notify.ts`) exists but nothing calls it: the PayPal webhook in `src/app/api/webhooks` must call it with `groupKey` `type:<event id>` |
-| `cancels`, `pausesOrTierChanges` | Design only. Same: the cancel, pause and tier-change flows must call `notifyAdmins()` |
+| `cancels`, `pausesOrTierChanges` | Design only. Same: the cancel and tier-change flows must call `notifyAdmins()`. Membership has no pause (27 Nov), so `pausesOrTierChanges` (name kept: it's the backend's `notification_type` value) is only ever `{ change: "tier", tier }`; a `"paused"` row is dropped by `parse.ts`. Its label is now "Tier changed" |
 
 ## Needs backend
 - The seven design-only types above (nothing in production creates them, so they never appear).
 
 ## Filter
 
-The panel header has a filter (icon button beside Email alerts). It's the same staged checklist as the Outbox's template filter: kinds grouped by page (People, Payments, Outbox, with each page's sidebar icon), labels from Settings' email alerts, Cancel / Clear filters / Apply. The panel has no URL state, so the filter is kept in `localStorage` (`potluck:notifications-filter`, read and written in try/catch). It filters in the browser, on demo and real data alike: no backend needed. On real data the list is paged, so when a filter hides a whole page the panel keeps loading older pages until one matches or the list ends, then shows "No notifications match your filter" with Clear filters. The bell's red count still counts every kind.
+The panel header has a filter (icon button beside Email alerts). It's the same staged checklist as the Outbox's template filter: kinds grouped by page (People, Payments, Outbox, with each page's sidebar icon), labels from Settings' email alerts, Cancel / Clear filters / Apply. The panel has no URL state, so the filter is kept in `localStorage` (`potluck:notifications-filter`, read and written in try/catch). It filters in the browser, on demo and real data alike: no backend needed. On real data the list is paged, so when a filter hides a whole page the panel keeps loading older pages until one matches or the list ends, then shows "No notifications match your filter" with Clear filters. After 5 pages in a row with no match it stops loading by itself and shows that message (if nothing matches yet) with a "Load older" button, which loads the next page and allows 5 more. A new filter starts the count again. The bell's red count still counts every kind.
 
 ## Wiring to check
 - Links (`copy.ts`) were changed to routes that exist:
   - Payments reads its filters only on `?tab=transactions` (`src/app/admin/payments/url.ts`), so declined is `?tab=transactions&type=declined`, unmatched is `?tab=transactions&payment=<id>`, and a person's payments is `?tab=transactions&q=<name>` (Payments has no `person` param; `payment=` only opens if that id is in the loaded data).
-  - People reads `q=` and `person=` (opens the member sheet), but has no `?download=members`. Person links are `/admin/people?q=<name>&person=<id>`. Cancels and pauses link to the person instead of `?download=members`.
+  - People reads `q=` and `person=` (opens the member sheet), but has no `?download=members`. Person links are `/admin/people?q=<name>&person=<id>`. Cancels and tier changes link to the person instead of `?download=members`.
   - Outbox reads `?tab=`, so "couldn't send" links to `/admin/outbox?tab=couldnt-send`. A bell link clicked while already on the Outbox switches the tab too.
 - Fixed `NotificationsPanel.tsx`: a failed count load reset the once-a-minute throttle, so every navigation retried. It now waits the full interval.
 - The count and list stay empty until `20261123000000_admin_notifications` is applied (sdc-dev lacks it).
@@ -50,5 +50,7 @@ The panel header has a filter (icon button beside Email alerts). It's the same s
 `20261123000000_admin_notifications` (in sdc-dev: missing).
 
 ## Copy to confirm
+- "Load older" (button after 5 filtered-out pages in a row; from the review, no earlier wording).
+- "Tier changed" (filter and Settings alert label) and "someone changes tier" (alert hint). A leftover demo "paused" item reads "<name> changed tier". The demo (`_components/notifications/demo.ts` n11) and State lab (`lab.ts` t11) still hold a `change: "paused"` item; remove it there (outside this lane).
 - Filter: "Filter notifications" (button), "Filter" (tooltip), "No notifications match your filter", "Clear filters". Kind labels reuse Settings' alert labels.
 - `outboxFailed` body: "We tried it 3 times and won't try again." / "We tried each one 3 times and won't try again."

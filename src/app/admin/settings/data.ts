@@ -34,7 +34,7 @@ export const ALERTS: {
   { key: "paymentReceived", group: "Payments", label: "Payment received", when: "a payment comes in" },
   { key: "memberJoins", group: "Members", label: "Someone joins", when: "someone joins" },
   { key: "cancels", group: "Members", label: "Membership cancelled", when: "someone cancels their membership" },
-  { key: "pausesOrTierChanges", group: "Members", label: "Membership paused or changed", when: "someone pauses their membership or changes tier" },
+  { key: "pausesOrTierChanges", group: "Members", label: "Tier changed", when: "someone changes tier" },
   { key: "unsubscribes", group: "Members", label: "Unsubscribes from emails", when: "someone unsubscribes from emails" },
   { key: "referralJoins", group: "Members", label: "Referral joins", when: "someone joins from a referral" },
 ];

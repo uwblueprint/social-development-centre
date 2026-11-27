@@ -44,7 +44,7 @@ export const FILTER_GROUPS: { area: NotificationCopy["area"]; kinds: { type: Not
     kinds: [
       { type: "memberJoins", label: "Someone joins" },
       { type: "cancels", label: "Membership cancelled" },
-      { type: "pausesOrTierChanges", label: "Membership paused or changed" },
+      { type: "pausesOrTierChanges", label: "Tier changed" },
       { type: "unsubscribes", label: "Unsubscribes from emails" },
       { type: "referralJoins", label: "Referral joins" },
     ],
@@ -160,20 +160,15 @@ export function describe(n: AdminNotification): NotificationCopy {
         href: person(n.data.person),
       };
     case "pausesOrTierChanges":
-      return n.data.change === "paused"
-        ? {
-            area: "People",
-            title: `${n.data.person.name} paused their membership`,
-            people: [n.data.person],
-            body: `Until ${longDate(n.data.until)}.`,
-            href: person(n.data.person),
-          }
-        : {
-            area: "People",
-            title: `${n.data.person.name} moved to ${n.data.tier}`,
-            people: [n.data.person],
-            href: person(n.data.person),
-          };
+      // Membership can't be paused (27 Nov), so this is only ever a tier change. parseNotification drops a leftover
+      // "paused" row; one from demo data says the tier changed without naming it.
+      return {
+        area: "People",
+        title:
+          n.data.change === "tier" ? `${n.data.person.name} moved to ${n.data.tier}` : `${n.data.person.name} changed tier`,
+        people: [n.data.person],
+        href: person(n.data.person),
+      };
     case "unsubscribes":
       return {
         area: "People",
@@ -196,12 +191,6 @@ function money(cents: Cents) {
     currencyDisplay: "narrowSymbol",
     minimumFractionDigits: cents % 100 ? 2 : 0,
   }).format(cents / 100);
-}
-
-/** yyyy-mm-dd → "22 February" */
-function longDate(day: string) {
-  const [y, m, d] = day.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("en-CA", { day: "numeric", month: "long" });
 }
 
 

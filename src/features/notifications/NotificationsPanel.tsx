@@ -77,7 +77,15 @@ type ListState =
       loadingMore: boolean;
       /** The last "load more" failed; the end of the list offers Try again. */
       moreFailed: boolean;
+      /** Older pages loaded in a row with nothing the filter shows. At MAX_EMPTY_PAGES the list stops loading by itself. */
+      emptyPages: number;
     };
+
+/**
+ * When the filter hides page after page, the list stops loading older ones by itself after this many and offers
+ * "Load older" instead, so a filter that matches nothing doesn't page through the whole history.
+ */
+const MAX_EMPTY_PAGES = 5;
 
 /** Space between the floating sidebar card and the panel (--space-2). */
 const FLOAT_GAP = 8;
@@ -156,9 +164,16 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
   const [filter, setFilter] = React.useState<Set<NotificationType>>(() =>
     typeof window === "undefined" ? new Set() : readFilter(),
   );
+  // The latest filter, for loadMore (which counts pages it hides entirely).
+  const filterRef = React.useRef(filter);
+  React.useEffect(() => {
+    filterRef.current = filter;
+  }, [filter]);
   const applyFilter = (kinds: Set<NotificationType>) => {
     setFilter(kinds);
     saveFilter(kinds);
+    // A new filter gets its own run of empty pages before the list stops loading by itself.
+    setList((l) => (l.status === "ready" ? { ...l, emptyPages: 0 } : l));
   };
 
   // The bell only needs a count, so the list itself isn't loaded until the panel opens. The count loads
@@ -204,6 +219,7 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
       nextCursor: page.nextCursor,
       loadingMore: false,
       moreFailed: false,
+      emptyPages: 0,
     });
     countRequest.current++;
     setNewCount(0);
@@ -223,6 +239,8 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
     setList(listRef.current);
     try {
       const page = await source.loadPage(cursor);
+      const kinds = filterRef.current;
+      const matched = !kinds.size || page.notifications.some((n) => kinds.has(n.type));
       setList((l) =>
         l.status === "ready"
           ? {
@@ -231,6 +249,7 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
               items: [...l.items, ...page.notifications.filter((n) => !l.items.some((m) => m.id === n.id))],
               nextCursor: page.nextCursor,
               loadingMore: false,
+              emptyPages: matched ? 0 : l.emptyPages + 1,
             }
           : l,
       );
@@ -241,18 +260,26 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
 
   // Load the next page when the end of the list scrolls into view.
   const hasMore = list.status === "ready" && !!list.nextCursor && !list.moreFailed;
+  // The filter hid MAX_EMPTY_PAGES pages in a row: wait for "Load older" instead of loading on.
+  const stalled = list.status === "ready" && list.emptyPages >= MAX_EMPTY_PAGES;
+  const loadOlder = () => {
+    // Through the ref: loadMore starts from listRef, so the fresh run of empty pages goes in with its own update.
+    const l = listRef.current;
+    if (l.status === "ready") listRef.current = { ...l, emptyPages: 0 };
+    void loadMore();
+  };
   // Watched again after every page and every filter change: when the filter hides a whole page the end never
   // leaves view, so only a fresh observer (which reports at once) notices it's still there and loads the next one.
   const cursor = list.status === "ready" ? list.nextCursor : null;
   React.useEffect(() => {
-    if (!open || !hasMore || !cursor || !filter || !endRef.current) return;
+    if (!open || !hasMore || stalled || !cursor || !filter || !endRef.current) return;
     const observer = new IntersectionObserver((entries) => entries[0]?.isIntersecting && void loadMore(), {
       root: scrollRef.current,
       rootMargin: "200px",
     });
     observer.observe(endRef.current);
     return () => observer.disconnect();
-  }, [open, hasMore, cursor, filter, loadMore]);
+  }, [open, hasMore, stalled, cursor, filter, loadMore]);
 
   // Follow the sidebar while the window resizes; close if the sidebar goes away (e.g. it collapses).
   React.useEffect(() => {
@@ -466,9 +493,10 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
             />
           ) : (
             <>
-              {/* The filter hides everything loaded and there's nothing older. While older pages remain, the end
-                  of the list stays in view, so they keep loading until one matches. */}
-              {shown.length === 0 && !list.nextCursor && !list.moreFailed && (
+              {/* The filter hides everything loaded and there's nothing older, or it has hidden MAX_EMPTY_PAGES
+                  pages in a row. While older pages remain, the end of the list stays in view, so they keep loading
+                  until one matches or the run of empty pages stops them. */}
+              {shown.length === 0 && (!list.nextCursor || stalled) && !list.moreFailed && (
                 <EmptyState
                   icon={ListFilter}
                   title="No notifications match your filter"
@@ -495,6 +523,13 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
               </List>
               <div ref={endRef} />
               {list.loadingMore && <LoadingRows label="Loading more notifications" rows={2} />}
+              {stalled && hasMore && !list.loadingMore && (
+                <Status>
+                  <Button type="button" $variant="outline" $size="sm" onClick={loadOlder}>
+                    Load older
+                  </Button>
+                </Status>
+              )}
               {list.moreFailed && (
                 <Status role="alert">
                   Older notifications couldn’t load.

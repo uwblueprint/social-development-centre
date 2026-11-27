@@ -1,6 +1,6 @@
 # Database changes to apply
 
-The open PRs add nine migrations that aren't in the database yet. Until they're applied, the pages that use them fail to load, even though the code is fine. Someone with access to the Supabase project needs to apply them, in the order below, when the matching PR merges (or before, on staging, to try the stack locally).
+The open PRs add eleven migrations that aren't in the database yet. Until they're applied, the pages that use them fail to load, even though the code is fine. Someone with access to the Supabase project needs to apply them, in the order below, when the matching PR merges (or before, on staging, to try the stack locally).
 
 | Order | Migration | From | What it adds | What fails without it |
 |---|---|---|---|---|
@@ -12,14 +12,16 @@ The open PRs add nine migrations that aren't in the database yet. Until they're 
 | 6 | `20261123000000_admin_notifications.sql` | #77 | `admin_notifications`, the triggers that create them, and the bell's functions | The notifications bell ("Notifications couldn't load") |
 | 7 | `20261123000100_referral_names.sql` | #90 | `split_referred_name`, so a friend is thanked by first name | The redesigned referral page |
 | 8 | `20261124000000_email_footer.sql` | #76 | `email_footer`, one footer for all of SDC | Settings ("We couldn't load this page") and every send that adds the footer |
-| 9 | `20261126000000_community_survey.sql` | Community survey | The survey tables and functions, version 1 from the intake form, every intake submission copied in as a response, a trigger on `intake_submissions`, and a new `email_deliveries` with the survey link | Community survey pages, survey links (`/survey/…`) and the daily run's `create_survey_invites` call (logged, the run goes on) |
+| 9 | `20261124000000_payments.sql` | Payments | Payments tables and functions. Shares version `20261124000000` with number 8: rename it (for example `20261124000100_payments.sql`) before `supabase db push` | Payments |
+| 10 | `20261126000000_community_survey.sql` | Community survey | The survey tables and functions, version 1 from the intake form, every intake submission copied in as a response, a trigger on `intake_submissions`, and a new `email_deliveries` with the survey link | Community survey pages, survey links (`/survey/…`) and the daily run's `create_survey_invites` call (logged, the run goes on) |
+| 11 | `20261127000000_refer_link_text.sql` | Refer link (PR #95) | `email_settings.refer_link_text`, `set_refer_link_text`, and `email_deliveries` again with `can_refer`, keeping number 10's `community_survey_link` and `survey_invites` join | Changing the refer link's words in Settings, and the refer link in sent emails |
 
 ## Be careful with the first one
 `20261112000000_referrals.sql` drops and recreates `submit_intake`, the function the live intake form calls when someone submits. Apply it only after #65 is reviewed, and check the intake form straight after. It also shares its version number with `20261112000000_automatic_emails_editor.sql`, which is already on main, so Supabase will only record one of them. It needs a new version (for example `20261112000100`) before it's applied.
 
-The community survey migration adds a trigger to `intake_submissions` (written so a failure never blocks a submission) and copies the existing submissions in; apply it after the others.
+The community survey migration adds a trigger to `intake_submissions` (written so a failure never blocks a submission) and copies the existing submissions in; apply it after numbers 1 to 9. Apply number 11 straight after it: it replaces `email_deliveries` again and keeps the survey link that number 10 added.
 
-The other seven only add tables, columns and functions. They don't change existing rows when they run, and the notification triggers are written so a failure can never block a join.
+The others only add tables, columns and functions. They don't change existing rows when they run, and the notification triggers are written so a failure can never block a join.
 
 ## Applying them
 With the CLI: `supabase db push` applies everything in `supabase/migrations` that the database hasn't recorded. Without it: paste each file into the SQL editor in order, inside `begin;` and `commit;`, then run `notify pgrst, 'reload schema';` so the API sees the new tables straight away.

@@ -265,6 +265,8 @@ globalStyle`
     --menu-row-height: 34px;
     /* List page search in the header row: wide enough for a name or email, narrow enough to leave room for actions. */
     --search-width: 280px;
+    /* A checklist filter popover (Notifications, Outbox templates): wider than the kit's 280px popover so Cancel, Clear filters and Apply fit on one row. */
+    --filter-popover-width: 320px;
     /* The list column beside a detail or calendar view (Outbox recipients): fits a checkbox, a name and a one-line subject. */
     --list-pane-width: 400px;
     /* A month-calendar day cell's minimum height: room for the date and three or four email entries; rows grow to fill the page. */

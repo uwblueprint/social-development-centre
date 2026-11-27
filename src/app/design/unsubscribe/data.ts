@@ -106,7 +106,12 @@ export const tierBenefits: Record<string, string[]> = {
 export function wholeMonths(fromIso: string, toIso: string): number {
   const from = parse(fromIso);
   const to = parse(toIso);
-  return (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth()) - (to.getDate() < from.getDate() ? 1 : 0);
+  // UTC throughout, like parse(): local getters would shift a day near midnight and differ between server and browser.
+  return (
+    (to.getUTCFullYear() - from.getUTCFullYear()) * 12 +
+    (to.getUTCMonth() - from.getUTCMonth()) -
+    (to.getUTCDate() < from.getUTCDate() ? 1 : 0)
+  );
 }
 
 const moneyFormat = new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD", maximumFractionDigits: 2, minimumFractionDigits: 0 });

@@ -8,6 +8,7 @@ import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { Bold, Italic, Pencil, Underline, type LucideIcon } from "lucide-react";
 import { Button, CancelButton } from "@/components/ui/Button";
+import { DisabledReason } from "@/components/ui/DisabledReason";
 import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
@@ -176,16 +177,20 @@ function ReferLinkTag({ node, updateAttributes, editor }: NodeViewProps) {
   const [open, setOpen] = React.useState(false);
   const words = linkLabel(node.toJSON() as FooterDoc);
   const editable = editor.isEditable;
+  const trigger = (
+    <ReferTrigger aria-label={`Refer link: ${words}. Change its words`} disabled={!editable}>
+      <Tag>
+        {words}
+        <Icon icon={Pencil} size={12} />
+      </Tag>
+    </ReferTrigger>
+  );
   return (
     <NodeViewWrapper as="span">
       <Grab data-drag-handle="" contentEditable={false}>
         <Popover open={open} onOpenChange={setOpen}>
-          <ReferTrigger aria-label={`Refer link: ${words}. Change its words`} disabled={!editable}>
-            <Tag>
-              {words}
-              <Icon icon={Pencil} size={12} />
-            </Tag>
-          </ReferTrigger>
+          {/* Disabled only when the whole footer is read-only; the editor has no reason of its own for that. */}
+          {editable ? trigger : <DisabledReason reason={null}>{trigger}</DisabledReason>}
           <PopoverContent side="top" align="start" showClose={false}>
             {/* Mounted only while open, so each opening starts from the current words with no old error. */}
             <ReferLinkForm
