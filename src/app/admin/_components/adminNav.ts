@@ -36,7 +36,7 @@ const sections: {
     label: "Outbox",
     description: "Review emails before they send.",
     icon: Send,
-    designHref: "/design/outbox",
+    href: "/admin/outbox",
     keywords: ["review", "queue", "scheduled"],
   },
   {
@@ -44,8 +44,7 @@ const sections: {
     label: "Payments",
     description: "Insights on membership payments through PayPal.",
     icon: CreditCard,
-    // Built on the icema/payments branch; becomes `href` once it merges.
-    designHref: "/admin/payments",
+    href: "/admin/payments",
     keywords: ["paypal", "money", "membership fees"],
   },
   {
@@ -61,7 +60,7 @@ const sections: {
     label: "Signup links",
     description: "Links people use to join SDC.",
     icon: Link2,
-    designHref: "/design/signup-links",
+    href: "/admin/signup-links",
     keywords: ["join", "sign up", "invite"],
   },
   {

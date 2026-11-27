@@ -16,7 +16,7 @@ import { SEND_TIME } from "../_data";
  * one, so the eye reads them as a sequence. Nothing loops. Reduced motion is handled globally.
  */
 
-const AUTOMATIC_EMAILS_HREF = "/design/automatic-emails";
+const AUTOMATIC_EMAILS_HREF = "/admin/automatic-emails";
 
 const STEPS: { icon: LucideIcon; title: string; detail: string }[] = [
   {
