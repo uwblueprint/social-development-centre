@@ -1,0 +1,67 @@
+# Admin portal: what the backend still needs
+
+This is the backend handoff for the admin portal at `/admin`. Every screen is the PM's latest design. Each one reads and writes Supabase wherever a backend exists. Anything without a backend is hidden in production and never faked. Each section's file says exactly what's connected, what's hidden and what to build:
+
+| Section | File | Route |
+|---|---|---|
+| People | [people.md](./people.md) | `/admin/people` |
+| Outbox | [outbox.md](./outbox.md) | `/admin/outbox` |
+| Payments | [payments.md](./payments.md) | `/admin/payments` |
+| Automatic emails | [automatic-emails.md](./automatic-emails.md) | `/admin/automatic-emails` |
+| Signup links | [signup-links.md](./signup-links.md) | `/admin/signup-links` |
+| Admins and Settings | [settings-admins.md](./settings-admins.md) | `/admin/admins`, `/admin/settings` |
+| Notifications (the bell) | [notifications.md](./notifications.md) | every admin page |
+
+Product decisions from the 27 Nov client meeting (annual membership, no pause, cancels take effect immediately, and more) are in [../../product/client-meeting-2026-11-27-implications.md](../../product/client-meeting-2026-11-27-implications.md). Some of them change the backend too.
+
+## Fix before launch, most urgent first
+
+1. **Apply the migrations** below to the production database, in order. Without them, these pages show their error state with Try again:
+   - Automatic emails
+   - the bell
+   - tag colours
+2. **Two migrations share one version number.** `20261124000000_email_footer.sql` and `20261124000000_payments.sql` both use `20261124000000`, so `supabase db push` records only one of them. Rename one, for example the payments migration to `20261124000100_payments.sql`, before pushing to a fresh database.
+3. **Delete doesn't delete.** People's Delete calls `remove_member`, which only removes the membership. The dialog promises that notes, tags and activity are deleted, and payments are kept as "from a deleted person". Build `delete_people`: the spec is in [people.md](./people.md), and Payments already shows "Deleted person".
+4. **PayPal keeps billing a deleted person** whose subscription is `pending`. Cancel at PayPal for `pending` too, and treat "already cancelled" as success. See [payments.md](./payments.md), "Backend fixes".
+5. **The PayPal fee is never back-filled**, so Raised shows a dash for that range permanently. See [payments.md](./payments.md).
+6. **Email alerts.** SDC saw them in the demo and expects them, but there's no backend: no storage and no sender. Until there is, Settings hides them in production. Spec: [settings-admins.md](./settings-admins.md) and [notifications.md](./notifications.md).
+7. **Seven notification types have nothing that creates them:**
+   - the five payment types
+   - cancels
+   - pauses or tier changes
+
+   The bell shows them as soon as `notifyAdmins` is called. See [notifications.md](./notifications.md).
+8. **Scale.** People loads every payment row to compute lifetime contribution. That's fine for hundreds of people and slow for tens of thousands. A per-person sum view or RPC fixes it. See [people.md](./people.md).
+
+Every other item in the section files is a missing feature. Those parts are hidden in production until their backend lands.
+
+## Migrations to apply (production)
+
+These are in `supabase/migrations`, in this order. They add tables, columns and functions only.
+
+1. `20261121000000_tag_colors.sql`: `tags.color`, `set_tag_color`
+2. `20261121000100_automatic_email_description.sql`
+3. `20261121000200_send_to_unsubscribed.sql`
+4. `20261121000300_split_automatic_email.sql`: `split_from_id`, `split_tag_id`, `split_automatic_email`, `finish_split`
+5. `20261123000000_admin_notifications.sql`: the bell
+6. `20261123000100_referral_names.sql`
+7. `20261124000000_email_footer.sql`
+8. `20261124000000_payments.sql`: rename it first (see item 2 above)
+
+[../database-changes-to-apply.md](../database-changes-to-apply.md) has the older list and how to apply them. Afterwards run `notify pgrst, 'reload schema';`.
+
+The dev database (sdc-dev) is missing numbers 1, 4 and 5, so Automatic emails and the bell show their error states there.
+
+## How the frontend decides between real and demo data
+
+`src/lib/demoData.ts`:
+
+- **Production with Supabase keys:** always real data, always sign-in. No State lab, no demo data, even if `NEXT_PUBLIC_DEMO_DATA` is set by mistake.
+- **`NEXT_PUBLIC_DEMO_DATA=1` in `pnpm dev`:** demo data plus the State lab, for reviewing screens.
+- **No Supabase keys** (`pnpm dev` without `.env.local`, tests, or the keyless demo deployment): demo data and no sign-in. There's nothing to protect.
+
+Connecting a hidden feature means two things:
+1. Load its data in the page's server loader.
+2. Remove the `DEMO_DATA &&` guard around it.
+
+Each section file names the guard and the file.
