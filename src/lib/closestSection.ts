@@ -5,7 +5,7 @@
  */
 // "community-survey" joins this list when src/app/admin/community-survey merges (the survey work lands later).
 const SECTIONS = {
-  admin: ["members", "people", "outbox", "payments", "automatic-emails", "signup-links", "community-survey", "admins", "settings", "documentation"],
+  admin: ["members", "people", "tags", "outbox", "payments", "automatic-emails", "signup-links", "community-survey", "admins", "settings", "documentation"],
 } as const;
 
 function distance(a: string, b: string) {

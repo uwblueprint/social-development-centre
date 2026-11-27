@@ -1,4 +1,4 @@
-import { BookOpen, ClipboardList, CreditCard, Link2, Mail, Send, Settings, UserCog, UsersRound } from "lucide-react";
+import { BookOpen, ClipboardList, CreditCard, Link2, Mail, Send, Settings, Tags, UserCog, UsersRound } from "lucide-react";
 import type { SidebarNavItem } from "@/components/patterns/Sidebar";
 import type { AdminSection } from "../_data/types";
 import type { SearchPage } from "@/features/search/SearchPalette";
@@ -25,6 +25,14 @@ const sections: {
     icon: UsersRound,
     href: "/admin/people",
     keywords: ["members", "community", "directory"],
+  },
+  {
+    key: "tags",
+    label: "Tags",
+    description: "Group people and choose who gets automatic emails.",
+    icon: Tags,
+    href: "/admin/tags",
+    keywords: ["labels", "groups", "categories"],
   },
   {
     key: "outbox",

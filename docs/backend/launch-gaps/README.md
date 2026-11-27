@@ -5,6 +5,7 @@ This is the backend handoff for the admin portal at `/admin`. Every screen is th
 | Section | File | Route |
 |---|---|---|
 | People | [people.md](./people.md) | `/admin/people` |
+| Tags | [tags.md](./tags.md) | `/admin/tags` |
 | Outbox | [outbox.md](./outbox.md) | `/admin/outbox` |
 | Payments | [payments.md](./payments.md) | `/admin/payments` |
 | Automatic emails | [automatic-emails.md](./automatic-emails.md) | `/admin/automatic-emails` |
@@ -49,6 +50,7 @@ These are in `supabase/migrations`, in this order. They add tables, columns and 
 7. `20261124000000_email_footer.sql`
 8. `20261124000000_payments.sql`: rename it first (see item 2 above)
 9. `20261126000000_community_survey.sql`: the Community survey and the personal survey links
+10. `20261127000000_refer_link_text.sql`: the refer link in every email footer (`email_settings`, `set_refer_link_text`, `email_deliveries.can_refer`). **Fix it before applying:** it recreates `email_deliveries()` as it was before number 9, which drops `community_survey_link`, so every survey email would be held. Add `'community_survey_link', si.token::text` to its `fields` and `left join public.survey_invites si on si.send_id = s.id`, as number 9 has them. See [automatic-emails.md](./automatic-emails.md).
 
 [../database-changes-to-apply.md](../database-changes-to-apply.md) has the older list and how to apply them. Afterwards run `notify pgrst, 'reload schema';`.
 
