@@ -2,7 +2,7 @@
 
 The email flow, reached from footer link 1 in every SDC email. Open at `/design/unsubscribe`; `page.tsx` lists the query parameters for every state. Cancelling a membership is its own flow: [`/design/cancel-membership`](../cancel-membership/README.md).
 
-The flow follows the [Unsub flow FigJam board](https://www.figma.com/board/jvbGjJ6Wb3CZIOjTB6x81Z/Unsub-flow). Copy is from [SDC Unsubscribe & Cancel Membership — Step Copy](https://claude.ai/artifact/9oi6VCBrW5R1xkz3uA9DzV) where it has the string; `copy.tsx` marks everything else "Not in doc". Always light, even on a dark-mode device: each flow's `layout.tsx` renders `LightOnly` (`parts.tsx`). Demo data only. What the backend needs is in `docs/backend/unsubscribe.md`.
+The flow follows the [Unsub flow FigJam board](https://www.figma.com/board/jvbGjJ6Wb3CZIOjTB6x81Z/Unsub-flow). Copy is from [SDC Unsubscribe & Cancel Membership — Step Copy](https://claude.ai/artifact/9oi6VCBrW5R1xkz3uA9DzV) where it has the string; `copy.tsx` marks everything else "Not in doc". Always light, even on a dark-mode device: each flow's `layout.tsx` renders `LightOnly` (`parts.tsx`). This screen runs on demo data, with the State lab for every state the real page can be in. The real page is `/unsubscribe/<token>` (`src/app/unsubscribe/[token]`): the flow, the copy and `parts.tsx` now live in `src/features/unsubscribe/`, and this folder re-exports them. What is wired, what is hidden and what the backend still needs: `docs/backend/unsubscribe.md`.
 
 ## Screens
 

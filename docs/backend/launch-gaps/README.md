@@ -14,6 +14,7 @@ This is the backend handoff for the admin portal at `/admin`. Every screen is th
 | Admins and Settings | [settings-admins.md](./settings-admins.md) | `/admin/admins`, `/admin/settings` |
 | Notifications (the bell) | [notifications.md](./notifications.md) | every admin page |
 | Community survey | [../community-survey.md](../community-survey.md) | `/admin/community-survey`, public `/survey/<token>` |
+| Unsubscribe page (live; reason question and Cancel membership hidden) | [../unsubscribe.md](../unsubscribe.md) | public `/unsubscribe/<token>` |
 
 Product decisions from the 27 Nov client meeting (annual membership, no pause, cancels take effect immediately, and more) are in [../../product/client-meeting-2026-11-27-implications.md](../../product/client-meeting-2026-11-27-implications.md). Some of them change the backend too.
 

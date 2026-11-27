@@ -8,6 +8,62 @@ Jesse's `origin/jesse/email-links` branch already has unsubscribe tokens (`openL
 
 Items marked **new** aren't on Jesse's branch.
 
+## The real page: `/unsubscribe/<token>` (live)
+
+Every automatic email's Unsubscribe link opens it (`src/features/automatic-emails/render.ts`). CASL needs it to work, so it's public: `signInPathFor` in `src/features/auth/portals.ts` lets `/unsubscribe/*` through without a session.
+
+- **Token:** `people.unsubscribe_token`, the same person token `/refer/<token>` uses.
+- **Opening it** (`src/features/unsubscribe/load.ts`) reads `people.unsubscribed_at`, `memberships.ends_at`, `tiers.name` and the person's `active` row in `subscriptions` with the secret key, server-side, and changes nothing. No RPC returns this yet (see `unsubscribe_page` below). Without `SUPABASE_SECRET_KEY`, or if the read fails, the page still works: it opens on "Unsubscribe from SDC emails" and leaves out the membership line.
+- **Unsubscribe / Resubscribe** (`src/features/unsubscribe/actions.ts`): `unsubscribe_by_token(p_token uuid) returns text` and `resubscribe_by_token(p_token uuid) returns text`, both granted to anon (`20261021021813_member_directory.sql`). Null means the token is nobody's, and the page shows "This link doesn't work". Both are safe to repeat; the button also ignores a second click while the first is in flight.
+- **States:** an unknown token shows "This link doesn't work"; someone already unsubscribed opens on "You're unsubscribed from emails"; a failed call is a toast and the page stays where it was.
+- **The membership line** says only what the record supports:
+  - an active PayPal subscription with a renewal date in the future: "Your <tier> membership is still active and renews on <date>." The date is `subscriptions.next_billing_at`, else `memberships.ends_at`.
+  - a member with no active subscription (added by hand, imported) or a date in the past: "Your <tier> membership is still active."
+  - no tier (`memberships.tier_id` null): "Your membership is still active…"
+  - not a member: no line.
+- **One-click unsubscribe** (RFC 8058): `POST /unsubscribe/<token>/one-click` unsubscribes and answers 200. Nothing points at it yet. The sender (`src/features/automatic-emails/sender.ts`) sends only `List-Unsubscribe: <https://…/unsubscribe/<token>>`, which opens this page in a browser and works. For Gmail's and Yahoo's one-click button, change it to:
+  ```
+  List-Unsubscribe: <https://…/unsubscribe/<token>/one-click>
+  List-Unsubscribe-Post: List-Unsubscribe=One-Click
+  ```
+  The footer link keeps pointing at the page.
+
+### Hidden on the real page until the backend exists
+
+The design (`/design/unsubscribe`) shows both on demo data.
+
+1. **"Mind telling us why you are unsubscribing?"** Nothing stores the answer: `people.unsubscribe_reason` only takes `self | admin | complaint | imported`, and Jesse's `give_unsubscribe_reason` and `subscription_events.reason` don't exist on main. To turn it on, build:
+   - `people.unsubscribe_why text check (unsubscribe_why in ('too-many', 'not-relevant', 'done'))`, cleared by `resubscribe_by_token`. Alternatively, write it to the `unsubscribed` row in `member_events`.
+   - `give_unsubscribe_reason(p_token uuid, p_reason text) returns boolean`: security definer, granted to anon. It sets the answer only while the person is unsubscribed and returns false for an unknown token or reason. Alternatively, add `p_reason text default null` to `unsubscribe_by_token`.
+   - Show it on the person's panel in People.
+
+   Then pass `askReason` in `src/app/unsubscribe/[token]/page.tsx` and send the answer from `unsubscribe` in `actions.ts`.
+2. **"Cancel membership"** on the unsubscribed page. There's no way to cancel by token: `end_paid_membership(p_subscription_id, p_cancelled_by)` is server-only and doesn't cancel at PayPal. Build:
+   - `cancel_by_token(p_token uuid, p_reason text default null)`, a server action using the secret key. It must:
+     - cancel the PayPal subscription (`POST /v1/billing/subscriptions/{id}/cancel`, treating "already cancelled" as success),
+     - then call `end_paid_membership`, so benefits and voting end immediately (client decision, 27 Nov),
+     - work for members without a subscription (just delete the membership),
+     - be safe to repeat,
+     - notify admins (`notifyAdmins`, the "cancels" type).
+   - It returns `ActionState` and powers the cancel-membership flow (`/design/cancel-membership`), which needs a real route (for example `/cancel/<token>`).
+
+   Then pass `cancelHref` to `UnsubscribeFlow` for members.
+3. **`unsubscribe_page(p_token uuid)`** (optional, a cleanup). It returns `(unsubscribed boolean, is_member boolean, tier_name text, renews_on date)` and is granted to anon, so the page stops needing the secret key to open.
+
+### Test it on sdc-dev
+
+1. In the Supabase SQL editor, find a token: `select unsubscribe_token, email, unsubscribed_at from people where email = '<a test address>';`
+2. Open `http://localhost:3000/unsubscribe/<unsubscribe_token>` with `.env.local` pointing at sdc-dev (`SUPABASE_SECRET_KEY` set). Don't sign in.
+3. Press Unsubscribe. `people.unsubscribed_at` is set and `unsubscribe_reason = 'self'`. Reload: the page opens on "You're unsubscribed from emails".
+4. Press Resubscribe: both columns clear and a toast confirms.
+5. Change one character of the token: "This link doesn't work".
+6. For the membership line, use a member, someone with a tier, and someone without a membership.
+7. One-click: `curl -X POST http://localhost:3000/unsubscribe/<token>/one-click` returns 200 and unsubscribes them.
+
+### Jesse's branch
+
+Jesse's branch (`origin/jesse/email-links`, `bea43a2`) used `open_link`, `unsubscribe_by_link`, `resubscribe_by_link` and `give_unsubscribe_reason`. None of them exist on main. The live page uses the two `*_by_token` functions above.
+
 ## Opening the pages
 - Both footer links carry the per-recipient token. No sign-in: the token says who it is.
 - Footer link 1 opens the email page; footer link 2 ("Cancel membership") opens the cancel-membership

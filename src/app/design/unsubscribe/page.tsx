@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { unsubscribeCopy } from "./copy";
 import { demoMember, tiers } from "./data";
-import { UnsubscribeFlow, type EmailFlowStart, type EmailScreen } from "./UnsubscribeFlow";
+import { UnsubscribeFlow, type EmailFlowStart } from "./UnsubscribeFlow";
 
 export const metadata: Metadata = { title: unsubscribeCopy.pageTitle };
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-const screens: EmailScreen[] = ["preferences", "unsubscribed"];
+const screens: EmailFlowStart["screen"][] = ["preferences", "unsubscribed"];
 
 /**
  * The email flow, as reached from footer link 1 in an SDC email. Member facing, so no sidebar.
@@ -16,6 +16,8 @@ const screens: EmailScreen[] = ["preferences", "unsubscribed"];
  *
  * - `?screen=unsubscribed` is the page after "Unsubscribe" (default: "Unsubscribe from SDC emails").
  * - `?tier=friend|supporter|sustainer` sets the demo member's tier (default sustainer).
+ * - The State lab has the rest: a broken link, already unsubscribed, not a member, no tier, no renewal
+ *   date, and the buttons failing.
  */
 export default async function UnsubscribeDesign({ searchParams }: PageProps<"/design/unsubscribe">) {
   const params = await searchParams;
