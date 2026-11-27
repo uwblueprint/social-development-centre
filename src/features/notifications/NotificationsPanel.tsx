@@ -137,6 +137,9 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
   const { toast } = useToast();
   // Rows whose exit has finished, so a second end signal (transition end and the fallback timer) is ignored.
   const finished = React.useRef<Set<string>>(new Set());
+  /* Each "mark as done" save: true once it saved, false if it failed. The "marked as done" toast waits for it, so a save
+     that fails only ever says it failed. */
+  const saves = React.useRef<Map<string, Promise<boolean>>>(new Map());
   // A row put back by Undo grows back in; every other row just appears.
   const [restoredId, setRestoredId] = React.useState<string | null>(null);
   const [phone, setPhone] = React.useState(false);
@@ -300,16 +303,22 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
     const l = listRef.current;
     const index = l.status === "ready" ? l.items.findIndex((n) => n.id === id) : -1;
     const item = l.status === "ready" ? l.items[index] : undefined;
-    source.setDone(id, true).catch(() => {
-      // Didn't save: put it back where it was, and say so.
-      setLeaving((s) => {
-        const next = new Set(s);
-        next.delete(id);
-        return next;
-      });
-      if (item) putBack(item, index);
-      toast({ title: item ? `Couldn’t mark “${describe(item).title}” as done. Try again.` : "Couldn’t mark that as done. Try again." });
-    });
+    const save = source.setDone(id, true).then(
+      () => true,
+      () => {
+        // Didn't save: put it back where it was, and say so (and only that: no "marked as done" first).
+        finished.current.delete(id);
+        setLeaving((s) => {
+          const next = new Set(s);
+          next.delete(id);
+          return next;
+        });
+        if (item) putBack(item, index);
+        toast({ title: item ? `Couldn’t mark “${describe(item).title}” as done. Try again.` : "Couldn’t mark that as done. Try again." });
+        return false;
+      },
+    );
+    saves.current.set(id, save);
     // Keep keyboard focus in the list: move it to the next row (or the previous one) before this one goes.
     const next = row?.nextElementSibling ?? row?.previousElementSibling;
     next?.querySelector<HTMLElement>("button")?.focus();
@@ -330,11 +339,17 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
     const index = l.items.findIndex((n) => n.id === id);
     if (index < 0) return;
     const item = l.items[index];
-    setList((now) => (now.status === "ready" ? { ...now, items: now.items.filter((n) => n.id !== id) } : now));
-    toast({
-      title: `“${describe(item).title}” marked as done`,
-      actionLabel: "Undo",
-      onAction: () => undoDone(item, index),
+    const save = saves.current.get(id) ?? Promise.resolve(true);
+    void save.then((saved) => {
+      saves.current.delete(id);
+      // A failed save already put the row back and said so.
+      if (!saved) return;
+      setList((now) => (now.status === "ready" ? { ...now, items: now.items.filter((n) => n.id !== id) } : now));
+      toast({
+        title: `“${describe(item).title}” marked as done`,
+        actionLabel: "Undo",
+        onAction: () => undoDone(item, index),
+      });
     });
   }
 
