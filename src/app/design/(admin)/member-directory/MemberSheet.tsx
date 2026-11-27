@@ -171,9 +171,9 @@ const RevealOverlay = styled(Reveal)`
 `;
 
 /*
- * Header grid: the name and email are one group, the lifetime value a step below. The name row is 32px (the kit's
+ * Header grid: the name and email are one group, the lifetime contribution a step below. The name row is 32px (the kit's
  * header row) with its text centred, leaving --space-1 under the name; the email's negative margin takes back the
- * header's --space-2 gap and half of that, so the email line starts --space-1 / 2 under the name. The lifetime value
+ * header's --space-2 gap and half of that, so the email line starts --space-1 / 2 under the name. The lifetime contribution
  * keeps the --space-2 gap. The bottom padding matches the top (--sheet-inset).
  */
 const Email = styled.div`
@@ -208,7 +208,7 @@ const EmailCopy = styled(Button)`
   }
 `;
 
-/* Lifetime value, right under the email: one text line, the figure in body colour, its label muted. */
+/* Lifetime contribution, right under the email: one text line, the figure in body colour, its label muted. */
 const HeaderValue = styled.p`
   margin: 0;
   font-size: var(--text-sm);
@@ -221,7 +221,7 @@ const HeaderValue = styled.p`
   }
 `;
 
-/* Offline, reconnecting and signed out, right under the lifetime value: --space-3 clear of it. The live region stays
+/* Offline, reconnecting and signed out, right under the lifetime contribution: --space-3 clear of it. The live region stays
    mounted; while it's empty it takes back the header's gap, so it adds no space. */
 const HeaderBanner = styled.div`
   margin-top: var(--space-1);
@@ -450,7 +450,7 @@ const NoteText = styled.div`
   overflow-wrap: anywhere;
 `;
 
-/* Lifetime value, with how it was paid small underneath. */
+/* Lifetime contribution, with how it was paid small underneath. */
 const Value = styled.div`
   display: flex;
   flex-direction: column;
@@ -1180,7 +1180,7 @@ function MemberPanel({
               )}
             </Email>
             <HeaderValue>
-              <span>{formatMoney(totalPaid(m))}</span> lifetime value
+              <span>{formatMoney(totalPaid(m))}</span> lifetime contribution
             </HeaderValue>
           </>
         )}
@@ -1635,7 +1635,7 @@ const RECENT_MONTHS = 12;
 const joined = (r: Row) => (r.kind === "joined" ? 1 : 0);
 const newestFirst = (a: Row, b: Row) => (a.at < b.at ? 1 : a.at > b.at ? -1 : joined(a) - joined(b));
 
-/** The member's payments as timeline rows, newest first: amount, then method, who it was a gift for, and its note. */
+/** The member's payments as timeline rows, newest first: amount, then method, whether it was a gifted membership, and its note. */
 function paymentRows(m: Member): Row[] {
   return m.payments
     .map(
@@ -1644,7 +1644,7 @@ function paymentRows(m: Member): Row[] {
         kind: "payment",
         title: `Paid ${formatMoney(p.amount)}`,
         at: p.date,
-        detail: [methodLabel[p.method], p.giftFor ? `Gift for ${p.giftFor}` : "", p.note ?? ""].filter(Boolean).join(" · "),
+        detail: [methodLabel[p.method], p.gift ? "Gifted membership" : "", p.note ?? ""].filter(Boolean).join(" · "),
         payment: p,
       }),
     )
@@ -1773,14 +1773,14 @@ const MoreSpinner = styled.span`
   }
 `;
 
-/* Lifetime value and Record payment share the first line; the gift line, when there is one, wraps under the value. */
+/* Lifetime contribution and Record payment share the first line; the gift line, when there is one, wraps under the value. */
 const PaymentsHead = styled(SectionHead)`
   align-items: baseline;
 `;
 
 /**
  * Everything below the note, as one tab set: Activity (emails, member actions and payments, newest first), Emails,
- * Payments (lifetime value, Record payment, the payments) and the Intake form answers.
+ * Payments (lifetime contribution, Record payment, the payments) and the Intake form answers.
  */
 function MemberTabs({
   member: m,
@@ -1905,7 +1905,7 @@ function MemberTabs({
           <Value>
             {gifts.length > 0 && (
               <ValueDetail>
-                Includes {formatMoney(giftTotal)} in gifts for {gifts.map((p) => p.giftFor).join(", ")}
+                Includes {formatMoney(giftTotal)} for gifted memberships
               </ValueDetail>
             )}
           </Value>

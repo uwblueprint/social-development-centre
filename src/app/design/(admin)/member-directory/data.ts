@@ -37,7 +37,7 @@ import {
 } from "./demoHistory";
 
 /** How someone first joined: only the demo generator uses it, to decide who pays. */
-type MembershipKind = "paid" | "complimentary" | "gifted" | "sponsored";
+type MembershipKind = "paid" | "complimentary" | "sponsored";
 export type PaymentMethod = "etransfer" | "cash" | "online";
 /** The kit's tag colours; `undefined` is the neutral grey tag. */
 export type TagColor = KitTagColor | undefined;
@@ -55,8 +55,11 @@ export interface Payment {
   date: string;
   method: PaymentMethod;
   note?: string;
-  /** Set when this payment covered someone else's membership. */
-  giftFor?: string;
+  /**
+   * A gifted membership: the extra amount a member chose to pay at sign-up. It goes into one pot that covers free
+   * memberships for people from SDC's programs, never to a named person.
+   */
+  gift?: boolean;
 }
 
 export type ActivityKind = "email" | "referral" | "event" | "joined" | "tag" | "cancelled" | "status";
@@ -165,14 +168,14 @@ export function lastEmailedAt(m: Pick<Member, "activity">): string | undefined {
   return last;
 }
 
+/** Lifetime contribution: everything they have paid, gifted memberships included. */
 export const totalPaid = (m: Pick<Member, "payments">) => m.payments.reduce((sum, p) => sum + p.amount, 0);
 
-/** The payments that covered someone else's membership. */
-export const giftsGiven = (m: Pick<Member, "payments">) => m.payments.filter((p) => p.giftFor);
+/** The payments for gifted memberships. */
+export const giftsGiven = (m: Pick<Member, "payments">) => m.payments.filter((p) => p.gift);
 
-/** The "Joined" activity title, from how they joined: "Joined via Website", "Joined with a gift from Helen Brooks". */
+/** The "Joined" activity title, from how they joined: "Joined via Website", "Added by an admin". */
 export function joinedTitle(howJoined: string): string {
-  if (howJoined.startsWith("Gift from ")) return `Joined with a gift from ${howJoined.slice("Gift from ".length)}`;
   if (howJoined === "Added by an admin") return "Added by an admin";
   return `Joined via ${howJoined}`;
 }
@@ -452,11 +455,11 @@ function wireReferral(referrer: Member, referred: Member) {
   }
 }
 
-/** `giver` paid for `receiver`'s membership. */
-function wireGift(giver: Member, receiver: Member) {
-  giver.payments.push({ id: nid("p"), amount: giver.payments[giver.payments.length - 1]?.amount ?? 50, date: receiver.joinedAt, method: "online", note: "Gift membership", giftFor: fullName(receiver) });
+/** `giver` ticked "Gift a membership" at sign-up: every charge pays twice, their own and a gifted one into the pot. */
+function wireGift(giver: Member) {
+  const gifts = giver.payments.filter((p) => !p.gift).map((p) => ({ ...p, id: nid("p"), gift: true }));
+  giver.payments.push(...gifts);
   giver.payments.sort((a, b) => byNewest({ at: a.date }, { at: b.date }));
-  giver.activity.push({ id: nid("a"), kind: "status", title: `Gave a membership to ${fullName(receiver)}`, at: receiver.joinedAt });
 }
 
 /** Keep a generated history to `cap` items by dropping routine emails at random. */
@@ -542,7 +545,7 @@ const specs: Spec[] = [
   },
   { first: "Bea", last: "Morland", kind: "complimentary", joinedAt: ago(6), tags: { "Ride for Refuge": ago(6) }, howJoined: "Ride for Refuge" },
   { first: "Xavier", last: "Roy", kind: "complimentary", joinedAt: ago(6), tags: { "Ride for Refuge": ago(6) }, howJoined: "Ride for Refuge", mutedAt: ago(4) },
-  { first: "Tomas", last: "Rivera", kind: "gifted", joinedAt: ago(5), howJoined: "Gift from Helen Brooks", intake: makeIntake(ago(5)) },
+  { first: "Tomas", last: "Rivera", kind: "sponsored", joinedAt: ago(5), howJoined: "Added by an admin", intake: makeIntake(ago(5)) },
   {
     first: "Margaret", cap: 60,
     last: "Ellison",
@@ -564,7 +567,7 @@ const specs: Spec[] = [
     joinedAt: "2023-02-18",
     amounts: [50],
     tags: { Volunteer: "2023-05-01" },
-    note: { text: "Gave Tomas a membership after meeting him at the lunch. Happy to do it again.", updatedAt: ago(5), by: "Suhanya" },
+    note: { text: "Pays for a gifted membership too. Glad it helps cover free memberships for people from our programs.", updatedAt: ago(5), by: "Suhanya" },
     personal: 2,
   },
   {
@@ -586,7 +589,7 @@ export const demoMembers: Member[] = specs.map(build);
 const named = (first: string, last: string) => demoMembers.find((m) => m.firstName === first && m.lastName === last) as Member;
 wireReferral(named("Dan", "Petrov"), named("Tara", "Novak"));
 wireReferral(named("Dan", "Petrov"), named("Sam", "Whitby"));
-wireGift(named("Helen", "Brooks"), named("Tomas", "Rivera"));
+wireGift(named("Helen", "Brooks"));
 
 /* ----- everyone else ----- */
 
@@ -609,7 +612,7 @@ function generate(): Member {
   usedEmails.add(email);
 
   const cls = weighted([["member", 88], ["ended", 12]] as const);
-  let kind: MembershipKind = weighted([["paid", 81], ["complimentary", 8], ["gifted", 5], ["sponsored", 6]] as const);
+  const kind: MembershipKind = weighted([["paid", 81], ["complimentary", 8], ["sponsored", 11]] as const);
 
   let joinedAt: string;
   let years: number | undefined;
@@ -632,22 +635,11 @@ function generate(): Member {
   const base = weighted(TIERS);
   const amounts = chance(0.12) && base <= 50 ? [base, base * 2] : [base];
 
-  const eligible = (m: Member) => m.payments.length > 0 && !m.cancelledAt && m.joinedAt < addDays(joinedAt, -30);
   let howJoined: string;
   let referrer: Member | undefined;
-  let giver: Member | undefined;
   if (kind === "complimentary") howJoined = "Ride for Refuge";
   else if (kind === "sponsored") howJoined = "Added by an admin";
-  else if (kind === "gifted") {
-    const givers = demoMembers.filter(eligible);
-    if (givers.length === 0) {
-      kind = "sponsored";
-      howJoined = "Added by an admin";
-    } else {
-      giver = pick(givers);
-      howJoined = `Gift from ${fullName(giver)}`;
-    }
-  } else {
+  else {
     howJoined = weighted([["Website", 42], ["Community lunch", 12], ["Fall workshop", 7], ["Existing list", 9], ["Referral", 14], ["Added by an admin", 6], ["Tenant rights workshop", 6]] as const);
     if (howJoined === "Referral") {
       const refs = demoMembers.filter((m) => !m.cancelledAt && m.payments.length > 0 && m.joinedAt < addDays(joinedAt, -5));
@@ -694,7 +686,7 @@ function generate(): Member {
   };
   const m = build(spec);
   if (referrer) wireReferral(referrer, m);
-  if (giver) wireGift(giver, m);
+  if (kind === "paid" && m.payments.length > 0 && chance(0.06)) wireGift(m);
   return m;
 }
 
