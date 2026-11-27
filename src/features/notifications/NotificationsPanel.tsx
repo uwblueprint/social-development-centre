@@ -511,7 +511,6 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
         data-phone={phone || undefined}
         data-floating={!phone && floating ? "" : undefined}
         style={!phone && floating ? ({ "--panel-height": `${floating.height}px` } as React.CSSProperties) : undefined}
-        ref={clipAtSidebarEdge}
         aria-labelledby="notifications-title"
         onKeyDown={moveBetweenRows}
         onInteractOutside={(e) => {
@@ -524,7 +523,7 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
           (e.currentTarget as HTMLElement | null)?.focus();
         }}
       >
-        <Head>
+        <Head ref={clipAtSidebarEdge}>
           <Title id="notifications-title">Notifications</Title>
           <KindFilter kinds={filter} onApply={applyFilter} />
           <Tooltip content="Email alerts" side="bottom">
@@ -864,8 +863,9 @@ const slideBehindNav = keyframes`
  * its left side only, so the part of the panel still behind the sidebar never shows over it. The other sides are
  * left open for the shadow. The clip doesn't move, so it costs nothing per frame.
  */
-function clipAtSidebarEdge(panel: HTMLElement | null) {
-  const wrapper = panel?.parentElement;
+function clipAtSidebarEdge(head: HTMLElement | null) {
+  // Reached from the panel's header: the kit's PopoverContent takes no ref.
+  const wrapper = head?.closest<HTMLElement>("[data-radix-popper-content-wrapper]");
   if (wrapper) wrapper.style.clipPath = "inset(-100vh -100vw -100vh 0)";
 }
 
