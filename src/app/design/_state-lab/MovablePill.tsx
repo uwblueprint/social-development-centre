@@ -147,9 +147,11 @@ const subscribe = (fn: () => void) => {
   return () => void listeners.delete(fn);
 };
 const snapshot = () => entries;
-const serverSnapshot = (): Entry[] => [];
+/* One stable empty list: useSyncExternalStore needs the same server snapshot every time, or it loops. */
+const NO_ENTRIES: Entry[] = [];
+const serverSnapshot = (): Entry[] => NO_ENTRIES;
 function publish(next: Entry[]) {
-  entries = next.sort((a, b) => a.slot - b.slot);
+  entries = [...next].sort((a, b) => a.slot - b.slot);
   listeners.forEach((fn) => fn());
 }
 
