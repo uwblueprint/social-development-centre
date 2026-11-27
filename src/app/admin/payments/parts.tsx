@@ -1299,7 +1299,7 @@ function suggestions(data: PaymentsData, payment: Payment): Person[] {
 /** Only members can be matched (assign_payment). Demo data has no member flag: everyone but cancelled people. */
 const canMatch = (p: Person) => p.member ?? p.status !== "cancelled";
 
-const STATUS_NOTE: Partial<Record<Person["status"], string>> = { payment_problem: "payment failed", suspended: "paused" };
+const STATUS_NOTE: Partial<Record<Person["status"], string>> = { payment_problem: "payment failed", suspended: "payments stopped" };
 
 const MatchBody = styled.div`
   display: flex;
