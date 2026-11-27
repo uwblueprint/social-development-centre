@@ -317,6 +317,8 @@ function ImportBody({
   const [fields, setFields] = React.useState<ImportField[]>([]);
   const [fileError, setFileError] = React.useState<string>();
   const [mapError, setMapError] = React.useState<string>();
+  // Set when a file is read, so editing the matches doesn't make the step vanish under the person.
+  const [matchNeeded, setMatchNeeded] = React.useState(false);
   const [addTags, setAddTags] = React.useState(false);
   const uploadButton = React.useRef<HTMLButtonElement>(null);
   const removeButton = React.useRef<HTMLButtonElement>(null);
@@ -333,6 +335,9 @@ function ImportBody({
   }, [file]);
 
   const tagsMapped = fields.includes("tags");
+  // The match step only appears when the file's headers didn't all match the template on their own.
+  const stepCount = matchNeeded ? STEPS.length : STEPS.length - 1;
+  const stepNumber = !matchNeeded && step > 2 ? step : step + 1;
   const rows = React.useMemo(() => checkRows(data, fields, existingEmails, knownTags), [data, fields, existingEmails, knownTags]);
   const ready = rows.filter((r) => !r.issue);
   const existing = rows.filter((r) => r.issue === "existing");
@@ -371,7 +376,9 @@ function ImportBody({
     setFile({ name: picked.name, size: picked.size });
     setHeaders(head.map((h) => h.trim()));
     setData(body);
-    setFields(detectFields(head));
+    const detected = detectFields(head);
+    setFields(detected);
+    setMatchNeeded(!detected.includes("email") || detected.includes("skip"));
     setMapError(undefined);
     setAddTags(false);
   }
@@ -402,7 +409,7 @@ function ImportBody({
       return;
     }
     if (step < 3) {
-      setStep(step + 1);
+      setStep(step === 1 && !matchNeeded ? 3 : step + 1);
       return;
     }
     if (sub.busy || !ready.length) return;
@@ -432,7 +439,7 @@ function ImportBody({
     <>
       <DialogTitle>Import people from a spreadsheet</DialogTitle>
       <DialogDescription>
-        Step {step + 1} of {STEPS.length}: {STEPS[step]}
+        Step {stepNumber} of {stepCount}: {STEPS[step]}
       </DialogDescription>
 
       <Form onSubmit={submit} noValidate>
@@ -584,7 +591,7 @@ function ImportBody({
 
         {step > 0 && (
           <DialogActions>
-            <Button type="button" $variant="secondary" data-back="" disabled={sub.busy} onClick={() => setStep(step - 1)}>
+            <Button type="button" $variant="secondary" data-back="" disabled={sub.busy} onClick={() => setStep(step === 3 && !matchNeeded ? 1 : step - 1)}>
               Back
             </Button>
             {step < 3 ? (
