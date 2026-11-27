@@ -91,6 +91,19 @@ const Hint = styled.p`
   color: var(--color-text-muted);
 `;
 
+/* People already in the directory, one per line as "Name (email)": no table, no headers. */
+const PeopleList = styled.ul`
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+`;
+
 const Start = styled.div`
   display: flex;
   flex-wrap: wrap;
@@ -268,11 +281,6 @@ const readyColumns = (withTier: boolean): TableColumn<CheckedRow>[] => [
     isEmpty: (r) => !r.tags.length,
   },
   ...(withTier ? [{ key: "tier", header: "Tier", render: (r: CheckedRow) => r.tier?.name ?? null, isEmpty: (r: CheckedRow) => !r.tier }] : []),
-];
-
-const EXISTING_COLUMNS: TableColumn<CheckedRow>[] = [
-  { key: "name", header: "Name", render: (r) => fullName(r) || <Muted>No name</Muted> },
-  { key: "email", header: "Email", render: (r) => r.email },
 ];
 
 const ERROR_COLUMNS: TableColumn<CheckedRow>[] = [
@@ -599,12 +607,13 @@ function ImportBody({
                     <AccordionTrigger>Already added ({count(existing.length)})</AccordionTrigger>
                     <AccordionContent>
                       <Section>
-                        <Hint>
-                          {tagUpdates.length
-                            ? "They aren't added again. Their tags from this file are added to them."
-                            : "They're already in the list, so they're skipped."}
-                        </Hint>
-                        <RowsTable label="People already added" columns={EXISTING_COLUMNS} rows={existing} />
+                        {/* Just who, as "Name (email)": the section title already says they're skipped (PM). */}
+                        <PeopleList aria-label="People already added">
+                          {existing.map((r) => {
+                            const name = fullName(r);
+                            return <li key={r.line}>{name ? `${name} (${r.email})` : r.email}</li>;
+                          })}
+                        </PeopleList>
                         {tagsMapped && (
                           <Checkbox
                             label="Add their tags to the people already added"
