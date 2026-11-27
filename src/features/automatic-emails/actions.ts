@@ -61,14 +61,18 @@ export async function publishAutomaticEmail(
   return { ok: true, blockers: [], handover: split === "excluded" ? "done" : "none" };
 }
 
-/** Try again after a split copy published but its tag didn't reach the original. Safe to call twice. */
-export async function finishSplit(id: string): Promise<Result> {
+/**
+ * Try again after a split copy published but its tag didn't reach the original. Safe to call twice.
+ * `handover` is "done" only when finish_split says it excluded the tag; "none" means it changed nothing
+ * (the copy isn't published, the original is in trash, or the tag is gone).
+ */
+export async function finishSplit(id: string): Promise<{ ok: true; handover: "done" | "none" } | { ok: false }> {
   await requireAdmin();
   const supabase = await createClient();
-  const { error } = await supabase.rpc("finish_split", { p_id: id });
+  const { data, error } = await supabase.rpc("finish_split", { p_id: id });
   if (error) return failed("finish_split", error);
   revalidatePath(LIST);
-  return { ok: true };
+  return { ok: true, handover: data === "excluded" ? "done" : "none" };
 }
 
 export async function unpublishAutomaticEmail(id: string): Promise<Result> {

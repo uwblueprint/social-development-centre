@@ -33,11 +33,24 @@ back with an error toast if the save fails):
 - Unsubscribe from emails (panel and selection bar): `unsubscribeMembers(ids)` → `unsubscribe_member` per person.
 - Delete (panel and selection bar): `deletePeople(ids)`: anyone with a live subscription gets
   `cancelMemberSubscription` (PayPal cancel + `end_paid_membership`) first, then everyone gets `remove_member`.
+- Both bulk actions take at most 200 people per call. The screen sends a bigger selection in batches of 200, one
+  after another, and stops at the first failure (an error or a thrown call, e.g. a timeout): batches never sent go
+  back on screen, the list is read again (`router.refresh()`) and the failed-save toast shows. A partly applied
+  batch isn't guessed at; the fresh read shows what changed.
 - Import from a spreadsheet: `importPeople(rows, tagUpdates)` → `add_members` (joined today, join emails off), then
-  `create_tag` + `tag_members` for each tag named in the file, on new and existing people.
-- Export and copy emails: in the browser, from the loaded list.
-- URL: `?person=<id>` opens that person's panel (kept while open, dropped on close), alongside `q`, filters, sort
-  and page. Someone not on the list gets the panel's "That person isn’t on the list anymore" state.
+  `create_tag` + `tag_members` for each tag named in the file, on new and existing people. Once `add_members` has
+  run the list is always refreshed; if a tag step then fails it returns success with `tagsFailed`, the screen keeps
+  the added people, shows "Added …" and then the failed-save toast, and the fresh read drops the unsaved tags.
+- Export and copy emails: in the browser, from the loaded list. Export uses `toCsv`/`downloadCsv` in `csv.ts` (BOM;
+  text starting with =, +, -, @, tab or CR gets a leading apostrophe; numbers stay numbers). The "Cancelled" column
+  is demo only.
+- URL: `?person=<id>` opens that person's panel alongside `q`, filters, sort and page. Opening adds a history entry
+  (Back closes the panel); closing and stepping with J/K replace it. When the URL loses `person` (Back, or People in
+  the sidebar) the panel closes. Someone not on the list gets the panel's "That person isn’t on the list anymore"
+  state.
+- Today: `page.tsx` reads today in America/Toronto per request and passes it down (`PeopleInitial.today`), so dates
+  don't go stale on a long-running server and server and browser render the same day. Demo keeps its fixed day.
+- Quick search help with real data: "Try subscribed or unsubscribed" (no cancelled memberships yet).
 - Command K: `personHref` → `/admin/people?person=<id>`; its people list is read in pages of 1,000.
 
 ## Needs backend
@@ -109,6 +122,11 @@ Hidden when `DEMO_DATA` is off. The UI is ready in the files named.
   email’s unsubscribe link", "By an admin", "Marked an email as spam", "Imported from another tool"), and email
   status ("Scheduled", "Waiting for review", "Not sent"). New: "Chose <tier>" for a chosen tier.
 - Failed save toast: "Couldn't save. Try again in a moment." (shortened from the dialogs' save-failed message).
+- Import where the people were added but some tags weren't: today it shows "Added X" then the failed-save toast.
+  Proposed: "Added X, but some tags weren't added. Add them from the list." (one toast instead of two).
+- Bulk unsubscribe or delete that stopped part way: today the failed-save toast. Proposed: "Some changes didn't
+  save. The list now shows what changed."
+- Quick search help without Cancelled: "Try subscribed or unsubscribed" (the existing sentence minus "cancelled").
 - Tag can't be deleted: "An automatic email starts from this tag, so it can't be deleted".
 - Not-found panel: title "Person", body "That person isn’t on the list anymore" (Command K's existing wording).
 - Panel details failed: "Couldn't load this person" with a "Try again" button.

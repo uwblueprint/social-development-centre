@@ -358,9 +358,16 @@ export async function setTagColor(tagId: string, color: string): Promise<ActionS
   return { status: "success" };
 }
 
+/**
+ * Most people one bulk unsubscribe or delete call takes, so a call finishes well inside the request timeout. The
+ * screen sends a bigger selection in batches of this size, one after another.
+ */
+const MAX_BULK = 200;
+
 /** unsubscribe_member for each person (already unsubscribed is a no-op). Returns how many calls failed. */
 export async function unsubscribeMembers(personIds: string[]): Promise<ActionState<{ failed: number }>> {
   await requireAdmin();
+  if (personIds.length > MAX_BULK) return { status: "error", message: "Something went wrong. Try again." };
   const supabase = await createClient();
   let failedCount = 0;
   for (const ids of chunks(personIds, 20)) {
@@ -382,6 +389,7 @@ export async function unsubscribeMembers(personIds: string[]): Promise<ActionSta
  */
 export async function deletePeople(personIds: string[]): Promise<ActionState<{ removed: string[] }>> {
   await requireAdmin();
+  if (personIds.length > MAX_BULK) return { status: "error", message: "Something went wrong. Try again.", data: { removed: [] } };
   const supabase = await createClient();
   const paying = new Set<string>();
   for (const ids of chunks(personIds, 200)) {
@@ -420,11 +428,14 @@ export type ImportRow = { email: string; firstName: string; lastName: string; ta
  * The spreadsheet import: add_members (joined today, no join emails), then each tag named in the file, created when
  * new (create_tag matches names case-insensitively) and added with tag_members, to new people and to the people
  * already here whose tags the import adds to.
+ *
+ * Once add_members has run, the people are added whatever happens to the tags: a failed tag step still refreshes the
+ * list and returns success with `tagsFailed`, so the screen keeps the added people and says some tags weren't added.
  */
 export async function importPeople(
   rows: ImportRow[],
   tagUpdates: { email: string; tags: string[] }[],
-): Promise<ActionState<{ added: number }>> {
+): Promise<ActionState<{ added: number; tagsFailed?: boolean }>> {
   await requireAdmin();
   if (rows.length + tagUpdates.length > 2000) return { status: "error", message: "Something went wrong. Try again." };
   const supabase = await createClient();
@@ -438,6 +449,22 @@ export async function importPeople(
     added = data.filter((r) => r.result === "added").length;
   }
 
+  const tagsOk = await tagImported(supabase, rows, tagUpdates);
+  refresh();
+  if (!tagsOk) return { status: "success", data: { added, tagsFailed: true } };
+  return { status: "success", data: { added } };
+}
+
+/** The import's tag step. Logs and returns false at the first failure; anything tagged before it stays tagged. */
+async function tagImported(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  rows: ImportRow[],
+  tagUpdates: { email: string; tags: string[] }[],
+): Promise<boolean> {
+  const fail = (what: string, error: { message: string }) => {
+    console.error(`${what} failed:`, error.message);
+    return false;
+  };
   // Tag name -> emails, from both lists.
   const wanted = new Map<string, { name: string; emails: Set<string> }>();
   for (const { email, tags } of [...rows, ...tagUpdates]) {
@@ -456,21 +483,20 @@ export async function importPeople(
     const idOf = new Map<string, string>();
     for (const list of chunks(emails, 200)) {
       const { data, error } = await supabase.from("people").select("id, email").in("email", list);
-      if (error) return failed("importPeople lookup", error);
+      if (error) return fail("importPeople lookup", error);
       for (const p of data) idOf.set(p.email, p.id);
     }
     for (const { name, emails: tagged } of wanted.values()) {
       const tag = await supabase.rpc("create_tag", { p_name: name });
-      if (tag.error) return failed("create_tag", tag.error);
+      if (tag.error) return fail("create_tag", tag.error);
       const ids = [...tagged].map((e) => idOf.get(e)).filter((id): id is string => Boolean(id));
       for (const list of chunks(ids, 500)) {
         const { error } = await supabase.rpc("tag_members", { p_tag_id: tag.data, p_person_ids: list });
-        if (error) return failed("tag_members", error);
+        if (error) return fail("tag_members", error);
       }
     }
   }
-  refresh();
-  return { status: "success", data: { added } };
+  return true;
 }
 
 function chunks<T>(list: T[], size: number): T[][] {

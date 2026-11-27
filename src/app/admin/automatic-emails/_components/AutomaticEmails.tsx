@@ -26,7 +26,6 @@ import {
   saveAutomaticEmail,
   setEmailFallback,
   splitAutomaticEmail,
-  trashAutomaticEmail,
   unpublishAutomaticEmail,
 } from "@/features/automatic-emails/actions";
 import type { Recipient } from "@/features/automatic-emails/model";
@@ -199,18 +198,41 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
   useEffect(() => {
     emailsRef.current = emails;
   }, [emails]);
-  const [saved, setSaved] = useState<SaveStatus>("saved");
+  /* Save status, timer and generation per email (by stable key), so leaving one email mid-save and
+     opening another never mixes them up, and coming back shows that email's own "Saved / Not saved". */
+  const [statuses, setStatuses] = useState<Record<string, SaveStatus>>({});
+  const statusRef = useRef<Record<string, SaveStatus>>({});
+  const setStatus = (key: string, status: SaveStatus) => {
+    statusRef.current = { ...statusRef.current, [key]: status };
+    setStatuses((m) => (m[key] === status ? m : { ...m, [key]: status }));
+  };
   const [modal, setModal] = useState<{ kind: ModalKind; id: string } | null>(null);
   // New ids continue after the highest one in use, so restored emails never collide with new ones.
   const newId = () =>
     real ? nextLocalId() : `e${Math.max(99, ...emailsRef.current.map((e) => Number(e.id.replace(/\D/g, "")) || 0)) + 1}`;
-  const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(saveTimer.current), []);
-  // Real saves run one at a time, so a slow one can't land after a newer one. Only the newest sets the status.
+  const saveTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  // Real saves run one at a time, so a slow one can't land after a newer one. Only the newest for an email sets its status.
   const saving = useRef<Promise<unknown>>(Promise.resolve());
-  const saveGen = useRef(0);
+  const saveGens = useRef(new Map<string, number>());
+  const bumpGen = (key: string) => {
+    const gen = (saveGens.current.get(key) ?? 0) + 1;
+    saveGens.current.set(key, gen);
+    return gen;
+  };
+  /** The stable key of an email by its id or key (a new email keeps its local id as its key). */
+  const keyFor = (id: string) => {
+    const e = byKey(emailsRef.current, id);
+    return e ? stableKey(e) : id;
+  };
+  /** Runs after every earlier save, even one that threw, and never breaks the queue for later ones. */
+  function enqueue<T>(job: () => Promise<T>): Promise<T> {
+    const run = saving.current.catch(() => {}).then(job);
+    saving.current = run.catch(() => {});
+    return run;
+  }
 
   const cur = byKey(emails, editId);
+  const saved: SaveStatus = (cur && statuses[stableKey(cur)]) || "saved";
 
   function patchEmail(id: string, patch: Partial<AutomaticEmail>) {
     const apply = (list: AutomaticEmail[]) => list.map((e) => (e.id === id || e.clientKey === id ? { ...e, ...patch } : e));
@@ -246,38 +268,77 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
     if (result.ok) snapshot(latest);
     return result.ok;
   }
+  /** persist, but a thrown server action (network blip, 5xx, deploy) counts as a failed save. */
+  async function persistSafe(key: string): Promise<boolean> {
+    try {
+      return await persist(key);
+    } catch (error) {
+      console.error("Saving the automatic email failed:", error);
+      return false;
+    }
+  }
+
+  /** The save for one email, now. Real data: queued behind earlier saves. */
+  function runSave(key: string, gen: number, manual: boolean): Promise<unknown> {
+    saveTimers.current.delete(key);
+    if (real) {
+      return enqueue(async () => {
+        const ok = await persistSafe(key);
+        if (gen !== saveGens.current.get(key)) return;
+        // A failed save shows inline in the editor (errors aren't toasts: they can vanish unread).
+        setStatus(key, ok ? "saved" : "error");
+        const e = byKey(emailsRef.current, key);
+        if (ok && manual && e) toast({ title: `“${displayName(e)}” saved as a draft`, description: "It won't send until you publish it." });
+      });
+    }
+    if (failSaves) {
+      // A failed save shows inline in the editor (errors aren't toasts: they can vanish unread).
+      setStatus(key, "error");
+      return Promise.resolve();
+    }
+    const e = byKey(emailsRef.current, key);
+    if (e) snapshot(e);
+    setStatus(key, "saved");
+    if (manual && e) toast({ title: `“${displayName(e)}” saved as a draft`, description: "It won't send until you publish it." });
+    return Promise.resolve();
+  }
 
   // Demo: a simulated save; `failSaves` makes every attempt fail. A manual save also confirms with a toast.
   function save(id: string, manual = false) {
-    clearTimeout(saveTimer.current);
-    setSaved("saving");
-    const gen = ++saveGen.current;
-    saveTimer.current = setTimeout(
-      () => {
-        if (real) {
-          saving.current = saving.current.then(async () => {
-            const ok = await persist(id);
-            if (gen !== saveGen.current) return;
-            // A failed save shows inline in the editor (errors aren't toasts: they can vanish unread).
-            setSaved(ok ? "saved" : "error");
-            const e = byKey(emailsRef.current, id);
-            if (ok && manual && e) toast({ title: `“${displayName(e)}” saved as a draft`, description: "It won't send until you publish it." });
-          });
-          return;
-        }
-        if (failSaves) {
-          // A failed save shows inline in the editor (errors aren't toasts: they can vanish unread).
-          setSaved("error");
-          return;
-        }
-        const e = emailsRef.current.find((x) => x.id === id);
-        if (e) snapshot(e);
-        setSaved("saved");
-        if (manual && e) toast({ title: `“${displayName(e)}” saved as a draft`, description: "It won't send until you publish it." });
-      },
-      manual ? 400 : 700,
+    const key = keyFor(id);
+    clearTimeout(saveTimers.current.get(key));
+    setStatus(key, "saving");
+    const gen = bumpGen(key);
+    saveTimers.current.set(
+      key,
+      setTimeout(() => void runSave(key, gen, manual), manual ? 400 : 700),
     );
   }
+  /** Sends an email's waiting save now instead of when its timer fires. Resolves once every queued save is done. */
+  function flush(key: string): Promise<unknown> {
+    if (saveTimers.current.has(key)) {
+      clearTimeout(saveTimers.current.get(key));
+      void runSave(key, saveGens.current.get(key) ?? 0, false);
+    }
+    return saving.current;
+  }
+  /** Drops an email's waiting save (it's being trashed or left on demo data). */
+  function dropSave(key: string) {
+    clearTimeout(saveTimers.current.get(key));
+    saveTimers.current.delete(key);
+    bumpGen(key);
+  }
+  const flushRef = useRef(flush);
+  useEffect(() => {
+    // Unmounting (another admin page): every waiting save goes now rather than being lost.
+    const timers = saveTimers.current;
+    return () => {
+      for (const key of [...timers.keys()]) {
+        if (real) void flushRef.current(key);
+        else clearTimeout(timers.get(key));
+      }
+    };
+  }, [real]);
 
   function update(patch: Partial<AutomaticEmail>) {
     if (!editId) return;
@@ -293,8 +354,7 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
   function changeFallback(id: string, value: string) {
     const before = fallbacks[id];
     setFallbacks((f) => ({ ...f, [id]: value }));
-    void setEmailFallback(id, value).then((result) => {
-      if (result.ok) return;
+    const revert = () => {
       setFallbacks((f) => {
         const next = { ...f };
         if (before === undefined) delete next[id];
@@ -302,7 +362,12 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
         return next;
       });
       toast({ title: SOMETHING_WRONG });
-    });
+    };
+    void setEmailFallback(id, value)
+      .then((result) => {
+        if (!result.ok) revert();
+      })
+      .catch(revert);
   }
 
   // Real data: who the Outbox has the open email queued for, and its edited / approved / waiting counts.
@@ -328,8 +393,9 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
     };
   }, [real, curId, curState]);
 
+  /** Each email keeps its own save status, so reopening one whose save failed still says so. */
   function open(id: string, fresh = false) {
-    setSaved(fresh ? "idle" : "saved");
+    if (fresh) setStatus(id, "idle");
     goTo(id);
   }
 
@@ -377,8 +443,13 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
     if (lab.is("duplicate-failed")) return duplicateFailed(e);
     let id = newId();
     if (real) {
-      await saving.current;
-      const result = await duplicateAutomaticEmail(e.id);
+      await flush(keyFor(e.id));
+      let result: Awaited<ReturnType<typeof duplicateAutomaticEmail>>;
+      try {
+        result = await duplicateAutomaticEmail(e.id);
+      } catch {
+        result = { ok: false };
+      }
       if (!result.ok) return duplicateFailed(e);
       id = result.id;
     }
@@ -413,7 +484,14 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
     if (real) {
       const tagId = catalog?.id(tag);
       if (!tagId) return false;
-      const result = await splitAutomaticEmail(e.id, tagId);
+      // The copy is made from what's saved, so the original's latest edits go first.
+      await flush(keyFor(e.id));
+      let result: Awaited<ReturnType<typeof splitAutomaticEmail>>;
+      try {
+        result = await splitAutomaticEmail(e.id, tagId);
+      } catch {
+        result = { ok: false };
+      }
       if (!result.ok) return false;
       id = result.id;
     }
@@ -451,8 +529,8 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
 
   /* Moving to trash has no confirmation: the email moves at once and a toast offers Undo for 5 seconds.
      The server call waits until then, so Undo never has to bring anything back. It's sent straight away if
-     the page is hidden, closed or left, and on real data a close while it's still on its way asks the
-     browser to wait. If it fails, the email goes back where it was and a banner says so. */
+     the page is hidden, closed or left, through a keepalive request that outlives the tab, and on real data a
+     close while it's still on its way asks the browser to wait. If it fails, the email goes back where it was and a banner says so. */
   /* Discarding a never-published draft is the same call (it goes to trash on the server), but the
      Trash tab never lists emails that were never published, so to the admin it's simply gone. */
   const pendingTrash = useRef(new Map<string, { email: AutomaticEmail; timer: ReturnType<typeof setTimeout> }>());
@@ -467,14 +545,26 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
     // The demo's state is already trash; a new email that was never saved has nothing on the server.
     if (!realRef.current || isNew(id)) return;
     trashing.current += 1;
-    void trashAutomaticEmail(id).then((result) => {
-      trashing.current -= 1;
-      if (result.ok) return;
+    const putBack = () => {
       const apply = (list: AutomaticEmail[]) => list.map((x) => (x.id === id ? { ...x, state: p.email.state } : x));
       emailsRef.current = apply(emailsRef.current);
       setEmails(apply);
       trashFailed(p.email);
-    });
+    };
+    // A route with keepalive, not a server action: the request survives the tab closing (see the route).
+    void fetch("/api/automatic-emails/trash", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id }),
+      keepalive: true,
+    })
+      .then((res) => {
+        if (!res.ok) putBack();
+      })
+      .catch(putBack)
+      .finally(() => {
+        trashing.current -= 1;
+      });
   }
   function commitAllTrash() {
     for (const id of [...pendingTrash.current.keys()]) commitTrash(id);
@@ -520,7 +610,10 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
     setBanner(null);
     const id = e.id;
     const discard = isDiscardable(e);
-    clearTimeout(saveTimer.current);
+    // As before: an edit still waiting to save is dropped with the email, and reopening it after Undo reads "Saved".
+    const key = keyFor(id);
+    dropSave(key);
+    if (statusRef.current[key] === "saving" || statusRef.current[key] === "error") setStatus(key, "saved");
     patchEmail(id, { state: "trash" });
     if (editId) goTo(null);
     const timer = setTimeout(() => commitTrash(id), UNDO_MS);
@@ -547,37 +640,67 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
   useEffect(() => {
     trashRef.current = trash;
     realRef.current = real;
+    flushRef.current = flush;
   });
 
-  function leave() {
-    const id = editId;
-    if (real && id) {
-      const e = byKey(emailsRef.current, id);
-      if (saved === "idle" && e) {
-        // A new email left untouched was never saved, so it doesn't stay behind as an empty draft.
-        setEmails((list) => list.filter((x) => x !== e));
-      } else if (e && e.state === "draft" && saved !== "saved") {
-        // Finish the last save in the background; if it can't, the list goes back to what's saved.
-        clearTimeout(saveTimer.current);
-        const gen = ++saveGen.current;
-        saving.current = saving.current.then(async () => {
-          if (await persist(id)) return;
-          const key = stableKey(byKey(emailsRef.current, id) ?? e);
-          const last = lastSaved.current!.get(key);
-          const now = byKey(emailsRef.current, id);
-          const revert = (list: AutomaticEmail[]) =>
-            !now || isNew(now.id) ? list.filter((x) => stableKey(x) !== key) : list.map((x) => (stableKey(x) === key && last ? { ...last, id: x.id, clientKey: x.clientKey } : x));
-          emailsRef.current = revert(emailsRef.current);
-          setEmails(revert);
-          if (gen === saveGen.current) toast({ title: "Your latest changes didn't save." });
-        });
-      }
-    } else {
-      clearTimeout(saveTimer.current);
+  /**
+   * After the editor closes an email, however it closed (Back in the page, the browser's Back, opening
+   * another email). A new email left untouched is removed. Real data: an edit still waiting is saved now;
+   * if that save fails, the list goes back to what's saved and a toast says so.
+   */
+  async function settle(key: string) {
+    const e = byKey(emailsRef.current, key);
+    if (!e) return;
+    const status = statusRef.current[key];
+    if (status === "idle") {
       // A new email left untouched was never saved, so it doesn't stay behind as an empty draft.
-      if (saved === "idle" && id) setEmails((list) => list.filter((e) => e.id !== id));
+      if (e.state === "draft") setEmails((list) => list.filter((x) => stableKey(x) !== key));
+      return;
     }
-    setSaved("saved");
+    if (!real) {
+      // Demo: as before, a save still waiting is dropped and the email counts as saved.
+      dropSave(key);
+      if (status === "saving" || status === "error") setStatus(key, "saved");
+      return;
+    }
+    if (e.state !== "draft" || !status || status === "saved") return;
+    // Finish the last save in the background; if it can't, the list goes back to what's saved.
+    clearTimeout(saveTimers.current.get(key));
+    saveTimers.current.delete(key);
+    const gen = bumpGen(key);
+    setStatus(key, "saving");
+    const ok = await enqueue(() => persistSafe(key));
+    // Reopened and edited again meanwhile: the newer save owns the status.
+    if (gen !== saveGens.current.get(key)) return;
+    if (ok) {
+      setStatus(key, "saved");
+      return;
+    }
+    const last = lastSaved.current!.get(key);
+    const now = byKey(emailsRef.current, key);
+    const revert = (list: AutomaticEmail[]) =>
+      !now || isNew(now.id) ? list.filter((x) => stableKey(x) !== key) : list.map((x) => (stableKey(x) === key && last ? { ...last, id: x.id, clientKey: x.clientKey } : x));
+    emailsRef.current = revert(emailsRef.current);
+    setEmails(revert);
+    setStatus(key, "saved");
+    toast({ title: "Your latest changes didn't save." });
+  }
+  const settleRef = useRef(settle);
+  useEffect(() => {
+    settleRef.current = settle;
+  });
+  const prevEditId = useRef(editId);
+  useEffect(() => {
+    const prev = prevEditId.current;
+    prevEditId.current = editId;
+    if (!prev) return;
+    const key = keyFor(prev);
+    // A new email getting its real id on first save is the same email, still open.
+    if (editId && keyFor(editId) === key) return;
+    void settleRef.current(key);
+  }, [editId]);
+
+  function leave() {
     goTo(null);
   }
 
@@ -597,7 +720,7 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
       return null;
     }
     if (modal.kind === "leave") {
-      // Only reached when the last save failed or is still running.
+      // Only reached when the last save failed.
       setModal(null);
       leave();
       return null;
@@ -615,7 +738,7 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
       }
       setModal(null);
       patchEmail(e.id, { state: "draft", wasPublished: true, waiting: e.waiting + e.approved, approved: 0, edited: 0 });
-      setSaved("saved");
+      setStatus(stableKey(e), "saved");
       toast({ title: `“${displayName(e)}” unpublished`, description: "Sending is paused until you publish it again." });
       return null;
     }
@@ -623,15 +746,16 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
     let handover: "done" | "none" | "failed" = lab.is("handover-failed") ? "failed" : "done";
     let id = e.id;
     if (real) {
-      clearTimeout(saveTimer.current);
-      saveGen.current += 1;
-      await saving.current;
-      if (!(await persist(modal.id))) {
-        setSaved("error");
-        return true;
-      }
-      setSaved("saved");
+      const key = keyFor(modal.id);
+      clearTimeout(saveTimers.current.get(key));
+      saveTimers.current.delete(key);
+      const gen = bumpGen(key);
+      setStatus(key, "saving");
+      const ok = await enqueue(() => persistSafe(modal.id));
+      if (gen === saveGens.current.get(key)) setStatus(key, ok ? "saved" : "error");
+      if (!ok) return true;
       id = byKey(emailsRef.current, modal.id)?.id ?? e.id;
+      // A thrown action is caught by the dialog, which shows its "Couldn't publish" line.
       const result = await publishAutomaticEmail(id);
       if (!result.ok) return true;
       if (result.blockers.length) return `To publish: ${result.blockers.join(", ")}.`;
@@ -643,7 +767,8 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
     if (from && e.splitFrom && handover === "failed") {
       patchEmail(id, { handoverFailed: true });
       toast({ title: `“${displayName(e)}” published` });
-    } else if (from && e.splitFrom) {
+    } else if (from && e.splitFrom && handover === "done") {
+      // Only when finish_split says it excluded the tag; "none" changed nothing, so nothing is claimed.
       handOver(from, e.splitFrom.tag);
       toast({ title: `“${displayName(e)}” published`, description: `“${displayName(from)}” no longer goes to people with ${e.splitFrom.tag}.` });
     } else {
@@ -687,9 +812,18 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
           note={<SplitNote email={cur} emails={emails} onRetryHandover={async () => {
             const from = cur.splitFrom && emails.find((x) => x.id === cur.splitFrom!.id);
             if (!from || !cur.splitFrom) return;
-            if (real && !(await finishSplit(cur.id)).ok) {
-              toast({ title: SOMETHING_WRONG });
-              return;
+            if (real) {
+              let result: Awaited<ReturnType<typeof finishSplit>>;
+              try {
+                result = await finishSplit(cur.id);
+              } catch {
+                result = { ok: false };
+              }
+              // Only "done" means the original now leaves the tag out; anything else changed nothing.
+              if (!result.ok || result.handover !== "done") {
+                toast({ title: SOMETHING_WRONG });
+                return;
+              }
             }
             handOver(from, cur.splitFrom.tag);
             patchEmail(cur.id, { handoverFailed: false });
@@ -699,7 +833,8 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
           onUpdate={update}
           onRetrySave={() => save(cur.id)}
           onAsk={(kind) => (kind === "trash" ? trash(cur) : setModal({ kind, id: cur.id }))}
-          onBack={() => (cur.state === "draft" && (saved === "saving" || saved === "error") ? setModal({ kind: "leave", id: cur.id }) : leave())}
+          // Only a failed save asks; one still on its way finishes in the background (settle).
+          onBack={() => (cur.state === "draft" && saved === "error" ? setModal({ kind: "leave", id: cur.id }) : leave())}
         />
       ) : (
         <EmailList
@@ -830,8 +965,15 @@ function ConfirmContent({
             if (failed) return setError(true);
             if (busy.current) return;
             busy.current = true;
-            const result = await onConfirm();
-            busy.current = false;
+            // A thrown server action reads as the design's "Couldn't …" line, and the button works again.
+            let result: ConfirmResult = true;
+            try {
+              result = await onConfirm();
+            } catch {
+              result = true;
+            } finally {
+              busy.current = false;
+            }
             setError(result);
           }}
         >
@@ -948,8 +1090,14 @@ function SplitContent({ email, failed, onConfirm }: { email: AutomaticEmail; fai
     if (failed) return setError("failed");
     if (busy.current) return;
     busy.current = true;
-    const result = await onConfirm(tag);
-    busy.current = false;
+    let result: ConfirmResult = true;
+    try {
+      result = await onConfirm(tag);
+    } catch {
+      result = true;
+    } finally {
+      busy.current = false;
+    }
     if (result) setError("failed");
   }
   return (

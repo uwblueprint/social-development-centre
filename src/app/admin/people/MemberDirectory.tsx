@@ -68,6 +68,7 @@ import { QuickSearch, quickCopy } from "./QuickSearch";
 import { plainSearch, readView, writeView, type QuickResult, type Vocabulary } from "./quickFilters";
 import { ImportMembersDialog, type NewMember, type TagUpdate } from "./ImportMembersDialog";
 import { BulkTagsPopover } from "./BulkTagsPopover";
+import { downloadCsv, toCsv } from "./csv";
 import { TagManager, type TagRow } from "./TagManager";
 import { TAG_COLORS, Tag } from "@/components/ui/Tag";
 import { SEARCH_FOR, SLOW_SEARCH_FOR, useLabDeferred, useLabLoad, useStateLab } from "@/app/design/_state-lab/useStateLab";
@@ -1112,27 +1113,30 @@ function sortValue(m: Member, key: string): string | number {
   }
 }
 
-/** The CSV columns for the table as shown, then whether they are subscribed and when they cancelled. */
-function csvColumns(shown: Set<OptionalColumn>): { label: string; value: (m: Member) => string }[] {
+/**
+ * The CSV columns for the table as shown, then whether they are subscribed and (demo only: real data has no cancelled
+ * memberships yet, launch-gaps/people.md) when they cancelled.
+ */
+function csvColumns(shown: Set<OptionalColumn>): { label: string; value: (m: Member) => string | number }[] {
   return [
     { label: "First name", value: (m) => m.firstName },
     { label: "Last name", value: (m) => m.lastName },
     { label: "Email", value: (m) => m.email },
     ...(shown.has("tags") ? [{ label: "Tags", value: (m: Member) => m.tags.join("; ") }] : []),
-    ...(shown.has("value") ? [{ label: "Lifetime contribution", value: (m: Member) => String(totalPaid(m)) }] : []),
+    ...(shown.has("value") ? [{ label: "Lifetime contribution", value: (m: Member) => totalPaid(m) }] : []),
     ...(shown.has("joined") ? [{ label: "Joined", value: (m: Member) => m.joinedAt }] : []),
     ...(shown.has("emailed") ? [{ label: "Last emailed", value: (m: Member) => lastEmailedAt(m) ?? "" }] : []),
     ...(shown.has("location") ? [{ label: "Location", value: (m: Member) => m.intake?.location ?? "" }] : []),
     ...(shown.has("referred") ? [{ label: "Referred by", value: (m: Member) => m.referredBy ?? "" }] : []),
     { label: "Subscribed", value: (m) => (m.subscribed ? "Yes" : "No") },
-    { label: "Cancelled", value: (m) => m.cancelledAt ?? "" },
+    ...(DEMO_DATA ? [{ label: "Cancelled", value: (m: Member) => m.cancelledAt ?? "" }] : []),
   ];
 }
 
-function toCsv(rows: Member[], shown: Set<OptionalColumn>) {
-  const cell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+/** The people as a spreadsheet, through the shared writer (guards formula-like text, keeps numbers as numbers). */
+function peopleCsv(rows: Member[], shown: Set<OptionalColumn>) {
   const cols = csvColumns(shown);
-  return [cols.map((c) => cell(c.label)).join(","), ...rows.map((m) => cols.map((c) => cell(c.value(m))).join(","))].join("\n");
+  return toCsv([cols.map((c) => c.label), ...rows.map((m) => cols.map((c) => c.value(m)))]);
 }
 
 /** Who a toast names: their full name, or their email when the name is missing. */
@@ -1143,15 +1147,6 @@ const whom = (people: Member[]) => (people.length === 1 ? nameOf(people[0]) : pl
 
 /** An amount in Canadian dollars with cents, as the toasts and payment confirmation show it: "$25.00". */
 const cad = (n: number) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(n);
-
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
 
 /* ---------- state lab: demo data for the edge cases ---------- */
 
@@ -1212,6 +1207,9 @@ const newId = (p: string) => `${p}${++seq}`;
 /** What a failed save says. The change is already put back on screen. */
 const SAVE_FAILED = "Couldn't save. Try again in a moment.";
 
+/** People per bulk unsubscribe or delete call; the actions refuse more (MAX_BULK in features/members/actions.ts). */
+const BULK_BATCH = 200;
+
 /** Tag colours by name: the stored tags, plus any tag a person has that the tag list didn't return. */
 function colorsFrom(initial: PeopleInitial): Record<string, TagColor> {
   const out: Record<string, TagColor> = {};
@@ -1237,6 +1235,8 @@ export function MemberDirectory({ initial }: { initial?: PeopleInitial } = {}) {
 function Directory({ initial }: { initial?: PeopleInitial }) {
   const { toast } = useToast();
   const real = initial !== undefined;
+  /* Today in Waterloo Region: from the request with real data (page.tsx), the demo's fixed day otherwise. */
+  const today = initial?.today ?? TODAY;
   const lab = useStateLab({
     data: [
       {
@@ -1318,6 +1318,28 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     queue.current = run;
     return run;
   }
+  /**
+   * Real data: a bulk unsubscribe or delete, already on screen, sent BULK_BATCH people per call, one call after another.
+   * It stops at the first failure. People in batches never sent go back on screen; the rest is read again from the
+   * server, because a call that failed or timed out may still have changed some of its people. Resolves true when
+   * every batch saved.
+   */
+  function commitInBatches(ids: string[], snap: Snapshot, send: (batch: string[]) => Promise<{ status: string }>): Promise<boolean> {
+    const run = queue.current.then(async () => {
+      for (let i = 0; i < ids.length; i += BULK_BATCH) {
+        const result = await send(ids.slice(i, i + BULK_BATCH)).catch(() => ({ status: "error" }));
+        if (result.status !== "error") continue;
+        const unsent = new Set(ids.slice(i + BULK_BATCH));
+        if (unsent.size) setMembers((list) => restore(list, { before: snap.before.filter((b) => unsent.has(b.member.id)) }));
+        router.refresh();
+        toast({ title: SAVE_FAILED, tone: "danger" });
+        return false;
+      }
+      return true;
+    });
+    queue.current = run;
+    return run;
+  }
   const [q, setQ] = React.useState(fromUrl.q);
   /* The list follows the typed text after a short search and keeps the previous results meanwhile; typing stays instant. */
   const search = useLabDeferred(q, lab.slowLoading ? SLOW_SEARCH_FOR : SEARCH_FOR);
@@ -1347,6 +1369,10 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
       setOpenId(urlPerson);
       const urlQ = searchParams.get("q");
       if (urlQ !== null) setQ(urlQ);
+    } else if (!urlPerson && openId && openId === seenUrlPerson) {
+      /* The URL lost the person it had (Back, or People in the sidebar): the panel closes with it. Someone opened
+         since then, whose URL write hasn't landed yet, stays open. */
+      setOpenId(null);
     }
   }
   const membersRef = React.useRef(members);
@@ -1530,13 +1556,17 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   });
   const writeUrl = React.useCallback(() => {
     const params = new URLSearchParams(window.location.search);
+    /* Opening the panel adds a history entry, so Back closes it. Closing it, or stepping to someone else, doesn't. */
+    const opening = Boolean(urlView.current.person) && !params.get("person");
     writeView(params, urlView.current, (v) => isDefaultMembership(v as Membership[]));
     if (urlView.current.person) params.set("person", urlView.current.person);
     else params.delete("person");
     const readable = (s: string) => s.replace(/%2C/gi, ",");
     const query = readable(params.toString());
     if (query === readable(window.location.search.replace(/^\?/, ""))) return;
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    const href = query ? `${pathname}?${query}` : pathname;
+    if (opening) router.push(href, { scroll: false });
+    else router.replace(href, { scroll: false });
   }, [router, pathname]);
   React.useEffect(() => {
     writeUrl();
@@ -1571,8 +1601,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
       const log = real
         ? []
         : [
-            ...added.map((t) => ({ id: newId("a"), kind: "tag" as const, title: `Tagged ${t}`, at: TODAY })),
-            ...removed.map((t) => ({ id: newId("a"), kind: "tag" as const, title: `Removed tag ${t}`, at: TODAY })),
+            ...added.map((t) => ({ id: newId("a"), kind: "tag" as const, title: `Tagged ${t}`, at: today })),
+            ...removed.map((t) => ({ id: newId("a"), kind: "tag" as const, title: `Removed tag ${t}`, at: today })),
           ];
       return { ...m, tags, activity: [...log, ...m.activity] };
     });
@@ -1610,11 +1640,12 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
       firstName: d.firstName,
       lastName: d.lastName,
       email: d.email,
-      joinedAt: d.joinedAt,
+      /* Real data: imports join today (the request's day); the dialog's date is the demo's. */
+      joinedAt: real ? today : d.joinedAt,
       subscribed: true,
       tags: d.tags,
       payments: [],
-      activity: [{ id: newId("a"), kind: "joined", title: joinedTitle(d.howJoined), at: d.joinedAt }],
+      activity: [{ id: newId("a"), kind: "joined", title: joinedTitle(d.howJoined), at: real ? today : d.joinedAt }],
       howJoined: d.howJoined,
       referrals: [],
     }));
@@ -1632,19 +1663,29 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
         if (!add) return m;
         const fresh = add.filter((t) => !m.tags.some((x) => x.toLowerCase() === t.toLowerCase()));
         if (!fresh.length) return m;
-        const log = fresh.map((t) => ({ id: newId("a"), kind: "tag" as const, title: `Tagged ${t}`, at: TODAY }));
+        const log = fresh.map((t) => ({ id: newId("a"), kind: "tag" as const, title: `Tagged ${t}`, at: today }));
         return { ...m, tags: [...m.tags, ...fresh], activity: [...log, ...m.activity] };
       }),
     ]);
     close();
     if (!real) return undoable(`Added ${whom(created)}`, snap, `Removed ${whom(created)}`);
-    /* Real data: no Undo yet (it would need the import's own ids back); the next read swaps in the stored people. */
-    void commit(snap, () =>
-      importPeopleAction(
+    /* Real data: no Undo yet (it would need the import's own ids back); the next read swaps in the stored people.
+       If the people were added but a tag step failed, the added people stay and the read drops the unsaved tags. */
+    let tagsFailed = false;
+    void commit(snap, async () => {
+      const result = await importPeopleAction(
         people.map((p) => ({ email: p.email, firstName: p.firstName, lastName: p.lastName, tags: p.tags })),
         tagUpdates,
-      ),
-    ).then((ok) => ok && toast({ title: `Added ${whom(created)}` }));
+      );
+      tagsFailed = result.status === "success" && Boolean(result.data?.tagsFailed);
+      return result;
+    }).then((ok) => {
+      if (!ok) return;
+      toast({ title: `Added ${whom(created)}` });
+      if (!tagsFailed) return;
+      toast({ title: SAVE_FAILED, tone: "danger" });
+      router.refresh();
+    });
   }
 
   /* ---------- managing tags (the Tags panel) ---------- */
@@ -2343,7 +2384,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
 
   function exportCsv(people: Member[]) {
     if (!people.length) return toast({ title: "No people to download" });
-    download("sdc-people.csv", toCsv(people, shown));
+    downloadCsv("sdc-people.csv", peopleCsv(people, shown));
     toast({ title: `Downloaded a spreadsheet of ${plural(people.length, "person", "people")}` });
   }
 
@@ -2381,13 +2422,9 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     setMembers((list) => list.filter((m) => !ids.has(m.id)));
     setSelected((s) => new Set([...s].filter((id) => !ids.has(id))));
     if (openId && ids.has(openId)) setOpenId(null);
-    /* Real data: no Undo yet (launch-gaps/people.md). A delete that partly failed reads the list again. */
+    /* Real data: no Undo yet (launch-gaps/people.md). A delete that failed part way reads the list again. */
     if (real) {
-      void commit(snap, async () => {
-        const result = await deletePeopleAction([...ids]);
-        if (result.status === "error" && result.data?.removed.length) router.refresh();
-        return result;
-      }).then((ok) => ok && toast({ title: `Deleted ${whom(people)}` }));
+      void commitInBatches([...ids], snap, (batch) => deletePeopleAction(batch)).then((ok) => ok && toast({ title: `Deleted ${whom(people)}` }));
       return;
     }
     // Stopping someone's payments can't be taken back, so a delete that includes anyone who pays has no Undo.
@@ -2421,18 +2458,14 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
         ids.has(m.id)
           ? real
             ? { ...m, subscribed: false }
-            : { ...m, subscribed: false, activity: [{ id: newId("a"), kind: "status" as const, title: "Unsubscribed from emails", at: TODAY, detail: "By Suhanya" }, ...m.activity] }
+            : { ...m, subscribed: false, activity: [{ id: newId("a"), kind: "status" as const, title: "Unsubscribed from emails", at: today, detail: "By Suhanya" }, ...m.activity] }
           : m,
       ),
     );
     setSelected(new Set());
     if (!real) return undoable(`Unsubscribed ${whom(people)}`, snap, `Resubscribed ${whom(people)}`);
     /* Real data: no Undo (admins can't resubscribe anyone; launch-gaps/people.md). */
-    void commit(snap, async () => {
-      const result = await unsubscribeMembers([...ids]);
-      if (result.status === "error") router.refresh();
-      return result;
-    }).then((ok) => {
+    void commitInBatches([...ids], snap, (batch) => unsubscribeMembers(batch)).then((ok) => {
       if (!ok) return;
       toast({ title: `Unsubscribed ${whom(people)}` });
       if (openId && ids.has(openId)) void fetchDetail(openId);
@@ -2449,7 +2482,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     setMembers((list) =>
       list.map((m) =>
         ids.has(m.id)
-          ? { ...m, cancelledAt: TODAY, activity: [{ id: newId("a"), kind: "cancelled" as const, title: "Cancelled membership", at: TODAY, detail: "By Suhanya" }, ...m.activity] }
+          ? { ...m, cancelledAt: today, activity: [{ id: newId("a"), kind: "cancelled" as const, title: "Cancelled membership", at: today, detail: "By Suhanya" }, ...m.activity] }
           : m,
       ),
     );
@@ -2885,13 +2918,14 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
         onOpenChange={(o) => !o && setOpenId(null)}
         tagColors={tagColors}
         allTags={allTags}
+        today={today}
         onStep={step}
         actions={{
           onSaveNote: (text) => {
             if (!open) return;
             if (text === (open.note?.text ?? "")) return;
             /* No toast: the note is edited in place, so the saved text on screen is the confirmation. */
-            if (!real) return update(open.id, (m) => ({ ...m, note: text ? { text, updatedAt: TODAY, by: "Suhanya" } : undefined }));
+            if (!real) return update(open.id, (m) => ({ ...m, note: text ? { text, updatedAt: today, by: "Suhanya" } : undefined }));
             /* Real data: the running note is the person's latest stored note; saving it empty deletes it. */
             const id = open.id;
             const noteId = open.note?.id;
@@ -2954,7 +2988,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                   firstName: d.firstName,
                   lastName: d.lastName,
                   email: d.email,
-                  joinedAt: TODAY,
+                  joinedAt: today,
                   subscribed: true,
                   tags: [],
                   payments: [],

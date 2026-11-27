@@ -1127,7 +1127,8 @@ export function saveFile(name: string, text: string) {
 
 function csvField(value: string | number) {
   let text = String(value);
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  // Guard text that a spreadsheet would run as a formula, but not a plain number: a refund's "-25.00" stays a number.
+  if (/^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text)) text = `'${text}`;
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

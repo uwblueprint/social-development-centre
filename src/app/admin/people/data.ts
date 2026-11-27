@@ -105,7 +105,10 @@ export interface Member {
   referrals: string[];
 }
 
-/** The demo's "today", fixed so server and client render the same dates. With real data, today in Waterloo Region. */
+/**
+ * The demo's "today", fixed so server and client render the same dates. With real data this is only a fallback, read
+ * when the module loads: the People screen takes today from the request instead (`PeopleInitial.today`, page.tsx).
+ */
 export const TODAY = DEMO_DATA
   ? "2026-10-24"
   : new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());

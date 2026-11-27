@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { styled } from "next-yak";
 import { Copy, LogOut, Plus, UserMinus } from "lucide-react";
 import { ListPage, ListPageHeader } from "@/components/patterns/ListPage";
@@ -170,7 +170,10 @@ function AdminsScreen({ initial }: { initial?: AdminsInitial }) {
       return;
     }
     // Leaving signs you out and redirects to the goodbye screen, so this only returns when it failed or someone else was removed.
-    const result = await removeAdmin(gone.id).catch(() => null);
+    const result = await removeAdmin(gone.id).catch((error: unknown) => {
+      unstable_rethrow(error);
+      return null;
+    });
     if (result?.status === "success") {
       toast({ title: `${gone.name} is no longer an admin` });
       router.refresh();

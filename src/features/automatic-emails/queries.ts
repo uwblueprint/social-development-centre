@@ -34,6 +34,8 @@ export async function getFallbacks(): Promise<Record<string, string>> {
 const ALL_UPCOMING_DAYS = 5 * 366 + 31;
 /** People per `.in(...)` request, so a long list never builds an oversized URL. */
 const CHUNK = 200;
+/** Rows per outbox_upcoming request: PostgREST's default max-rows cap. */
+const PAGE = 1000;
 
 export interface EmailOutbox {
   /** Every send the Outbox has queued for this email, soonest first. Empty unless it's published. */
@@ -49,12 +51,22 @@ export interface EmailOutbox {
  */
 export async function getEmailOutbox(id: string): Promise<EmailOutbox> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .rpc("outbox_upcoming", { p_days: ALL_UPCOMING_DAYS })
-    .select("person_id, first_name, last_name, full_name, email, due_on, status, edited")
-    .eq("automatic_email_id", id);
-  if (error) throw error;
-  const mine = data ?? [];
+  // PostgREST returns at most PAGE rows per request, so read page by page until a short page.
+  // A stable order keeps rows from shifting between pages.
+  const mine = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .rpc("outbox_upcoming", { p_days: ALL_UPCOMING_DAYS })
+      .select("occurrence_id, person_id, first_name, last_name, full_name, email, due_on, status, edited")
+      .eq("automatic_email_id", id)
+      .order("due_on")
+      .order("occurrence_id")
+      .order("person_id")
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    mine.push(...(data ?? []));
+    if (!data || data.length < PAGE) break;
+  }
   const counts = {
     edited: mine.filter((s) => s.edited).length,
     approved: mine.filter((s) => s.status === "approved").length,

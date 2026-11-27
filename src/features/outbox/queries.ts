@@ -203,15 +203,21 @@ export async function loadOutbox(): Promise<OutboxInitial> {
     };
   }
   const templateBody = new Map(emails.map((e) => [e.id, JSON.stringify(e.body ?? null)]));
+  const templateSubject = new Map(emails.map((e) => [e.id, e.subject]));
 
   /*
-   * An Outbox edit, read from what the RPCs return: the subject was edited when subject_doc comes back empty ('{}'),
-   * the message when the body differs from the automatic email's. Saves reading every override by id.
+   * An Outbox edit, read from what the RPCs return: the subject was edited when it differs from the automatic
+   * email's, the message when the body does. (subject_doc alone can't tell: it is also '{}' for an automatic email
+   * whose subject was never saved from the Email Editor, its column default.) outbox_upcoming's own `edited` flag
+   * rules out any edit when false; outbox_not_sent has no such flag. Saves reading every override by id.
    */
-  const editOf = (r: { automatic_email_id: string; subject: string; subject_doc: unknown; body: unknown }) => ({
-    subject: docOrNull(r.subject_doc) ? null : textToDoc(r.subject),
-    body: JSON.stringify(r.body ?? null) === templateBody.get(r.automatic_email_id) ? null : docOrNull(r.body),
-  });
+  const editOf = (r: { automatic_email_id: string; subject: string; body: unknown; edited?: boolean }) =>
+    r.edited === false
+      ? { subject: null, body: null }
+      : {
+          subject: r.subject === templateSubject.get(r.automatic_email_id) ? null : textToDoc(r.subject),
+          body: JSON.stringify(r.body ?? null) === templateBody.get(r.automatic_email_id) ? null : docOrNull(r.body),
+        };
 
   const sends: Send[] = [];
   const push = (

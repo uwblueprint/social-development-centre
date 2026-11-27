@@ -980,9 +980,12 @@ export function MemberSheet({
   onStep,
   detail,
   notFound = false,
+  today = TODAY,
 }: {
   member: Member | null;
   open: boolean;
+  /** Today (YYYY-MM-DD): the request's day with real data, so the Activity months match the server's render. */
+  today?: string;
   /** Real data: the panel's details (activity, note, payments) load after it opens. */
   detail?: PanelDetail;
   /** The link named someone who isn't on the list (deleted, or the link is wrong). */
@@ -1044,7 +1047,7 @@ export function MemberSheet({
       >
         <EditorsContext.Provider value={editors}>
           {member ? (
-            <MemberPanel key={member.id} member={member} tagColors={tagColors} allTags={allTags} actions={actions} lab={lab} load={load} detail={detail} />
+            <MemberPanel key={member.id} member={member} tagColors={tagColors} allTags={allTags} actions={actions} lab={lab} load={load} detail={detail} today={today} />
           ) : notFound ? (
             <>
               <Header>
@@ -1117,6 +1120,7 @@ function MemberPanel({
   lab,
   load,
   detail,
+  today,
 }: {
   member: Member;
   tagColors: Record<string, TagColor>;
@@ -1125,6 +1129,7 @@ function MemberPanel({
   lab: SheetLab;
   load: Load;
   detail?: PanelDetail;
+  today: string;
 }) {
   const m = labMember(member, lab.longText, lab.partialData, lab.sectionEmpty);
   const loading = load.loading;
@@ -1296,6 +1301,7 @@ function MemberPanel({
               empty={lab.sectionEmpty}
               many={lab.manyItems}
               single={lab.singleItem}
+              today={today}
             />
           </>
         )}
@@ -1710,8 +1716,8 @@ const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "Ju
 const monthIndex = (iso: string) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1;
 
 /** Newest-first rows into month groups (last 12 months) and year groups (older). */
-function groupRows(rows: Row[]): Group[] {
-  const recentFrom = monthIndex(TODAY) - (RECENT_MONTHS - 1);
+function groupRows(rows: Row[], today: string): Group[] {
+  const recentFrom = monthIndex(today) - (RECENT_MONTHS - 1);
   const groups: Group[] = [];
   for (const r of rows) {
     const older = monthIndex(r.at) < recentFrom;
@@ -1832,8 +1838,10 @@ function MemberTabs({
   empty,
   many,
   single,
+  today,
 }: {
   member: Member;
+  today: string;
   onRecordPayment?: () => void;
   onEditPayment?: (payment: Payment) => void;
   /** The timeline (Activity and Emails) couldn't load. */
@@ -1905,7 +1913,7 @@ function MemberTabs({
 
   /* Searching shows every match, in month and year groups, with no 12-month cut-off. */
   const searching = !!appliedNeedle;
-  const groups = groupRows(matches);
+  const groups = groupRows(matches, today);
   const recent = groups.filter((g) => !g.older);
   const older = groups.filter((g) => g.older);
   /* The last 12 months by default; with nothing in them, the most recent year instead of an empty list. */

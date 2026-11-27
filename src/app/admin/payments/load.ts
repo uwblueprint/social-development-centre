@@ -138,8 +138,10 @@ async function loadCore(db: Db, tiers: Tier[]) {
     // No tier is stored on a payment yet.
     tierId: null,
     amount: p.amount_cents / 100,
-    // A sale's fee is null until PayPal sends it (the page says so). PayPal keeps its fee on a refund or a
-    // chargeback, and the webhook stores none for them, so nothing comes back to SDC beyond the amount.
+    // A sale's fee is null until PayPal sends it, and the webhook doesn't back-fill it yet (gaps file). NaN marks
+    // it: only a range holding that sale shows Raised as a dash with the reason, and the spreadsheets leave the
+    // cell empty. PayPal keeps its fee on a refund or a chargeback, and the webhook stores none for them, so
+    // nothing comes back to SDC beyond the amount.
     fee: p.fee_cents !== null ? p.fee_cents / 100 : p.kind === "payment" ? NaN : 0,
     paidAt: dayKey(p.paid_at),
     payerEmail: p.payer_email ?? "",

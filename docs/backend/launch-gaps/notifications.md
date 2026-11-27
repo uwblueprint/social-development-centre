@@ -21,8 +21,8 @@ Which types have a backend trigger today:
 ## Wiring to check
 - Links (`copy.ts`) were changed to routes that exist:
   - Payments reads its filters only on `?tab=transactions` (`src/app/admin/payments/url.ts`), so declined is `?tab=transactions&type=declined`, unmatched is `?tab=transactions&payment=<id>`, and a person's payments is `?tab=transactions&q=<name>` (Payments has no `person` param; `payment=` only opens if that id is in the loaded data).
-  - People reads `q=` but has no `?person=` and no `?download=members`. Person links are now `/admin/people?q=<name>&person=<id>` (the search finds them; `person=` is ready for when the member sheet reads it). Cancels and pauses link to the person instead of `?download=members`. People should read `?person=<id>` to open the sheet.
-  - Outbox keeps its tab in page state, so `?tab=couldnt-send` was dropped; "couldn't send" opens `/admin/outbox` on its default tab. Outbox should read a `tab` param for it to land on Couldn't send.
+  - People reads `q=` and `person=` (opens the member sheet), but has no `?download=members`. Person links are `/admin/people?q=<name>&person=<id>`. Cancels and pauses link to the person instead of `?download=members`.
+  - Outbox reads `?tab=`, so "couldn't send" links to `/admin/outbox?tab=couldnt-send`. A bell link clicked while already on the Outbox switches the tab too.
 - Fixed `NotificationsPanel.tsx`: a failed count load reset the once-a-minute throttle, so every navigation retried. It now waits the full interval.
 - The count and list stay empty until `20261123000000_admin_notifications` is applied (sdc-dev lacks it).
 

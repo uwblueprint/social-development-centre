@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { keyframes, styled } from "next-yak";
 import { useHeldChanges, type OutboxChange } from "@/features/outbox/commit";
 import type { OutboxInitial } from "@/features/outbox/queries";
@@ -22,6 +22,7 @@ import {
   isLive,
   seedSends,
   SEND_TIME,
+  setServerToday,
   SUNDAY_TODAY,
   TODAY,
   type Send,
@@ -148,10 +149,17 @@ interface OutboxScreenProps {
   initialTab?: string;
 }
 
-function OutboxScreen({ initial, initialTab }: OutboxScreenProps) {
+interface OutboxScreenInnerProps extends OutboxScreenProps {
+  /** The admin portal's own toast, which stays up after leaving the Outbox: a change sent on leaving reports a failure there. */
+  leaveToast: ReturnType<typeof useToast>["toast"];
+}
+
+function OutboxScreen({ initial, initialTab, leaveToast }: OutboxScreenInnerProps) {
   const { toast } = useToast();
   const router = useRouter();
   const real = !!initial;
+  // Row dates (dayDate, fmtDay) count from the server's today, as the calendar does.
+  setServerToday(initial?.today ?? null);
   const offlineNow = !useOnline();
   const lab = useStateLab({
     data: [
@@ -192,6 +200,13 @@ function OutboxScreen({ initial, initialTab }: OutboxScreenProps) {
   const search = useLabDeferred(submittedQuery, lab.slowLoading ? SLOW_SEARCH_FOR : SEARCH_FOR);
   const query = search.value;
   const [chosenMode, setMode] = React.useState<PanelMode>(() => tabFromParam(initialTab));
+  // A link to another tab while already here (a notification, say) changes only ?tab=: follow it.
+  const tabParam = useSearchParams().get("tab");
+  const [prevTabParam, setPrevTabParam] = React.useState(tabParam);
+  if (prevTabParam !== tabParam) {
+    setPrevTabParam(tabParam);
+    setMode(tabFromParam(tabParam));
+  }
   const [selected, setSelected] = React.useState<Set<string>>(noneSelected);
   const [closedDays, setClosedDays] = React.useState<Set<number>>(new Set());
   const [pickedDay, setPickedDay] = React.useState<number | null>(null);
@@ -416,6 +431,8 @@ function OutboxScreen({ initial, initialTab }: OutboxScreenProps) {
           },
         });
       },
+      // Sent on leaving the Outbox and it failed: the same message, on the page the admin is on now.
+      onLeaveFailed: (retry) => leaveToast({ title: failTitle, tone: "danger", actionLabel: "Try again", onAction: retry }),
     });
     return () => {
       const undone = held.undo();
@@ -936,9 +953,11 @@ function OutboxScreen({ initial, initialTab }: OutboxScreenProps) {
 
 /** `initial`: the server's Outbox (page.tsx); without it, demo data. `initialTab`: the address's ?tab=. */
 export function OutboxPage({ initial, initialTab }: OutboxScreenProps) {
+  // The admin shell's toasts (AdminShell): they outlive this page, unlike the provider below.
+  const { toast: leaveToast } = useToast();
   return (
     <AppToastProvider>
-      <OutboxScreen initial={initial} initialTab={initialTab} />
+      <OutboxScreen initial={initial} initialTab={initialTab} leaveToast={leaveToast} />
     </AppToastProvider>
   );
 }

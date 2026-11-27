@@ -187,16 +187,9 @@ function Screen({ data, pl }: { data: PaymentsData; pl: PaymentsLab }) {
     />
   );
   const notices = <PageNotices lab={pl.lab} today={view.data.today} />;
-
-  if (empty) {
-    return (
-      <ListPage>
-        {header}
-        {notices}
-        <EmptyState icon={ReceiptText} title="No payments yet" description="Payments show here once someone pays through a signup link" />
-      </ListPage>
-    );
-  }
+  // No payments yet (as at launch): Overview and Transactions say so, and Tiers still works, since admins set
+  // up the tiers before anyone pays.
+  const noPayments = <EmptyState icon={ReceiptText} title="No payments yet" description="Payments show here once someone pays through a signup link" />;
 
   return (
     <ListPage>
@@ -209,16 +202,20 @@ function Screen({ data, pl }: { data: PaymentsData; pl: PaymentsLab }) {
           <TabsTrigger value="tiers">Tiers</TabsTrigger>
         </TabsList>
         <Panel value="overview">
-          <Overview view={view} pl={pl} refreshing={refreshing} onPick={pick} />
+          {empty ? noPayments : <Overview view={view} pl={pl} refreshing={refreshing} onPick={pick} />}
         </Panel>
         <Panel value="transactions" ref={transactionsPanel} tabIndex={-1}>
-          <Transactions
-            key={view.current.from + view.current.to}
-            view={view}
-            pl={pl}
-            refreshing={refreshing}
-            onOpen={(p) => (p.personId ? view.openPayment(p.id) : setMatching(p.id))}
-          />
+          {empty ? (
+            noPayments
+          ) : (
+            <Transactions
+              key={view.current.from + view.current.to}
+              view={view}
+              pl={pl}
+              refreshing={refreshing}
+              onOpen={(p) => (p.personId ? view.openPayment(p.id) : setMatching(p.id))}
+            />
+          )}
         </Panel>
         <Panel value="tiers">
           <TiersTab view={view} record={record} pl={pl} refreshing={refreshing} />

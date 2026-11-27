@@ -6,6 +6,7 @@ import { Copy, Download, Link2, Plus } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { ListPage, ListPageHeader } from "@/components/patterns/ListPage";
 import { Button } from "@/components/ui/Button";
+import { DisabledReason } from "@/components/ui/DisabledReason";
 import { Dialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
@@ -207,16 +208,18 @@ export function SignupLinksPage({
         title="Signup links"
         actions={
           <>
-            {/* Nothing to export yet; no reason copy exists for it, so it is plainly disabled (see the gaps file). */}
-            <Button
-              type="button"
-              $variant="secondary"
-              disabled={links.length === 0}
-              onClick={() => downloadSignupLinksCsv(links)}
-            >
-              <Icon icon={Download} />
-              Export CSV
-            </Button>
+            {/* Nothing to export yet; the PM has not given a reason, so reason is null (see the gaps file). */}
+            <DisabledReason reason={null}>
+              <Button
+                type="button"
+                $variant="secondary"
+                disabled={links.length === 0}
+                onClick={() => downloadSignupLinksCsv(links)}
+              >
+                <Icon icon={Download} />
+                Export CSV
+              </Button>
+            </DisabledReason>
             <Button type="button" onClick={openCreate}>
               <Icon icon={Plus} />
               Create link

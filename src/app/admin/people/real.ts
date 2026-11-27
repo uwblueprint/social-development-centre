@@ -13,6 +13,8 @@ import type { ActivityItem, Member, Payment, TagColor } from "./data";
 export interface PeopleInitial {
   members: Member[] | null;
   tags: DirectoryTag[] | null;
+  /** Today in Waterloo Region (YYYY-MM-DD), from the request, so server and browser render the same dates. */
+  today: string;
 }
 
 const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" });

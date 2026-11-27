@@ -587,6 +587,9 @@ function noFeeText(data: PaymentsData, current: Range) {
 /** "$0", "$300", "$1.5k", "$40k"; below zero (refunds, chargebacks) "-$50". */
 const moneyTick = (v: number): string => (v < 0 ? `-${moneyTick(-v)}` : v >= 1000 ? `$${+(v / 1000).toFixed(1)}k` : `$${v}`);
 
+/** An amount for a spreadsheet cell. One that can't be worked out (a PayPal fee not in yet) is an empty cell, never "NaN". */
+const moneyCell = (n: number) => (Number.isFinite(n) ? n.toFixed(2) : "");
+
 // ---------- the three cards ----------
 
 interface CardProps {
@@ -621,7 +624,7 @@ export function EarnedCard({ data, period, current, ready, pl, refreshing, onPic
       pl={pl}
       sheet={() => ({
         name: fileName("earned", period),
-        rows: [[UNIT_HEADER[unit], "Earned (CAD)", "Complete"], ...cols.filter((c) => !c.future).map((c) => [c.key, c.value.toFixed(2), c.current ? "No, so far" : "Yes"])],
+        rows: [[UNIT_HEADER[unit], "Earned (CAD)", "Complete"], ...cols.filter((c) => !c.future).map((c) => [c.key, moneyCell(c.value), c.current ? "No, so far" : "Yes"])],
       })}
     >
       {state !== "ready" ? (
@@ -723,7 +726,7 @@ export function SourcesCard({ data, period, current, ready, pl, refreshing, wide
       pl={pl}
       sheet={() => ({
         name: fileName("raised-by-signup-link", period),
-        rows: [["Signup link", "Raised (CAD)"], ...rows.map((r) => [r.name, r.raised.toFixed(2)])],
+        rows: [["Signup link", "Raised (CAD)"], ...rows.map((r) => [r.name, moneyCell(r.raised)])],
       })}
     >
       {state !== "ready" ? (
@@ -823,7 +826,7 @@ export function TierEarnedCard({ data, period, current, ready, pl, refreshing, w
       pl={pl}
       sheet={() => ({
         name: fileName("earned-by-tier", period),
-        rows: [["Tier", "Cost", "Earned (CAD)", "Share of total"], ...rows.map((r) => [r.name, r.cost, r.raised.toFixed(2), shareText(r.raised, total)])],
+        rows: [["Tier", "Cost", "Earned (CAD)", "Share of total"], ...rows.map((r) => [r.name, r.cost, moneyCell(r.raised), Number.isFinite(r.raised) && Number.isFinite(total) ? shareText(r.raised, total) : ""])],
       })}
     >
       {state !== "ready" ? (

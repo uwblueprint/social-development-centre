@@ -533,13 +533,13 @@ export function TiersTab({ view, record, pl, refreshing }: { view: PaymentsView;
   // The new order is for the tiers still offered; archived ones keep their places.
   function reorder(next: { id: string }[]) {
     if (live) {
-      const before = data.tiers;
+      // A failed save reloads the saved order rather than restoring a snapshot, which could undo a later
+      // reorder that did save.
       void reorderTiersAction(next.map((t) => t.id))
         .catch(() => ({ status: "error" as const }))
         .then((result) => {
-          if (result.status === "success") return router.refresh();
-          setData((d) => ({ ...d, tiers: before }));
-          toast({ title: "Couldn't save the changes" });
+          router.refresh();
+          if (result.status !== "success") toast({ title: "Couldn't save the changes" });
         });
     }
     setData((d) => {

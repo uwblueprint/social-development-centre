@@ -94,11 +94,24 @@ export interface Send {
 /** The demo's "today". Every send's day is counted from here. */
 export const TODAY = new Date(2026, 10, 3);
 
-/** Today as a local midnight: the demo's TODAY, or for real data today in Waterloo Region. Every send's `day` counts from it. */
+/** Real data: the server's today (YYYY-MM-DD), which every send's `day` was counted from. Set by the Outbox screen. */
+let serverToday: string | null = null;
+
+/** The Outbox screen hands over its server's today (on every render, before its rows), so row dates match the calendar's instead of following this device's clock. */
+export function setServerToday(today: string | null) {
+  serverToday = today;
+}
+
+const midnightOf = (ymd: string) => {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+
+/** Today as a local midnight: the demo's TODAY, or for real data the server's today (Waterloo Region). Every send's `day` counts from it. */
 export function todayDate(): Date {
   if (DEMO_DATA) return new Date(TODAY);
-  const [y, m, d] = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto" }).format(new Date()).split("-").map(Number);
-  return new Date(y, m - 1, d);
+  if (serverToday) return midnightOf(serverToday);
+  return midnightOf(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto" }).format(new Date()));
 }
 /** State lab "Today is a Sunday": the same demo, with today moved to Sunday, Nov 1. */
 export const SUNDAY_TODAY = new Date(2026, 10, 1);

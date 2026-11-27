@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { styled } from "next-yak";
 import { Check, Copy } from "lucide-react";
 import { ListPage, ListPageHeader } from "@/components/patterns/ListPage";
@@ -119,11 +119,16 @@ const ADMIN_OPTIONS = ADMINS.map((a) => ({
   hint: a.name,
 }));
 
+/** A server action that redirects (an expired session, deleting your account) rejects; let Next.js finish it. */
+function keepRedirects(error: unknown): null {
+  unstable_rethrow(error);
+  return null;
+}
+
 function validate(s: Settings, saved: Settings): Errors {
   const e: Errors = {};
-  // Someone saved with a one-word name can still change other settings; the two-word rule applies once they edit it.
-  if (!s.name.trim()) e.name = "Enter your name.";
-  else if (s.name.trim() !== saved.name.trim() && !splitName(s.name)) e.name = "Enter your first and last name.";
+  // A saved name can be empty or one word; it's only checked when it changed, so other settings still save.
+  if (s.name.trim() !== saved.name.trim() && !s.name.trim()) e.name = "Enter your name.";
   // Reply-to has no backend yet, so it only exists (and is only checked) on demo data.
   if (DEMO_DATA && !isEmail(s.replyTo)) e.replyTo = "Enter an email address like name@example.org.";
   const footer = footerProblem(s.footer);
@@ -258,12 +263,14 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
         const form = new FormData();
         form.set("firstName", parts?.firstName ?? draft.name.trim());
         form.set("lastName", parts?.lastName ?? "");
-        const result = await updateName({ status: "idle" }, form).catch(() => null);
+        const result = await updateName({ status: "idle" }, form).catch(keepRedirects);
+        const nameError = result?.fieldErrors?.firstName ?? result?.fieldErrors?.lastName;
         if (result?.status === "success") after = { ...after, name: draft.name.trim() };
+        else if (nameError) setErrors((prev) => ({ ...prev, name: nameError }));
         else failed.push(result?.message ?? "We couldn’t save your name. Try again.");
       }
       if (JSON.stringify(draft.footer) !== JSON.stringify(saved.footer)) {
-        const result = await saveEmailFooter(draft.footer).catch(() => null);
+        const result = await saveEmailFooter(draft.footer).catch(keepRedirects);
         if (result?.ok) after = { ...after, footer: draft.footer };
         else failed.push(result && !result.ok ? result.message : "We couldn’t save the footer. Try again.");
       }
@@ -284,7 +291,7 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
       return;
     }
     startDelete(async () => {
-      const result = await deleteAccount().catch(() => null);
+      const result = await deleteAccount().catch(keepRedirects);
       toast({ title: result?.message ?? "We couldn’t delete your account. Try again." });
     });
   };

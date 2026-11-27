@@ -18,9 +18,9 @@ Screen: `/admin/outbox` (`src/app/admin/outbox/`). With `NEXT_PUBLIC_DEMO_DATA=1
 | Join dates ("Member since") | `memberships.joined_at`, `.in()` in chunks of 200 | "Member since" is left out |
 | Trigger dates ("Joined Oct 8 · Sends Oct 9") | `email_occurrences.event_at`, chunks of 200 | Only "Sends Oct 9" shows |
 
-A person's names, email and tags come from the RPC rows themselves, so `people` and `member_tags` are no longer read by id. An Outbox edit is read from the RPC rows: subject edited when `subject_doc` comes back `{}`, and message edited when `body` differs from the automatic email's body.
+A person's names, email and tags come from the RPC rows themselves, so `people` and `member_tags` are no longer read by id. An Outbox edit is read from the RPC rows: subject edited when `subject` differs from the automatic email's subject, and message edited when `body` differs from its body; `outbox_upcoming`'s `edited = false` rules out both. (`subject_doc` alone can't tell: it is `{}` by default on `automatic_emails` too, which made every send look edited.)
 
-**Saving** goes through `POST /api/outbox/commit` (`src/app/api/outbox/commit/route.ts`, unchanged). Each change is held in the browser for its 9-second Undo, then sent (`useHeldChanges`, `src/features/outbox/commit.ts`). On leaving the page, held changes are sent at once with `keepalive`.
+**Saving** goes through `POST /api/outbox/commit` (`src/app/api/outbox/commit/route.ts`; a body that isn't a list of well-formed changes gets a 400). Each change is held in the browser for its 9-second Undo, then sent (`useHeldChanges`, `src/features/outbox/commit.ts`). Leaving for another admin page sends what's held at once with an ordinary request; if that fails, the same failure toast (with Try again) shows on the page the admin went to. Closing the tab sends it with `keepalive`, split into bodies under 60 KB (browsers drop keepalive bodies over 64 KB without telling anyone).
 
 | Action | RPC |
 |---|---|
@@ -53,6 +53,8 @@ Each of these is hidden when demo data is off, and still works on demo data.
 - `FailureAlert` (platform failure) says "We'll try again tomorrow at 10:30 AM", but today the third failure is final (open question in docs/backend/outbox.md). Either keep retrying daily or change the copy.
 - Edited subjects are saved as plain text (`subject_override`), so formatting in a subject is lost on save. Bodies keep their formatting.
 - Editing uses the product editor (`@/features/email-editor`, with the saved footer and no image or file uploads), because the design editor only takes a fixed sample footer. On demo data the design editor is used. Keep `src/features/email-editor` while the Outbox needs it.
+- Keepalive on tab close: the spec caps all keepalive requests in flight at 64 KB together, not each one, so a very large held approve (several hundred emails) closed within its 9-second Undo may still lose its later chunks in browsers that enforce the total. Nothing can report that. Closing the tab within 9 s of a bulk approve is the only case; a server-side hold (see Needs backend) would remove it.
+- Row dates and the calendar both count from the server's today (`initial.today`), not the device clock.
 - Sent emails older than today aren't loaded. The calendar starts at today and the member panel shows today onwards, so nothing on screen needs them.
 
 ## Migrations this section needs

@@ -3,7 +3,7 @@ import { requireAdmin } from "@/features/auth/session";
 import { listDirectory, listDirectoryTags } from "@/features/members/queries";
 import { DEMO_DATA } from "@/lib/demoData";
 import { MemberDirectory } from "./MemberDirectory";
-import { toMembers, type PeopleInitial } from "./real";
+import { localDay, toMembers, type PeopleInitial } from "./real";
 
 export const metadata: Metadata = { title: "People" };
 
@@ -22,6 +22,8 @@ export default async function People() {
   const initial: PeopleInitial = {
     members: list.status === "fulfilled" ? toMembers(list.value.people, list.value.payments) : null,
     tags: tags.status === "fulfilled" ? tags.value : null,
+    /* Read per request, not at module load, so a long-running server doesn't keep yesterday's date. */
+    today: localDay(new Date().toISOString()),
   };
   return <MemberDirectory initial={initial} />;
 }

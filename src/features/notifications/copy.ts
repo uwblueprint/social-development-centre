@@ -20,9 +20,9 @@ export interface NotificationCopy {
 /* Where each action goes: pages that exist in the admin portal, with the params those pages read.
  * - Payments (payments/url.ts) reads its filters only on the Transactions tab: ?tab=transactions with
  *   type= (membership, gifted, declined, refund, chargeback), q= (name or email), payment= (an open row).
- * - People (people/MemberDirectory.tsx) reads q= (search) from the URL. It has no ?person= yet, so a person
- *   link carries both: the search finds them today, and person= is there for when the sheet opens from it.
- * - Outbox keeps its tab in page state, not the URL, so its links open the page as it is.
+ * - People (people/MemberDirectory.tsx) reads q= (search) and person= (opens that person's sheet). A person link
+ *   carries both, so the list behind the sheet is searched to them too.
+ * - Outbox (outbox/page.tsx) reads tab= (all, couldnt-send); without it the page opens on For review.
  * Check these against those pages if they change their params. */
 const OUTBOX = "/admin/outbox";
 const PAYMENTS = "/admin/payments";
@@ -55,7 +55,7 @@ export function describe(n: AdminNotification): NotificationCopy {
       return {
         area: "Outbox",
         title: `${plural(n.data.count, "email", "emails")} couldn't send`,
-        href: OUTBOX,
+        href: `${OUTBOX}?tab=couldnt-send`,
       };
     case "paymentDeclined":
       return {

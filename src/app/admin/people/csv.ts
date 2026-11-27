@@ -45,10 +45,13 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
-/** Writes rows as CSV (CRLF). Cells that start like a spreadsheet formula get a leading apostrophe so Excel doesn't run them. */
-export function toCsv(rows: string[][]): string {
-  const cell = (raw: string) => {
-    const s = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+/**
+ * Writes rows as CSV (CRLF). Text cells that start like a spreadsheet formula (=, +, -, @, tab or CR) get a leading
+ * apostrophe so Excel doesn't run them. Numbers are written as they are, so -5 stays a number.
+ */
+export function toCsv(rows: (string | number)[][]): string {
+  const cell = (raw: string | number) => {
+    const s = typeof raw === "number" ? String(raw) : /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";

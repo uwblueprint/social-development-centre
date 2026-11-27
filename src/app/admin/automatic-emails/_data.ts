@@ -6,6 +6,7 @@
 import type { JSONContent } from "@tiptap/react";
 import { TAG_COLORS as TAG_PALETTE, type TagColor } from "@/components/ui/Tag";
 import { VARIABLES, isAvailable, variableById, type EmailMoment } from "@/app/design/email-editor/variables";
+import { DELAY_MAX } from "@/features/automatic-emails/model";
 
 export type Trigger = "join_any" | "join_noref" | "join_ref" | "refers" | "ref_joins" | "tag";
 export type Delay = "same" | "days";
@@ -391,6 +392,10 @@ export function checkEmail(e: AutomaticEmail) {
   if (!e.name.trim()) blockers.push("add a name");
   // A tag email whose tag was never picked (the server makes the same check).
   if (e.trigger === "tag" && !e.tag) blockers.push("pick a tag");
+  // The database's longest delay per unit (DELAY_MAX). Longer isn't clamped or saved, so it blocks instead.
+  const n = daysNum(e);
+  const unit = unitOf(e);
+  if (e.delay === "days" && n !== null && n > DELAY_MAX[unit]) blockers.push(`shorten the delay to ${DELAY_MAX[unit]} ${unit} or less`);
   if (!e.subject.trim()) blockers.push("add a subject");
   if (!docToText(e.body).trim()) blockers.push("write the message");
   // Switching the trigger can strand personalized text, e.g. a referrer's name on a plain join email.

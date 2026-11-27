@@ -19,8 +19,10 @@ real rows into the design's `PaymentsData` and sets `data.live`. Everything the 
 
 **What the page shows from them:**
 
-- **Raised** (and its change): sum of `amount - fee` in the range, refunds and chargebacks netted out. A sale with
-  `fee_cents` null shows the design's dash: "PayPal hasn't sent the fee for N payments yet".
+- **Raised** (and its change): sum of `amount - fee` in the range, refunds and chargebacks netted out. A range that
+  holds a sale with `fee_cents` null shows the design's dash: "PayPal hasn't sent the fee for N payments yet". Other
+  ranges are unaffected, and the spreadsheets leave that fee and net cell empty. Until the webhook back-fills the fee
+  (below), the dash stays for that sale's ranges.
 - **Paying members** (and its change): people whose chosen subscription is active or payment_problem today. For a
   past date: started paying (the subscription's first payment) on or before it and not cancelled by then.
 - **Earned** chart (per day, month or year), with its spreadsheet download.
@@ -33,11 +35,28 @@ real rows into the design's `PaymentsData` and sets `data.live`. Everything the 
 - **Tiers tab**: list, Add (`add_tier`), Edit (`update_tier`), Delete (`archive_tier`), drag/keyboard reorder
   (`reorder_tiers`), through `addTierAction`, `updateTierAction`, `archiveTierAction`, `reorderTiersAction` in
   `actions.ts`. `name_taken` shows on the Name field and `not_found` shows "Someone deleted {tier} while you were
-  editing". Delete and reorder update the screen first and roll back with a toast if the save fails. "N paying" per
-  tier shows when the range runs to today.
+  editing". Delete and reorder update the screen first. A failed delete puts the tier back with a toast; a failed
+  reorder shows a toast and reloads the saved order (`router.refresh()`), so a later reorder that did save is kept.
+  "N paying" per tier shows when the range runs to today.
 - **States**: `loading.tsx` skeleton. If payments or people fail, the whole page shows "Couldn't load payments" with
   Try again (`router.refresh()`). If tiers fail, only the Tiers tab shows "Couldn't load tiers" with Try again. No
-  payments at all: "No payments yet". Empty range and filtered-to-nothing use the design's empty states.
+  payments at all: Overview and Transactions show "No payments yet", the period and download are hidden, and the
+  Tiers tab still works (admins set up the seeded tiers before anyone pays). Empty range and filtered-to-nothing use the design's empty states.
+
+## Backend fixes, most urgent first
+
+These are bugs in the backend, not missing features. The page can't work around them.
+
+1. **Deleting a person with a `pending` subscription leaves PayPal billing them.** `cancelMemberSubscription` in
+   `src/features/payments/actions.ts` (around line 163) skips the PayPal cancel when the subscription is `pending`
+   and `end_paid_membership` marks it cancelled locally. If the person then approves in PayPal, `ACTIVATED` is
+   ignored for a cancelled row (`webhook.ts` `subscriptionActivated`, around line 79), so PayPal keeps charging a
+   deleted person. Fix: cancel at PayPal for `pending` too, and treat PayPal's "already cancelled" answers (404 and
+   422) as success, so a retry after a partial failure (PayPal cancelled, local save failed) isn't stuck.
+2. **The PayPal fee is never back-filled.** `saleCompleted` in `src/features/payments/webhook.ts` (around line 176)
+   upserts with `ignoreDuplicates: true`, so when PayPal sends the sale again with `transaction_fee`, the stored
+   `fee_cents` stays null. That sale's ranges show Raised as a dash for good. Fix: on conflict, set `fee_cents` when
+   it is null and the new event has one (an update after the insert, or a real upsert on that column only).
 
 ## Needs backend
 
