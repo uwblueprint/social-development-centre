@@ -266,7 +266,7 @@ globalStyle`
     /* List page search in the header row: wide enough for a name or email, narrow enough to leave room for actions. */
     --search-width: 280px;
     /* The list column beside a detail or calendar view (Outbox recipients): fits a checkbox, a name and a one-line subject. */
-    --list-pane-width: 360px;
+    --list-pane-width: 400px;
     /* A month-calendar day cell's minimum height: room for the date and three or four email entries; rows grow to fill the page. */
     --calendar-day-min-height: 120px;
     /* Toasts fit their message: never narrower than this, never wider than the max (owner, 21 Nov 2026). */
@@ -299,14 +299,15 @@ globalStyle`
        The pointer swap is below, keyed off <html data-input-modality>. See docs/design/principles.md. */
     --focus-ring-text: var(--focus-ring);
     --focus-ring-text-invalid: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-danger);
-    /* Motion is calm and rare. See docs/design/motion.md. Nothing overshoots, springs or slides a pill. */
+    /* Motion is calm and rare. See docs/design/motion.md. Nothing slides a pill. */
     --duration-fast: 100ms; /* colour fades on hover, press and state change (borders, fills, text) */
     --duration: 160ms; /* overlays in (menu, select, popover, tooltip, dialog), switch thumb, toast */
     --duration-slow: 240ms; /* things with real distance: sheet slide, accordion and collapsible height */
-    --ease-out: cubic-bezier(0, 0, 0.2, 1); /* decelerate: anything entering or changing state */
+    /* A quick start that settles softly, with no overshoot (PM, 24 Nov: the old curve felt flat; overshoot felt off). */
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1); /* anything entering or changing state */
     --ease-in: cubic-bezier(0.4, 0, 1, 1); /* accelerate: anything leaving; pair with --duration-fast */
     --ease: var(--ease-out); /* alias for --ease-out, kept so older code still resolves */
-    --ease-spring: var(--ease-out); /* retired: nothing springs. Alias for --ease-out so old code can't bounce */
+    --ease-spring: var(--ease-out); /* alias for --ease-out, kept so older code still resolves */
     /* First-load entrance for brand and intake screens (not kit components): slow enough to feel calm. */
     --duration-enter: 480ms;
     --stagger: 40ms; /* intake and brand screens only */
@@ -324,8 +325,8 @@ globalStyle`
     --z-tooltip: 70; /* tooltips and hover cards, above the control they describe */
     --z-toast: 80; /* toasts confirm actions taken anywhere, including inside a modal */
 
-    /* Dialogs and sheets soften what's behind them (PM request, Nov 2026) so the panel in front reads first. */
-    --overlay-blur: 2px;
+    /* Dialogs and sheets soften what's behind them (PM request, Nov 2026) so the panel in front reads first. Raised from 2px (PM, 24 Nov): 2px barely read as blurred. */
+    --overlay-blur: 6px;
   }
 
   /*

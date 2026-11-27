@@ -70,7 +70,8 @@ export const Button = styled.button<{ $variant?: Variant; $size?: Size }>`
       /* A light outline (owner, Nov 2026): the label identifies a button, so WCAG 1.4.11's 3:1 doesn't apply to its border.
          Inputs keep --color-border-strong, since their border is what shows where to type. Darkens on hover. */
       border-color: var(--taupe-400);
-      &:hover:not(:disabled):not([aria-disabled="true"]) {
+      &:hover:not(:disabled):not([aria-disabled="true"]),
+      &[aria-haspopup][aria-expanded="true"] {
         background: var(--color-bg-hover);
         border-color: var(--color-border-strong);
       }
@@ -82,6 +83,12 @@ export const Button = styled.button<{ $variant?: Variant; $size?: Size }>`
       color: var(--color-text);
       &:hover:not(:disabled):not([aria-disabled="true"]) {
         background: var(--color-bg-hover);
+      }
+      /* An open menu or popover's trigger takes the selected fill, one step darker than hover, so it shows which
+         control is active even on a row or card that is itself tinted with the hover fill (PM, 24 Nov). */
+      /* The :not()s match the hover rule's weight, so this wins while the pointer is still on the button. */
+      &[aria-haspopup][aria-expanded="true"]:not(:disabled):not([aria-disabled="true"]) {
+        background: var(--color-bg-selected);
       }
     `}
   /* A quieter destructive action that isn't the main one on the screen, e.g. "Move to trash". */

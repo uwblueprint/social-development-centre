@@ -12,7 +12,7 @@ import { Tag } from "@/components/ui/Tag";
 import type { Member, TagColor } from "./data";
 import { SubmitNote, useSubmit } from "./DialogStates";
 import { Skeleton, VisuallyHidden } from "./SheetStates";
-import { useLabDelay, type StateLab } from "../_state-lab/useStateLab";
+import { useLabDelay, type StateLab } from "../../_state-lab/useStateLab";
 
 /** How long the tag list "loads" when the popover opens, while Slow loading is on (ms). */
 const TAGS_LOAD_FOR = 800;

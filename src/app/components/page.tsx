@@ -66,7 +66,7 @@ const sections: { id: string; title: string; description: string; demo: ReactNod
   { id: "table-filters", title: "Table, filters and frozen columns", description: "Filters live in column headers: the filter icon opens a checkbox list; changes apply with Apply, Clear selects everything, and closing discards. An active filter shows its count. The first two columns freeze only when the table overflows, with a divider and shadow once scrolled sideways (only the first below 600px). Organization and Email have fixed widths and truncate. The Tags column is hidden because no row has tags.", demo: <FilterTableDemo /> },
   { id: "truncation", title: "Truncated text and email", description: "One line with an ellipsis. TruncatedText shows the full text in a tooltip only when it's cut off; TruncatedEmail keeps the @domain whole and shortens the name part.", demo: <TruncationDemo /> },
   { id: "empty-state", title: "Empty state", description: "An empty list, section or no-results placeholder. Lists use ListEmptyState, which picks the variant: matches elsewhere, no matches, filters, search plus filters, truly empty.", demo: <EmptyStateDemo /> },
-  { id: "pagination", title: "Pagination", description: "Page summary, Previous/Next and page numbers for a paged list.", demo: <PaginationDemo /> },
+  { id: "pagination", title: "Pagination", description: "Page summary, Previous/Next, page numbers and a jump-to-page field behind each ….", demo: <PaginationDemo /> },
 ];
 
 const Shell = styled.div`

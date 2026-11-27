@@ -13,7 +13,7 @@ const Top = styled.div`
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-4) var(--space-4) var(--space-3);
+  padding: var(--space-5) var(--outbox-inset) var(--space-3);
   border-bottom: 1px solid var(--color-border);
 `;
 
@@ -24,6 +24,10 @@ const Title = styled.h1`
   font-weight: var(--weight-medium);
   line-height: var(--leading-heading);
   letter-spacing: var(--tracking-tight);
+  /* Centred in a row as tall as ListPage's header (its min-height), so the title sits at the same height as on People. */
+  display: flex;
+  align-items: center;
+  min-height: 36px;
   /* The "Skip to main content" target: shows a ring only after a keyboard-started jump. */
   align-self: flex-start;
 
@@ -37,12 +41,15 @@ const Title = styled.h1`
 /* The kit's grey line is the list's own bottom edge. Bleeding the list out to the header's padding makes it
    run edge to edge across the panel; the padding puts the first label back on the header's left edge. */
 const FullWidthTabs = styled(TabsList)`
-  /* The kit list already reserves 4px of ring room all round; the sides grow to the header's padding. */
-  margin: calc(var(--space-1) * -1) calc(var(--space-4) * -1);
-  padding: var(--space-1) var(--space-4);
-  /* Its divider runs the full width here. */
-  background-position: 0 calc(100% - var(--space-1));
-  background-size: 100% 1px;
+  /* Doubled class, so the kit's own TabsList CSS can't win if it loads later. */
+  && {
+    /* The kit list already reserves 4px of ring room all round; the sides grow to the header's padding. */
+    margin: calc(var(--space-1) * -1) calc(var(--outbox-inset) * -1);
+    padding: var(--space-1) var(--outbox-inset);
+    /* Its divider runs the full width here. */
+    background-position: 0 calc(100% - var(--space-1));
+    background-size: 100% 1px;
+  }
 `;
 
 /* "Couldn't send" reads like the other tabs; the kit's count badge carries the number. */

@@ -3,7 +3,6 @@
 import * as React from "react";
 import { styled } from "next-yak";
 import { Button, CancelButton } from "@/components/ui/Button";
-import { Checkbox } from "@/components/ui/Checkbox";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/Dialog";
 import {
@@ -23,7 +22,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/RadioGroup";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { TODAY, fullName, methodLabel, type Member, type PaymentMethod } from "./data";
-import { useStateLab } from "../_state-lab/useStateLab";
+import { useStateLab } from "../../_state-lab/useStateLab";
 import {
   BusyButton,
   DIALOG_NOT_APPLICABLE,
@@ -348,11 +347,14 @@ export function AddMemberDialog({
   const gift = title !== "Add person";
   const [d, setD] = React.useState({ firstName: "", lastName: "", email: "", amount: gift ? "25" : "" });
   const [method, setMethod] = React.useState<PaymentMethod>("etransfer");
-  const [joinedAt, setJoinedAt] = React.useState(TODAY);
-  const [joinEmails, setJoinEmails] = React.useState(true);
+  // People added here join today (PM, 24 Nov: no join date field).
+  const joinedAt = TODAY;
+  // Join emails always go out (PM, 24 Nov: no checkbox); they were on by default.
+  const joinEmails = true;
   const [errors, setErrors] = React.useState<{ firstName?: string; email?: string; amount?: string }>({});
   const set = (k: keyof typeof d) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: e.target.value });
-  const paid = gift || d.amount.trim() !== "";
+  // Only a gift takes a payment here (PM, 24 Nov: Add person has no First payment or Paid by).
+  const paid = gift;
   const lab = useStateLab({
     notApplicable: [...DIALOG_NOT_APPLICABLE, ...NO_ITEMS, ...NO_CONFLICT],
     actions: [{ id: "duplicate-email", label: "Email already in use", description: "The server says this person is already in the directory." }],
@@ -372,7 +374,7 @@ export function AddMemberDialog({
             if (!validEmail(d.email)) next.email = "Enter an email like name@example.com";
             else if (emailTaken(d.email) || lab.is("duplicate-email")) next.email = "This person is already added";
             else if (lab.validationError) next.email = "We couldn't accept this email. Check it and try again.";
-            if (paid && !(Number(d.amount) > 0)) next.amount = gift ? "Enter an amount, for example 25" : "Enter an amount, for example 25, or leave it blank";
+            if (paid && !(Number(d.amount) > 0)) next.amount = "Enter an amount, for example 25";
             setErrors(next);
             if (Object.keys(next).length) return;
             sub.run(() =>
@@ -394,20 +396,16 @@ export function AddMemberDialog({
             <Field label="Last name">{(props) => <Input {...props} value={d.lastName} onChange={set("lastName")} />}</Field>
           </Row>
           <Field label="Email" error={errors.email}>{(props) => <Input {...props} type="email" value={d.email} onChange={set("email")} />}</Field>
-          <Row>
-              <Field label={gift ? "Amount" : "First payment"} hint={gift ? undefined : "Optional"} error={errors.amount}>
+          {gift && (
+            <Row>
+              <Field label="Amount" error={errors.amount}>
                 {(props) => <Input {...props} inputMode="decimal" value={d.amount} onChange={set("amount")} />}
               </Field>
               <Field label="Paid by">
                 {(props) => <Select {...props} options={methodOptions} value={method} onValueChange={(v) => setMethod(v as PaymentMethod)} />}
               </Field>
-          </Row>
-          {!gift && (
-            <Field label="Join date">
-              {(props) => <DatePicker {...props} value={joinedAt} max={TODAY} onValueChange={setJoinedAt} />}
-            </Field>
+            </Row>
           )}
-          <Checkbox label="Send join emails" checked={joinEmails} onCheckedChange={(v) => setJoinEmails(v === true)} />
           </Lock>
           <SubmitNote submit={sub} />
           <SubmitActions submit={submit} icon={Plus} state={sub} />

@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import { styled } from "next-yak";
-import { Button } from "@/components/ui/Button";
-import { Dialog, DialogActions, DialogContent, DialogTitle } from "@/components/ui/Dialog";
+import { Button, CancelButton } from "@/components/ui/Button";
+import { Dialog, DialogActions, DialogClose, DialogContent, DialogTitle } from "@/components/ui/Dialog";
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import { uniqueSlug, type SignupLink } from "./data";
@@ -63,7 +63,7 @@ export function CreateLinkDialog({
           <form onSubmit={submit} noValidate>
             <DialogTitle>Create link</DialogTitle>
             <Body>
-              <Field label="Event name" required error={error}>
+              <Field label="Event name" required error={error} hint="Links can't be deleted once they're created.">
                 {(props) => (
                   <Input
                     {...props}
@@ -79,6 +79,9 @@ export function CreateLinkDialog({
               </Field>
             </Body>
             <DialogActions>
+              <DialogClose asChild>
+                <CancelButton />
+              </DialogClose>
               <Button type="submit">Create link</Button>
             </DialogActions>
           </form>

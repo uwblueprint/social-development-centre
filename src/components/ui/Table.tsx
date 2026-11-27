@@ -254,6 +254,16 @@ const StyledTable = styled.table`
     table-layout: fixed;
   }
 
+  /* The column widened so the right edge cuts the next one in half (measured in Table). An auto-layout table
+     squeezes cells to their content, so extra header padding widens it there (only left-aligned columns are
+     picked, so no label moves); a fixed-layout table takes the header's width, which beats the inline one. */
+  &:not([data-fixed]) th[data-peek] {
+    padding-right: calc(var(--space-3) + var(--peek-extra));
+  }
+  &[data-fixed] th[data-peek] {
+    width: var(--peek-width) !important;
+  }
+
   /* Frozen cells paint their own background so scrolled cells don't show through. */
   [data-frozen] {
     background: var(--color-bg);
@@ -268,12 +278,12 @@ const StyledTable = styled.table`
    * Row hover is pure CSS on every cell (frozen ones too), with no transition, so the whole row
    * highlights in the same frame.
    */
-  tbody tr:is(:hover, :focus-within) > td {
+  tbody tr:is(:hover, :has(:focus-visible)) > td {
     background: var(--color-bg-hover);
   }
 
   /* The header line sits right above the first row; the first row's box draws that edge instead. */
-  &:has(tbody tr:first-child:is(:hover, :focus-within)) th::after {
+  &:has(tbody tr:first-child:is(:hover, :has(:focus-visible))) th::after {
     background: transparent;
   }
 
@@ -634,6 +644,14 @@ function ColumnFilter({ filter }: { filter: TableColumnFilter }) {
 }
 
 /* Inactive columns: a muted up/down hint, shown only on hover or focus so the header stays quiet. */
+/* Holds a header cell (so its column) at least as wide as the column has needed so far (--col-floor, set in Table). */
+const ColumnFloor = styled.span`
+  display: block;
+  width: var(--col-floor, 0px);
+  height: 0;
+  overflow: hidden;
+`;
+
 const SortHint = styled.span`
   display: inline-flex;
   flex: none;
@@ -649,8 +667,9 @@ const SortHint = styled.span`
  */
 const SortButton = styled.button<{ $align?: "left" | "right"; $active?: boolean }>`
   display: inline-flex;
-  /* The icon always follows the label, right-aligned columns included (owner, Nov 2026). */
-  flex-direction: row;
+  /* The icon follows the label; in a right-aligned column it comes first, so the label's right edge lines up
+     with the numbers below (PM, 24 Nov 2026). */
+  flex-direction: ${({ $align }) => ($align === "right" ? "row-reverse" : "row")};
   align-items: center;
   gap: var(--space-1);
   margin: calc(var(--space-1) * -1);
@@ -845,12 +864,12 @@ const Row = styled.tr<{ $clickable?: boolean }>`
   }
 
   /*
-   * Hover and focus-within turn the row into a box: the hover fill, a 1px --color-border outline that
+   * Hover and keyboard focus inside (:focus-visible, so a click on a cell's button doesn't leave the row lit) turn the row into a box: the hover fill, a 1px --color-border outline that
    * runs the full width of the fill (12px past the text), and --radius-sm corners. The outline is the
    * cells' ::before (the divider's slot), so nothing shifts, and the next row's divider is hidden so
    * it doesn't double up against the box's bottom edge.
    */
-  &:is(:hover, :focus-within) > td::before {
+  &:is(:hover, :has(:focus-visible)) > td::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -862,31 +881,31 @@ const Row = styled.tr<{ $clickable?: boolean }>`
     pointer-events: none;
   }
 
-  &:is(:hover, :focus-within) > td:first-child::before {
+  &:is(:hover, :has(:focus-visible)) > td:first-child::before {
     left: 0;
     border-left-width: 1px;
     border-top-left-radius: var(--radius-sm);
     border-bottom-left-radius: var(--radius-sm);
   }
 
-  &:is(:hover, :focus-within) > td:last-child::before {
+  &:is(:hover, :has(:focus-visible)) > td:last-child::before {
     right: 0;
     border-right-width: 1px;
     border-top-right-radius: var(--radius-sm);
     border-bottom-right-radius: var(--radius-sm);
   }
 
-  &:is(:hover, :focus-within) > td:first-child {
+  &:is(:hover, :has(:focus-visible)) > td:first-child {
     border-top-left-radius: var(--radius-sm);
     border-bottom-left-radius: var(--radius-sm);
   }
 
-  &:is(:hover, :focus-within) > td:last-child {
+  &:is(:hover, :has(:focus-visible)) > td:last-child {
     border-top-right-radius: var(--radius-sm);
     border-bottom-right-radius: var(--radius-sm);
   }
 
-  &:is(:hover, :focus-within) + tr > td::before {
+  &:is(:hover, :has(:focus-visible)) + tr > td::before {
     background: transparent;
   }
 
@@ -1020,6 +1039,96 @@ export function Table<T>({
     };
   }, [frozen, hasRows]);
 
+  // Each column's widest-needed width so far, by column key (see the grow-only note in the effect below).
+  const floors = React.useRef(new Map<string, number>());
+  React.useLayoutEffect(() => {
+    floors.current = new Map();
+  }, [columnKeys]);
+
+  // A table wider than its container always cuts a column about in half at the right edge (PM, 24 Nov), so it
+  // reads as "scroll for more" instead of looking finished. When the edge falls near a column boundary, an
+  // earlier column (the widest unfrozen one) is widened just enough to move the next column's middle onto it.
+  // Measured at rest (scrolled fully left) and redone on resize; the widened header carries data-peek.
+  React.useLayoutEffect(() => {
+    const wrapper = wrapperRef.current;
+    const table = tableRef.current;
+    const cells = table?.tHead?.rows[0]?.cells;
+    if (!wrapper || !table || !cells) return;
+    const reset = () => {
+      for (const cell of Array.from(cells)) {
+        if (!cell.hasAttribute("data-peek")) continue;
+        cell.removeAttribute("data-peek");
+        cell.style.removeProperty("--peek-width");
+        cell.style.removeProperty("--peek-extra");
+      }
+    };
+    const update = () => {
+      reset();
+      // Columns only grow (PM, 24 Nov): sorting, paging or filtering brings different rows, and re-fitting each
+      // time made columns jump. Each column remembers the widest it has needed (measured at its natural width,
+      // the table momentarily at width: auto so spare room isn't counted) and keeps at least that. A reload or a
+      // change of columns starts over. Fixed-layout tables already hold their widths.
+      if (!table.hasAttribute("data-fixed")) {
+        table.style.width = "auto";
+        Array.from(cells).forEach((cell, i) => {
+          const style = getComputedStyle(cell);
+          const content = cell.offsetWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          const key = columnKeys.split("|")[i];
+          const floor = Math.max(floors.current.get(key) ?? 0, Math.ceil(content));
+          floors.current.set(key, floor);
+          cell.style.setProperty("--col-floor", `${floor}px`);
+        });
+        table.style.removeProperty("width");
+      }
+      const edge = wrapper.clientWidth;
+      if (table.scrollWidth <= edge + 1) return;
+      const boxes = Array.from(cells, (cell) => ({ left: cell.offsetLeft, width: cell.offsetWidth }));
+      // The column the edge cuts; exactly on a boundary, the next column (none of it shown).
+      const cut = boxes.findIndex((box) => box.left + box.width > edge);
+      if (cut < 0) return;
+      const shown = Math.max(0, edge - boxes[cut].left) / boxes[cut].width;
+      if (shown >= 0.3 && shown <= 0.7) return;
+      // Mostly shown: push this column right until its middle is on the edge. Barely shown: push it out of
+      // view and halve the one before it instead.
+      const target = shown > 0.7 ? cut : cut - 1;
+      const extra = Math.round(edge - (boxes[target].left + boxes[target].width / 2));
+      if (target < 1 || extra <= 0) return;
+      // Shared between the left-aligned text columns before it (not a checkbox or icon column), so the room
+      // reads as even spacing rather than one gap.
+      const widen: number[] = [];
+      for (let i = 0; i < target; i++) {
+        if (boxes[i].width >= 64 && getComputedStyle(cells[i]).textAlign !== "right") widen.push(i);
+      }
+      if (widen.length === 0) return;
+      const each = extra / widen.length;
+      for (const i of widen) {
+        const cell = cells[i];
+        const goal = boxes[i].width + each;
+        cell.setAttribute("data-peek", "");
+        cell.style.setProperty("--peek-width", `${goal}px`);
+        // Header padding only widens the column once the header is wider than the cells below it. Padding the
+        // whole goal makes the header lead (it then grows one for one), so trimming the overshoot lands on the goal.
+        cell.style.setProperty("--peek-extra", `${goal}px`);
+        cell.style.setProperty("--peek-extra", `${Math.max(0, goal - (cell.offsetWidth - goal))}px`);
+      }
+    };
+    update();
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(update);
+    });
+    // The table too: new rows or a sort can change column widths. Re-measuring lands on the same widths, so this settles.
+    observer.observe(wrapper);
+    observer.observe(table);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      reset();
+    };
+    // rows: new rows (a sort, a page, a filter) are re-measured so a column can grow to fit them.
+  }, [frozen, columnKeys, hasRows, rows]);
+
   if (!hasRows && !emptyBelowHeader) return <>{empty}</>;
 
   const fixed = visibleColumns.every((col) => col.width);
@@ -1068,6 +1177,7 @@ export function Table<T>({
                   ) : (
                     label
                   )}
+                  <ColumnFloor aria-hidden="true" />
                 </Th>
               );
             })}

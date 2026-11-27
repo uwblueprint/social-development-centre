@@ -94,6 +94,28 @@ interface SelectionBarProps {
   onResend: (ids: string[]) => void;
 }
 
+/**
+ * The Outbox's single-key shortcuts: Delete/Backspace (delete), A (approve), Shift+A (select all). Null when the
+ * key isn't one of them or something else should have it:
+ * - already handled, held down (auto-repeat), a Ctrl/Cmd/Alt chord (Ctrl+A stays the browser's select-all,
+ *   Ctrl+Z the toast's undo), or mid-composition in an input method;
+ * - typing (inputs, text areas, selects, contenteditable), or focus on the tabs, which use their own keys;
+ * - a dialog, menu or list box open (including the approve confirmation, so a second A can't stack another);
+ * - an email open on the right: its own buttons act on that one email.
+ * A is matched by the physical key too (KeyA), so it works on non-Latin keyboard layouts; Caps Lock doesn't matter.
+ */
+export function outboxShortcut(e: KeyboardEvent): "delete" | "approve" | "selectAll" | null {
+  if (e.defaultPrevented || e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return null;
+  const isA = e.key.toLowerCase() === "a" || (e.code === "KeyA" && !/^[a-z]$/i.test(e.key));
+  const action = isA ? (e.shiftKey ? "selectAll" : "approve") : !e.shiftKey && (e.key === "Delete" || e.key === "Backspace") ? "delete" : null;
+  if (!action) return null;
+  const el = e.target instanceof HTMLElement ? e.target : null;
+  if (el?.closest('input, textarea, select, [contenteditable="true"], [role="tablist"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return null;
+  if (document.querySelector("[data-email-view]")) return null;
+  if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return null;
+  return action;
+}
+
 /** What's selected, shortcuts to select more, then what to do with it. One primary action. */
 export function SelectionBar({ selected, shown, lastPicked, byDay, onSelect, onClear, onBulk, onResend }: SelectionBarProps) {
   const { reason: lockReason, busy } = useOutboxLock();
@@ -119,26 +141,32 @@ export function SelectionBar({ selected, shown, lastPicked, byDay, onSelect, onC
   const resending = busy?.kind === "resend";
   const reason = (action: "approve" | "resend" | "delete") => (resending && action === "resend" ? null : lockReason(action));
 
-  // The Delete key (or Backspace) does what the Delete button does, unless typing, a dialog or a menu has the keyboard.
+  // Keys for the bar's buttons (see outboxShortcut for when keys are ignored): Delete (or Backspace) deletes and
+  // A approves, whatever the Approve button would (PM, 24 Nov). Shift+A (select all) lives on the list, so it
+  // also works with nothing selected yet.
   const selectedList = selected.map((s) => s.id);
   const deleteBlocked = reason("delete");
-  const deleteRef = React.useRef<() => void>(() => {});
+  const approveIds = reviewIds.length > 0 ? reviewIds : failAction === "approve" ? failIds : [];
+  const approveBlocked = reason("approve");
+  const keysRef = React.useRef<{ delete: () => void; approve: () => void }>({ delete: () => {}, approve: () => {} });
   React.useEffect(() => {
-    deleteRef.current = () => {
-      if (!deleteBlocked && selectedList.length > 0) onBulk("delete", selectedList);
+    keysRef.current = {
+      // Blocked (offline, or another bulk action still saving) or nothing it applies to: the key does nothing,
+      // exactly as the button isn't there or can't be pressed.
+      delete: () => {
+        if (!deleteBlocked && selectedList.length > 0) onBulk("delete", selectedList);
+      },
+      approve: () => {
+        if (!approveBlocked && approveIds.length > 0) onBulk("approve", approveIds);
+      },
     };
   });
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-      if (e.key !== "Delete" && e.key !== "Backspace") return;
-      const el = e.target instanceof HTMLElement ? e.target : null;
-      if (el?.closest('input, textarea, select, [contenteditable="true"], [role="tablist"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return;
-      // An open email takes the key: it deletes that email (EmailView).
-      if (document.querySelector("[data-email-view]")) return;
-      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return;
+      const action = outboxShortcut(e);
+      if (action !== "delete" && action !== "approve") return;
       e.preventDefault();
-      deleteRef.current();
+      keysRef.current[action]();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -173,7 +201,7 @@ export function SelectionBar({ selected, shown, lastPicked, byDay, onSelect, onC
         <Right>
           {/* The day comes first; once it is all selected (or the list isn't by day), the shortcut for everything shows. */}
           {!allSelected && !canSelectDay && (
-            <Button $variant="outline" $size="sm" onClick={() => onSelect(shown.map((s) => s.id))}>
+            <Button $variant="outline" $size="sm" aria-keyshortcuts="Shift+A" onClick={() => onSelect(shown.map((s) => s.id))}>
               Select all {shown.length}
             </Button>
           )}
@@ -185,7 +213,7 @@ export function SelectionBar({ selected, shown, lastPicked, byDay, onSelect, onC
         {reviewIds.length > 0 ? (
           <Primary>
             <OfflineGate reason={reason("approve")}>
-              <Button $size="sm" onClick={() => onBulk("approve", reviewIds)}>
+              <Button $size="sm" aria-keyshortcuts="A" onClick={() => onBulk("approve", reviewIds)}>
                 <Icon icon={Check} size={16} />
                 Approve {reviewIds.length}
               </Button>
@@ -194,7 +222,7 @@ export function SelectionBar({ selected, shown, lastPicked, byDay, onSelect, onC
         ) : failAction === "approve" ? (
           <Primary>
             <OfflineGate reason={reason("approve")}>
-              <Button $size="sm" onClick={() => onBulk("approve", failIds)}>
+              <Button $size="sm" aria-keyshortcuts="A" onClick={() => onBulk("approve", failIds)}>
                 <Icon icon={Check} size={16} />
                 Approve {failIds.length}
               </Button>

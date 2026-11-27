@@ -169,6 +169,17 @@ export function tagsByRecency(m: Pick<Member, "tags" | "tagAddedAt" | "activity"
 }
 
 /** Lifetime value: everything they have paid, gifts for other people included. */
+/**
+ * The date of the most recent email actually sent to this person (automatic or one-off), or undefined if none.
+ * Read from the same send log the person's Activity shows, so the column and the panel always agree.
+ * Emails dated after the demo's today are scheduled, not sent, so they don't count.
+ */
+export function lastEmailedAt(m: Pick<Member, "activity">): string | undefined {
+  let last: string | undefined;
+  for (const a of m.activity) if (a.kind === "email" && a.at <= TODAY && (!last || a.at > last)) last = a.at;
+  return last;
+}
+
 export const totalPaid = (m: Pick<Member, "payments">) => m.payments.reduce((sum, p) => sum + p.amount, 0);
 
 /** The payments that covered someone else's membership. */

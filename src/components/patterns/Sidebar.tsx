@@ -8,6 +8,7 @@ import type { LucideIcon } from "lucide-react";
 import { BookOpen, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Pin, Search, X } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { MAIN_CONTENT_ID, ShellSkipLinks } from "@/components/patterns/SkipLinks";
 import { applySidebarCollapsed, readSidebarCollapsed, syncSidebarCollapsed } from "@/lib/sidebar";
 
 /**
@@ -226,6 +227,11 @@ const PageTransition = styled.div`
 const Main = styled.main`
   flex: 1;
   min-width: 0;
+
+  /* The skip link's target: focus lands here for the screen reader and the next Tab, with no ring on the whole page. */
+  &:focus {
+    outline: none;
+  }
 `;
 
 const MobileBar = styled.div`
@@ -1024,6 +1030,7 @@ export function SidebarLayout({
   const pinned = peek === "pinned";
   return (
     <SidebarContext.Provider value={sidebar}>
+    <ShellSkipLinks>
     <Shell>
       <Aside
         ref={asideRef}
@@ -1064,7 +1071,7 @@ export function SidebarLayout({
         />
       )}
       {/* While the drawer (or a clicked-open sidebar) is open the page behind is out of reach, like a dialog. */}
-      <Main ref={mainRef} inert={mobileOpen || pinned}>
+      <Main ref={mainRef} id={MAIN_CONTENT_ID} tabIndex={-1} inert={mobileOpen || pinned}>
         <MobileBar>
           <IconButton
             ref={menuRef}
@@ -1084,6 +1091,7 @@ export function SidebarLayout({
         <PageTransition key={section}>{children}</PageTransition>
       </Main>
     </Shell>
+    </ShellSkipLinks>
     </SidebarContext.Provider>
   );
 }

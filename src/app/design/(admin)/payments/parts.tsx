@@ -239,8 +239,8 @@ export function useUndo(expired = false) {
       last.undo();
       toast({ title: last.restored });
     }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [toast]);
 
   return React.useCallback(

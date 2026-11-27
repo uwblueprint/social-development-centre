@@ -36,6 +36,8 @@ The viewport is portalled to `<body>` at `--z-toast`, the top of the z-index sca
 ## Accessibility
 Announced via a Radix live region; swipe down to dismiss, closable via the labeled × button. Hovering or focusing a toast pauses its clock and its time bar; with reduced motion the bar is hidden. A toast stays 5 seconds, or 8 with an action (time to reach Undo). `ToastAction` sits on the message's line, before close, and needs its own `altText`.
 
+**Shortcut:** while a toast with the action label "Undo" is open, Ctrl+Z (Cmd+Z on Mac) presses its Undo (the newest one first) and closes it. `useToast()` toasts get this from `actionLabel: "Undo"`; a bare `<Toast>` opts in with `onUndo` (the same function as its action). It stands back when focus is in a text field (the browser's own undo), with Shift or Alt held, while a dialog is open, or when the page already handled the key. Pages that keep their own undo history beyond the toast listen on `document` and call `preventDefault`, so one press undoes once.
+
 ## Don't
 1. Using a toast for anything requiring action before continuing — it can disappear unread.
 2. Writing a vague title like "Success" — say what succeeded.

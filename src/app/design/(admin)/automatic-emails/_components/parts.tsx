@@ -20,7 +20,7 @@ export const Page = styled.div`
 
 export const PageTitle = styled.h1`
   margin: 0 0 var(--space-1);
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
   font-weight: var(--weight-medium);
   line-height: var(--leading-heading);
   letter-spacing: var(--tracking-tight);
@@ -29,10 +29,9 @@ export const PageTitle = styled.h1`
 
 export const SectionTitle = styled.h2`
   margin: 0;
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: var(--weight-medium);
   line-height: var(--leading-heading);
-  letter-spacing: var(--tracking-tight);
 `;
 
 export const Muted = styled.p`

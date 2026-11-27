@@ -39,7 +39,7 @@ import { OutboxCalendar } from "./OutboxCalendar";
 import { ConflictDialog, SessionExpiredDialog, type Conflict } from "./OutboxDialogs";
 import { OutboxStatePanel } from "./OutboxStatePanel";
 import { RecipientsPanel } from "./RecipientsPanel";
-import { SkipLinks } from "@/components/patterns/SkipLinks";
+import { useExtraSkipLinks } from "@/components/patterns/SkipLinks";
 import { StaleStrip } from "./StatusStrip";
 
 /*
@@ -49,6 +49,9 @@ import { StaleStrip } from "./StatusStrip";
  */
 
 const Layout = styled.div`
+  /* The list panel's side inset: the same 32px as every ListPage, so the title and rows line up with other pages. */
+  --outbox-inset: var(--space-6);
+
   display: grid;
   grid-template-columns: minmax(0, var(--list-pane-width)) minmax(0, 1fr);
   align-items: start;
@@ -57,11 +60,15 @@ const Layout = styled.div`
   @media (max-width: 899px) {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* Phones: the 16px ListPage uses there. */
+  @media (max-width: 767px) {
+    --outbox-inset: var(--space-4);
+  }
 `;
 
 const Main = styled.div`
   min-width: 0;
-  padding: var(--space-4) var(--space-6) var(--space-8);
+  padding: var(--space-5) var(--space-6) var(--space-8);
 
   /* Side by side, the calendar fills the page height; stacked, it stays its natural height. */
   @media (min-width: 900px) {
@@ -636,17 +643,14 @@ function OutboxScreen() {
     [lab.offline, expired, lab.reconnecting, busy],
   );
 
+  // The shell supplies "Skip to main content"; the Outbox adds a jump past the review list to the calendar.
+  useExtraSkipLinks(open && openSend || lab.noPermission ? [] : [{ targetId: "outbox-calendar-title", label: "Skip to calendar" }]);
+
   if (lab.noPermission) return <OutboxAccessState />;
 
   return (
     <OutboxDataProvider value={data}>
       <OutboxLockProvider value={lock}>
-        <SkipLinks
-          links={[
-            { targetId: "outbox-title", label: "Skip to main content" },
-            ...(open && openSend ? [] : [{ targetId: "outbox-calendar-title", label: "Skip to calendar" }]),
-          ]}
-        />
         <OfflineBanner offline={lab.offline} reconnecting={lab.reconnecting} />
         {lab.staleData && !refreshed && (
           <StaleStrip

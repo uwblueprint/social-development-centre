@@ -1,4 +1,4 @@
-import { Muted, Page, PageTitle } from "../automatic-emails/_components/parts";
+import { Muted, Page, PageTitle } from "../(admin)/automatic-emails/_components/parts";
 
 /** Dummy members page: only shows the tag it was opened with, so "View members with this tag" has somewhere to go. */
 export default async function MembersDesignPage({ searchParams }: PageProps<"/design/members">) {

@@ -105,8 +105,9 @@ const JourneyTitle = styled.h2`
   gap: var(--space-2);
   align-items: center;
   margin: 0;
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: var(--weight-medium);
+  line-height: var(--leading-heading);
 `;
 
 const Stages = styled.div`
@@ -124,6 +125,7 @@ const Stage = styled.div`
 const StageTitle = styled.h3`
   margin: 0;
   font-size: var(--text-sm);
+  line-height: var(--leading-ui);
   font-weight: var(--weight-regular);
   color: var(--color-text-muted);
 `;

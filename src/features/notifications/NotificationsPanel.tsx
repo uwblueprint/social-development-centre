@@ -110,6 +110,9 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
   const [floating, setFloating] = React.useState<{ height: number } | null>(null);
   // Where the sidebar ends: the blurred backdrop covers the page from here, so the sidebar stays sharp.
   const [sidebarRight, setSidebarRight] = React.useState(0);
+  // The backdrop stays mounted once the panel has opened, so closing can fade it out with the panel instead of
+  // snapping it away mid-slide (PM, 24 Nov). Never mounted before the first open, so nothing flashes on load.
+  const [backdropMounted, setBackdropMounted] = React.useState(false);
   const [width, setWidth] = React.useState(0);
   const anchorRef = React.useRef<HTMLElement | null>(null);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
@@ -333,6 +336,7 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
           // Close any tooltip left open behind the panel (a sidebar description, a Settings hint): every
           // Radix tooltip closes itself on this event, the same one it sends when another tooltip opens.
           document.dispatchEvent(new CustomEvent("tooltip.open"));
+          setBackdropMounted(true);
           void openPanel();
         } else {
           setLeaving(new Set());
@@ -342,11 +346,12 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
       }}
     >
       <PopoverAnchor virtualRef={anchorRef as React.RefObject<HTMLElement>} />
-      {open &&
+      {backdropMounted &&
         createPortal(
           // Pointer only: the close button and Escape are the keyboard ways out.
           <Backdrop
             aria-hidden="true"
+            data-state={open ? "open" : "closed"}
             style={{ left: phone ? 0 : sidebarRight }}
             data-floating={!phone && floating ? "" : undefined}
             onClick={() => setOpen(false)}
@@ -400,7 +405,7 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
 
         <Scroll ref={scrollRef} aria-busy={list.status === "loading" || (list.status === "ready" && list.loadingMore)}>
           {list.status === "loading" ? (
-            <Status role="status">Loading notifications…</Status>
+            <LoadingRows label="Loading notifications" rows={6} />
           ) : list.status === "error" ? (
             <Status role="alert">
               Notifications couldn’t load. Check your connection, then try again.
@@ -431,7 +436,7 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
                 ))}
               </List>
               <div ref={endRef} />
-              {list.loadingMore && <Status role="status">Loading more…</Status>}
+              {list.loadingMore && <LoadingRows label="Loading more notifications" rows={2} />}
               {list.moreFailed && (
                 <Status role="alert">
                   Older notifications couldn’t load.
@@ -601,17 +606,20 @@ const slideBehindNav = keyframes`
 
 const backdropIn = keyframes`
   from {
-    backdrop-filter: blur(0);
+    opacity: 0;
   }
-  to {
-    backdrop-filter: blur(var(--overlay-blur));
+`;
+
+const backdropOut = keyframes`
+  from {
+    opacity: 1;
   }
 `;
 
 /**
- * Blurs the page beside the sidebar while the panel is open (no dimming, like the sidebar's own overlay).
- * A click on it closes the panel and nothing underneath gets pressed. Beside the floating sidebar the page is
- * already blurred, so this only catches the click.
+ * Dims and blurs the page beside the sidebar while the panel is open, the same scrim as the search palette
+ * and dialogs (PM, 24 Nov). A click on it closes the panel and nothing underneath gets pressed. Beside the
+ * floating sidebar the page is already blurred, so this only dims it and catches the click.
  */
 const Backdrop = styled.div`
   position: fixed;
@@ -619,12 +627,21 @@ const Backdrop = styled.div`
   right: 0;
   bottom: 0;
   z-index: calc(var(--z-popover) - 1);
+  background: var(--color-overlay);
   backdrop-filter: blur(var(--overlay-blur));
-  animation: ${backdropIn} var(--duration) var(--ease-out);
+  /* In and out on the panel's own timing, so the dim and the slide move as one. */
+  animation: ${backdropIn} var(--duration-slow) var(--ease-out);
+
+  /* Closed: fades out with the panel sliding back, then stays invisible and lets clicks through. */
+  &[data-state="closed"] {
+    /* Invisible by its own style, not by an animation's end state, so it can never be left showing. */
+    opacity: 0;
+    pointer-events: none;
+    animation: ${backdropOut} var(--duration) var(--ease-in);
+  }
 
   &[data-floating] {
     backdrop-filter: none;
-    animation: none;
   }
 `;
 
@@ -713,6 +730,95 @@ const Scroll = styled.div`
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
+`;
+
+/*
+ * Loading: placeholder rows in the shape of a notification (the 28px icon circle, a title and a description
+ * line, the time on the right), breathing slowly so the panel reads as busy rather than empty (PM, 24 Nov:
+ * a skeleton, not "Loading…" text). The words are for screen readers only.
+ */
+function LoadingRows({ label, rows }: { label: string; rows: number }) {
+  return (
+    <div role="status" aria-label={label}>
+      <ScreenReaderOnly>{label}</ScreenReaderOnly>
+      {Array.from({ length: rows }, (_, i) => (
+        <SkeletonRow key={i} aria-hidden="true">
+          <SkeletonCircle />
+          <SkeletonLines>
+            <SkeletonLine style={{ width: `${[78, 64, 86, 70, 58, 82][i % 6]}%` }} />
+            <SkeletonLine data-short="" style={{ width: `${[52, 44, 60, 48, 40, 56][i % 6]}%` }} />
+          </SkeletonLines>
+          <SkeletonTime />
+        </SkeletonRow>
+      ))}
+    </div>
+  );
+}
+
+const breathe = keyframes`
+  50% {
+    opacity: 0.45;
+  }
+`;
+
+const ScreenReaderOnly = styled.span`
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+`;
+
+/* Same columns and inset as a real row: icon, text, time. */
+const SkeletonRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--inset);
+  border-bottom: 1px solid var(--color-border);
+  /* About 1.4s a breath. ease-in-out, not a motion token: the tokens ease one way, and a loop needs both ends soft. */
+  & > * {
+    animation: ${breathe} calc(var(--duration-slow) * 6) ease-in-out infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    & > * {
+      animation: none;
+    }
+  }
+`;
+
+const SkeletonCircle = styled.span`
+  flex: none;
+  width: var(--glyph);
+  height: var(--glyph);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+`;
+
+const SkeletonLines = styled.span`
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+`;
+
+const SkeletonLine = styled.span`
+  display: block;
+  height: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  &[data-short] {
+    height: var(--space-2);
+  }
+`;
+
+const SkeletonTime = styled.span`
+  flex: none;
+  width: var(--space-8);
+  height: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
 `;
 
 const Status = styled.div`
