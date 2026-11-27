@@ -56,7 +56,7 @@ const TitleGroup = styled.div`
   min-width: 0;
 `;
 
-/* The page's h1, styled like ListPageHeader's. */
+/* The page's h1, styled like ListPageHeader's, with the sidebar's open button before it as ListPageHeader does. */
 const Title = styled.h1`
   margin: 0;
   font-size: var(--text-lg);
