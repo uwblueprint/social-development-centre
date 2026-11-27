@@ -831,28 +831,24 @@ const Count = styled.span`
 `;
 
 /*
- * The panel slides out from behind the sidebar and back behind it when it closes. It moves left while a clip
- * keeps it from showing past the sidebar's edge, so it looks like it's tucking under the sidebar.
+ * A plain slide, like the kit's Sheet but from the left: the panel is a surface over the page, so it moves in as
+ * one piece. No clip against the sidebar's edge: tucking under the sidebar made it read as a layer beneath it (PM, 27 Nov).
  */
 const slideFromNav = keyframes`
   from {
     transform: translateX(-100%);
-    clip-path: inset(0 0 0 100%);
   }
   to {
     transform: translateX(0);
-    clip-path: inset(0 0 0 0);
   }
 `;
 
 const slideBehindNav = keyframes`
   from {
     transform: translateX(0);
-    clip-path: inset(0 0 0 0);
   }
   to {
     transform: translateX(-100%);
-    clip-path: inset(0 0 0 100%);
   }
 `;
 
@@ -923,7 +919,7 @@ const Panel = styled(PopoverContent)`
     overflow: hidden;
   }
 
-  /* Out from behind the sidebar, and back behind it on close (leaving is quicker). */
+  /* Slides in, and back out on close (leaving is quicker). */
   &&[data-state="open"] {
     animation: ${slideFromNav} var(--duration-slow) var(--ease-out);
   }
