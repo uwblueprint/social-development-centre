@@ -831,24 +831,28 @@ const Count = styled.span`
 `;
 
 /*
- * A plain slide, like the kit's Sheet but from the left: the panel is a surface over the page, so it moves in as
- * one piece. No clip against the sidebar's edge: tucking under the sidebar made it read as a layer beneath it (PM, 27 Nov).
+ * A short, gentle slide in from the left with a fade, like the toasts' 16px slide (docs/design/motion.md), and the
+ * same back out. No full-width travel and no clip against the sidebar's edge (PM, 27 Nov).
  */
 const slideFromNav = keyframes`
   from {
-    transform: translateX(-100%);
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--space-4)));
   }
   to {
+    opacity: 1;
     transform: translateX(0);
   }
 `;
 
 const slideBehindNav = keyframes`
   from {
+    opacity: 1;
     transform: translateX(0);
   }
   to {
-    transform: translateX(-100%);
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--space-4)));
   }
 `;
 
@@ -878,14 +882,14 @@ const Backdrop = styled.div`
   background: var(--color-overlay);
   backdrop-filter: blur(var(--overlay-blur));
   /* In and out on the panel's own timing, so the dim and the slide move as one. */
-  animation: ${backdropIn} var(--duration-slow) var(--ease-out);
+  animation: ${backdropIn} var(--duration) var(--ease-out);
 
   /* Closed: fades out with the panel sliding back, then stays invisible and lets clicks through. */
   &[data-state="closed"] {
     /* Invisible by its own style, not by an animation's end state, so it can never be left showing. */
     opacity: 0;
     pointer-events: none;
-    animation: ${backdropOut} var(--duration) var(--ease-in);
+    animation: ${backdropOut} var(--duration-fast) var(--ease-in);
   }
 
   &[data-floating] {
@@ -921,10 +925,10 @@ const Panel = styled(PopoverContent)`
 
   /* Slides in, and back out on close (leaving is quicker). */
   &&[data-state="open"] {
-    animation: ${slideFromNav} var(--duration-slow) var(--ease-out);
+    animation: ${slideFromNav} var(--duration) var(--ease-out);
   }
   &&[data-state="closed"] {
-    animation: ${slideBehindNav} var(--duration) var(--ease-in) forwards;
+    animation: ${slideBehindNav} var(--duration-fast) var(--ease-in) forwards;
   }
 
   &[data-phone] {
