@@ -1,13 +1,17 @@
 import type { Metadata } from "next";
-import { requireAdmin } from "@/features/auth/session";
-import { PaymentsPage } from "@/features/payments/PaymentsPage";
-import { listMemberPayments, listUnmatchedPayments } from "@/features/payments/queries";
+import { demoPayments } from "./data";
+import { GridOverlay } from "./GridOverlay";
+import { PaymentsPage } from "./PaymentsPage";
 
 export const metadata: Metadata = { title: "Payments" };
 
-/** Membership payments from PayPal (docs/backend/payments.md). */
-export default async function PaymentsRoute() {
-  await requireAdmin();
-  const [members, unmatched] = await Promise.all([listMemberPayments(), listUnmatchedPayments()]);
-  return <PaymentsPage members={members} unmatched={unmatched} />;
+/** Every other state is in the State lab (bottom left), stored as ?lab=... Add ?grid to draw alignment lines. */
+export default async function PaymentsDesign({ searchParams }: PageProps<"/admin/payments">) {
+  const { grid } = await searchParams;
+  return (
+    <>
+      <PaymentsPage data={demoPayments} />
+      {grid !== undefined && <GridOverlay />}
+    </>
+  );
 }

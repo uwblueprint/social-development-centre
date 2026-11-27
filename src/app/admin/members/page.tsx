@@ -1,14 +1,7 @@
-import type { Metadata } from "next";
-import { requireAdmin } from "@/features/auth/session";
-import { localDay } from "@/features/members/directory/dates";
-import { MemberDirectory } from "@/features/members/directory/MemberDirectory";
-import { listMembers, listTags } from "@/features/members/queries";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "People" };
-
-export default async function MembersRoute() {
-  await requireAdmin();
-  const [members, tags] = await Promise.all([listMembers(), listTags()]);
-  // "Today" in Waterloo Region, from the server, so the server and browser agree on dates near midnight.
-  return <MemberDirectory members={members} tags={tags} today={localDay(new Date())} />;
+/** People moved to /admin/people; old links and bookmarks still land there. */
+export default async function MembersRedirect({ searchParams }: PageProps<"/admin/members">) {
+  const params = new URLSearchParams(await searchParams as Record<string, string>).toString();
+  redirect(`/admin/people${params ? `?${params}` : ""}`);
 }

@@ -168,7 +168,7 @@ export async function cancelMemberSubscription(personId: string): Promise<Action
   if (ended.error) return failed("cancelMemberSubscription end", ended.error);
 
   revalidatePath("/admin/payments");
-  revalidatePath("/admin/members");
+  revalidatePath("/admin/people");
   return { status: "success" };
 }
 

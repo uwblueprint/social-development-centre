@@ -1,12 +1,9 @@
-import type { Metadata } from "next";
-import { requireAdmin } from "@/features/auth/session";
-import { AutomaticEmailsList } from "@/features/automatic-emails/components/AutomaticEmails";
-import { listAutomaticEmails, listTagOptions } from "@/features/automatic-emails/queries";
+import { AutomaticEmails } from "./_components/AutomaticEmails";
 
-export const metadata: Metadata = { title: "Automatic emails" };
+export const metadata = { title: "Automatic emails" };
 
-export default async function AutomaticEmailsRoute() {
-  await requireAdmin();
-  const [emails, tags] = await Promise.all([listAutomaticEmails(), listTagOptions()]);
-  return <AutomaticEmailsList emails={emails} tags={tags} />;
+/** Justin's automatic emails prototype on the kit. `?empty` and `?failSaves` switch on its test scenarios. */
+export default async function AutomaticEmailsDesignPage({ searchParams }: PageProps<"/admin/automatic-emails">) {
+  const params = await searchParams;
+  return <AutomaticEmails empty={"empty" in params} failSaves={"failSaves" in params} />;
 }

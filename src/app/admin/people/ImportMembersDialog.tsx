@@ -17,7 +17,7 @@ import { Table, type TableColumn } from "@/components/ui/Table";
 import { Tag, TagList } from "@/components/ui/Tag";
 import { TODAY, plural } from "./data";
 import { TemplatePreview } from "./TemplatePreview";
-import { useStateLab } from "../../_state-lab/useStateLab";
+import { useStateLab } from "@/app/design/_state-lab/useStateLab";
 import { BusyButton, DIALOG_NOT_APPLICABLE, Lock, NO_CONFLICT, NO_ITEMS, SubmitNote, useSubmit } from "./DialogStates";
 import {
   MAX_IMPORT_ROWS,

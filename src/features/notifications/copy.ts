@@ -21,7 +21,7 @@ export interface NotificationCopy {
  * Outbox, Payments and People land. */
 const OUTBOX = "/admin/outbox";
 const PAYMENTS = "/admin/payments";
-const PEOPLE = "/admin/members";
+const PEOPLE = "/admin/people";
 /** A person in the member directory. */
 export const personHref = (p: PersonRef) => `${PEOPLE}?person=${p.id}`;
 const person = personHref;

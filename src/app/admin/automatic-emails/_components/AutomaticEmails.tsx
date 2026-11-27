@@ -15,7 +15,7 @@ import { ErrorIcon } from "@/components/ui/Field";
 import { AppToastProvider, useToast } from "@/components/ui/Toast";
 import { Tag as TagIcon } from "lucide-react";
 import { styled } from "next-yak";
-import { useLabLoad, useStateLab } from "../../../_state-lab/useStateLab";
+import { useLabLoad, useStateLab } from "@/app/design/_state-lab/useStateLab";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Accordion";
 import { type AutomaticEmail, SEED, TAGS, audienceSentence, tagColor, displayName, effectiveAudience, isDiscardable, upcomingRecipients, missingAttachment, newEmail, timingPhrase } from "../_data";
 import { EmailEditor, PickRow } from "./EmailEditor";

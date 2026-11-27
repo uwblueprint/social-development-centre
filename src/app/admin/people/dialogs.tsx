@@ -20,11 +20,9 @@ import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/RadioGroup";
 import { Select } from "@/components/ui/Select";
-import type { TagColor } from "@/components/ui/Tag";
 import { Textarea } from "@/components/ui/Textarea";
-import { TagPicker } from "./TagPicker";
 import { TODAY, fullName, methodLabel, type Member, type PaymentMethod } from "./data";
-import { useStateLab } from "../../_state-lab/useStateLab";
+import { useStateLab } from "@/app/design/_state-lab/useStateLab";
 import {
   BusyButton,
   DIALOG_NOT_APPLICABLE,

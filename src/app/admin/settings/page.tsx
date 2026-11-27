@@ -1,13 +1,10 @@
 import type { Metadata } from "next";
-import { AccountSettings } from "@/features/account/AccountSettings";
-import { getAccount } from "@/features/account/queries";
-import { getEmailFooter } from "@/features/email-footer/queries";
+import { SettingsPage } from "./SettingsPage";
 
 export const metadata: Metadata = { title: "Settings" };
 
-// Your name, the email footer and deleting your account. Reply-to and alerts join this page when their
-// backend lands (see docs/backend/settings.md).
-export default async function SettingsRoute() {
-  const [account, footer] = await Promise.all([getAccount(), getEmailFooter()]);
-  return <AccountSettings account={account} footer={footer} />;
+/** Preview the only-admin state with ?state=only-admin. */
+export default async function SettingsDesign({ searchParams }: PageProps<"/admin/settings">) {
+  const { state } = await searchParams;
+  return <SettingsPage onlyAdmin={state === "only-admin"} />;
 }

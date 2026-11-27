@@ -20,7 +20,7 @@ import {
   useLabDeferred,
   useLabLoad,
   useStateLab,
-} from "../../_state-lab/useStateLab";
+} from "@/app/design/_state-lab/useStateLab";
 import type { Payment, PaymentsData } from "./data";
 
 // ---------- the lab ----------

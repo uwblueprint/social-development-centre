@@ -6,8 +6,8 @@ import { CircleAlert, LoaderCircle, TriangleAlert, type LucideIcon } from "lucid
 import { Button, CancelButton } from "@/components/ui/Button";
 import { DialogActions, DialogClose } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
-import { SAVING_FOR, type StateLab } from "../../_state-lab/useStateLab";
-import type { GeneralFlag } from "../../_state-lab/context";
+import { SAVING_FOR, type StateLab } from "@/app/design/_state-lab/useStateLab";
+import type { GeneralFlag } from "@/app/design/_state-lab/context";
 
 /** General states that can't happen inside a dialog: the panel marks them "Doesn't apply". */
 export const DIALOG_NOT_APPLICABLE = [

@@ -50,7 +50,7 @@ import { ImportMembersDialog, type NewMember, type TagUpdate } from "./ImportMem
 import { BulkTagsPopover } from "./BulkTagsPopover";
 import { TagManager, type TagRow } from "./TagManager";
 import { TAG_COLORS, Tag } from "@/components/ui/Tag";
-import { SEARCH_FOR, SLOW_SEARCH_FOR, useLabDeferred, useLabLoad, useStateLab } from "../../_state-lab/useStateLab";
+import { SEARCH_FOR, SLOW_SEARCH_FOR, useLabDeferred, useLabLoad, useStateLab } from "@/app/design/_state-lab/useStateLab";
 import { VisuallyHidden } from "./SheetStates";
 import { AccessState, FilterOptionsLoader, ListFailed, ListLoading, StatusBanner, TagsFailed } from "./ListStates";
 import {
@@ -2335,7 +2335,7 @@ function Directory() {
                     <Icon icon={FileUp} size={16} />
                     Import from a spreadsheet
                   </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => router.push("/design/signup-links?create=1")}>
+                  <DropdownMenuItem onSelect={() => router.push("/admin/signup-links?create=1")}>
                     <Icon icon={Link2} size={16} />
                     Create sign-up link
                   </DropdownMenuItem>

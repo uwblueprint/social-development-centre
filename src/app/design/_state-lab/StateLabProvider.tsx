@@ -212,3 +212,10 @@ export function StateLabProvider({ children }: { children: React.ReactNode }) {
     </React.Suspense>
   );
 }
+
+const OFF = { active: new Set<string>(), register: () => () => {} };
+
+/** Production: every flag stays off and no panel shows, whatever `?lab=` says. */
+export function StateLabOff({ children }: { children: React.ReactNode }) {
+  return <Context.Provider value={OFF}>{children}</Context.Provider>;
+}

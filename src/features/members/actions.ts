@@ -41,7 +41,7 @@ export async function addMember(_prev: ActionState<NewMember>, formData: FormDat
   if (result === "already_member") {
     return { status: "error", fieldErrors: { email: "This person is already a member." }, data: values };
   }
-  revalidatePath("/admin/members");
+  revalidatePath("/admin/people");
   return { status: "success", message: `Added ${values.fullName || email}.`, data: { ...values, email } };
 }
 
@@ -54,7 +54,7 @@ export async function removeMember(personId: string): Promise<ActionState> {
     console.error("remove_member failed:", error.message);
     return { status: "error", message: "We couldn’t remove this member. Try again." };
   }
-  revalidatePath("/admin/members");
+  revalidatePath("/admin/people");
   return { status: "success" };
 }
 
@@ -97,8 +97,8 @@ function failed<Data = undefined>(what: string, error: { message: string }): Act
 }
 
 function refresh(personId?: string) {
-  revalidatePath("/admin/members");
-  if (personId) revalidatePath(`/admin/members/${personId}`);
+  revalidatePath("/admin/people");
+  if (personId) revalidatePath(`/admin/people/${personId}`);
 }
 
 // ---------- adding many ----------

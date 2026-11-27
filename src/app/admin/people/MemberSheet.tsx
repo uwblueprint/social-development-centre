@@ -73,7 +73,7 @@ import {
   useLabLoad,
   useStateLab,
   type StateLab,
-} from "../../_state-lab/useStateLab";
+} from "@/app/design/_state-lab/useStateLab";
 import { ConnectionBanner, InlineAlert, SectionFailed, SectionSkeleton, Skeleton, VisuallyHidden } from "./SheetStates";
 
 /* Slow loading: how long each fetch in the panel takes (ms). A member's sections, an email's body, and the next older year of history. */

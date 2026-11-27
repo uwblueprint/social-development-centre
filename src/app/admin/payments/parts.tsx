@@ -311,7 +311,7 @@ const PersonLinkText = styled(Link)`
 function PersonLink({ personId, children }: { personId: string; children: React.ReactNode }) {
   return (
     <PersonLinkText
-      href={`/admin/members?person=${encodeURIComponent(personId)}`}
+      href={`/admin/people?person=${encodeURIComponent(personId)}`}
       onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => event.stopPropagation()}
     >

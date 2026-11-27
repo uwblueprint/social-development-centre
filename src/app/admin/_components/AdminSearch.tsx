@@ -52,7 +52,7 @@ export function AdminSearch({
   onOpenChange: (open: boolean) => void;
   onPersonMissing?: () => void;
 }) {
-  const pages = React.useMemo(() => adminSearchPages(from), [from]);
+  const pages = React.useMemo(() => adminSearchPages(), []);
   return (
     <SearchPalette
       from={from}

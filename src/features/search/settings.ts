@@ -1,4 +1,4 @@
-import { ALERTS } from "@/app/design/(admin)/settings/data";
+import { ALERTS } from "@/app/admin/settings/data";
 import { settingTargetId } from "./targets";
 
 /** One row on a Settings page. `section` shows beside it in the palette. */
@@ -8,11 +8,6 @@ export interface SettingEntry {
   section: string;
   keywords?: readonly string[];
 }
-
-const NAME: SettingEntry[] = [
-  { key: "first-name", label: "First name", section: "Your name", keywords: ["name"] },
-  { key: "last-name", label: "Last name", section: "Your name", keywords: ["name", "surname"] },
-];
 
 const DELETE: SettingEntry = {
   key: "delete-account",
@@ -30,14 +25,8 @@ const FOOTER: SettingEntry = {
 
 const THEME: SettingEntry = { key: "theme", label: "Theme", section: "Appearance", keywords: ["dark mode", "light mode"] };
 
-/**
- * The rows each Settings page has. The built page has your name, the email footer, the theme and Delete account
- * (reply-to and alerts wait on their backend, docs/backend/settings.md); the design page has them all.
- * Each row's id comes from `settingTargetId(key)`.
- */
-const SETTINGS: Record<"admin" | "design", SettingEntry[]> = {
-  admin: [...NAME, FOOTER, THEME, DELETE],
-  design: [
+/** The rows on the Settings page. Each row's id comes from `settingTargetId(key)`. */
+const DESIGN_SETTINGS: SettingEntry[] = [
     {
       key: "reply-to",
       label: "Reply-to address",
@@ -56,10 +45,11 @@ const SETTINGS: Record<"admin" | "design", SettingEntry[]> = {
     { ...THEME, section: "Account" },
     { key: "support", label: "Support", section: "Account", keywords: ["help", "support", "bug", "problem", "broken"] },
     DELETE,
-  ],
-};
+];
 
-const SETTINGS_PATH = { admin: "/admin/settings", design: "/design/settings" } as const;
+const SETTINGS: Record<"admin" | "design", SettingEntry[]> = { admin: DESIGN_SETTINGS, design: DESIGN_SETTINGS };
+
+const SETTINGS_PATH = { admin: "/admin/settings", design: "/admin/settings" } as const;
 
 export function settingsFor(from: "admin" | "design") {
   return SETTINGS[from].map((s) => ({ ...s, href: `${SETTINGS_PATH[from]}#${settingTargetId(s.key)}` }));

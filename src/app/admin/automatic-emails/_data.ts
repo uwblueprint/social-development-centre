@@ -5,7 +5,7 @@
 
 import type { JSONContent } from "@tiptap/react";
 import { TAG_COLORS as TAG_PALETTE, type TagColor } from "@/components/ui/Tag";
-import { VARIABLES, isAvailable, variableById, type EmailMoment } from "../../email-editor/variables";
+import { VARIABLES, isAvailable, variableById, type EmailMoment } from "@/app/design/email-editor/variables";
 
 export type Trigger = "join_any" | "join_noref" | "join_ref" | "refers" | "ref_joins" | "tag";
 export type Delay = "same" | "days";

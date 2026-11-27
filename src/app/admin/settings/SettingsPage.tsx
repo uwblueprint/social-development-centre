@@ -415,7 +415,7 @@ function SettingsScreen({ onlyAdmin }: { onlyAdmin: boolean }) {
                         </AlertDialogCancel>
                         {confirmed ? (
                           <AlertDialogAction asChild>
-                            <Button type="button" $variant="danger" onClick={() => router.push("/design/goodbye")}>
+                            <Button type="button" $variant="danger" onClick={() => router.push("/goodbye")}>
                               Delete account
                             </Button>
                           </AlertDialogAction>

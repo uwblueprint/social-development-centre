@@ -6,7 +6,7 @@
 export const personTargetId = (personId: string) => `person-${personId}`;
 export const settingTargetId = (key: string) => `setting-${key}`;
 
-export const personHref = (personId: string) => `/admin/members#${personTargetId(personId)}`;
+export const personHref = (personId: string) => `/admin/people#${personTargetId(personId)}`;
 export const emailHref = (emailId: string) => `/admin/automatic-emails/${emailId}`;
 
 /** How long the row stays tinted before fading back. */

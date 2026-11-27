@@ -5,7 +5,7 @@
  */
 
 import type { MonthRange } from "@/components/ui/MonthRangePicker";
-import { demoSignupLinks } from "../signup-links/data";
+import { demoSignupLinks } from "./demoSignupLinks";
 
 export type Status = "active" | "payment_problem" | "suspended" | "pending" | "cancelled";
 /** The page's one date range, in whole months (null = all time). It drives the number, the chart and the transactions. */
