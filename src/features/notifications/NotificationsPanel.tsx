@@ -511,6 +511,7 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
         data-phone={phone || undefined}
         data-floating={!phone && floating ? "" : undefined}
         style={!phone && floating ? ({ "--panel-height": `${floating.height}px` } as React.CSSProperties) : undefined}
+        ref={clipAtSidebarEdge}
         aria-labelledby="notifications-title"
         onKeyDown={moveBetweenRows}
         onInteractOutside={(e) => {
@@ -832,19 +833,18 @@ const Count = styled.span`
 
 /*
  * A short, gentle slide out from behind the sidebar (PM, 27 Nov): 16px with a fade, like the toasts' slide
- * (docs/design/motion.md). The clip moves with it, so nothing ever shows over the sidebar: the panel's left
- * edge stays on the sidebar's edge and the panel comes out from under it. Back the same way on close.
+ * (docs/design/motion.md), and back the same way on close. Only transform and opacity move, so the browser runs it
+ * off the main thread and it stays smooth; animating a clip repainted the whole panel every frame and stuttered.
+ * "Behind the sidebar" is a still clip on the panel's positioning wrapper instead (clipAtSidebarEdge).
  */
 const slideFromNav = keyframes`
   from {
     opacity: 0;
     transform: translateX(calc(-1 * var(--space-4)));
-    clip-path: inset(0 0 0 var(--space-4));
   }
   to {
     opacity: 1;
     transform: translateX(0);
-    clip-path: inset(0 0 0 0);
   }
 `;
 
@@ -852,14 +852,22 @@ const slideBehindNav = keyframes`
   from {
     opacity: 1;
     transform: translateX(0);
-    clip-path: inset(0 0 0 0);
   }
   to {
     opacity: 0;
     transform: translateX(calc(-1 * var(--space-4)));
-    clip-path: inset(0 0 0 var(--space-4));
   }
 `;
+
+/**
+ * Clips the panel's positioning wrapper (Radix's, which sits still at the sidebar's edge while the panel slides) on
+ * its left side only, so the part of the panel still behind the sidebar never shows over it. The other sides are
+ * left open for the shadow. The clip doesn't move, so it costs nothing per frame.
+ */
+function clipAtSidebarEdge(panel: HTMLElement | null) {
+  const wrapper = panel?.parentElement;
+  if (wrapper) wrapper.style.clipPath = "inset(-100vh -100vw -100vh 0)";
+}
 
 const backdropIn = keyframes`
   from {
