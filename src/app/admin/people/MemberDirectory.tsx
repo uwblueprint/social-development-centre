@@ -1694,6 +1694,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
       joinedAt: real ? today : d.joinedAt,
       subscribed: true,
       tags: d.tags,
+      /* Real data stores no tier yet (launch-gaps/people.md), and the dialog is given none then. */
+      tier: real ? undefined : d.tier,
       payments: [],
       activity: [{ id: newId("a"), kind: "joined", title: joinedTitle(d.howJoined), at: real ? today : d.joinedAt }],
       howJoined: d.howJoined,
@@ -3026,6 +3028,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
           onOpenChange={close}
           existingEmails={new Set(members.map((m) => m.email.trim().toLowerCase()).filter(Boolean))}
           knownTags={allTags}
+          tiers={real ? undefined : demoTiers}
           onImport={importPeople}
         />
       )}

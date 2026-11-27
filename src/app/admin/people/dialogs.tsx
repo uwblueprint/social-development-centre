@@ -97,6 +97,20 @@ const methodOptions = (Object.keys(methodLabel) as PaymentMethod[]).map((k) => (
 /** The Tier select's choices: "No tier" first (prospects, people added by hand), then the tiers in their order. */
 const NONE = "none";
 const tierOptions = (tiers: TierRef[]) => [{ value: NONE, label: NO_TIER }, ...tiers.map((t) => ({ value: t.id, label: t.name }))];
+/** A tier with what it costs a year, so the amount can start from it. */
+type PricedTier = TierRef & { price?: number };
+const priceOf = (tiers: PricedTier[], id: string) => tiers.find((t) => t.id === id)?.price;
+
+/**
+ * The amount after the tier changes: the new tier's yearly price when nothing is typed yet or the amount still equals the
+ * old tier's price; otherwise what the admin typed. Clearing the tier (no price) leaves it alone.
+ */
+function amountForTier(current: string, prevPrice: number | undefined, nextPrice: number | undefined) {
+  if (nextPrice === undefined) return current;
+  if (!current.trim() || (prevPrice !== undefined && parseAmount(current) === prevPrice)) return String(nextPrice);
+  return current;
+}
+
 const tierOf = (tiers: TierRef[], id: string): TierRef | undefined => {
   const t = tiers.find((x) => x.id === id);
   return t ? { id: t.id, name: t.name } : undefined;
@@ -179,12 +193,18 @@ export function PaymentDialog({
   member: Member;
   initial?: PaymentDraft;
   /** The tiers to pick from. Left out where storing a payment's tier has no backend: the field is hidden. */
-  tiers?: TierRef[];
+  tiers?: PricedTier[];
   onSave: (draft: PaymentDraft) => void;
   onDelete?: () => void;
 }) {
   const editing = Boolean(initial);
-  const [amount, setAmount] = React.useState(initial ? String(initial.amount) : member.payments[0] ? String(member.payments[0].amount) : "");
+  const [amount, setAmount] = React.useState(
+    initial
+      ? String(initial.amount)
+      : member.payments[0]
+        ? String(member.payments[0].amount)
+        : amountForTier("", undefined, tiers && member.tier ? priceOf(tiers, member.tier.id) : undefined),
+  );
   const [date, setDate] = React.useState(initial?.date ?? TODAY);
   const [method, setMethod] = React.useState<PaymentMethod>(initial?.method ?? "etransfer");
   const [note, setNote] = React.useState(initial?.note ?? "");
@@ -236,7 +256,17 @@ export function PaymentDialog({
           </Row>
           {tiers && (
             <Field label="Tier">
-              {(props) => <Select {...props} options={tierOptions(tiers)} value={tierId} onValueChange={setTierId} />}
+              {(props) => (
+                <Select
+                  {...props}
+                  options={tierOptions(tiers)}
+                  value={tierId}
+                  onValueChange={(id) => {
+                    setAmount((a) => amountForTier(a, priceOf(tiers, tierId), priceOf(tiers, id)));
+                    setTierId(id);
+                  }}
+                />
+              )}
             </Field>
           )}
           <Stack>
@@ -372,7 +402,7 @@ export function AddMemberDialog({
   allTags: string[];
   tagColors: Record<string, TagColor>;
   /** The tiers to pick from. Left out where storing a tier has no backend: the field is hidden. */
-  tiers?: TierRef[];
+  tiers?: PricedTier[];
   /** Show the first payment (amount and how it was paid). Off where recording a payment has no backend. */
   payments?: boolean;
   onSave: (draft: NewMemberDraft) => void;
@@ -458,7 +488,17 @@ export function AddMemberDialog({
             </Field>
             {tiers && (
               <Field label="Tier">
-                {(props) => <Select {...props} options={tierOptions(tiers)} value={tierId} onValueChange={setTierId} />}
+                {(props) => (
+                  <Select
+                    {...props}
+                    options={tierOptions(tiers)}
+                    value={tierId}
+                    onValueChange={(id) => {
+                      setD((cur) => ({ ...cur, amount: amountForTier(cur.amount, priceOf(tiers, tierId), priceOf(tiers, id)) }));
+                      setTierId(id);
+                    }}
+                  />
+                )}
               </Field>
             )}
             {payments && (

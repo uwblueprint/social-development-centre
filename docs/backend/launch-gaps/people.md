@@ -135,6 +135,10 @@ Hidden when `DEMO_DATA` is off. The UI is ready in the files named.
   - Then `addPerson` calls `add_member`, `set_member_tier` when a tier is chosen, `record_manual_payment` when an
     amount is entered, and the tags, in that order. Better: one `add_member` that takes `p_tier_id` and
     `p_first_payment_cents` / `p_method`, so a half-added person can't happen.
+  - Import: the spreadsheet's optional Tier column (matched to existing tiers like tags; an unknown name flags the row,
+    blank = no tier; no tiers are created) is hidden with real data (`tiers={real ? undefined : demoTiers}` on
+    `ImportMembersDialog`, which also drops Tier from the template). Once `set_member_tier` exists, `add_members`
+    should take a tier id per row (or the import calls it per row), and `page.tsx` passes the loaded tiers.
 - **Community survey answers** (panel tab only). `intake_submissions` has no `person_id` and no admin read policy.
   Needs `intake_submissions.person_id` (matched by email on submit or join) and an admin `select` policy, returning
   `answers` per person. UI: `IntakeAnswers`. PM decision (27 Nov): the list has no survey-based columns or filters,

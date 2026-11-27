@@ -22,7 +22,7 @@ import { useStateLab } from "@/app/design/_state-lab/useStateLab";
 import { BusyButton, DIALOG_NOT_APPLICABLE, Lock, NO_CONFLICT, NO_ITEMS, SubmitNote, useSubmit } from "./DialogStates";
 import {
   MAX_IMPORT_ROWS,
-  TEMPLATE_CSV,
+  templateCsv,
   checkRows,
   detectFields,
   downloadCsv,
@@ -30,6 +30,7 @@ import {
   toCsv,
   type CheckedRow,
   type ImportField,
+  type ImportTier,
   type RowIssue,
 } from "./csv";
 
@@ -39,6 +40,8 @@ export interface NewMember {
   lastName: string;
   email: string;
   tags: string[];
+  /** The tier named in the file, if any. */
+  tier?: ImportTier;
   joinedAt: string;
   howJoined: string;
 }
@@ -56,6 +59,8 @@ export interface ImportMembersDialogProps {
   existingEmails: Set<string>;
   /** Tag names that exist, so "volunteer" in the file takes the spelling "Volunteer". */
   knownTags: string[];
+  /** The tiers the file can name. Left out where no tier can be stored (real data): the Tier column is hidden. */
+  tiers?: ImportTier[];
   /** Called once with everyone to add. The caller shows the toast with Undo. */
   onImport: (people: NewMember[], tagUpdates: TagUpdate[]) => void;
 }
@@ -209,15 +214,16 @@ const Reason = styled.span`
 
 /* ---------- copy ---------- */
 
-const FIELD_OPTIONS = [
+const fieldOptions = (withTier: boolean) => [
   { value: "email", label: "Email" },
   { value: "firstName", label: "First name" },
   { value: "lastName", label: "Last name" },
   { value: "tags", label: "Tags" },
+  ...(withTier ? [{ value: "tier", label: "Tier" }] : []),
   { value: "skip", label: "Don't import" },
 ];
 
-const ISSUE_TEXT: Record<RowIssue, string> = {
+const ISSUE_TEXT: Record<Exclude<RowIssue, "tier">, string> = {
   missing: "No email",
   invalid: "Check the email address",
   duplicate: "Repeats an earlier row in this file",
@@ -232,7 +238,8 @@ const SPREADSHEET_TYPES = ["text/csv", "application/vnd.ms-excel"] as const;
 /** Rows shown per section; the rest are counted ("and 230 more"). */
 const SHOW_ROWS = 50;
 
-const isError = (r: CheckedRow) => r.issue === "missing" || r.issue === "invalid" || r.issue === "duplicate";
+const isError = (r: CheckedRow) => r.issue === "missing" || r.issue === "invalid" || r.issue === "duplicate" || r.issue === "tier";
+const issueText = (r: CheckedRow) => (r.issue === "tier" ? `"${r.tierText}" isn't one of your tiers` : ISSUE_TEXT[r.issue as Exclude<RowIssue, "tier">]);
 const fullName = (r: CheckedRow) => [r.firstName, r.lastName].filter(Boolean).join(" ");
 const count = (n: number) => n.toLocaleString("en-CA");
 
@@ -244,7 +251,7 @@ function fileSize(bytes: number) {
 
 /* ---------- review tables ---------- */
 
-const READY_COLUMNS: TableColumn<CheckedRow>[] = [
+const readyColumns = (withTier: boolean): TableColumn<CheckedRow>[] => [
   { key: "name", header: "Name", render: (r) => fullName(r) || <Muted>No name</Muted> },
   { key: "email", header: "Email", render: (r) => r.email },
   {
@@ -260,6 +267,7 @@ const READY_COLUMNS: TableColumn<CheckedRow>[] = [
       ) : null,
     isEmpty: (r) => !r.tags.length,
   },
+  ...(withTier ? [{ key: "tier", header: "Tier", render: (r: CheckedRow) => r.tier?.name ?? null, isEmpty: (r: CheckedRow) => !r.tier }] : []),
 ];
 
 const EXISTING_COLUMNS: TableColumn<CheckedRow>[] = [
@@ -276,7 +284,7 @@ const ERROR_COLUMNS: TableColumn<CheckedRow>[] = [
     render: (r) => (
       <Reason>
         <Icon icon={CircleAlert} size={16} />
-        {ISSUE_TEXT[r.issue as RowIssue]}
+        {issueText(r)}
       </Reason>
     ),
   },
@@ -326,6 +334,7 @@ function ImportBody({
   onOpenChange,
   existingEmails,
   knownTags,
+  tiers,
   onImport,
 }: Omit<ImportMembersDialogProps, "open">) {
   const [step, setStep] = React.useState(0);
@@ -356,7 +365,7 @@ function ImportBody({
   // The match step only appears when the file's headers didn't all match the template on their own.
   const stepCount = matchNeeded ? STEPS.length : STEPS.length - 1;
   const stepNumber = !matchNeeded && step > 2 ? step : step + 1;
-  const rows = React.useMemo(() => checkRows(data, fields, existingEmails, knownTags), [data, fields, existingEmails, knownTags]);
+  const rows = React.useMemo(() => checkRows(data, fields, existingEmails, knownTags, tiers), [data, fields, existingEmails, knownTags, tiers]);
   const ready = rows.filter((r) => !r.issue);
   const existing = rows.filter((r) => r.issue === "existing");
   const errors = rows.filter(isError);
@@ -394,7 +403,7 @@ function ImportBody({
     setFile({ name: picked.name, size: picked.size });
     setHeaders(head.map((h) => h.trim()));
     setData(body);
-    const detected = detectFields(head);
+    const detected = detectFields(head, Boolean(tiers));
     setFields(detected);
     setMatchNeeded(!detected.includes("email") || detected.includes("skip"));
     setMapError(undefined);
@@ -437,6 +446,7 @@ function ImportBody({
         lastName: r.lastName,
         email: r.email,
         tags: r.tags,
+        tier: r.tier,
         joinedAt: TODAY,
         howJoined: "Added by an admin",
       }));
@@ -448,8 +458,20 @@ function ImportBody({
     });
   }
 
+  /** Saves the template, then moves on to the upload. If saving fails, stay here and say so. */
+  function downloadTemplate() {
+    try {
+      downloadCsv("people-template.csv", templateCsv(Boolean(tiers)));
+    } catch {
+      setFileError("We couldn't download the template. Try again.");
+      return;
+    }
+    setFileError(undefined);
+    setStep(1);
+  }
+
   function downloadErrors() {
-    const out = [[...headers, "Issue"], ...errors.map((r) => [...r.raw, ISSUE_TEXT[r.issue as RowIssue]])];
+    const out = [[...headers, "Issue"], ...errors.map((r) => [...r.raw, issueText(r)])];
     downloadCsv(`${file?.name.replace(/\.csv$/i, "") || "import"}-errors.csv`, toCsv(out));
   }
 
@@ -465,12 +487,18 @@ function ImportBody({
           {step === 0 && (
             <>
               {/* The sheet first, then the actions under it (PM, 24 Nov). */}
-              <TemplatePreview onDownload={() => downloadCsv("people-template.csv", TEMPLATE_CSV)} />
+              <TemplatePreview withTier={Boolean(tiers)} onDownload={downloadTemplate} />
+              {fileError && step === 0 && (
+                <Reason role="alert">
+                  <Icon icon={CircleAlert} size={16} />
+                  {fileError}
+                </Reason>
+              )}
               <Start>
                 <Button type="submit" $variant="secondary">
                   Next
                 </Button>
-                <Button type="button" data-primary="" onClick={() => downloadCsv("people-template.csv", TEMPLATE_CSV)}>
+                <Button type="button" data-primary="" onClick={downloadTemplate}>
                   <Icon icon={Download} size={16} />
                   Download a template
                 </Button>
@@ -531,12 +559,12 @@ function ImportBody({
                     hint={data[0]?.[i] ? `For example: ${data[0][i]}` : undefined}
                   >
                     {(props) => (
-                      <Select {...props} options={FIELD_OPTIONS} value={fields[i]} onValueChange={(v) => setField(i, v as ImportField)} />
+                      <Select {...props} options={fieldOptions(Boolean(tiers))} value={fields[i]} onValueChange={(v) => setField(i, v as ImportField)} />
                     )}
                   </Field>
                 ))}
               </Mapping>
-              <Hint>Separate several tags in one cell with ; or |</Hint>
+              <Hint>Separate several tags in one cell with ; or |. Leave Tier blank for no tier.</Hint>
             </>
           )}
 
@@ -561,7 +589,7 @@ function ImportBody({
                   <AccordionItem value="ready">
                     <AccordionTrigger>Ready to add ({count(ready.length)})</AccordionTrigger>
                     <AccordionContent>
-                      <RowsTable label="People ready to add" columns={READY_COLUMNS} rows={ready} />
+                      <RowsTable label="People ready to add" columns={readyColumns(Boolean(tiers))} rows={ready} />
                     </AccordionContent>
                   </AccordionItem>
                 )}

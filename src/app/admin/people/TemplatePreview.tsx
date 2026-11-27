@@ -4,14 +4,14 @@ import { useToast } from "@/components/ui/Toast";
 
 /**
  * A decorative spreadsheet that shows what the downloadable template looks like. The columns and the two example
- * rows are the ones in TEMPLATE_CSV (csv.ts); keep them in step. Hidden from assistive tech, which gets one
+ * rows are the ones in TEMPLATE_CSV (csv.ts); keep them in step. Tier is left off where no tier can be stored. Hidden from assistive tech, which gets one
  * sentence naming the columns instead. The sheet is bigger than its window: it runs past the right and bottom edges,
  * clipped on the right and faded toward the bottom. Flat, no tilt.
  */
-const COLUMNS = ["Email", "First name", "Last name", "Tags"];
+const ALL_COLUMNS = ["Email", "First name", "Last name", "Tags", "Tier"];
 const EXAMPLES = [
-  ["alex@example.com", "Alex", "Rivera", "Ride for Refuge; Volunteer"],
-  ["sam@example.com", "Sam", "Chen", "Ride for Refuge"],
+  ["alex@example.com", "Alex", "Rivera", "Ride for Refuge; Volunteer", "Supporter"],
+  ["sam@example.com", "Sam", "Chen", "Ride for Refuge", ""],
 ];
 /** Letters run past the template's four columns, so the sheet looks bigger than the template. */
 const LETTERS = ["A", "B", "C", "D", "E", "F", "G"];
@@ -183,9 +183,10 @@ const stagger = (i: number) => ({ "--i": Math.min(i, MAX_STAGGER) }) as CSSPrope
  * nothing in it is focusable (plain divs with onClick, no buttons, no tabIndex): keyboard and screen-reader users use
  * the "Download a template" button and the hidden sentence naming the columns.
  */
-export function TemplatePreview({ onDownload }: { onDownload: () => void }) {
+export function TemplatePreview({ onDownload, withTier = true }: { onDownload: () => void; withTier?: boolean }) {
   const { toast } = useToast();
   const [selected, setSelected] = useState(0);
+  const COLUMNS = withTier ? ALL_COLUMNS : ALL_COLUMNS.slice(0, -1);
   const rows = Array.from({ length: BODY_ROWS }, (_, r) => EXAMPLES[r] ?? []);
 
   function copy(e: MouseEvent, c: number) {

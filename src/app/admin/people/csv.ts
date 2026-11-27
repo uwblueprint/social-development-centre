@@ -3,7 +3,13 @@
  * Frontend only. The real import validates again on the server (docs/backend/member-directory.md, "Bulk import").
  */
 
-export type ImportField = "email" | "firstName" | "lastName" | "tags" | "skip";
+export type ImportField = "email" | "firstName" | "lastName" | "tags" | "tier" | "skip";
+
+/** A tier the file can name. */
+export interface ImportTier {
+  id: string;
+  name: string;
+}
 
 /** Most rows one import takes. The server enforces the same limit. */
 export const MAX_IMPORT_ROWS = 1000;
@@ -75,14 +81,15 @@ const GUESSES: Record<Exclude<ImportField, "skip">, string[]> = {
   firstName: ["firstname", "first", "givenname", "given", "forename"],
   lastName: ["lastname", "last", "surname", "familyname"],
   tags: ["tags", "tag", "groups", "labels"],
+  tier: ["tier", "tiers", "membershiptier", "membership", "level", "membershiplevel"],
 };
 
-/** Guesses a field per header, case-insensitively. A field is used once: the first matching column wins. */
-export function detectFields(headers: string[]): ImportField[] {
+/** Guesses a field per header, case-insensitively. A field is used once: the first matching column wins. Tier is only guessed when `withTier` (real data stores no tier yet). */
+export function detectFields(headers: string[], withTier = true): ImportField[] {
   const used = new Set<ImportField>();
   return headers.map((h) => {
     const key = norm(h);
-    const hit = (Object.keys(GUESSES) as (keyof typeof GUESSES)[]).find((f) => GUESSES[f].includes(key));
+    const hit = (Object.keys(GUESSES) as (keyof typeof GUESSES)[]).find((f) => (withTier || f !== "tier") && GUESSES[f].includes(key));
     if (!hit || used.has(hit)) return "skip";
     used.add(hit);
     return hit;
@@ -136,7 +143,13 @@ export function splitTags(raw: string, known: string[]): string[] {
   return out;
 }
 
-export type RowIssue = "missing" | "invalid" | "duplicate" | "existing";
+/** The existing tier a typed name means: the same forgiving match as tags (case, spaces, punctuation, one unique small typo). */
+export function matchTier(name: string, tiers: ImportTier[]): ImportTier | undefined {
+  const hit = matchTag(name, tiers.map((t) => t.name));
+  return hit === undefined ? undefined : tiers.find((t) => t.name === hit);
+}
+
+export type RowIssue = "missing" | "invalid" | "duplicate" | "existing" | "tier";
 
 export interface CheckedRow {
   /** 1-based row number in the file, counting the header as row 1 (what a spreadsheet shows). */
@@ -146,6 +159,10 @@ export interface CheckedRow {
   lastName: string;
   email: string;
   tags: string[];
+  /** The tier the file names, matched to an existing one. Undefined when blank or unmatched. */
+  tier?: ImportTier;
+  /** What the Tier cell said, for the "isn't one of your tiers" message. */
+  tierText: string;
   issue?: RowIssue;
 }
 
@@ -155,6 +172,7 @@ export function checkRows(
   fields: ImportField[],
   existingEmails: Set<string>,
   knownTags: string[],
+  tiers?: ImportTier[],
 ): CheckedRow[] {
   const col = (f: ImportField) => fields.indexOf(f);
   const get = (r: string[], f: ImportField) => (col(f) < 0 ? "" : (r[col(f)] ?? "").trim());
@@ -169,6 +187,10 @@ export function checkRows(
     else if (seen.has(key)) issue = "duplicate";
     else if (existing.has(key)) issue = "existing";
     if (email && validEmail(email)) seen.add(key);
+    const tierText = tiers ? get(raw, "tier") : "";
+    const tier = tierText && tiers ? matchTier(tierText, tiers) : undefined;
+    /* Blank is fine (no tier). A name that matches nothing is a problem, but only for rows that would otherwise be added. */
+    if (!issue && tierText && !tier) issue = "tier";
     return {
       line: i + 2,
       raw,
@@ -176,10 +198,12 @@ export function checkRows(
       lastName: get(raw, "lastName"),
       email,
       tags: splitTags(get(raw, "tags"), knownTags),
+      tier,
+      tierText,
       issue,
     };
   });
 }
 
-/** Headers only: the template carries no sample people. */
-export const TEMPLATE_CSV = toCsv([["Email", "First name", "Last name", "Tags"]]);
+/** Headers only: the template carries no sample people. Tier only where it can be stored. */
+export const templateCsv = (withTier: boolean) => toCsv([["Email", "First name", "Last name", "Tags", ...(withTier ? ["Tier"] : [])]]);
