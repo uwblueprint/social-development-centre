@@ -3,6 +3,7 @@
 import * as React from "react";
 import { styled } from "next-yak";
 import { Copy, Download, Link2, Plus } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
 import { ListPage, ListPageHeader } from "@/components/patterns/ListPage";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
@@ -13,6 +14,7 @@ import { Table, type TableColumn } from "@/components/ui/Table";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { TruncatedText } from "@/components/ui/TruncatedText";
 import { CreateLinkDialog } from "./CreateLinkDialog";
+import { uniqueSlug } from "./demo";
 import { downloadSignupLinksCsv } from "./csv";
 import { conversion, type SignupLink } from "./links";
 import { LinkDialogContent } from "./LinkDialog";
@@ -78,6 +80,8 @@ const NameButton = styled(Button)`
   height: auto;
   padding: 0;
   overflow: hidden;
+  /* The kit Button centres its content; a name reads from the left like the rest of the table. */
+  justify-content: flex-start;
   text-align: left;
   font-size: inherit;
   line-height: inherit;
@@ -94,17 +98,55 @@ function count(n: number, one: string, many: string) {
   return `${n.toLocaleString("en-CA")} ${n === 1 ? one : many}`;
 }
 
-/** The admin portal's toast provider (AdminShell) shows the copy confirmations. */
-export function SignupLinksPage({ links }: { links: SignupLink[] }) {
+/**
+ * The admin portal's toast provider (AdminShell) shows the copy confirmations. With `demo` the list is the
+ * given links kept in the browser (new links join it); otherwise it is whatever the server sent.
+ */
+export function SignupLinksPage({
+  links: serverLinks,
+  startCreating = false,
+  demo = false,
+}: {
+  links: SignupLink[];
+  startCreating?: boolean;
+  demo?: boolean;
+}) {
   const copyLink = useCopyLink();
-  const [createOpen, setCreateOpen] = React.useState(false);
+  const [demoLinks, setDemoLinks] = React.useState(serverLinks);
+  const links = demo ? demoLinks : serverLinks;
+  const [createOpen, setCreateOpen] = React.useState(startCreating);
   // A new key each time the dialog opens, so it starts empty.
   const [createKey, setCreateKey] = React.useState(0);
   const [qrLink, setQrLink] = React.useState<SignupLink | null>(null);
 
+  // The create dialog lives in the URL (?create=1), so other pages can open it: People's "Create sign-up link"
+  // comes here with it open. Closing it drops the param without a new history entry.
+  const router = useRouter();
+  const pathname = usePathname();
+  function setCreateInUrl(open: boolean) {
+    const params = new URLSearchParams(window.location.search);
+    if (open) params.set("create", "1");
+    else params.delete("create");
+    const query = params.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }
+
   function openCreate() {
     setCreateKey((key) => key + 1);
     setCreateOpen(true);
+    setCreateInUrl(true);
+  }
+
+  function demoCreate(name: string): SignupLink {
+    const link = {
+      id: crypto.randomUUID(),
+      name,
+      slug: uniqueSlug(name, demoLinks.map((l) => l.slug)),
+      clicks: 0,
+      joins: 0,
+    };
+    setDemoLinks((current) => [link, ...current]);
+    return link;
   }
 
   const columns: TableColumn<SignupLink>[] = [
@@ -165,7 +207,13 @@ export function SignupLinksPage({ links }: { links: SignupLink[] }) {
         title="Signup links"
         actions={
           <>
-            <Button type="button" $variant="secondary" onClick={() => downloadSignupLinksCsv(links)}>
+            {/* Nothing to export yet; no reason copy exists for it, so it is plainly disabled (see the gaps file). */}
+            <Button
+              type="button"
+              $variant="secondary"
+              disabled={links.length === 0}
+              onClick={() => downloadSignupLinksCsv(links)}
+            >
               <Icon icon={Download} />
               Export CSV
             </Button>
@@ -209,7 +257,11 @@ export function SignupLinksPage({ links }: { links: SignupLink[] }) {
       <CreateLinkDialog
         key={createKey}
         open={createOpen}
-        onOpenChange={setCreateOpen}
+        onOpenChange={(open) => {
+          setCreateOpen(open);
+          if (!open) setCreateInUrl(false);
+        }}
+        demoCreate={demo ? demoCreate : undefined}
       />
       <Dialog open={qrLink !== null} onOpenChange={(open) => !open && setQrLink(null)}>
         {qrLink && <LinkDialogContent link={qrLink} />}

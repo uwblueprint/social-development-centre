@@ -1,12 +1,23 @@
 import type { Metadata } from "next";
+import { PageLoading } from "@/components/patterns/PageLoading";
 import { requireAdmin } from "@/features/auth/session";
+import { demoSignupLinks } from "@/features/signup-links/demo";
 import { listSignupLinks } from "@/features/signup-links/queries";
 import { SignupLinksPage } from "@/features/signup-links/SignupLinksPage";
+import { DEMO_DATA } from "@/lib/demoData";
 
 export const metadata: Metadata = { title: "Signup links" };
 
-export default async function SignupLinksRoute() {
+/** With demo data on, preview the other states with ?state=empty or ?state=loading. ?create=1 opens the create dialog. */
+export default async function SignupLinksRoute({ searchParams }: PageProps<"/admin/signup-links">) {
+  const { state, create } = await searchParams;
+  const startCreating = create === "1";
+  if (DEMO_DATA) {
+    if (state === "loading") return <PageLoading title="Signup links" />;
+    return <SignupLinksPage demo links={state === "empty" ? [] : demoSignupLinks} startCreating={startCreating} />;
+  }
   await requireAdmin();
+  // A failed read throws to the admin error boundary, which says so and offers Try again.
   const links = await listSignupLinks();
-  return <SignupLinksPage links={links} />;
+  return <SignupLinksPage links={links} startCreating={startCreating} />;
 }

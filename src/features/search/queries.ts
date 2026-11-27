@@ -2,9 +2,10 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { DEMO_EMAILS, DEMO_PEOPLE } from "./demo";
 import type { EmailHit, Loaded, PersonHit, SearchIndex } from "./types";
+import { NO_BACKEND } from "@/lib/demoData";
 
 /** Like getCurrentAdmin: without Supabase credentials in dev, search runs on demo data. */
-const demo = () => process.env.NODE_ENV !== "production" && !process.env.NEXT_PUBLIC_SUPABASE_URL;
+const demo = () => NO_BACKEND;
 
 /**
  * Everyone on the People page and every automatic email, for the palette to filter in the browser.

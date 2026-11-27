@@ -71,6 +71,7 @@ import {
   useRetry,
   type PaymentsLab,
 } from "./states";
+import type { PaymentsActionCode } from "./actions";
 import { monthBounds, parseUrl, toSearch, type PaymentsUrl, type Tab } from "./url";
 
 // ---------- page state ----------
@@ -94,6 +95,12 @@ export function usePaymentsView(initial: PaymentsData) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [raw, setData] = React.useState(initial);
+  // New data from the server (after a save refreshes the page) replaces what's on screen.
+  const [seenInitial, setSeenInitial] = React.useState(initial);
+  if (seenInitial !== initial) {
+    setSeenInitial(initial);
+    setData(initial);
+  }
   // Fills in any missing amounts or tiers, so no number on the page is ever NaN.
   const data = React.useMemo(() => withAmounts(raw), [raw]);
   const [url, setUrl] = React.useState<PaymentsUrl>(() => parseUrl(searchParams, initial));
@@ -386,8 +393,9 @@ function hash(text: string) {
   for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   return (h >>> 0).toString(36).toUpperCase();
 }
-export const paypalId = (p: Payment) => `${hash(p.chargeId)}${hash(`${p.chargeId}x`)}`.slice(0, 17).padEnd(17, "0");
+export const paypalId = (p: Payment) => p.paypalId ?? `${hash(p.chargeId)}${hash(`${p.chargeId}x`)}`.slice(0, 17).padEnd(17, "0");
 const paidTime = (p: Payment) => {
+  if (p.time) return p.time;
   const n = parseInt(hash(`${p.chargeId}t`), 36);
   return `${String(7 + (n % 15)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
 };
@@ -470,9 +478,9 @@ export const BoxCard = styled(Card)`
 // ---------- the number cards ----------
 
 /* Three equal cards in a row; one above the other on phones. */
-const Numbers = styled.div`
+const Numbers = styled.div<{ $count: number }>`
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(${({ $count }) => $count}, minmax(0, 1fr));
   gap: var(--space-4);
   min-width: 0;
 
@@ -661,7 +669,8 @@ export function Figures({ view, pl, refreshing }: { view: PaymentsView; pl: Paym
         payingCovered,
       ),
     },
-    { key: "gifts", label: "Gifted memberships", value: show(gifted, formatCount), reason: "Some members' payment status is missing", note: null, change: null },
+    // Real data has no gifted memberships yet (docs/backend/launch-gaps/payments.md): that card isn't drawn.
+    ...(data.live ? [] : [{ key: "gifts", label: "Gifted memberships", value: show(gifted, formatCount), reason: "Some members' payment status is missing", note: null, change: null }]),
   ];
 
   function body(f: FigureInfo) {
@@ -696,7 +705,7 @@ export function Figures({ view, pl, refreshing }: { view: PaymentsView; pl: Paym
   }
 
   return (
-    <Numbers data-figures="" role="group" aria-label="Figures" aria-busy={pl.loading || refreshing || undefined}>
+    <Numbers $count={figures.length} data-figures="" role="group" aria-label="Figures" aria-busy={pl.loading || refreshing || undefined}>
       {pl.loading && <LoadingStatus label="Loading the numbers" slow={pl.takingLonger} />}
       {figures.map((f) => (
         <NumberCard key={f.key} data-figure={f.key} data-card="number">
@@ -819,13 +828,22 @@ export function Transactions({
     const person = byId.get(p.personId);
     return person ? person.name || person.email || p.payerEmail : "Deleted person";
   };
+  // Real data has no tier on a payment: the phone line names only what the row is.
   const phoneKind = (p: Payment) =>
-    p.kind === "gift"
+    data.live
+      ? !p.personId
+        ? "Unmatched"
+        : p.kind === "refund"
+          ? "Refunded"
+          : p.kind === "reversal"
+            ? "Chargeback"
+            : ""
+      : p.kind === "gift"
       ? GIFTED
       : !p.personId
         ? "Unmatched"
         : `${tierName.get(p.tierId ?? "") ?? "No tier"}${p.kind === "declined" ? " · Declined" : p.kind === "refund" ? " · Refunded" : p.kind === "reversal" ? " · Chargeback" : ""}`;
-  const columns: TableColumn<Payment>[] = [
+  const allColumns: TableColumn<Payment>[] = [
     { key: "date", header: "Date", width: LEAD, render: (p) => shortDate(p.paidAt, data.today) },
     {
       key: "who",
@@ -868,6 +886,8 @@ export function Transactions({
       render: (p) => (p.kind === "declined" ? <Zero>{formatMoney(0)}</Zero> : <Num>{formatMoney(p.amount)}</Num>),
     },
   ];
+  // Real data has no tier on a payment yet: no Tier column or filter (docs/backend/launch-gaps/payments.md).
+  const columns = data.live ? allColumns.filter((c) => c.key !== "tier") : allColumns;
 
   const tierOptions = data.tiers.map((t) => ({
     value: t.id,
@@ -880,7 +900,8 @@ export function Transactions({
     { value: "declined", label: "Declined", count: typeCounts.declined },
     { value: "refund", label: "Refund", count: typeCounts.refund },
     { value: "chargeback", label: "Chargeback", count: typeCounts.chargeback },
-  ];
+    // Real data has no gifted memberships or declined cards as rows yet.
+  ].filter((o) => !data.live || (o.value !== "gifted" && o.value !== "declined"));
   const statusOptions = [
     { value: "matched", label: "Matched", count: statusCounts.matched },
     { value: "unmatched", label: "Unmatched", count: statusCounts.unmatched },
@@ -898,7 +919,7 @@ export function Transactions({
           />
         }
       >
-        <CheckFilter label="Tier" options={tierOptions} value={tiers} onApply={view.setTierFilter} />
+        {!data.live && <CheckFilter label="Tier" options={tierOptions} value={tiers} onApply={view.setTierFilter} />}
         <CheckFilter label="Type" options={typeOptions} value={types} onApply={view.setTypeFilter} />
         <CheckFilter label="Status" options={statusOptions} value={statuses} onApply={view.setStatusFilter} />
         {bucket && <DateFilter title={bucket.title} unit={bucket.unit} onClear={() => view.setBucket(null)} />}
@@ -969,7 +990,8 @@ export function Transactions({
                   <PhoneText>
                     <TruncatedText>{who(p)}</TruncatedText>
                     <span>
-                      {shortDate(p.paidAt, data.today)} · {phoneKind(p)}
+                      {shortDate(p.paidAt, data.today)}
+                      {phoneKind(p) && ` · ${phoneKind(p)}`}
                     </span>
                   </PhoneText>
                   {p.kind === "declined" ? <Zero>{formatMoney(0)}</Zero> : <Num>{formatMoney(p.amount)}</Num>}
@@ -1057,8 +1079,13 @@ export function PaymentSheet({ view, payment, onClose }: { view: PaymentsView; p
                   </dd>
                 </>
               )}
-              <dt>Email</dt>
-              <dd>{person?.email ?? payment.payerEmail}</dd>
+              {/* No row when PayPal sent no email (the webhook doesn't store payer_email yet), never a blank. */}
+              {(person?.email || payment.payerEmail) && (
+                <>
+                  <dt>Email</dt>
+                  <dd>{person?.email || payment.payerEmail}</dd>
+                </>
+              )}
               <dt>PayPal ID</dt>
               <dd>{paypalId(payment)}</dd>
             </Details>
@@ -1114,6 +1141,9 @@ function spreadsheet(data: PaymentsData, period: Period) {
   const tierName = new Map(data.tiers.map((t) => [t.id, t.name]));
   const linkName = new Map(data.sources.map((s) => [s.id, s.name]));
   const items = paymentsIn(data, current);
+  // Real data has no tier on a payment and no signup links yet: those columns are left out, not left blank.
+  const drop = data.live ? new Set([7, 12]) : new Set<number>();
+  const keep = (row: string[]) => row.filter((_, i) => !drop.has(i));
   const rows = [
     ["Date", "Time", "Type", "Status", "PayPal transaction ID", "Name", "Email", "Tier", "Gross", "PayPal fee", "Net", "Currency", "Signup link"],
     ...items.map((p) => {
@@ -1131,11 +1161,11 @@ function spreadsheet(data: PaymentsData, period: Period) {
         // A fee PayPal hasn't sent yet is an empty cell, never "NaN".
         Number.isFinite(p.fee) ? p.fee.toFixed(2) : "",
         Number.isFinite(p.fee) ? (p.amount - p.fee).toFixed(2) : "",
-        "CAD",
+        p.currency ?? "CAD",
         person?.sourceId ? (linkName.get(person.sourceId) ?? "") : "",
       ];
     }),
-  ];
+  ].map(keep);
   const from = current.from === "0000-01-01" ? (items[0]?.paidAt ?? data.today) : current.from;
   return {
     count: received(items).length,
@@ -1234,6 +1264,8 @@ export function DownloadButton({ view, pl }: { view: PaymentsView; pl: PaymentsL
 
 /** Likely payers: their name is in the payer's email, they pay that amount, or their own payment failed. */
 function suggestions(data: PaymentsData, payment: Payment): Person[] {
+  // Without the payer's email (the webhook doesn't store it yet) there is nothing to go on.
+  if (!payment.payerEmail) return [];
   const email = payment.payerEmail.toLowerCase();
   const score = (p: Person) => {
     let s = 0;
@@ -1243,13 +1275,16 @@ function suggestions(data: PaymentsData, payment: Payment): Person[] {
     return s;
   };
   return data.people
-    .filter((p) => p.status !== "cancelled")
+    .filter(canMatch)
     .map((p) => ({ p, s: score(p) }))
     .filter((x) => x.s >= 3)
     .sort((a, b) => b.s - a.s || a.p.name.localeCompare(b.p.name))
     .slice(0, 3)
     .map((x) => x.p);
 }
+
+/** Only members can be matched (assign_payment). Demo data has no member flag: everyone but cancelled people. */
+const canMatch = (p: Person) => p.member ?? p.status !== "cancelled";
 
 const STATUS_NOTE: Partial<Record<Person["status"], string>> = { payment_problem: "payment failed", suspended: "paused" };
 
@@ -1287,12 +1322,15 @@ export function MatchDialog({
   paymentId,
   onClose,
   onMatched,
+  onSave,
 }: {
   view: PaymentsView;
   pl: PaymentsLab;
   paymentId: string | null;
   onClose: () => void;
   onMatched: (payment: Payment, person: Person) => void;
+  /** Real data: saves the match and answers null, or the reason it didn't save. Demo data uses `onMatched`. */
+  onSave?: (payment: Payment, person: Person) => Promise<PaymentsActionCode | null>;
 }) {
   const payment = view.data.payments.find((p) => p.id === paymentId);
   const likely = React.useMemo(() => (payment ? suggestions(view.data, payment) : []), [payment, view.data]);
@@ -1301,12 +1339,14 @@ export function MatchDialog({
   const [other, setOther] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const others = view.data.people
-    .filter((p) => p.status !== "cancelled")
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((p) => ({ value: p.id, label: `${p.name} (${p.email})` }));
+    .filter(canMatch)
+    .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email))
+    .map((p) => ({ value: p.id, label: p.name ? `${p.name} (${p.email})` : p.email }));
 
   const attempt = useAttempt(pl.lab);
   const [notMember, setNotMember] = React.useState<string | null>(null);
+  // Real data: assign_payment said another admin matched it first. There's no unassign, so no "Keep my version".
+  const [taken, setTaken] = React.useState(false);
   const locked = lockReason(pl.lab, "match payments");
   // Changed by someone else: another admin matched it first, to the first person who isn't the one picked here.
   const picked = choice === ELSE ? other : choice;
@@ -1321,6 +1361,15 @@ export function MatchDialog({
       return;
     }
     const person = view.data.people.find((p) => p.id === personId)!;
+    if (onSave) {
+      setTaken(false);
+      setNotMember(null);
+      void attempt.perform(
+        () => onSave(payment, person),
+        (code) => (code === "not_member" ? setNotMember(person.name || person.email) : setTaken(true)),
+      );
+      return;
+    }
     attempt.run(() => {
       // assign_payment refuses someone whose membership ended since the list loaded.
       if (pl.lab.is("match-not-member")) return setNotMember(person.name || person.email);
@@ -1340,7 +1389,7 @@ export function MatchDialog({
           <form onSubmit={submit} noValidate>
             <DialogTitle>Match {formatMoney(payment.amount)} payment</DialogTitle>
             <DialogDescription>
-              From {payment.payerEmail} on {formatDate(payment.paidAt)}
+              {payment.payerEmail ? `From ${payment.payerEmail} on ${formatDate(payment.paidAt)}` : formatDate(payment.paidAt)}
             </DialogDescription>
             <MatchBody>
               {likely.length > 0 && (
@@ -1424,6 +1473,8 @@ export function MatchDialog({
               </DialogNote>
             ) : attempt.error && attempt.error !== "conflict" ? (
               <DialogNote tone="danger">{attemptText(attempt.error, "match the payment")}</DialogNote>
+            ) : taken ? (
+              <DialogNote tone="danger">{attemptText("failed", "match the payment")}</DialogNote>
             ) : notMember ? (
               <DialogNote tone="danger">{notMember} isn&apos;t a member any more. Choose who else paid</DialogNote>
             ) : null}

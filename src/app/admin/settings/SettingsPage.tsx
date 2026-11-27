@@ -31,6 +31,9 @@ import { ADMINS, ALERTS, ALERT_GROUPS, ALERT_GROUP_TITLES, LOGIN_EMAIL, SEED, is
 import { HintedRow } from "./HintedRow";
 import { Cell, Column, Row, RowLabel, Section, SectionTitle, Sections } from "./parts";
 import { settingTargetId } from "@/features/search/targets";
+import { deleteAccount, updateName } from "@/features/account/actions";
+import { saveEmailFooter } from "@/features/email-footer/actions";
+import { DEMO_DATA } from "@/lib/demoData";
 
 const SUPPORT_EMAIL = "bsf-support@example.com";
 
@@ -116,11 +119,13 @@ const ADMIN_OPTIONS = ADMINS.map((a) => ({
   hint: a.name,
 }));
 
-function validate(s: Settings): Errors {
+function validate(s: Settings, saved: Settings): Errors {
   const e: Errors = {};
+  // Someone saved with a one-word name can still change other settings; the two-word rule applies once they edit it.
   if (!s.name.trim()) e.name = "Enter your name.";
-  else if (!splitName(s.name)) e.name = "Enter your first and last name.";
-  if (!isEmail(s.replyTo)) e.replyTo = "Enter an email address like name@example.org.";
+  else if (s.name.trim() !== saved.name.trim() && !splitName(s.name)) e.name = "Enter your first and last name.";
+  // Reply-to has no backend yet, so it only exists (and is only checked) on demo data.
+  if (DEMO_DATA && !isEmail(s.replyTo)) e.replyTo = "Enter an email address like name@example.org.";
   const footer = footerProblem(s.footer);
   if (footer) e.footer = footer;
   return e;
@@ -170,12 +175,27 @@ function list(items: string[]) {
   return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
 }
 
-function SettingsScreen({ onlyAdmin }: { onlyAdmin: boolean }) {
+/** What the server page loads when demo data is off. */
+export interface SettingsInitial {
+  name: string;
+  email: string;
+  footer: Settings["footer"];
+  onlyAdmin: boolean;
+}
+
+function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: SettingsInitial }) {
   const router = useRouter();
   const { toast } = useToast();
-  const [saved, setSaved] = React.useState<Settings>(SEED);
-  // Edits live here only. Leave the page without saving and they are gone; nothing is stored.
-  const [draft, setDraft] = React.useState<Settings>(SEED);
+  const loginEmail = initial?.email ?? LOGIN_EMAIL;
+  const start = React.useMemo<Settings>(
+    () => (initial ? { ...SEED, name: initial.name, footer: initial.footer } : SEED),
+    [initial],
+  );
+  const [saved, setSaved] = React.useState<Settings>(start);
+  // Edits live here until Save.
+  const [draft, setDraft] = React.useState<Settings>(start);
+  const [saving, setSaving] = React.useState(false);
+  const [, startDelete] = React.useTransition();
   const [errors, setErrors] = React.useState<Errors>({});
   // The Copy button shows a check and "Copied" for a few seconds, then goes back.
   const [copied, setCopied] = React.useState(false);
@@ -208,9 +228,9 @@ function SettingsScreen({ onlyAdmin }: { onlyAdmin: boolean }) {
 
   const saveLabel = sharedChanged ? "Save for all admins" : "Save";
 
-  const save = () => {
-    if (photo.uploading) return;
-    const found = validate(draft);
+  const save = async () => {
+    if (photo.uploading || saving) return;
+    const found = validate(draft, saved);
     setErrors(found);
     if (Object.values(found).some(Boolean)) {
       // The toast can be far from the problem: take them to the first field that needs fixing.
@@ -221,9 +241,52 @@ function SettingsScreen({ onlyAdmin }: { onlyAdmin: boolean }) {
       });
       return;
     }
-    toast(describeChanges(saved, draft, photoChanged));
-    setSaved(draft);
-    setSavedPhoto({ url: photo.url, alt: photo.alt });
+    if (DEMO_DATA) {
+      toast(describeChanges(saved, draft, photoChanged));
+      setSaved(draft);
+      setSavedPhoto({ url: photo.url, alt: photo.alt });
+      return;
+    }
+
+    // Real data: each changed part saves on its own. Whatever fails stays in the draft, so nothing shows as saved that wasn't.
+    setSaving(true);
+    let after = saved;
+    const failed: string[] = [];
+    try {
+      if (draft.name.trim() !== saved.name.trim()) {
+        const parts = splitName(draft.name);
+        const form = new FormData();
+        form.set("firstName", parts?.firstName ?? draft.name.trim());
+        form.set("lastName", parts?.lastName ?? "");
+        const result = await updateName({ status: "idle" }, form).catch(() => null);
+        if (result?.status === "success") after = { ...after, name: draft.name.trim() };
+        else failed.push(result?.message ?? "We couldn’t save your name. Try again.");
+      }
+      if (JSON.stringify(draft.footer) !== JSON.stringify(saved.footer)) {
+        const result = await saveEmailFooter(draft.footer).catch(() => null);
+        if (result?.ok) after = { ...after, footer: draft.footer };
+        else failed.push(result && !result.ok ? result.message : "We couldn’t save the footer. Try again.");
+      }
+    } finally {
+      setSaving(false);
+    }
+    if (after !== saved) {
+      toast(describeChanges(saved, after, false));
+      setSaved(after);
+    }
+    if (failed.length) toast({ title: failed[0], description: failed.slice(1).join(" ") || undefined });
+  };
+
+  // Real: ends your admin access, signs you out and redirects to the goodbye screen. It only returns when it failed.
+  const deleteMyAccount = () => {
+    if (DEMO_DATA) {
+      router.push("/goodbye");
+      return;
+    }
+    startDelete(async () => {
+      const result = await deleteAccount().catch(() => null);
+      toast({ title: result?.message ?? "We couldn’t delete your account. Try again." });
+    });
   };
 
   return (
@@ -232,13 +295,14 @@ function SettingsScreen({ onlyAdmin }: { onlyAdmin: boolean }) {
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          save();
+          void save();
         }}
       >
         <Column>
           <ListPageHeader title="Settings" />
           <Sections>
-            {ALERT_GROUPS.map((g, i) => {
+            {/* Email alerts have no backend yet (docs/backend/launch-gaps/settings-admins.md): demo data only. */}
+            {DEMO_DATA && ALERT_GROUPS.map((g, i) => {
               // The first alerts section keeps the "alerts" anchor, which the notifications panel's settings link opens.
               const id = i === 0 ? "alerts" : `alerts-${g.toLowerCase()}`;
               return (
@@ -277,32 +341,34 @@ function SettingsScreen({ onlyAdmin }: { onlyAdmin: boolean }) {
 
             <Section aria-labelledby="sending">
               <SectionTitle id="sending">Email sending</SectionTitle>
-              <HintedRow
-                id={settingTargetId("reply-to")}
-                label="Reply-to address"
-                hint="When a member replies to an email from SDC, the reply comes here."
-              >
-                <Field label="Reply-to address" error={errors.replyTo}>
-                  {(props) => (
-                    <Input
-                      {...props}
-                      type="email"
-                      value={draft.replyTo}
-                      onChange={(e) => {
-                        setDraft((d) => ({ ...d, replyTo: e.target.value }));
-                        setErrors((x) => ({ ...x, replyTo: undefined }));
-                      }}
-                    />
-                  )}
-                </Field>
-              </HintedRow>
+              {DEMO_DATA && (
+                <HintedRow
+                  id={settingTargetId("reply-to")}
+                  label="Reply-to address"
+                  hint="When a member replies to an email from SDC, the reply comes here."
+                >
+                  <Field label="Reply-to address" error={errors.replyTo}>
+                    {(props) => (
+                      <Input
+                        {...props}
+                        type="email"
+                        value={draft.replyTo}
+                        onChange={(e) => {
+                          setDraft((d) => ({ ...d, replyTo: e.target.value }));
+                          setErrors((x) => ({ ...x, replyTo: undefined }));
+                        }}
+                      />
+                    )}
+                  </Field>
+                </HintedRow>
+              )}
               <HintedRow id={settingTargetId("footer")} label="Email footer" hint="Ends every email members get from SDC, including ones waiting to send.">
                 <Field label="Email footer" error={errors.footer}>
                   {(props) => (
                     <FooterEditor
                       {...props}
                       aria-label="Email footer"
-                      initial={SEED.footer}
+                      initial={start.footer}
                       onChange={(footer) => {
                         setDraft((d) => ({ ...d, footer }));
                         setErrors((x) => ({ ...x, footer: undefined }));
@@ -313,7 +379,7 @@ function SettingsScreen({ onlyAdmin }: { onlyAdmin: boolean }) {
               </HintedRow>
             </Section>
 
-            <CommunityPhotos draft={photo} onChange={(next) => setPhoto((p) => ({ ...p, ...next }))} />
+            {DEMO_DATA && <CommunityPhotos draft={photo} onChange={(next) => setPhoto((p) => ({ ...p, ...next }))} />}
 
             <Section aria-labelledby="account">
               <SectionTitle id="account">Account</SectionTitle>
@@ -337,7 +403,7 @@ function SettingsScreen({ onlyAdmin }: { onlyAdmin: boolean }) {
               </Row>
               <Row id={settingTargetId("email")}>
                 <RowLabel>Your email</RowLabel>
-                <ReadOnlyValue>{LOGIN_EMAIL}</ReadOnlyValue>
+                <ReadOnlyValue>{loginEmail}</ReadOnlyValue>
               </Row>
               <Row id={settingTargetId("theme")}>
                 <RowLabel>Theme</RowLabel>
@@ -345,7 +411,8 @@ function SettingsScreen({ onlyAdmin }: { onlyAdmin: boolean }) {
                   <Field label="Theme">{(props) => <ThemeChoice {...props} />}</Field>
                 </Cell>
               </Row>
-              <Row id={settingTargetId("support")}>
+              {/* The support address is a placeholder with no source of truth yet: demo data only. */}
+              {DEMO_DATA && <Row id={settingTargetId("support")}>
                 <RowLabel>Support</RowLabel>
                 <Cell>
                   <Field label="Support email, press Enter to copy it">
@@ -372,7 +439,7 @@ function SettingsScreen({ onlyAdmin }: { onlyAdmin: boolean }) {
                     )}
                   </Field>
                 </Cell>
-              </Row>
+              </Row>}
               <ButtonRow id={settingTargetId("delete-account")}>
                 <RowLabel>Delete account</RowLabel>
                 <EndAligned>
@@ -415,7 +482,7 @@ function SettingsScreen({ onlyAdmin }: { onlyAdmin: boolean }) {
                         </AlertDialogCancel>
                         {confirmed ? (
                           <AlertDialogAction asChild>
-                            <Button type="button" $variant="danger" onClick={() => router.push("/goodbye")}>
+                            <Button type="button" $variant="danger" onClick={deleteMyAccount}>
                               Delete account
                             </Button>
                           </AlertDialogAction>
@@ -438,7 +505,7 @@ function SettingsScreen({ onlyAdmin }: { onlyAdmin: boolean }) {
       {/* Wherever they are on the page, unsaved changes and Save stay in view until saved (owner). */}
       <Toast persistent open={dirty && !photo.uploading} onOpenChange={() => {}}>
         <ToastTitle>You have unsaved changes</ToastTitle>
-        <ToastAction altText={saveLabel} onClick={save}>
+        <ToastAction altText={saveLabel} onClick={() => void save()}>
           {saveLabel}
         </ToastAction>
       </Toast>
@@ -447,6 +514,6 @@ function SettingsScreen({ onlyAdmin }: { onlyAdmin: boolean }) {
 }
 
 /** Toasts come from the design shell's provider. */
-export function SettingsPage({ onlyAdmin = false }: { onlyAdmin?: boolean }) {
-  return <SettingsScreen onlyAdmin={onlyAdmin} />;
+export function SettingsPage({ onlyAdmin = false, initial }: { onlyAdmin?: boolean; initial?: SettingsInitial }) {
+  return <SettingsScreen onlyAdmin={initial ? initial.onlyAdmin : onlyAdmin} initial={initial} />;
 }

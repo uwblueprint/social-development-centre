@@ -66,7 +66,9 @@ export function parseUrl(params: URLSearchParams, data: PaymentsData): PaymentsU
   // Search, filters, page and details belong to Transactions; on another tab they don't apply.
   if (tab !== "transactions") return base;
 
-  const tierIds = new Set(data.tiers.map((t) => t.id));
+  // Real data has no tier on a payment, gifted memberships or declined rows yet, so those filters don't exist there.
+  const tierIds = new Set(data.live ? [] : data.tiers.map((t) => t.id));
+  const typeValues = data.live ? TYPE_VALUES.filter((t) => t !== "gifted" && t !== "declined") : TYPE_VALUES;
   const pageNumber = Number(params.get("page"));
   const statusList = (params.get("status") ?? "").split(",");
   const paymentId = params.get("payment");
@@ -75,7 +77,7 @@ export function parseUrl(params: URLSearchParams, data: PaymentsData): PaymentsU
     q: (params.get("q") ?? "").trim(),
     tiers: (params.get("tier") ?? "").split(",").filter((id, i, all) => tierIds.has(id) && all.indexOf(id) === i),
     types: [...(params.get("type") ?? "").split(","), ...statusList.filter((s) => OLD_STATUS_TYPES.includes(s))].filter(
-      (t, i, all) => TYPE_VALUES.includes(t) && all.indexOf(t) === i,
+      (t, i, all) => typeValues.includes(t) && all.indexOf(t) === i,
     ),
     statuses: statusList.filter((s, i, all) => STATUS_VALUES.includes(s) && all.indexOf(s) === i),
     page: Number.isInteger(pageNumber) && pageNumber > 1 ? pageNumber : 1,

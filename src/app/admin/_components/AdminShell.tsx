@@ -32,7 +32,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
           headerActions: (
             <NotificationsButton
               source={DEMO_DATA ? notifications.source : serverNotifications}
-              settingsHref="/admin/settings#alerts"
+              // Email alerts have no backend yet, so in production they aren't on Settings to link to.
+              settingsHref={DEMO_DATA ? "/admin/settings#alerts" : "/admin/settings"}
             />
           ),
           onSignOut: () => void signOut("admin"),

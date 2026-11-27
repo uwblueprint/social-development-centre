@@ -6,6 +6,7 @@ import { getSignedInPerson, requireMember } from "@/features/auth/session";
 import { paypalManagePaymentsUrl } from "@/features/payments/config";
 import { MembershipCard } from "@/features/payments/MembershipCard";
 import { getMyMembership, planOptions } from "@/features/payments/queries";
+import { NO_BACKEND } from "@/lib/demoData";
 
 /**
  * The front door. Admins go to the admin portal, where everything they do lives. Members get the
@@ -17,7 +18,7 @@ import { getMyMembership, planOptions } from "@/features/payments/queries";
 export default async function Home() {
   // Without Supabase credentials (local UI work) there's no session to read; the admin portal has its
   // own placeholder admin for that case.
-  if (process.env.NODE_ENV !== "production" && !process.env.NEXT_PUBLIC_SUPABASE_URL) redirect(process.env.NEXT_PUBLIC_DEMO === "1" ? "/design/member-directory" : "/admin");
+  if (NO_BACKEND) redirect("/admin");
   if ((await getSignedInPerson())?.isAdmin) redirect("/admin");
   const member = await requireMember();
   const [membership, plans] = await Promise.all([getMyMembership(member.id), planOptions()]);

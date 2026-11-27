@@ -143,7 +143,7 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
         .loadNewCount()
         .then((count) => request === countRequest.current && setNewCount(count))
         .catch(() => {
-          countLoadedAt.current = 0;
+          // Leave the throttle as it is: a failing count is tried again after COUNT_REFRESH_MS, not on every navigation.
         });
     };
     refresh();

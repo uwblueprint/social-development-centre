@@ -1,14 +1,16 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { styled } from "next-yak";
 import { ReceiptText } from "lucide-react";
 import { ListPage, ListPageHeader } from "@/components/patterns/ListPage";
 import { PageLoading } from "@/components/patterns/PageLoading";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
-import { AppToastProvider } from "@/components/ui/Toast";
+import { AppToastProvider, useToast } from "@/components/ui/Toast";
 import { BSF_SUPPORT_EMAIL } from "@/lib/contact";
+import { matchPayment } from "./actions";
 import { EarnedCard, SourcesCard, TierEarnedCard } from "./Chart";
 import { formatMoney, type Bucket, type Payment, type PaymentsData, type Person } from "./data";
 import {
@@ -54,12 +56,13 @@ const HeaderControls = styled.div`
   }
 `;
 
-export function PaymentsPage({ data }: { data: PaymentsData }) {
+/** `loadFailed`: the real data couldn't be read (load.ts); the page says so with Try again. */
+export function PaymentsPage({ data, loadFailed = false }: { data: PaymentsData; loadFailed?: boolean }) {
   return (
     <AppToastProvider>
       {/* useSearchParams (the view state in the address) needs a Suspense boundary. */}
       <React.Suspense fallback={<PageLoading title="Payments" />}>
-        <LabScreen data={data} />
+        <LabScreen data={data} loadFailed={loadFailed} />
       </React.Suspense>
     </AppToastProvider>
   );
@@ -69,14 +72,19 @@ export function PaymentsPage({ data }: { data: PaymentsData }) {
  * The page in whatever state the State lab (or, for real, the backend) puts it: the demo data each data state
  * stands for, then the page-wide states (no access, not found, couldn't load) before the screen itself.
  */
-function LabScreen({ data }: { data: PaymentsData }) {
+function LabScreen({ data, loadFailed }: { data: PaymentsData; loadFailed: boolean }) {
   const pl = usePaymentsLab();
+  const router = useRouter();
   const { lab } = pl;
   // The flags that change the demo data. The screen starts over when they change, as it would on a new load.
   const dataKey = [lab.empty, lab.sectionEmpty, lab.singleItem, lab.manyItems, lab.partialData, lab.longText, lab.is("range-empty"), lab.is("no-tiers"), pl.partial].join();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const shown = React.useMemo(() => labData(data, lab), [data, dataKey]);
-  const page = useRetry(pl.pageFailed);
+  const page = useRetry(pl.pageFailed || loadFailed);
+  const retryPage = () => {
+    page.retry();
+    if (loadFailed) router.refresh();
+  };
 
 
   if (page.failed || page.retrying) {
@@ -85,7 +93,7 @@ function LabScreen({ data }: { data: PaymentsData }) {
     ) : (
       <ListPage>
         <ListPageHeader title="Payments" />
-        <BlockFailed title="Couldn't load payments" description={`If it keeps happening, email ${BSF_SUPPORT_EMAIL}`} onRetry={page.retry} />
+        <BlockFailed title="Couldn't load payments" description={`If it keeps happening, email ${BSF_SUPPORT_EMAIL}`} onRetry={retryPage} />
       </ListPage>
     );
   }
@@ -94,11 +102,29 @@ function LabScreen({ data }: { data: PaymentsData }) {
 
 function Screen({ data, pl }: { data: PaymentsData; pl: PaymentsLab }) {
   const view = usePaymentsView(data);
+  const router = useRouter();
+  const { toast } = useToast();
   const record = useUndo(pl.lab.undoExpired);
   // A new range reloads every region; what's on screen stays, marked busy, until it arrives.
   const refreshing = useRefreshing(`${view.current.from}:${view.current.to}`, pl.refreshFor);
   const [matching, setMatching] = React.useState<string | null>(null);
   const opened = view.payment ? (view.data.payments.find((p) => p.id === view.payment) ?? null) : null;
+
+  /**
+   * Real data: assign_payment first, then the row changes. There's no unassign_payment yet, so the toast has no Undo.
+   * Returns the failure for the dialog to show, or null once it's saved.
+   */
+  async function save(payment: Payment, person: Person) {
+    const result = await matchPayment(payment.id, person.id);
+    const code = result.status === "success" ? null : (result.data?.code ?? "failed");
+    if (code === "already_assigned") router.refresh();
+    if (code) return code;
+    view.setData((d) => ({ ...d, payments: d.payments.map((p) => (p.id === payment.id ? { ...p, personId: person.id } : p)) }));
+    setMatching(null);
+    toast({ title: `Matched ${formatMoney(payment.amount)} to ${person.name || person.email}` });
+    router.refresh();
+    return null;
+  }
 
   function match(payment: Payment, person: Person) {
     const set = (personId: string | null) =>
@@ -198,7 +224,7 @@ function Screen({ data, pl }: { data: PaymentsData; pl: PaymentsLab }) {
           <TiersTab view={view} record={record} pl={pl} refreshing={refreshing} />
         </Panel>
       </Tabs>
-      <MatchDialog key={matching ?? "none"} view={view} pl={pl} paymentId={matching} onClose={() => setMatching(null)} onMatched={match} />
+      <MatchDialog key={matching ?? "none"} view={view} pl={pl} paymentId={matching} onClose={() => setMatching(null)} onMatched={match} onSave={view.data.live ? save : undefined} />
       <PaymentSheet view={view} payment={opened} onClose={view.closePayment} />
     </ListPage>
   );
@@ -240,7 +266,8 @@ function Overview({ view, pl, refreshing, onPick }: { view: PaymentsView; pl: Pa
   const ready = useLoadedOnce(`chart:${view.current.from}:${view.current.to}`) && !pl.loading;
   const charts = { data: view.data, period: view.period, current: view.current, ready, pl, refreshing };
   // An organisation with no tiers or no signup links has nothing to chart there: that card isn't drawn at all.
-  const showTiers = view.data.tiers.length > 0;
+  // Real data has no tier on a payment yet, so Earned by tier isn't drawn (docs/backend/launch-gaps/payments.md).
+  const showTiers = view.data.tiers.length > 0 && !view.data.live;
   const showLinks = view.data.sources.length > 0;
   return (
     <OverviewSection aria-label="Overview">

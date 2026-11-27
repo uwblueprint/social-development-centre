@@ -17,16 +17,22 @@ export interface NotificationCopy {
   href: string;
 }
 
-/* Where each action goes: the admin portal's pages. Their filters (?status=, ?person=, ?tab=) get read once
- * Outbox, Payments and People land. */
+/* Where each action goes: pages that exist in the admin portal, with the params those pages read.
+ * - Payments (payments/url.ts) reads its filters only on the Transactions tab: ?tab=transactions with
+ *   type= (membership, gifted, declined, refund, chargeback), q= (name or email), payment= (an open row).
+ * - People (people/MemberDirectory.tsx) reads q= (search) from the URL. It has no ?person= yet, so a person
+ *   link carries both: the search finds them today, and person= is there for when the sheet opens from it.
+ * - Outbox keeps its tab in page state, not the URL, so its links open the page as it is.
+ * Check these against those pages if they change their params. */
 const OUTBOX = "/admin/outbox";
 const PAYMENTS = "/admin/payments";
 const PEOPLE = "/admin/people";
+const TRANSACTIONS = `${PAYMENTS}?tab=transactions`;
+/** A person's payments: Transactions searched by their name. */
+const paymentsOf = (p: PersonRef) => `${TRANSACTIONS}&q=${encodeURIComponent(p.name)}`;
 /** A person in the member directory. */
-export const personHref = (p: PersonRef) => `${PEOPLE}?person=${p.id}`;
+export const personHref = (p: PersonRef) => `${PEOPLE}?q=${encodeURIComponent(p.name)}&person=${encodeURIComponent(p.id)}`;
 const person = personHref;
-/** Cancels and pauses change who counts as a member, so the next step is the updated member list. */
-const MEMBER_LIST = `${PEOPLE}?download=members`;
 
 export function describe(n: AdminNotification): NotificationCopy {
   switch (n.type) {
@@ -49,7 +55,7 @@ export function describe(n: AdminNotification): NotificationCopy {
       return {
         area: "Outbox",
         title: `${plural(n.data.count, "email", "emails")} couldn't send`,
-        href: `${OUTBOX}?tab=couldnt-send`,
+        href: OUTBOX,
       };
     case "paymentDeclined":
       return {
@@ -57,7 +63,7 @@ export function describe(n: AdminNotification): NotificationCopy {
         title: `${n.data.person.name}'s card was declined`,
         people: [n.data.person],
         body: "PayPal will try again.",
-        href: `${PAYMENTS}?status=declined`,
+        href: `${TRANSACTIONS}&type=declined`,
       };
     case "paymentsStopped":
       return {
@@ -65,14 +71,14 @@ export function describe(n: AdminNotification): NotificationCopy {
         title: `${n.data.person.name}'s payments stopped`,
         people: [n.data.person],
         body: "Their card was declined twice. Ask them to update it in PayPal.",
-        href: `${PAYMENTS}?person=${n.data.person.id}`,
+        href: paymentsOf(n.data.person),
       };
     case "paymentUnmatched":
       return {
         area: "Payments",
         title: `A ${money(n.data.amount)} payment isn't linked to anyone`,
         body: "Choose who it's from so it counts toward their membership.",
-        href: `${PAYMENTS}?payment=${n.data.paymentId}`,
+        href: `${TRANSACTIONS}&payment=${encodeURIComponent(n.data.paymentId)}`,
       };
     case "refunds":
       return {
@@ -81,14 +87,14 @@ export function describe(n: AdminNotification): NotificationCopy {
         people: [n.data.person],
         body:
           n.data.kind === "reversal" ? "They disputed it with PayPal or their bank, and the money went back to them." : undefined,
-        href: `${PAYMENTS}?person=${n.data.person.id}`,
+        href: paymentsOf(n.data.person),
       };
     case "paymentReceived":
       return {
         area: "Payments",
         title: `${n.data.person.name} paid ${money(n.data.amount)}`,
         people: [n.data.person],
-        href: PAYMENTS,
+        href: paymentsOf(n.data.person),
       };
     case "memberJoins":
       return {
@@ -111,7 +117,7 @@ export function describe(n: AdminNotification): NotificationCopy {
         title: `${n.data.person.name} cancelled their membership`,
         people: [n.data.person],
         body: n.data.reason ? `Their reason: ${n.data.reason}` : undefined,
-        href: MEMBER_LIST,
+        href: person(n.data.person),
       };
     case "pausesOrTierChanges":
       return n.data.change === "paused"
@@ -120,7 +126,7 @@ export function describe(n: AdminNotification): NotificationCopy {
             title: `${n.data.person.name} paused their membership`,
             people: [n.data.person],
             body: `Until ${longDate(n.data.until)}.`,
-            href: MEMBER_LIST,
+            href: person(n.data.person),
           }
         : {
             area: "People",

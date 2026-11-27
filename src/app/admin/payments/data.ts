@@ -49,6 +49,8 @@ export interface Person {
   lastPaidAt: string | null;
   nextPaymentAt: string | null;
   cancelledAt: string | null;
+  /** Real data only: whether they're a member now (only members can be matched to a payment). */
+  member?: boolean;
 }
 
 /**
@@ -89,6 +91,20 @@ export interface Payment {
   fee: number;
   paidAt: string;
   payerEmail: string;
+  /** Real data only: PayPal's transaction id, the time it was paid (HH:MM, Toronto) and its currency. */
+  paypalId?: string;
+  time?: string;
+  currency?: string;
+}
+
+/**
+ * Set on real data (not demo data). The real backend can't answer everything the design shows yet: a tier on each
+ * payment, signup links, gifted memberships, declined cards, undoing a match, restoring a tier, PayPal's status.
+ * Those parts are hidden when this is set (docs/backend/launch-gaps/payments.md).
+ */
+export interface LiveInfo {
+  /** The tiers query failed: the Tiers tab shows its error with Try again. */
+  tiersFailed: boolean;
 }
 
 export interface PaymentsData {
@@ -97,6 +113,7 @@ export interface PaymentsData {
   sources: Source[];
   people: Person[];
   payments: Payment[];
+  live?: LiveInfo;
 }
 
 /**

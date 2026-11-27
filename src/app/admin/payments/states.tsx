@@ -531,7 +531,30 @@ export function useAttempt(lab: PaymentsLab["lab"], { validation = false }: { va
       lab.saving ? SAVING_FOR : 300,
     );
   }
-  return { busy, error, run, clear: () => setError(null), settle: () => (settled.current = true) };
+  /**
+   * A real save: in flight until the server answers. `task` resolves to null once saved, or the failure to show;
+   * a thrown error (the network, the server) counts as "failed". Answers other than AttemptError go to `other`.
+   * Resolves true once saved.
+   */
+  async function perform<T extends string>(task: () => Promise<T | null>, other?: (code: T) => void): Promise<boolean> {
+    if (busy) return false;
+    setBusy(true);
+    setError(null);
+    let code: T | "failed" | null;
+    try {
+      code = await task();
+    } catch (cause) {
+      console.error(cause);
+      code = "failed";
+    }
+    setBusy(false);
+    if (code === null) return true;
+    if (code === "failed" || code === "session" || code === "validation") setError(code as AttemptError);
+    else if (other) other(code as T);
+    else setError("failed");
+    return false;
+  }
+  return { busy, error, run, perform, clear: () => setError(null), settle: () => (settled.current = true) };
 }
 
 const NoteBox = styled.div<{ $tone: "danger" | "warning" }>`

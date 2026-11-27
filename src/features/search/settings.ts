@@ -1,5 +1,6 @@
 import { ALERTS } from "@/app/admin/settings/data";
 import { settingTargetId } from "./targets";
+import { DEMO_DATA } from "@/lib/demoData";
 
 /** One row on a Settings page. `section` shows beside it in the palette. */
 export interface SettingEntry {
@@ -51,6 +52,9 @@ const SETTINGS: Record<"admin" | "design", SettingEntry[]> = { admin: DESIGN_SET
 
 const SETTINGS_PATH = { admin: "/admin/settings", design: "/admin/settings" } as const;
 
+/** Rows with no backend yet; Settings hides them in production, so the palette does too. */
+const NO_BACKEND = (key: string) => key === "reply-to" || key === "support" || key.startsWith("alert-");
+
 export function settingsFor(from: "admin" | "design") {
-  return SETTINGS[from].map((s) => ({ ...s, href: `${SETTINGS_PATH[from]}#${settingTargetId(s.key)}` }));
+  return SETTINGS[from].filter((s) => DEMO_DATA || !NO_BACKEND(s.key)).map((s) => ({ ...s, href: `${SETTINGS_PATH[from]}#${settingTargetId(s.key)}` }));
 }

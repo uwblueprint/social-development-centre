@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { styled } from "next-yak";
 import { ArchiveRestore, Check, CircleDollarSign, MoreHorizontal, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -14,6 +15,7 @@ import { useToast } from "@/components/ui/Toast";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { feesMissing, formatCount, formatMoney, isPaying, noTierRaised, paymentsIn, tierRows, type Tier } from "./data";
 import { DisabledReason } from "@/components/ui/DisabledReason";
+import { addTierAction, archiveTierAction, reorderTiersAction, updateTierAction, type PaymentsActionCode } from "./actions";
 import { RowsLoading, SplitActions, useLoadedOnce, type PaymentsView, type Recorder } from "./parts";
 import { attemptText, BlockFailed, BusyButton, DialogNote, lockReason, useAttempt, useRetry, type PaymentsLab } from "./states";
 
@@ -275,9 +277,12 @@ function TierForm({
   note,
   submitLabel,
   onSubmit,
+  onSave,
   pl,
 }: {
   pl: PaymentsLab;
+  /** Real data: saves on the server first and answers null, or why it didn't save. Then `onSubmit` runs. */
+  onSave?: (name: string, price: number) => Promise<PaymentsActionCode | null>;
   tier?: Tier;
   /** The names of the other tiers still offered. */
   others: string[];
@@ -307,6 +312,20 @@ function TierForm({
     if (amount < 1) found.price = PRICE_ERROR;
     setErrors(found);
     if (found.name || found.price) return;
+    if (onSave) {
+      setDeleted(false);
+      void attempt
+        .perform(
+          async () => {
+            const code = await onSave(trimmed, amount);
+            // name_taken is the field's own error; anything the form can't explain is a failed save.
+            return code === "name_taken" ? "validation" : code === "invalid" ? "failed" : code;
+          },
+          (code) => (code === "not_found" ? setDeleted(true) : undefined),
+        )
+        .then((saved) => saved && onSubmit(trimmed, amount));
+      return;
+    }
     attempt.run(() => {
       if (tier && pl.lab.is("tier-deleted") && !keepMine) return setDeleted(true);
       onSubmit(trimmed, amount);
@@ -356,9 +375,12 @@ function TierForm({
         <DialogNote
           tone="warning"
           actions={
-            <Button type="button" $variant="outline" $size="sm" onClick={(e) => submit(e, true)}>
-              Restore and save
-            </Button>
+            // Real data: there's no unarchive_tier yet, so a deleted tier can't be restored from here.
+            onSave ? undefined : (
+              <Button type="button" $variant="outline" $size="sm" onClick={(e) => submit(e, true)}>
+                Restore and save
+              </Button>
+            )
           }
         >
           Someone deleted {tier.name} while you were editing. Your changes are still here
@@ -428,11 +450,17 @@ function TierDialog({
 
 export function TiersTab({ view, record, pl, refreshing }: { view: PaymentsView; record: Recorder; pl: PaymentsLab; refreshing: boolean }) {
   const { toast } = useToast();
+  const router = useRouter();
   const { data, setData } = view;
+  const live = data.live !== undefined;
   const [editing, setEditing] = React.useState<string | null>(null);
   const ready = useLoadedOnce(`tiers:${view.current.from}:${view.current.to}`) && !pl.loading;
-  const failure = useRetry(pl.lab.is("tiers-failed"));
-  if (failure.failed) return <BlockFailed title="Couldn't load tiers" onRetry={failure.retry} />;
+  const failure = useRetry(pl.lab.is("tiers-failed") || (data.live?.tiersFailed ?? false));
+  const retry = () => {
+    failure.retry();
+    if (live) router.refresh();
+  };
+  if (failure.failed) return <BlockFailed title="Couldn't load tiers" onRetry={retry} />;
   if (!ready || failure.retrying) return <RowsLoading rows={4} label="Loading tiers" slow={pl.takingLonger} />;
   const locked = lockReason(pl.lab, "change tiers");
   const missingFees = feesMissing(paymentsIn(data, view.current));
@@ -443,12 +471,29 @@ export function TiersTab({ view, record, pl, refreshing }: { view: PaymentsView;
   const offered = rows.filter((t) => !t.archived);
   const namesExcept = (id?: string) => offered.filter((t) => t.id !== id).map((t) => t.name);
 
+  /** Real data: the server answers for each save. Null once saved, or the reason it didn't. */
+  const codeOf = (result: Awaited<ReturnType<typeof addTierAction>>) => (result.status === "success" ? null : (result.data?.code ?? "failed"));
+  const saveNew = async (name: string, price: number) => codeOf(await addTierAction(name, price));
+  const saveEdit = (id: string) => async (name: string, price: number) => codeOf(await updateTierAction(id, name, price));
+
   function add(name: string, price: number) {
+    if (live) {
+      // Saved already (saveNew); the new tier and its id come back with the refresh.
+      toast({ title: `Added ${name}` });
+      router.refresh();
+      return;
+    }
     setData((d) => ({ ...d, tiers: [...d.tiers, { id: `tier-${Date.now().toString(36)}`, name, price }] }));
     toast({ title: `Added ${name}` });
   }
 
   function edit(id: string, name: string, price: number) {
+    if (live) {
+      setData((d) => ({ ...d, tiers: d.tiers.map((t) => (t.id === id ? { ...t, name, price } : t)) }));
+      toast({ title: `Saved changes to ${name}` });
+      router.refresh();
+      return;
+    }
     // A new cost is for people who join from today; everyone already on the tier keeps what they pay.
     setData((d) => ({
       ...d,
@@ -467,11 +512,36 @@ export function TiersTab({ view, record, pl, refreshing }: { view: PaymentsView;
     const set = (archivedNow: boolean) =>
       setData((d) => ({ ...d, tiers: d.tiers.map((t) => (t.id === tier.id ? { ...t, archived: archivedNow || undefined } : t)) }));
     set(true);
+    if (live) {
+      // There's no unarchive_tier yet, so no Undo. A failed delete puts the tier back and says so.
+      void archiveTierAction(tier.id)
+        .catch(() => ({ status: "error" as const }))
+        .then((result) => {
+          if (result.status !== "success") {
+            set(false);
+            toast({ title: `Couldn't delete ${tier.name}`, actionLabel: "Try again", onAction: () => archive(tier) });
+            return;
+          }
+          toast({ title: `Deleted ${tier.name}` });
+          router.refresh();
+        });
+      return;
+    }
     record(`Deleted ${tier.name}`, `Restored ${tier.name}`, () => set(false));
   }
 
   // The new order is for the tiers still offered; archived ones keep their places.
   function reorder(next: { id: string }[]) {
+    if (live) {
+      const before = data.tiers;
+      void reorderTiersAction(next.map((t) => t.id))
+        .catch(() => ({ status: "error" as const }))
+        .then((result) => {
+          if (result.status === "success") return router.refresh();
+          setData((d) => ({ ...d, tiers: before }));
+          toast({ title: "Couldn't save the changes" });
+        });
+    }
     setData((d) => {
       const byId = new Map(d.tiers.map((t) => [t.id, t]));
       let i = 0;
@@ -496,7 +566,9 @@ export function TiersTab({ view, record, pl, refreshing }: { view: PaymentsView;
   // Restoring counts against the six, so it is offered only while there is room.
   const full = offered.length >= MAX_TIERS;
 
-  const menu = (tier: { id: string; name: string; archived?: boolean }) => (
+  // Real data: update_tier refuses a deleted tier and there's no unarchive_tier, so a deleted tier has no menu.
+  const menu = (tier: { id: string; name: string; archived?: boolean }) =>
+    live && tier.archived ? null : (
     <MenuSlot>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -532,6 +604,8 @@ export function TiersTab({ view, record, pl, refreshing }: { view: PaymentsView;
       </DropdownMenu>
     </MenuSlot>
   );
+  // Real data: how many paid on a past day isn't known by tier (a cancelled member's tier isn't kept).
+  const showPaying = !live || view.current.to >= data.today;
 
   const card = (tier: (typeof rows)[number], archived: boolean) => {
     const muted = archived ? "" : undefined;
@@ -551,12 +625,14 @@ export function TiersTab({ view, record, pl, refreshing }: { view: PaymentsView;
             <Meta>{tier.priceText}</Meta>
           )}
         </NameBlock>
-        <Stat data-area="members" data-archived={muted}>
-          <Icon icon={Users} size={16} />
-          <span>
-            {formatCount(tier.people)} paying
-          </span>
-        </Stat>
+        {showPaying && (
+          <Stat data-area="members" data-archived={muted}>
+            <Icon icon={Users} size={16} />
+            <span>{formatCount(tier.people)} paying</span>
+          </Stat>
+        )}
+        {/* Real data has no tier on a payment yet, so what a tier earned isn't known. */}
+        {!live && (
         <Stat data-area="earned" data-archived={muted}>
           <Icon icon={CircleDollarSign} size={16} />
           {Number.isFinite(tier.raised) ? (
@@ -570,6 +646,7 @@ export function TiersTab({ view, record, pl, refreshing }: { view: PaymentsView;
             </Tooltip>
           )}
         </Stat>
+        )}
         {menu(tier)}
       </CardBody>
       </CardFrame>
@@ -593,6 +670,7 @@ export function TiersTab({ view, record, pl, refreshing }: { view: PaymentsView;
         }
         submitLabel="Save changes"
         pl={pl}
+        onSave={live && editingTier ? saveEdit(editingTier.id) : undefined}
         onSubmit={(name, price) => editingTier && edit(editingTier.id, name, price)}
       />
 
@@ -641,6 +719,7 @@ export function TiersTab({ view, record, pl, refreshing }: { view: PaymentsView;
           others={namesExcept()}
           submitLabel="Add tier"
           pl={pl}
+          onSave={live ? saveNew : undefined}
           onSubmit={add}
         />
       )}
@@ -651,7 +730,7 @@ export function TiersTab({ view, record, pl, refreshing }: { view: PaymentsView;
             <StaticCard
               key={tier.id}
               onClick={(e) => {
-                if (e.currentTarget.contains(e.target as Node) && !(e.target as HTMLElement).closest("button")) setEditing(tier.id);
+                if (!live && e.currentTarget.contains(e.target as Node) && !(e.target as HTMLElement).closest("button")) setEditing(tier.id);
               }}
             >
               {card(tier, true)}
@@ -660,7 +739,7 @@ export function TiersTab({ view, record, pl, refreshing }: { view: PaymentsView;
         </StaticCards>
       )}
 
-      {Number.isFinite(unmatched) && unmatched > 0 && offered.length > 0 && <NoTier>{formatMoney(unmatched)} earned from payments not matched to anyone, so not in a tier</NoTier>}
+      {!live && Number.isFinite(unmatched) && unmatched > 0 && offered.length > 0 && <NoTier>{formatMoney(unmatched)} earned from payments not matched to anyone, so not in a tier</NoTier>}
     </section>
   );
 }
