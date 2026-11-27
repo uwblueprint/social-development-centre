@@ -13,7 +13,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/H
 import { Icon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
-import { TAG_COLORS } from "@/components/ui/Tag";
+import { TAG_COLORS, tagColorStyle } from "@/components/ui/Tag";
 import { TAG_ROLES, type TagEmailUse, type TagRole } from "@/features/tags/usage";
 import { DEMO_DATA } from "@/lib/demoData";
 import { colorName, type TagColor, type TagItem } from "./data";
@@ -67,16 +67,16 @@ function emailsText(uses: TagEmailUse[]) {
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/* ---------- the list ---------- */
+/* ---------- the grid of cards ---------- */
 
-export const List = styled.ul`
-  display: flex;
-  flex-direction: column;
+export const Grid = styled.ul`
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--space-8) * 3.5)), 1fr));
+  gap: var(--space-2);
   min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
-  border-top: 1px solid var(--color-border);
   transition: opacity var(--duration) var(--ease-out);
 
   &[aria-busy="true"] {
@@ -84,67 +84,98 @@ export const List = styled.ul`
   }
 `;
 
-/* Colour, name, then people and emails in fixed columns so they line up row to row; on a phone they drop under the name. */
-const Row = styled.li`
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) calc(var(--space-8) * 1.75) calc(var(--space-8) * 2.25) auto;
-  grid-template-areas: "colour name people emails delete";
-  align-items: center;
-  gap: 0 var(--space-3);
+/*
+ * A card tinted with its tag's own colour; the name carries the colour's text tone. The card's own surface is the
+ * colour button (under everything else), so a click on its empty area opens the colours; the name, the people count,
+ * the email icons and delete sit above it and take their own clicks.
+ */
+const CardRoot = styled.li`
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-2);
   min-width: 0;
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--color-border);
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--pill-bg, var(--color-surface));
   font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
   line-height: var(--leading-ui);
 
-  @media (max-width: 767px) {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      "colour name name delete"
-      ". people emails .";
-    justify-items: start;
+  /* Clicks on the content's empty space fall through to the colour button underneath. */
+  &[data-pickable] [data-content] {
+    pointer-events: none;
+  }
+  &[data-pickable] [data-content] :is(a, button, input) {
+    pointer-events: auto;
   }
 
-  /* Delete shows on the row's hover and focus; always there for touch, and always reachable by Tab. */
-  @media (hover: hover) {
+  /* Delete shows on the card's hover and focus; always there on touch and small screens, and always reachable by Tab. */
+  @media (hover: hover) and (min-width: 768px) {
     &:not(:hover):not(:focus-within) [data-reveal] {
       opacity: 0;
     }
   }
 `;
 
-const Cell = styled.div<{ $area: string }>`
-  grid-area: ${({ $area }) => $area};
-  display: flex;
-  align-items: center;
-  min-width: 0;
-`;
-
+/* The name, kept clear of the delete button in the corner. */
 const NameCell = styled.div`
-  grid-area: name;
+  position: relative;
+  z-index: var(--z-raised);
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
+  padding-right: var(--space-6);
+`;
+
+/* People and emails, at the card's foot, on one line. */
+const CardMeta = styled.div`
+  position: relative;
+  z-index: var(--z-raised);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+  min-height: var(--pill-height);
+  margin-top: auto;
+  color: var(--color-text-muted);
+`;
+
+/* Delete, in the card's top-right corner: out of the flow, so showing it never moves anything. */
+const Corner = styled.span`
+  position: absolute;
+  z-index: var(--z-raised);
+  top: var(--space-1);
+  right: var(--space-1);
+  display: inline-flex;
+  transition: opacity var(--duration-fast) var(--ease-out);
 `;
 
 /* ---------- colour ---------- */
-
-/* The tag's colour as a dot, in the swatch picker's fill (the colour's strongest tone; grey is the muted text grey). */
-const Dot = styled.span`
-  display: block;
-  width: var(--space-3);
-  height: var(--space-3);
-  border-radius: var(--radius-full);
-  background: var(--swatch, var(--color-text-muted));
-`;
-
-const dotStyle = (c: TagColor) => (c ? ({ "--swatch": `var(--tag-${c}-text)` } as React.CSSProperties) : undefined);
 
 const IconButton = styled(Button)`
   && {
     width: var(--space-6);
     padding: 0;
+  }
+`;
+
+/* The card's surface as a button: fills the card, shows the kit's focus ring around it, a light hover fill. */
+const Surface = styled(Button)`
+  && {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    height: auto;
+    padding: 0;
+    border-radius: var(--radius-lg);
+    background: transparent;
+  }
+  &&:hover:not(:disabled) {
+    background: var(--color-bg-hover);
   }
 `;
 
@@ -154,26 +185,14 @@ const SwatchPopover = styled(PopoverContent)`
   }
 `;
 
-function ColourCell({ tag, offline, onRecolor }: { tag: TagItem; offline: string | null; onRecolor: (color: TagColor) => void }) {
+function ColourSurface({ tag, onRecolor }: { tag: TagItem; onRecolor: (color: TagColor) => void }) {
   const [open, setOpen] = React.useState(false);
-  const label = `Change colour of ${tag.name}. ${colorName(tag.color)}`;
-  if (offline) {
-    return (
-      <DisabledReason reason={offline}>
-        <Button type="button" $variant="ghost" $size="sm" aria-label={label} disabled>
-          <Dot style={dotStyle(tag.color)} aria-hidden="true" />
-        </Button>
-      </DisabledReason>
-    );
-  }
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <IconButton type="button" $variant="ghost" $size="sm" aria-label={label}>
-          <Dot style={dotStyle(tag.color)} aria-hidden="true" />
-        </IconButton>
+        <Surface type="button" $variant="ghost" $size="sm" aria-label={`Change colour of ${tag.name}. ${colorName(tag.color)}`} />
       </PopoverTrigger>
-      <SwatchPopover align="start" showArrow={false} showClose={false} aria-label={`Colour of ${tag.name}`}>
+      <SwatchPopover align="start" side="bottom" showArrow={false} showClose={false} aria-label={`Colour of ${tag.name}`}>
         <ColorSwatchPicker
           aria-label="Colour"
           value={tag.color}
@@ -204,15 +223,16 @@ const NameInput = styled(Input)`
     width: auto;
     max-width: 100%;
     height: auto;
-    min-height: var(--pill-height);
     padding: 0 var(--space-1);
     margin-left: calc(var(--space-1) * -1);
     border: 0;
     border-radius: var(--radius-sm);
     background: transparent;
     box-shadow: none;
-    color: var(--color-text);
-    font-weight: var(--weight-medium);
+    color: var(--pill-fg, var(--color-text));
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+    line-height: var(--leading-ui);
     text-overflow: ellipsis;
     field-sizing: content;
   }
@@ -240,6 +260,7 @@ const NameInput = styled(Input)`
 
 const NameError = styled.span`
   display: flex;
+  padding: 0 var(--space-1);
   align-items: flex-start;
   gap: var(--space-1);
   color: var(--color-danger);
@@ -285,7 +306,7 @@ function Name({
 
   if (offline) {
     return (
-      <NameCell>
+      <NameCell data-content="">
         <DisabledReason reason={offline}>
           <NameInput aria-label={`Rename ${tag.name}`} value={tag.name} disabled />
         </DisabledReason>
@@ -294,7 +315,7 @@ function Name({
   }
 
   return (
-    <NameCell>
+    <NameCell data-content="">
       <NameInput
         aria-label={`Rename ${tag.name}`}
         aria-invalid={error ? true : undefined}
@@ -366,8 +387,10 @@ const Quiet = styled.span`
 const RoleCounts = styled(Button)`
   && {
     gap: var(--space-3);
-    height: auto;
-    min-height: var(--pill-height);
+    height: var(--pill-height);
+    min-height: 0;
+    font-size: var(--text-sm);
+    line-height: var(--leading-ui);
     padding: 0 var(--space-1);
     margin-left: calc(var(--space-1) * -1);
     color: var(--color-text-muted);
@@ -587,12 +610,17 @@ function EmailsCell({ tag, uses }: { tag: TagItem; uses: TagEmailUse[] }) {
 
 /* ---------- one tag ---------- */
 
-const Reveal = styled.span`
-  display: inline-flex;
-  transition: opacity var(--duration-fast) var(--ease-out);
+/* Delete is the card's one destructive control: the danger red, with its light fill on hover. */
+const DeleteButton = styled(IconButton)`
+  && {
+    color: var(--color-danger);
+  }
+  &&:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: var(--color-danger-subtle);
+  }
 `;
 
-export function TagRow({
+export function TagCard({
   tag,
   uses,
   names,
@@ -613,15 +641,15 @@ export function TagRow({
   onRecolor: (tag: TagItem, color: TagColor) => void;
   onAskDelete: (tag: TagItem) => void;
 }) {
+  /* Offline, the card isn't a colour button: rename and delete say why changes are off. */
+  const pickable = !offlineReason("change the colour");
   const deleteOff = offlineReason("delete this tag") ?? (uses?.length ? inUseBy(uses.length) : null);
   const deleteLabel = `Delete ${tag.name}`;
   return (
-    <Row>
-      <Cell $area="colour">
-        <ColourCell tag={tag} offline={offlineReason("change the colour")} onRecolor={(c) => c !== tag.color && onRecolor(tag, c)} />
-      </Cell>
+    <CardRoot style={tagColorStyle(tag.color)} data-pickable={pickable ? "" : undefined}>
+      {pickable && <ColourSurface tag={tag} onRecolor={(c) => c !== tag.color && onRecolor(tag, c)} />}
       <Name tag={tag} names={names} offline={offlineReason("rename this tag")} onRename={(to) => onRename(tag, to)} />
-      <Cell $area="people">
+      <CardMeta data-content="">
         {tag.people === null ? (
           <Quiet>— people</Quiet>
         ) : tag.people > 0 ? (
@@ -631,24 +659,31 @@ export function TagRow({
         ) : (
           <Quiet>{plural(0, "person", "people")}</Quiet>
         )}
-      </Cell>
-      <Cell $area="emails">{uses === null ? <Quiet>—</Quiet> : uses.length > 0 && <EmailsCell tag={tag} uses={uses} />}</Cell>
-      <Cell $area="delete">
-        <Reveal data-reveal="">
-          {deleteOff ? (
-            <DisabledReason reason={deleteOff}>
-              <Button type="button" $variant="ghost" $size="sm" aria-label={deleteLabel} disabled>
-                <Icon icon={Trash2} size={16} />
-              </Button>
-            </DisabledReason>
-          ) : (
-            <IconButton type="button" $variant="ghost" $size="sm" aria-label={deleteLabel} onClick={() => onAskDelete(tag)}>
+        {uses === null ? <Quiet>—</Quiet> : uses.length > 0 && <EmailsCell tag={tag} uses={uses} />}
+      </CardMeta>
+      <Corner data-reveal="">
+        {deleteOff ? (
+          <DisabledReason reason={deleteOff}>
+            <DeleteButton type="button" $variant="ghost" $size="sm" aria-label={deleteLabel} disabled>
               <Icon icon={Trash2} size={16} />
-            </IconButton>
-          )}
-        </Reveal>
-      </Cell>
-    </Row>
+            </DeleteButton>
+          </DisabledReason>
+        ) : (
+          <DeleteButton
+            type="button"
+            $variant="ghost"
+            $size="sm"
+            aria-label={deleteLabel}
+            onClick={(e) => {
+              e.stopPropagation();
+              onAskDelete(tag);
+            }}
+          >
+            <Icon icon={Trash2} size={16} />
+          </DeleteButton>
+        )}
+      </Corner>
+    </CardRoot>
   );
 }
 
@@ -671,13 +706,16 @@ const Bar = styled.span<{ $width: string }>`
   background: var(--color-surface);
 `;
 
-const GhostRow = styled.li`
+/* A card's outline: name, then people and emails. */
+const GhostCard = styled.li`
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  justify-content: space-between;
   gap: var(--space-3);
-  min-height: calc(var(--space-6) + var(--space-2) * 2);
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--color-border);
+  min-height: calc(var(--space-6) * 2 + var(--space-4));
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border);
 `;
 
 const Slow = styled.p`
@@ -686,7 +724,7 @@ const Slow = styled.p`
   color: var(--color-text-muted);
 `;
 
-const WIDTHS = ["30%", "22%", "40%", "26%", "34%", "18%"];
+const WIDTHS = ["60%", "45%", "70%", "50%", "65%", "40%"];
 
 export function ListLoading({ takingLonger }: { takingLonger: boolean }) {
   const text = takingLonger ? "Still loading. This is taking longer than usual." : "Loading tags";
@@ -694,14 +732,14 @@ export function ListLoading({ takingLonger }: { takingLonger: boolean }) {
     <div aria-busy="true">
       <VisuallyHidden role="status">{text}</VisuallyHidden>
       {takingLonger && <Slow aria-hidden="true">{text}</Slow>}
-      <List aria-hidden="true">
+      <Grid aria-hidden="true">
         {WIDTHS.map((w, i) => (
-          <GhostRow key={i}>
-            <Bar $width="var(--space-3)" />
+          <GhostCard key={i}>
             <Bar $width={w} />
-          </GhostRow>
+            <Bar $width="35%" />
+          </GhostCard>
         ))}
-      </List>
+      </Grid>
     </div>
   );
 }

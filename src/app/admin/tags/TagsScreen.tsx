@@ -18,7 +18,7 @@ import { ConfirmDialog } from "../people/dialogs";
 import { dbTagColor } from "../people/real";
 import { demoData, longTags, manyTags, ordered, toScreen, type TagColor, type TagItem, type TagsData, type TagsInitial } from "./data";
 import { NewTag } from "./NewTag";
-import { IN_USE, List, ListLoading, RegionFailed, TagRow, plural } from "./parts";
+import { Grid, IN_USE, ListLoading, RegionFailed, TagCard, plural } from "./parts";
 
 /** People's words for a save that failed; the change is already put back on screen. */
 const SAVE_FAILED = "Couldn't save. Try again in a moment.";
@@ -58,7 +58,7 @@ function Screen({ initial }: { initial?: TagsInitial }) {
       {
         id: "people-failed",
         label: "Couldn't load people",
-        description: "The people counts fail (member_tags). Each row shows a dash for people and the list offers Try again. Emails and editing still work.",
+        description: "The people counts fail (member_tags). Each card shows a dash for people and the page offers Try again. Emails and editing still work.",
       },
     ],
     actions: [
@@ -278,9 +278,9 @@ function Screen({ initial }: { initial?: TagsInitial }) {
       <Stack>
         {peopleFailed && <RegionFailed message="Couldn't load people" onRetry={() => retry("people")} />}
         {emailsFailed && <RegionFailed message="Couldn't load automatic emails" onRetry={() => retry("emails")} />}
-        <List aria-label="Tags" aria-busy={busy || undefined}>
+        <Grid aria-label="Tags" aria-busy={busy || undefined}>
           {pool.map((t) => (
-            <TagRow
+            <TagCard
               key={t.id}
               tag={t}
               uses={usesOf(t.id)}
@@ -291,7 +291,7 @@ function Screen({ initial }: { initial?: TagsInitial }) {
               onAskDelete={setConfirming}
             />
           ))}
-        </List>
+        </Grid>
       </Stack>
     );
   }
