@@ -80,6 +80,15 @@ const Zone = styled.div`
     color: var(--color-text-muted);
   }
 
+  /* The whole zone opens the file picker; a light brand-green hover says so. */
+  &:not([data-disabled]) {
+    cursor: pointer;
+  }
+  &:not([data-disabled]):not([data-over]):hover {
+    border-color: var(--color-primary);
+    background: var(--color-primary-subtle);
+  }
+
   &[data-over] {
     border-color: var(--color-focus);
     background: var(--color-bg-hover);
@@ -152,6 +161,12 @@ export const FileUpload = React.forwardRef<HTMLButtonElement, FileUploadProps>(f
       data-over={over ? "" : undefined}
       data-invalid={control["aria-invalid"] ? "" : undefined}
       data-disabled={disabled ? "" : undefined}
+      // A click anywhere in the zone opens the picker. The "Upload" button inside stays the keyboard and screen
+      // reader control (and opens it itself, so its own click isn't counted twice).
+      onClick={(e) => {
+        if (disabled || (e.target as HTMLElement).closest("button")) return;
+        picker.open();
+      }}
       onDragOver={(e) => {
         if (disabled) return;
         e.preventDefault();
