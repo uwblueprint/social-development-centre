@@ -8,15 +8,15 @@ export const metadata: Metadata = { title: cancelCopy.pageTitle };
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 /**
- * The cancel-membership flow, as reached from footer link 2 in an SDC email ("Pause or cancel
+ * The cancel-membership flow, as reached from footer link 2 in an SDC email ("Cancel
  * membership") or "Cancel membership" on the unsubscribed page. Survey → retention offer → confirmation. Member facing, so no sidebar. Every
  * state opens directly:
  *
- * - `?step=` reasons ("Before you go", default) | offer (needs `reason`) | pause | paused | switched |
+ * - `?step=` reasons ("Before you go", default) | offer (needs `reason`) | plan | switched |
  *   unsubscribed | confirm | kept ("Keep membership") | cancelled. The flow reads the step from the URL itself, so back and forward work.
- * - `?reason=emails|budget|break|done` chooses that answer; with `step=offer`, opens its offer.
+ * - `?reason=emails|budget|done` chooses that answer; with `step=offer`, opens its offer.
  * - `?tier=friend|supporter|sustainer` sets the demo member's tier (default sustainer, so "too expensive" offers two cheaper tiers). A Friend has
- *   no lower tier, so "too expensive" offers only a pause.
+ *   no lower tier, so "too expensive" has no offer and goes straight to the confirmation.
  */
 export default async function CancelMembershipDesign({ searchParams }: PageProps<"/design/cancel-membership">) {
   const params = await searchParams;

@@ -81,8 +81,10 @@ submit details ──► membership_applications row (status: started)
 - **The webhook is the only thing that makes a paid member**, never the redirect back, which can be lost or faked.
 - **Idempotent:** one application id per page load, like the intake form's `submission_id`; the Stripe session
   carries it as `client_reference_id`, so a repeated webhook or retry adds the member once.
-- **Existing members:** if the email is already a member, don't charge again. Show "You're already a member"
-  with a link to sign in (or renew, once renewals exist).
+- **Existing people (27 Nov meeting):** an email that is already in the directory is not blocked. Cash payers who
+  switch to paying online, and people who cancelled and rejoin, pay with the same email. Match by email, attach
+  the new membership to the existing person and keep their history. Rejoining restarts the 12 months with no
+  pro-rating. Never show "you're already a member" as a dead end.
 - **Joining creates the membership** through the same path as `add_member`, so `member_events.joined` fires
   and the existing join emails send. `join_emails` stays true.
 - **Receipt:** Stripe sends the payment receipt. The welcome email (automatic emails) sends the sign-in link.

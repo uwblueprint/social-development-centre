@@ -6,18 +6,15 @@ import { Button } from "@/components/ui/Button";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { unsubscribeCopy as shared } from "../unsubscribe/copy";
 import {
-  addMonths,
   demoMember,
   DEMO_TODAY,
   formatDate,
   formatMoney,
   formatMonthYear,
   membershipReasons,
-  pauseLengths,
   tierById,
   tiers,
   type MembershipReason,
-  type PauseLength,
   daysBetween,
   tierBenefits,
   wholeMonths,
@@ -40,23 +37,23 @@ import { cancelCopy as copy } from "./copy";
 import sdcPhoto from "./sdc-photo.jpg";
 
 /*
- * The cancel-membership flow, its own path. Footer link 2 in every SDC email ("Pause or cancel
- * membership") and "Cancel membership" on the unsubscribed page both open "Before you go".
+ * The cancel-membership flow, its own path. Footer link 2 in every SDC email ("Cancel membership") and "Cancel membership" on the unsubscribed page both open "Before you go".
  * Three steps: survey → retention offer → cancellation confirmation.
  *
  *   1 Before you go (survey) ─Continue─► 2 Offer for that answer ─Continue to cancel─► 3 Cancel your membership?
  *        │ no answer, or "no longer involved": straight to 3                              ├─► We're sorry to see you go (end)
  *        │                                                                                └─ Keep membership ─► active again (end)
  *        2 too many emails → Unsubscribe from emails instead → Unsubscribed, membership kept (end)
- *        2 too expensive   → Pay less instead: Continue on a tier card → Switched (end); a Friend gets the pause page
- *        2 need a break    → Pause membership instead? ─Pause membership─► Paused (end)
+ *        2 too expensive   → Pay less instead: Continue on a tier card → Switched (end); a Friend has no lower tier, so no offer
+ *
+ * Cancelling takes effect immediately and fees aren't refundable (27 Nov meeting), so there's no pause and no refund line.
  *
  * Every step is in the URL (`?step=`), so the phone's back button goes back a step, not out of the
  * flow. Saying yes to an alternative ends on its own screen, like the email flow's "You can close this
  * tab now". Built from the email flow's parts (../unsubscribe/parts.tsx). Client state only.
  */
 
-export const CANCEL_STEPS = ["reasons", "offer", "pause", "plan", "paused", "switched", "unsubscribed", "confirm", "kept", "cancelled"] as const;
+export const CANCEL_STEPS = ["reasons", "offer", "plan", "switched", "unsubscribed", "confirm", "kept", "cancelled"] as const;
 export type CancelStep = (typeof CANCEL_STEPS)[number];
 
 export interface CancelFlowStart {
@@ -66,11 +63,11 @@ export interface CancelFlowStart {
 
 const isStep = (s: string | null): s is CancelStep => CANCEL_STEPS.includes(s as CancelStep);
 
-/** How long the demo pretends a change takes (cancelling, unsubscribing, pausing, switching), so the button's spinner shows. */
+/** How long the demo pretends a change takes (cancelling, unsubscribing, switching), so the button's spinner shows. */
 const PENDING_DEMO_MS = 600;
 
-/** Each step's place in the flow, so going back slides the other way: survey, offer, pause, confirm, then the end screens. */
-const ORDER: Record<CancelStep, number> = { reasons: 0, offer: 1, pause: 1, plan: 2, confirm: 3, paused: 4, switched: 4, unsubscribed: 4, kept: 4, cancelled: 4 };
+/** Each step's place in the flow, so going back slides the other way: survey, offer, confirm, then the end screens. */
+const ORDER: Record<CancelStep, number> = { reasons: 0, offer: 1, plan: 2, confirm: 3, switched: 4, unsubscribed: 4, kept: 4, cancelled: 4 };
 
 /**
  * A button that accepts an offer or cancels: it shows the kit SubmitButton's spinner for a moment
@@ -96,11 +93,10 @@ export function CancelFlow({ start }: { start: CancelFlowStart }) {
   const step: CancelStep = isStep(urlStep) ? urlStep : "reasons";
 
   const tier = tierById(start.tierId);
-  const nextPayment = demoMember.nextPaymentDate;
-  const lowerTiers = tiers.filter((t) => t.monthlyPrice < tier.monthlyPrice).reverse();
+  const renewsOn = demoMember.renewsOn;
+  const lowerTiers = tiers.filter((t) => t.yearlyPrice < tier.yearlyPrice).reverse();
 
   const [reason, setReason] = useState<MembershipReason | null>(start.reason);
-  const [pauseLength, setPauseLength] = useState<PauseLength>("1");
   const [switchedTo, setSwitchedTo] = useState(lowerTiers[0]?.id ?? tier.id);
   const [undone, setUndone] = useState(false);
 
@@ -129,18 +125,14 @@ export function CancelFlow({ start }: { start: CancelFlowStart }) {
     window.history.pushState({ cancelDepth: depth() + 1 }, "", `?${query}`);
   }
   /** Answers with a retention offer. "No longer involved", or no answer, goes straight to the confirm step. */
-  const hasOffer = reason === "emails" || reason === "budget" || reason === "break";
-  /** The offer is a pause: "I need a break", or too expensive with no lower tier (a Friend). */
-  const offersPause = reason === "break" || (reason === "budget" && lowerTiers.length === 0);
+  const hasOffer = reason === "emails" || (reason === "budget" && lowerTiers.length > 0);
 
   /** The step before this one, for the back arrow when the flow was opened partway (nothing to go back to). */
   const previous: Record<CancelStep, CancelStep | null> = {
     reasons: null,
     offer: "reasons",
-    pause: "reasons",
     plan: "offer",
-    confirm: offersPause ? "pause" : hasOffer ? "offer" : "reasons",
-    paused: "pause",
+    confirm: hasOffer ? "offer" : "reasons",
     switched: "plan",
     unsubscribed: "offer",
     kept: "reasons",
@@ -169,7 +161,7 @@ export function CancelFlow({ start }: { start: CancelFlowStart }) {
    * steps, so the bar doesn't change as they pick an answer; with no offer, 1 goes to 3.
    */
   function frameFor(s: CancelStep) {
-    const at: Partial<Record<CancelStep, number>> = { reasons: 1, offer: 2, pause: 2, plan: 2, confirm: 3 };
+    const at: Partial<Record<CancelStep, number>> = { reasons: 1, offer: 2, plan: 2, confirm: 3 };
     const n = at[s];
     if (!n) return {};
     return { frame: copy.flowName, progress: { step: n, total: 3, label: copy.progressLabel } };
@@ -184,8 +176,6 @@ export function CancelFlow({ start }: { start: CancelFlowStart }) {
     </Button>
   );
 
-  const restartDate = addMonths(DEMO_TODAY, Number(pauseLength));
-
   /** "Continue to cancel": bottom right of every offer, with Keep membership bottom left. */
   const offerFooter = (
     <>
@@ -196,66 +186,9 @@ export function CancelFlow({ start }: { start: CancelFlowStart }) {
     </>
   );
 
-  /**
-   * The pause offer: for "I need a break", and for a Friend who finds it too expensive (no lower tier).
-   * What pausing means, the lengths, the live restart date, then Pause membership right under them.
-   */
-  const pausePage = () => (
-    <Template
-          {...frameFor(step)}
-          onBack={back}
-          backLabel={shared.back}
-      screenKey="pause"
-      order={ORDER.pause}
-      heading={copy.pause.heading}
-      actions={
-        pending("paused", copy.pause.pause)
-      }
-      footer={offerFooter}
-    >
-      <Stack>
-        <Options
-          id="pause-question"
-          question={copy.pause.whatHappens}
-          plain
-          value={pauseLength}
-          onChange={setPauseLength}
-          options={pauseLengths.map((l) => ({ value: l, label: copy.pause.lengths[l] }))}
-        />
-        {/* After Disney+: the restart date updates as they choose, before they press Pause. */}
-        <Lead aria-live="polite">{copy.pause.restartsOn(formatDate(restartDate))}</Lead>
-      </Stack>
-    </Template>
-  );
   const switched = tierById(switchedTo);
 
   switch (step) {
-    case "pause":
-      return pausePage();
-
-    case "paused":
-      return (
-        <Template
-          {...frameFor(step)}
-          onBack={back}
-          backLabel={shared.back}
-          emoji={undone ? undefined : copy.emoji.paused}
-          screenKey={step} order={ORDER[step]}
-          heading={undone ? copy.active.heading : copy.paused.heading}
-          line={undone ? copy.active.thanks : copy.paused.body(formatDate(restartDate))}
-          undo={
-            !undone && (
-              <>
-                <Note>{copy.paused.restartQuestion}</Note>
-                <Button type="button" $variant="ghost" onClick={() => setUndone(true)}>
-                  {copy.paused.restartNow}
-                </Button>
-              </>
-            )
-          }
-        />
-      );
-
     case "reasons":
       return (
         <Template
@@ -269,7 +202,7 @@ export function CancelFlow({ start }: { start: CancelFlowStart }) {
           footer={
             <>
               {keep()}
-              <Button type="button" onClick={() => go(offersPause ? "pause" : hasOffer ? "offer" : "confirm")}>
+              <Button type="button" onClick={() => go(hasOffer ? "offer" : "confirm")}>
                 {copy.reasons.continue}
               </Button>
             </>
@@ -326,9 +259,6 @@ export function CancelFlow({ start }: { start: CancelFlowStart }) {
         );
       }
 
-      // The pause offer has its own page (a stale ?step=offer link for it lands there too).
-      if (offersPause) return pausePage();
-
       // Too expensive: two cards, the member's current plan (marked) on the left and the next tier
       // down on the right. Continue on either opens "Confirm your plan change".
       const cheaper = lowerTiers[0];
@@ -340,7 +270,7 @@ export function CancelFlow({ start }: { start: CancelFlowStart }) {
           screenKey="offer-budget"
           order={ORDER.offer}
           heading={copy.offer.budget.heading}
-          line={copy.offer.budget.line(formatDate(nextPayment))}
+          line={copy.offer.budget.line(formatDate(renewsOn))}
           footer={footer}
         >
           <OfferPair>
@@ -349,7 +279,7 @@ export function CancelFlow({ start }: { start: CancelFlowStart }) {
                 key={t.id}
                 title={t.name}
                 badge={t.id === tier.id ? copy.offer.budget.current : undefined}
-                subheading={copy.offer.budget.price(formatMoney(t.monthlyPrice))}
+                subheading={copy.offer.budget.price(formatMoney(t.yearlyPrice))}
                 action={
                   <Button
                     type="button"
@@ -374,7 +304,7 @@ export function CancelFlow({ start }: { start: CancelFlowStart }) {
       // After Dribbble's "Confirm your cancellation": what's left of this payment, then what the plan
       // gives them, then confirm. Chose their current plan: confirming keeps it.
       const staying = switched.id === tier.id;
-      const daysLeft = daysBetween(DEMO_TODAY, nextPayment);
+      const daysLeft = daysBetween(DEMO_TODAY, renewsOn);
       return (
         <Template
           {...frameFor(step)}
@@ -400,8 +330,8 @@ export function CancelFlow({ start }: { start: CancelFlowStart }) {
           <Stack>
             <Lead>
               {staying
-                ? copy.plan.keep(tier.name, formatMoney(tier.monthlyPrice))
-                : copy.plan.change(switched.name, formatDate(nextPayment), formatMoney(switched.monthlyPrice))}
+                ? copy.plan.keep(tier.name, formatMoney(tier.yearlyPrice))
+                : copy.plan.change(switched.name, formatDate(renewsOn), formatMoney(switched.yearlyPrice))}
             </Lead>
             <BenefitList items={tierBenefits[switched.id] ?? []} />
           </Stack>
@@ -418,7 +348,7 @@ export function CancelFlow({ start }: { start: CancelFlowStart }) {
           emoji={undone ? undefined : copy.emoji.switched}
           screenKey={step} order={ORDER[step]}
           heading={undone ? copy.switched.stayed(tier.name) : copy.switched.heading(switched.name)}
-          line={!undone && copy.switched.body(formatDate(nextPayment), formatMoney(switched.monthlyPrice))}
+          line={!undone && copy.switched.body(formatDate(renewsOn), formatMoney(switched.yearlyPrice))}
           undo={
             !undone && (
               <>
@@ -442,7 +372,7 @@ export function CancelFlow({ start }: { start: CancelFlowStart }) {
           screenKey={step} order={ORDER[step]}
           heading={undone ? copy.resubscribed : shared.unsubscribed}
           // Resubscribing changes nothing about the membership, so this line stays.
-          line={shared.emails.membership(tier.name, formatDate(nextPayment), formatMoney(tier.monthlyPrice))}
+          line={shared.emails.membership(tier.name, formatDate(renewsOn))}
           undo={
             !undone && (
               <>
@@ -477,9 +407,7 @@ export function CancelFlow({ start }: { start: CancelFlowStart }) {
               {pending("cancelled", copy.confirm.confirm)}
             </>
           }
-        >
-          <Note>{copy.confirm.refund(formatDate(addMonths(nextPayment, -1)), copy.confirm.refundEmail)}</Note>
-        </Template>
+        />
       );
 
     case "kept":
@@ -500,7 +428,7 @@ export function CancelFlow({ start }: { start: CancelFlowStart }) {
       );
 
     case "cancelled": {
-      // From when they joined to the month their membership ends (it runs to the end of this month).
+      // From when they joined to today: cancelling ends the membership immediately.
       const months = wholeMonths(demoMember.memberSince, DEMO_TODAY);
       const length = copy.cancelled.length(Math.floor(months / 12), months);
       return (

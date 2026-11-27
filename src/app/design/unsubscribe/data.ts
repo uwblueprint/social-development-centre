@@ -6,23 +6,23 @@
  * https://www.figma.com/board/jvbGjJ6Wb3CZIOjTB6x81Z/Unsub-flow
  */
 
-/** "What's the main reason you're cancelling?" answers. Each opens its own follow-up (FigJam). */
-export const membershipReasons = ["emails", "budget", "break", "done"] as const;
+/** "What's the main reason you're cancelling?" answers. Too many emails and too expensive each have a retention offer. */
+export const membershipReasons = ["emails", "budget", "done"] as const;
 export type MembershipReason = (typeof membershipReasons)[number];
 
-export type MembershipStatus = "active" | "paused" | "cancelled" | "none";
+export type MembershipStatus = "active" | "cancelled" | "none";
 
 export interface Tier {
   id: string;
   name: string;
-  /** Dollars a month. */
-  monthlyPrice: number;
+  /** Dollars a year: membership is one annual payment that renews at 12 months. */
+  yearlyPrice: number;
 }
 
 export const tiers: Tier[] = [
-  { id: "friend", name: "Friend", monthlyPrice: 5 },
-  { id: "supporter", name: "Supporter", monthlyPrice: 15 },
-  { id: "sustainer", name: "Sustainer", monthlyPrice: 30 },
+  { id: "friend", name: "Friend", yearlyPrice: 5 },
+  { id: "supporter", name: "Supporter", yearlyPrice: 25 },
+  { id: "sustainer", name: "Sustainer", yearlyPrice: 60 },
 ];
 
 export interface DemoMember {
@@ -34,8 +34,8 @@ export interface DemoMember {
   isMember: boolean;
   email: string;
   tierId: string;
-  /** ISO dates (YYYY-MM-DD). */
-  nextPaymentDate: string;
+  /** ISO dates (YYYY-MM-DD). The membership renews 12 months after the join date, then every 12 months. */
+  renewsOn: string;
   memberSince: string;
 }
 
@@ -44,26 +44,16 @@ export const demoMember: DemoMember = {
   isMember: true,
   email: "priya.shah@example.com",
   tierId: "sustainer",
-  nextPaymentDate: "2026-12-01",
+  renewsOn: "2027-04-15",
   memberSince: "2023-04-15",
 };
 
 /** Fixed so screenshots and reviews show the same dates every day. */
 export const DEMO_TODAY = "2026-11-11";
 
-/** Days before a pause ends that the restart reminder goes out (FigJam: "an email a week before"). */
-export const RESTART_REMINDER_DAYS = 7;
-
 /** "Mind telling us why you are unsubscribing?" answers on the unsubscribe page: one answer, optional. Stored with the unsubscribe. */
 export const emailReasons = ["too-many", "not-relevant", "done"] as const;
 export type EmailReason = (typeof emailReasons)[number];
-
-/**
- * How long a pause lasts, in months: presets rather than free entry, since most people want one to
- * three months. The copy doc's maximum is 3 months (the FigJam board leaves it open): SDC to confirm.
- */
-export const pauseLengths = ["1", "2", "3"] as const;
-export type PauseLength = (typeof pauseLengths)[number];
 
 /* ---- Dates and money, written the way the copy reads them ---- */
 
@@ -102,11 +92,11 @@ export function daysBetween(fromIso: string, toIso: string): number {
  * include. Each tier has everything the tier below it has.
  */
 export const tierBenefits: Record<string, string[]> = {
-  friend: ["Voting rights at SDC's annual meeting", "The monthly member update"],
-  supporter: ["Voting rights at SDC's annual meeting", "The monthly member update", "Invitations to member events"],
+  friend: ["Voting rights at SDC's annual meeting", "The member update"],
+  supporter: ["Voting rights at SDC's annual meeting", "The member update", "Invitations to member events"],
   sustainer: [
     "Voting rights at SDC's annual meeting",
-    "The monthly member update",
+    "The member update",
     "Invitations to member events",
     "Early access to SDC's research reports",
   ],

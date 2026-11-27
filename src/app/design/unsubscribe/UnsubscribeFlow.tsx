@@ -6,18 +6,18 @@ import { styled } from "next-yak";
 import { Button } from "@/components/ui/Button";
 import { AppToastProvider, useToast } from "@/components/ui/Toast";
 import { unsubscribeCopy as copy } from "./copy";
-import { demoMember, emailReasons, formatDate, formatMoney, tierById, type EmailReason } from "./data";
-import { Note, Options, Template, useFocusHeadingOn } from "./parts";
+import { demoMember, emailReasons, formatDate, tierById, type EmailReason } from "./data";
+import { Options, Template, useFocusHeadingOn } from "./parts";
 
 /*
  * The email flow: footer link 1 in every SDC email. "Unsubscribe from SDC emails" asks why they're
  * unsubscribing (one answer, optional), then, after "Unsubscribe", the unsubscribed page (members hear their membership is still active, with the
- * way into the cancel flow), and after "Sounds good" a closing screen. Follows the "Unsub flow"
+ * quiet way into the cancel flow). Resubscribe is the main action. Follows the "Unsub flow"
  * FigJam board; the look is Jesse's unsubscribe page, built from AuthScreen. Client state only:
  * saving just shows its result.
  */
 
-export type EmailScreen = "preferences" | "unsubscribed" | "closed";
+export type EmailScreen = "preferences" | "unsubscribed";
 
 export interface EmailFlowStart {
   screen: EmailScreen;
@@ -52,16 +52,12 @@ function Flow({ start }: { start: EmailFlowStart }) {
   useFocusHeadingOn(screen);
 
   /** The back arrow, top left on every screen but the first: one screen back. */
-  const back =
-    screen === "preferences" ? undefined : () => setScreen(screen === "closed" ? "unsubscribed" : "preferences");
+  const back = screen === "preferences" ? undefined : () => setScreen("preferences");
 
   function resubscribe() {
     setScreen("preferences");
     toast({ title: copy.resubscribed });
   }
-
-  // "Sounds good": nothing left to do.
-  if (screen === "closed") return <Template onBack={back} backLabel={copy.back} screenKey="closed" order={2} heading={copy.unsubscribed} line={copy.emails.closeTab} />;
 
   if (screen === "unsubscribed") {
     return (
@@ -70,27 +66,20 @@ function Flow({ start }: { start: EmailFlowStart }) {
         backLabel={copy.back}
         screenKey="unsubscribed" order={1}
         heading={copy.unsubscribed}
-        // FigJam: after unsubscribing, members hear their membership is still active.
-        line={isMember && copy.emails.membership(tier.name, formatDate(demoMember.nextPaymentDate), formatMoney(tier.monthlyPrice))}
+        // After unsubscribing, members hear what didn't change: their membership is still active.
+        line={isMember && copy.emails.membership(tier.name, formatDate(demoMember.renewsOn))}
         actions={
-          isMember && (
-            <>
-              <Button type="button" $size="lg" onClick={() => setScreen("closed")}>
-                {copy.emails.soundsGood}
-              </Button>
-              {/* They chose to cancel, so the cancel flow opens at "Before you go". */}
-              <Button type="button" $variant="danger-outline" $size="lg" onClick={() => router.push("/design/cancel-membership?step=reasons")}>
-                {copy.cancelMembership}
-              </Button>
-            </>
-          )
-        }
-        undo={
           <>
-            <Note>{copy.undoUnsubscribe}</Note>
-            <Button type="button" $variant="ghost" onClick={resubscribe}>
+            {/* The main action: undoing a mistake is more likely than cancelling a membership. */}
+            <Button type="button" $size="lg" onClick={resubscribe}>
               {copy.resubscribe}
             </Button>
+            {/* They chose to cancel, so the cancel flow opens at "Before you go". Quiet on purpose. */}
+            {isMember && (
+              <Button type="button" $variant="ghost" onClick={() => router.push("/design/cancel-membership?step=reasons")}>
+                {copy.cancelMembership}
+              </Button>
+            )}
           </>
         }
       />

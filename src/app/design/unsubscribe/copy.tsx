@@ -19,7 +19,8 @@ export const unsubscribeCopy = {
   undoUnsubscribe: "Unsubscribed by mistake?",
   resubscribe: "Resubscribe",
   resubscribed: "You're subscribed again. You'll get emails from SDC again.", // Not in doc (Jesse's).
-  unsubscribed: "You're unsubscribed", // The doc's A4 heading.
+  // Says what happened (27 Nov meeting: "You're unsubscribed" alone isn't clear to the public).
+  unsubscribed: "You're unsubscribed from emails",
   cancelMembership: "Cancel membership",
   back: "Back", // The top-left arrow's name for screen readers.
 
@@ -35,16 +36,11 @@ export const unsubscribeCopy = {
     } satisfies Record<EmailReason, string>,
     unsubscribe: "Unsubscribe", // Shallot.
 
-    // After unsubscribing from all, for members (FigJam: "Membership is still active and will be automatically renewed").
-    membership: (tier: string, date: ReactNode, amount: ReactNode) => (
+    // After unsubscribing, for members: what didn't change (27 Nov meeting). The heading says what happened.
+    membership: (tier: string, date: ReactNode) => (
       <>
-        Your {tier} membership is still active.
-        <br />
-        It renews on <strong>{date}</strong> for <strong>{amount}</strong>.
+        Your {tier} membership is still active and renews on <strong>{date}</strong>.
       </>
     ),
-    soundsGood: "Sounds good", // Not in doc (FigJam).
-    // "Sounds good" → the closing screen: heading `unsubscribed`, then this line.
-    closeTab: "Awesome! You can close this tab now.", // Not in doc (Shallot).
   },
 };

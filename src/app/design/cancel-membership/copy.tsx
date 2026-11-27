@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { MembershipReason, PauseLength } from "../unsubscribe/data";
+import type { MembershipReason } from "../unsubscribe/data";
 
 /*
  * Every user-facing string for the cancel-membership flow (/design/cancel-membership). Strings shared
@@ -10,7 +10,7 @@ import type { MembershipReason, PauseLength } from "../unsubscribe/data";
  */
 
 export const cancelCopy = {
-  pageTitle: "Pause or cancel your membership", // Not in doc.
+  pageTitle: "Cancel your membership", // Not in doc.
   // The name in the card header on every step, so each step reads as part of cancelling. Shallot.
   flowName: "Cancel membership",
   progressLabel: "Cancellation progress", // The bar's name for screen readers. Not in doc.
@@ -18,42 +18,11 @@ export const cancelCopy = {
   /* The emoji over the heading once someone accepts an offer (Shallot). Drafts. */
   emoji: {
     switched: "🎉", // You've switched to [tier]
-    paused: "🗓️", // Your membership is paused
     unsubscribed: "📭", // You're unsubscribed (membership kept)
   },
 
 
-  /*
-   * Pause: the offer for "I need a break" (and for a Friend who finds it too expensive), straight from
-   * the survey. Presets and a live restart date (after Disney+).
-   */
-  pause: {
-    heading: "Pause membership instead?", // Shallot.
-    lengths: { "1": "1 month", "2": "2 months", "3": "3 months" } satisfies Record<PauseLength, string>, // Not in doc (copy doc: up to 3 months).
-    restartsOn: (date: ReactNode) => (
-      <>
-        Your membership restarts on <strong>{date}</strong>.
-      </>
-    ), // Not in doc.
-    // Shallot: in place of "How long?", above the lengths.
-    whatHappens:
-      "You won't be charged while paused. Your voting rights and member benefits are on hold until your membership restarts.",
-    pause: "Pause membership",
-  },
-
-  /* End screen after pausing. */
-  paused: {
-    heading: "Your membership is paused", // The doc's B3 confirmation.
-    body: (restartDate: ReactNode) => (
-      <>
-        It will renew on <strong>{restartDate}</strong>. We{"'"}ll email you one week before.
-      </>
-    ), // Shallot.
-    restartQuestion: "Want to come back sooner?",
-    restartNow: "Restart my membership now",
-  },
-
-  /* "Your membership is active again": after "Keep membership" (with confetti), and after restarting a pause. */
+  /* "Your membership is active again": after "Keep membership" (with confetti). */
   active: {
     heading: "Your membership is active again", // Not in doc.
     thanks: "Thank you for your support!", // Shallot.
@@ -66,7 +35,6 @@ export const cancelCopy = {
     options: {
       emails: "I get too many emails",
       budget: "It's too expensive right now", // Shallot.
-      break: "I need a break",
       done: "I don't want to be involved with SDC anymore",
     } satisfies Record<MembershipReason, string>,
     continue: "Continue", // Not in doc.
@@ -86,19 +54,19 @@ export const cancelCopy = {
       line: "You'll stop getting emails from SDC and stay a member.", // Shallot.
       action: "Unsubscribe from emails", // Not in doc.
     },
-    // Too expensive → a card per lower tier (Shallot: title, "$xx per month", "Choose [tier] instead").
+    // Too expensive → a card per lower tier (Shallot: title, price, "Choose [tier] instead"). Prices are per year.
     budget: {
       heading: "Pay less instead", // Not in doc.
       // The date on its own line (Shallot).
       line: (date: ReactNode) => (
         <>
-          A lower tier starts from your next payment on
+          A lower tier starts at your next renewal on
           <br />
           <strong>{date}</strong>.
         </>
       ), // Not in doc.
       current: "Current plan", // Not in doc. The badge on the member's own tier.
-      price: (amount: string) => `${amount} per month`, // Shallot.
+      price: (amount: string) => `${amount} a year`,
       choose: "Continue", // Shallot.
       // The accessible name, so screen readers can tell the cards' Continue buttons apart. Starts with the visible label (WCAG 2.5.3).
       chooseLabel: (tier: string) => `Continue with ${tier}`,
@@ -107,7 +75,7 @@ export const cancelCopy = {
   },
 
   /*
-   * After Continue on a Pay less card: what's left of this payment, then confirm (after Dribbble's
+   * After Continue on a Pay less card: what's left of this year, then confirm (after Dribbble's
    * "Confirm your cancellation"). Continue on the current plan's card confirms keeping it.
    */
   plan: {
@@ -127,7 +95,7 @@ export const cancelCopy = {
     keepHeading: "Keep your plan", // Not in doc.
     keep: (tier: string, amount: ReactNode) => (
       <>
-        You{"'"}ll stay a {tier} member for <strong>{amount}</strong> a month, with access to:
+        You{"'"}ll stay a {tier} member for <strong>{amount}</strong> a year, with access to:
       </>
     ), // Not in doc.
     confirmKeep: (tier: string) => `Stay a ${tier}`, // Not in doc.
@@ -138,7 +106,7 @@ export const cancelCopy = {
     heading: (tier: string) => `You've switched to ${tier}`, // Shallot.
     body: (date: ReactNode, amount: ReactNode) => (
       <>
-        From <strong>{date}</strong>, you{"'"}ll pay <strong>{amount}</strong> a month.
+        From <strong>{date}</strong>, you{"'"}ll pay <strong>{amount}</strong> a year.
       </>
     ), // Not in doc.
     undoQuestion: "Changed your mind?", // Not in doc.
@@ -149,13 +117,10 @@ export const cancelCopy = {
   /* End screen after "Unsubscribe from emails instead": the heading after Resubscribe. */
   resubscribed: "You're subscribed again", // Not in doc.
 
-  /* Confirm: what ends, then how to ask for a refund in small grey text. */
+  /* Confirm: cancelling takes effect now (27 Nov meeting). No refund line: fees aren't refundable. */
   confirm: {
     heading: "Cancel your membership?",
-    whatEnds: "Your voting rights and member benefits end at the end of the month, and you won't be charged again.", // Shallot.
-    refund: (lastBillingDate: string, email: string) =>
-      `If you'd like a refund for your payment on ${lastBillingDate}, please email ${email}.`, // Shallot.
-    refundEmail: "admin@sdc.com", // Shallot. Confirm the real address with SDC.
+    whatEnds: "Your voting rights and member benefits end immediately, and you won't be charged again.",
     confirm: "Confirm cancellation", // Shallot.
   },
 
