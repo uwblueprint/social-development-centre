@@ -7,7 +7,8 @@ import paypalMark from "./paypal-mark.svg";
 import { PhotoPanel, Split } from "./PhotoPanel";
 import { Clouds } from "./Clouds";
 import skyline from "./waterloo-skyline.png";
-import { ArrowLeft, ArrowRight, Info, Lightbulb, Mail, Megaphone, UsersRound, Vote, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, Info, Mail } from "lucide-react";
+import type { ShownItem } from "@/features/join-page/JoinContent";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
@@ -15,6 +16,20 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { saveDetails, useSavedDetails, withChannel, type JoinDetails } from "./checkout";
 import { PLANS, WELCOME, type Channel, type PlanId } from "./plans";
+
+/** The price sentence after the subheading. `{range}` is the price range, drawn in bold. */
+const RANGE_SENTENCE = "Join for {range}, whatever you can afford.";
+
+/**
+ * The welcome's heading and opening line. The website's are the join page's content; social keeps its
+ * own heading over the subheading; referral and event links keep their personal greeting.
+ */
+function welcomeFor(channel: Channel, content: JoinPageProps["content"]) {
+  const lede = `${content.subheading} ${RANGE_SENTENCE}`;
+  if (channel === "website") return { title: content.heading, lede };
+  if (channel === "social") return { title: WELCOME.social.title, lede };
+  return WELCOME[channel];
+}
 
 /*
  * Join SDC: a "Why join" welcome, then one page for everything SDC needs: first name, last name, email
@@ -312,13 +327,6 @@ const Benefit = styled.li`
   }
 `;
 
-const BENEFITS: { icon: LucideIcon; title: string; body: string }[] = [
-  { icon: Vote, title: "Vote for SDC's board", body: "Elect the board, or run for it yourself." },
-  { icon: Megaphone, title: "Shape what SDC works on", body: "Help set SDC's direction on local issues." },
-  { icon: UsersRound, title: "Meet people doing the work", body: "Connect with neighbours working for social justice." },
-  { icon: Lightbulb, title: "Hear about it first", body: "Campaigns, workshops and community events." },
-];
-
 /* Beside the form: the heading inside the box, above the list. */
 const BenefitsBox = styled.section`
   padding: var(--space-5) var(--space-5) var(--space-2);
@@ -342,18 +350,21 @@ const BoxedList = styled(Benefits)`
   background: none;
 `;
 
-/** The four benefits in one card, "Membership benefits" inside it: on the welcome screen and beside the form. */
-function MembershipBenefits() {
+/**
+ * The benefits (3 to 5) in one card, "Membership benefits" inside it: on the welcome screen and beside the
+ * form. They're the join page's content, edited on Signup links › Join page.
+ */
+function MembershipBenefits({ benefits }: { benefits: ShownItem[] }) {
   return (
     <BenefitsBox aria-labelledby="membership-benefits">
       <h2 id="membership-benefits">Membership benefits</h2>
       <BoxedList>
-        {BENEFITS.map((b) => (
-          <Benefit key={b.title}>
-            <Icon icon={b.icon} size={20} />
+        {benefits.map((b) => (
+          <Benefit key={b.id}>
+            {b.icon}
             <span>
-              <strong>{b.title}</strong>
-              {b.body}
+              <strong>{b.name}</strong>
+              {b.description}
             </span>
           </Benefit>
         ))}
@@ -363,6 +374,12 @@ function MembershipBenefits() {
 }
 
 export interface JoinPageProps {
+  /**
+   * The join page's content (today's copy until something is published), icons already drawn on the server.
+   * The heading and subheading are the website's welcome; referral, event and social links keep their own
+   * greeting, and social uses the subheading.
+   */
+  content: { heading: string; subheading: string; benefits: ShownItem[] };
   channel: Channel;
   /** The referral code from the link, carried through PayPal so the referrer is credited. */
   referralCode?: string;
@@ -370,8 +387,8 @@ export interface JoinPageProps {
   cancelled?: boolean;
 }
 
-export function JoinPage({ channel, referralCode, cancelled = false }: JoinPageProps) {
-  const welcome = WELCOME[channel];
+export function JoinPage({ content, channel, referralCode, cancelled = false }: JoinPageProps) {
+  const welcome = welcomeFor(channel, content);
   const saved = useSavedDetails();
   const [screen, setScreen] = React.useState<Screen>(cancelled ? "details" : "why");
   const [details, setDetails] = React.useState<JoinDetails | null>(null);
@@ -436,7 +453,7 @@ export function JoinPage({ channel, referralCode, cancelled = false }: JoinPageP
           <Clouds />
           <Skyline pinned />
           <SideInner>
-            <MembershipBenefits />
+            <MembershipBenefits benefits={content.benefits} />
             <Button type="button" $size="lg" onClick={() => setScreen("details")}>
               Become a member
               <Icon icon={ArrowRight} />
@@ -542,7 +559,7 @@ export function JoinPage({ channel, referralCode, cancelled = false }: JoinPageP
           </Pay>
         </DetailsForm>
         <Aside>
-          <MembershipBenefits />
+          <MembershipBenefits benefits={content.benefits} />
         </Aside>
       </Page>
       <Skyline />

@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import { styled } from "next-yak";
-import { CalendarDays, CircleCheck, Copy, Mail, UsersRound } from "lucide-react";
+import { CircleCheck, Copy } from "lucide-react";
+import type { ShownItem } from "@/features/join-page/JoinContent";
+import { DEFAULT_JOIN_PAGE } from "@/features/join-page/model";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
@@ -173,15 +175,18 @@ const ShareRow = styled.div`
 
 const SHARE_LINK = "sdcwr.org/join?ref=placeholder";
 
-export function Welcome({ planId }: { planId?: string }) {
+/** Today's first step, which names the email they gave; an edited step shows as written. */
+const EMAIL_STEP = DEFAULT_JOIN_PAGE.steps[0].description;
+
+export function Welcome({ planId, steps }: { planId?: string; steps: ShownItem[] }) {
   return (
     <AppToastProvider>
-      <WelcomeBody planId={planId} />
+      <WelcomeBody planId={planId} steps={steps} />
     </AppToastProvider>
   );
 }
 
-function WelcomeBody({ planId }: { planId?: string }) {
+function WelcomeBody({ planId, steps }: { planId?: string; steps: ShownItem[] }) {
   const { toast } = useToast();
   const person = useSavedDetails();
   const plan = PLANS.find((p) => p.id === planId) ?? PLANS[0];
@@ -210,40 +215,27 @@ function WelcomeBody({ planId }: { planId?: string }) {
           <dd>Placeholder date</dd>
         </Summary>
 
-        <section aria-labelledby="next-steps">
-          <SectionTitle id="next-steps">What happens next</SectionTitle>
-          <NextSteps>
-            <NextStep>
-              <span>
-                <Icon icon={Mail} />
-              </span>
-              <span>
-                <strong>Check your email</strong>
-                We sent your receipt and a sign-in link to {person.email || "your email address"}.
-              </span>
-            </NextStep>
-            <NextStep>
-              <span>
-                <Icon icon={UsersRound} />
-              </span>
-              <span>
-                <strong>Sign in to your member area</strong>
-                See what&rsquo;s happening and update your details.
-              </span>
-            </NextStep>
-            <NextStep>
-              <span>
-                <Icon icon={CalendarDays} />
-              </span>
-              <span>
-                <strong>Come to an event</strong>
-                Meet other members at an upcoming workshop or community event.
-              </span>
-            </NextStep>
-          </NextSteps>
-        </section>
+        {/* The join page's steps (Signup links › Join page). With none, the section is left out. */}
+        {steps.length > 0 && (
+          <>
+            <section aria-labelledby="next-steps">
+              <SectionTitle id="next-steps">What happens next</SectionTitle>
+              <NextSteps>
+                {steps.map((step) => (
+                  <NextStep key={step.id}>
+                    <span>{step.icon}</span>
+                    <span>
+                      <strong>{step.name}</strong>
+                      {step.description === EMAIL_STEP ? `We sent your receipt and a sign-in link to ${person.email || "your email address"}.` : step.description}
+                    </span>
+                  </NextStep>
+                ))}
+              </NextSteps>
+            </section>
 
-        <Separator />
+            <Separator />
+          </>
+        )}
 
         <section aria-labelledby="share">
           <SectionTitle id="share">Know someone who&rsquo;d join?</SectionTitle>

@@ -11,6 +11,7 @@ This is the backend handoff for the admin portal at `/admin`. Every screen is th
 | How payments and tiers connect to everything else | [payments-connections.md](./payments-connections.md) | Payments, People, Automatic emails, Join, Cancel |
 | Automatic emails | [automatic-emails.md](./automatic-emails.md) | `/admin/automatic-emails` |
 | Signup links | [signup-links.md](./signup-links.md) | `/admin/signup-links` |
+| Join page content (tab hidden; join pages show today's copy) | [join-page.md](./join-page.md) | `/admin/signup-links?tab=join`, public `/join` |
 | Admins and Settings | [settings-admins.md](./settings-admins.md) | `/admin/admins`, `/admin/settings` |
 | Notifications (the bell) | [notifications.md](./notifications.md) | every admin page |
 | Community survey | [../community-survey.md](../community-survey.md) | `/admin/community-survey`, public `/survey/<token>` |

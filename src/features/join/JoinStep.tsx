@@ -69,8 +69,11 @@ export function JoinStep({
   source,
   visit,
   record,
+  children,
 }: {
   title: string;
+  /** Under the heading: the join page's subheading and benefits, or what happens next. */
+  children?: React.ReactNode;
   next?: string;
   source: Param;
   /** Made fresh by the welcome step on every load, then carried in the URL to the thank-you step. */
@@ -93,6 +96,7 @@ export function JoinStep({
   return (
     <>
       <Heading>{title}</Heading>
+      {children}
       {next && <ContinueLink href={withSource(next, sourceValue, visitValue)}>Continue</ContinueLink>}
     </>
   );

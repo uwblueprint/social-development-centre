@@ -1,0 +1,139 @@
+/*
+ * The join page's content: the welcome heading and subheading, the membership benefits and the "What
+ * happens next" steps on the thank-you page. One version for everyone (no tiers, no channels). Admins edit
+ * it on Signup links › Join page; the member-facing join page reads it and falls back to DEFAULT_JOIN_PAGE
+ * when nothing is stored. Backend: docs/backend/launch-gaps/join-page.md (the limits there match LIMITS).
+ */
+
+export interface JoinPageItem {
+  /** Stable within the page, so React keeps each row's inputs while rows are added and removed. */
+  id: string;
+  /** A lucide-react icon's name, as exported (PascalCase), e.g. "UsersRound". */
+  icon: string;
+  name: string;
+  description: string;
+}
+
+export interface JoinPageContent {
+  heading: string;
+  subheading: string;
+  benefits: JoinPageItem[];
+  /** 0 to 3. With none, the thank-you page leaves the "What happens next" section out. */
+  steps: JoinPageItem[];
+}
+
+/**
+ * Lengths (characters) that fit Justin's layout (src/app/design/membership):
+ * - heading: the photo panel's 16ch-wide title, at most about four lines.
+ * - subheading: the 44ch lede, about four lines, before the price range sentence that follows it.
+ * - benefit and step names: one line in the 440px benefits card.
+ * - descriptions: two lines in the card; steps get a little more for the email line.
+ */
+export const LIMITS = {
+  heading: 50,
+  subheading: 160,
+  name: 40,
+  benefitDescription: 100,
+  stepDescription: 120,
+  minBenefits: 3,
+  maxBenefits: 5,
+  maxSteps: 3,
+} as const;
+
+/** Today's copy from Justin's design, shown until something is published. */
+export const DEFAULT_JOIN_PAGE: JoinPageContent = {
+  heading: "Your community, your say",
+  subheading: "SDC members shape local work on housing, poverty and climate.",
+  benefits: [
+    { id: "vote", icon: "Vote", name: "Vote for SDC's board", description: "Elect the board, or run for it yourself." },
+    { id: "shape", icon: "Megaphone", name: "Shape what SDC works on", description: "Help set SDC's direction on local issues." },
+    { id: "meet", icon: "UsersRound", name: "Meet people doing the work", description: "Connect with neighbours working for social justice." },
+    { id: "first", icon: "Lightbulb", name: "Hear about it first", description: "Campaigns, workshops and community events." },
+  ],
+  steps: [
+    { id: "email", icon: "Mail", name: "Check your email", description: "We sent your receipt and a sign-in link to your email address." },
+    { id: "sign-in", icon: "UsersRound", name: "Sign in to your member area", description: "See what's happening and update your details." },
+    { id: "event", icon: "CalendarDays", name: "Come to an event", description: "Meet other members at an upcoming workshop or community event." },
+  ],
+};
+
+export type ActionResult = { status: "success" } | { status: "error"; message: string };
+
+/* ---------- Checking ---------- */
+
+export type FieldKey = "heading" | "subheading" | `${"benefits" | "steps"}.${string}.${"name" | "description"}`;
+
+export interface Issue {
+  field: FieldKey;
+  message: string;
+}
+
+const tooLong = (max: number) => `Keep it to ${max} characters`;
+
+function checkText(issues: Issue[], field: FieldKey, value: string, max: number, empty: string) {
+  if (!value.trim()) issues.push({ field, message: empty });
+  else if (value.trim().length > max) issues.push({ field, message: tooLong(max) });
+}
+
+/** What stops a publish. The server runs the same rules (join-page.md). */
+export function validate(content: JoinPageContent): Issue[] {
+  const issues: Issue[] = [];
+  checkText(issues, "heading", content.heading, LIMITS.heading, "Write a heading");
+  checkText(issues, "subheading", content.subheading, LIMITS.subheading, "Write a subheading");
+  for (const b of content.benefits) {
+    checkText(issues, `benefits.${b.id}.name`, b.name, LIMITS.name, "Name the benefit");
+    checkText(issues, `benefits.${b.id}.description`, b.description, LIMITS.benefitDescription, "Describe the benefit");
+  }
+  for (const s of content.steps) {
+    checkText(issues, `steps.${s.id}.name`, s.name, LIMITS.name, "Name the step");
+    checkText(issues, `steps.${s.id}.description`, s.description, LIMITS.stepDescription, "Describe the step");
+  }
+  return issues;
+}
+
+/** Trimmed, as it's stored. */
+export function toPublish(content: JoinPageContent): JoinPageContent {
+  const item = (i: JoinPageItem) => ({ ...i, name: i.name.trim(), description: i.description.trim() });
+  return {
+    heading: content.heading.trim(),
+    subheading: content.subheading.trim(),
+    benefits: content.benefits.map(item),
+    steps: content.steps.map(item),
+  };
+}
+
+export function sameContent(a: JoinPageContent, b: JoinPageContent) {
+  return JSON.stringify(toPublish(a)) === JSON.stringify(toPublish(b));
+}
+
+/**
+ * Stored content as the join page uses it: anything missing or out of range falls back to today's copy,
+ * so a bad row never breaks the page people pay on.
+ */
+export function readContent(stored: unknown): JoinPageContent {
+  if (!stored || typeof stored !== "object") return DEFAULT_JOIN_PAGE;
+  const s = stored as Partial<JoinPageContent>;
+  const items = (v: unknown) =>
+    Array.isArray(v)
+      ? v.filter(
+          (i): i is JoinPageItem =>
+            !!i && typeof i.id === "string" && typeof i.icon === "string" && typeof i.name === "string" && typeof i.description === "string",
+        )
+      : null;
+  const benefits = items(s.benefits);
+  const steps = items(s.steps);
+  const content: JoinPageContent = {
+    heading: typeof s.heading === "string" ? s.heading : "",
+    subheading: typeof s.subheading === "string" ? s.subheading : "",
+    benefits: benefits ?? [],
+    steps: steps ?? [],
+  };
+  const ok =
+    benefits &&
+    steps &&
+    benefits.length >= LIMITS.minBenefits &&
+    benefits.length <= LIMITS.maxBenefits &&
+    steps.length <= LIMITS.maxSteps &&
+    validate(content).length === 0;
+  return ok ? content : DEFAULT_JOIN_PAGE;
+}

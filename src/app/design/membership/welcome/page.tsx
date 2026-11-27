@@ -1,10 +1,16 @@
 import type { Metadata } from "next";
+import { withIcons } from "@/features/join-page/JoinContent";
+import { getJoinPage } from "@/features/join-page/queries";
 import { Welcome } from "./Welcome";
 
 export const metadata: Metadata = { title: "Welcome to SDC" };
 
-/** Where PayPal sends them after paying (the real return URL also carries PayPal's order id). */
+/**
+ * Where PayPal sends them after paying (the real return URL also carries PayPal's order id).
+ * "What happens next" comes from Signup links › Join page (today's copy until published).
+ */
 export default async function WelcomeDesign({ searchParams }: PageProps<"/design/membership/welcome">) {
   const { plan } = await searchParams;
-  return <Welcome planId={typeof plan === "string" ? plan : undefined} />;
+  const { content } = await getJoinPage();
+  return <Welcome planId={typeof plan === "string" ? plan : undefined} steps={withIcons(content.steps, 16)} />;
 }
