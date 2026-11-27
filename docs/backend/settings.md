@@ -3,7 +3,7 @@
 `/admin/settings` (the product; Community Photos is on demo data there) and `/design/settings` (the full design on demo data). Decisions: [../decisions/account.md](../decisions/account.md).
 
 ## Connected today
-Two things on the page work against the database. Everything else in the design has no backend yet.
+Three things on the page work against the database. Everything else in the design has no backend yet.
 
 ### Your name
 - Table `people`: `first_name`, `last_name` (`full_name` is generated from them).
@@ -20,9 +20,16 @@ Two things on the page work against the database. Everything else in the design 
 - On success the action signs you out of this browser and redirects to `/goodbye` (public: `signInPathFor` lets it through). It never returns on success.
 - Any other failure returns "We couldn’t remove this admin. Try again.", shown inside the dialog.
 
+### Email footer
+- **One footer for all of SDC, not one per admin** (owner, 21 Nov 2026). Stored once in `email_footer` (a single row; `supabase/migrations/20261124000000_email_footer.sql`), never looked up by the signed-in or sending admin. Any admin can change it.
+- It's a small rich-text document (TipTap JSON, `src/features/email-footer/doc.ts`): plain lines with bold, italic and underline, plus two fixed links, Unsubscribe and Cancel membership, which can be moved but not removed or doubled. No row yet means the default footer (`defaultFooterDoc`).
+- Read: `getEmailFooter()` (`src/features/email-footer/queries.ts`). Write: server action `saveEmailFooter` → `set_email_footer(p_doc)`, which checks the caller is an admin and that the document has exactly one of each fixed link (`22023` otherwise), so a bad call can't drop the unsubscribe link.
+- **Sends read the current footer when they go out.** Every email sent after a change ends with the new footer, including emails already scheduled or waiting in the Outbox: the daily run reads `email_footer` and `render.ts` renders it, with the unsubscribe link filled in. Cancel membership has no page yet, so it's left out of sent emails (`SENT_LINKS`).
+- The previews show the same saved footer: the automatic email editor, its preview dialog and the Outbox's email view (`FooterContent`).
+
 ## Design only, no backend yet
 These are on `/design/settings` and need storage and server actions before they can ship:
-- **Reply-to address**, **email footer**, and the 13 **email alerts** (each is a list of admin emails; an empty list means off). Alerts need a sender per event:
+- **Reply-to address** and the 13 **email alerts** (each is a list of admin emails; an empty list means off). Alerts need a sender per event:
   - Outbox: email waiting for review (48 hours prior), email past due, emails couldn't send (after 3 tries). Sent by the emails engine. The full list and when each is created: [Notifications](./notifications.md).
   - Payments: card declined (PayPal tries again), payments stopped (after 2 declines), payment not matched to a person, refund or chargeback, payment received. Sent from the payment events.
   - Members: someone joins, membership cancelled, membership paused or changed (pause or new tier), unsubscribes from emails, referral joins. Sent from `member_events`.

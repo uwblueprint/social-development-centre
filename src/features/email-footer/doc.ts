@@ -86,8 +86,14 @@ const MUTED = "#6b6b6b";
 const escape = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
+/**
+ * The fixed links that go out today, each with the page it opens. Cancel membership has no page yet, so the
+ * sender leaves it out (and so do the previews, so they show what members get).
+ */
+export const SENT_LINKS: FooterLinkKind[] = ["unsubscribe"];
+
 /** A paragraph's inline nodes, with any link that has no address dropped along with the " · " before it. */
-function inline(nodes: FooterDoc[] = [], urls: FooterUrls): FooterDoc[] {
+export function inline(nodes: FooterDoc[] = [], urls: FooterUrls): FooterDoc[] {
   const out: FooterDoc[] = [];
   for (const n of nodes) {
     if (n.type === "footerLink" && !urls[n.attrs?.kind as FooterLinkKind]) {
