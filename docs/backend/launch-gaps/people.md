@@ -135,10 +135,10 @@ Hidden when `DEMO_DATA` is off. The UI is ready in the files named.
   - Then `addPerson` calls `add_member`, `set_member_tier` when a tier is chosen, `record_manual_payment` when an
     amount is entered, and the tags, in that order. Better: one `add_member` that takes `p_tier_id` and
     `p_first_payment_cents` / `p_method`, so a half-added person can't happen.
-- **Intake form** (panel tab, and the Interests, Ways to help, Location and Availability filters, Location column).
-  `intake_submissions` has no `person_id` and no admin read policy. Needs `intake_submissions.person_id` (matched
-  by email on submit or join) and an admin `select` policy, returning `answers` per person. UI: `IntakeAnswers`,
-  `intakeFilters` in `MemberDirectory.tsx`.
+- **Community survey answers** (panel tab only). `intake_submissions` has no `person_id` and no admin read policy.
+  Needs `intake_submissions.person_id` (matched by email on submit or join) and an admin `select` policy, returning
+  `answers` per person. UI: `IntakeAnswers`. PM decision (27 Nov): the list has no survey-based columns or filters,
+  because admins edit the survey questions.
 - **Last emailed** column. Needs per person the newest `email_sends.sent_at` where `status = 'sent'` (a view or a
   maintained `people.last_emailed_at`). UI: `lastEmailedAt()` in `data.ts`.
 - **Email bodies** in Activity (click to open). Needs the sent subject and body (rendered text, without the

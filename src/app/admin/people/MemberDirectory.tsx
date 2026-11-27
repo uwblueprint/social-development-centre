@@ -45,7 +45,6 @@ import {
   type Payment,
   type TagColor,
 } from "./data";
-import { INTAKE_TIMES, PLACES } from "./demoHistory";
 import { restore, snapshotOf, useUndoableUpdate, type Snapshot } from "./undo";
 import { DEMO_DATA } from "@/lib/demoData";
 import type { ActionState } from "@/lib/forms";
@@ -651,11 +650,6 @@ interface Filters {
   membership: Membership[];
   /** Tier names; "No tier" matches people without one. */
   tier: string[];
-  /** The intake-form filters match anyone who has any of the chosen values. */
-  interests: string[];
-  ways: string[];
-  location: string[];
-  time: string[];
 }
 
 /** True when a join date fits the rule. A rule with no dates yet matches everyone. */
@@ -698,24 +692,18 @@ const isDefaultMembership = (v: Membership[]) => !v.length || (v.length === DEFA
 
 type FilterKey = Exclude<keyof Filters, "tagMode">;
 
-/** The filter buttons, in row order. The intake-form filters come last, behind More. */
+/** The filter buttons, in row order. "Not tagged" comes last, behind More. */
 const filterLabels: Record<FilterKey, string> = {
   tags: "Tags",
   notTags: "Not tagged",
   membership: "Membership",
   tier: "Tier",
   joined: "Joined",
-  interests: "Interests",
-  ways: "Ways to help",
-  location: "Location",
-  time: "Availability",
 };
 
 const quickFilters: FilterKey[] = ["tags", "joined", "membership", "tier"];
-/* Intake answers aren't linked to people in the database yet, so with real data the intake-form filters are hidden (launch-gaps/people.md). */
-const intakeFilters: FilterKey[] = DEMO_DATA ? ["interests", "ways", "location", "time"] : [];
-/** Everything behind More: leaving a tag out, then the intake-form filters. */
-const moreFilters: FilterKey[] = ["notTags", ...intakeFilters];
+/** Everything behind More. */
+const moreFilters: FilterKey[] = ["notTags"];
 
 const noFilters: Filters = {
   joined: { op: "between", from: "", to: "" },
@@ -724,43 +712,14 @@ const noFilters: Filters = {
   notTags: [],
   membership: DEFAULT_MEMBERSHIP,
   tier: [],
-  interests: [],
-  ways: [],
-  location: [],
-  time: [],
 };
 
-/** Free-text "Other: ..." answers all count as one value, so they don't each become an option. */
-const OTHER = "Other";
-const answersOf = (m: Member, key: "interests" | "ways") => (m.intake?.[key] ?? []).map((v) => (v.startsWith("Other:") ? OTHER : v));
-
-type CheckKey = "membership" | "tier" | "interests" | "ways" | "location" | "time";
+type CheckKey = "membership" | "tier";
 
 /** The values one person has for a checkbox filter. */
 function valuesOf(m: Member, key: CheckKey): string[] {
   if (key === "membership") return membershipsOf(m);
-  if (key === "tier") return [tierLabel(m)];
-  if (key === "interests" || key === "ways") return answersOf(m, key);
-  const v = m.intake?.[key];
-  return v ? [v] : [];
-}
-
-const formOrder: Partial<Record<CheckKey, string[]>> = { location: PLACES.map((p) => p.location), time: INTAKE_TIMES };
-
-/**
- * The values present in the list. Location and Availability keep the form's own order; Interests and Ways to help go by how many
- * people chose each (the whole list, so rows don't jump as you tick), with Other last.
- */
-function optionValues(pool: Member[], key: Exclude<CheckKey, "membership" | "tier">): string[] {
-  const totals = new Map<string, number>();
-  for (const m of pool) for (const v of new Set(valuesOf(m, key))) totals.set(v, (totals.get(v) ?? 0) + 1);
-  const order = formOrder[key];
-  const rank = (v: string) => (order?.includes(v) ? order.indexOf(v) : order ? order.length : 0);
-  return [...totals.keys()].sort((a, b) => {
-    if (order) return rank(a) - rank(b) || a.localeCompare(b);
-    if ((a === OTHER) !== (b === OTHER)) return a === OTHER ? 1 : -1;
-    return (totals.get(b) ?? 0) - (totals.get(a) ?? 0) || a.localeCompare(b);
-  });
+  return [tierLabel(m)];
 }
 
 /** The Tier filter's values: the tiers in their order (the demo's list; real data has no tier list here), any other tier someone has, then "No tier". */
@@ -784,10 +743,6 @@ function matches(m: Member, f: Filters, q: string) {
   if (f.notTags.length && f.notTags.some((t) => m.tags.some((x) => x.toLowerCase() === t.toLowerCase()))) return false;
   if (f.tier.length && !f.tier.some((t) => t.toLowerCase() === tierLabel(m).toLowerCase())) return false;
   if (!joinedMatches(f.joined, m.joinedAt)) return false;
-  if (f.interests.length && !f.interests.some((v) => answersOf(m, "interests").includes(v))) return false;
-  if (f.ways.length && !f.ways.some((v) => answersOf(m, "ways").includes(v))) return false;
-  if (f.location.length && !(m.intake?.location && f.location.includes(m.intake.location))) return false;
-  if (f.time.length && !(m.intake?.time && f.time.includes(m.intake.time))) return false;
   return true;
 }
 
@@ -799,7 +754,7 @@ function isApplied(key: FilterKey, f: Filters) {
 }
 
 const filterCount = (f: Filters) =>
-  [f.joined.from || f.joined.to, !isDefaultMembership(f.membership)].filter(Boolean).length + [f.tier, f.interests, f.ways, f.location, f.time].filter((v) => v.length).length + [f.tags, f.notTags].filter((v) => v.length).length;
+  [f.joined.from || f.joined.to, !isDefaultMembership(f.membership)].filter(Boolean).length + [f.tier].filter((v) => v.length).length + [f.tags, f.notTags].filter((v) => v.length).length;
 
 /**
  * A checkbox list. Changes apply at once. Each count is how many people have that value among those who match the search and the
@@ -1036,7 +991,7 @@ function toggleFromRow(e: React.MouseEvent<HTMLElement>) {
 /* ---------- columns ---------- */
 
 /** The columns the Columns menu can show or hide, in table order. Only Name is always there. */
-type OptionalColumn = "email" | "tags" | "value" | "tier" | "joined" | "emailed" | "location" | "referred";
+type OptionalColumn = "email" | "tags" | "value" | "tier" | "joined" | "emailed" | "referred";
 
 const allOptionalColumns: [OptionalColumn, string][] = [
   ["email", "Email"],
@@ -1045,11 +1000,10 @@ const allOptionalColumns: [OptionalColumn, string][] = [
   ["tier", "Tier"],
   ["joined", "Joined"],
   ["emailed", "Last emailed"],
-  ["location", "Location"],
   ["referred", "Referred by"],
 ];
-/* Real data has no per-person "last emailed" date or intake location yet (launch-gaps/people.md), so those columns are hidden. */
-const optionalColumns = DEMO_DATA ? allOptionalColumns : allOptionalColumns.filter(([key]) => key !== "emailed" && key !== "location");
+/* Real data has no per-person "last emailed" date yet (launch-gaps/people.md), so that column is hidden. */
+const optionalColumns = DEMO_DATA ? allOptionalColumns : allOptionalColumns.filter(([key]) => key !== "emailed");
 
 const DEFAULT_COLUMNS: OptionalColumn[] = ["email", "tags", "value"];
 /** This browser's column choice. Saved per browser only; the page works the same without it. */
@@ -1113,8 +1067,6 @@ function sortValue(m: Member, key: string): string | number {
       return m.joinedAt;
     case "emailed":
       return lastEmailedAt(m) ?? "";
-    case "location":
-      return (m.intake?.location ?? "").toLowerCase();
     case "referred":
       return (m.referredBy ?? "").toLowerCase();
     default:
@@ -1135,7 +1087,6 @@ function csvColumns(shown: Set<OptionalColumn>): { label: string; value: (m: Mem
     ...(shown.has("value") ? [{ label: "Lifetime contribution", value: (m: Member) => totalPaid(m) }] : []),
     ...(shown.has("joined") ? [{ label: "Joined", value: (m: Member) => m.joinedAt }] : []),
     ...(shown.has("emailed") ? [{ label: "Last emailed", value: (m: Member) => lastEmailedAt(m) ?? "" }] : []),
-    ...(shown.has("location") ? [{ label: "Location", value: (m: Member) => m.intake?.location ?? "" }] : []),
     ...(shown.has("referred") ? [{ label: "Referred by", value: (m: Member) => m.referredBy ?? "" }] : []),
     /* Always in the spreadsheet, shown or not: finance reads it (PM, 27 Nov). */
     { label: "Tier", value: (m) => tierLabel(m) },
@@ -1267,7 +1218,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   const [fromUrl] = React.useState(() =>
     readView(
       searchParams,
-      { tags: [], membership: membershipOptions.map((value) => ({ value, label: value })), tier: [], interests: [], ways: [], location: [], time: [] },
+      { tags: [], membership: membershipOptions.map((value) => ({ value, label: value })), tier: [] },
       ["name", ...parseColumns(readColumnsRaw())],
     ),
   );
@@ -1399,7 +1350,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   const applied = useLabDeferred(filters, lab.slowLoading ? FILTER_APPLY_FOR : 0);
   const appliedFilters = lab.slowLoading ? applied.value : filters;
   const filterPending = lab.slowLoading && applied.pending;
-  /** Intake filters chosen from More that have no value yet: they already show as a button, so their editor has somewhere to open. */
+  /** Filters chosen from More that have no value yet: they already show as a button, so their editor has somewhere to open. */
   const [pinned, setPinned] = React.useState<FilterKey[]>([]);
   const triggers = React.useRef<Partial<Record<FilterKey, HTMLButtonElement | null>>>({});
   const moreButton = React.useRef<HTMLButtonElement>(null);
@@ -1529,16 +1480,6 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   const noPeople = pool.length === 0;
   /** The title counts the default view: subscribed members. Unsubscribed and cancelled people are not counted. */
   const memberCount = React.useMemo(() => pool.filter((m) => membershipOf(m) === "subscribed").length, [pool]);
-  const intakeOptions = React.useMemo(
-    () => ({
-      interests: optionValues(pool, "interests"),
-      ways: optionValues(pool, "ways"),
-      location: optionValues(pool, "location"),
-      time: optionValues(pool, "time"),
-    }),
-    [pool],
-  );
-
   const tierOptions = React.useMemo(() => tierValues(pool), [pool]);
   const allTags = lab.longText ? Array.from(new Set([...Object.keys(tagColors), ...pool.flatMap((m) => m.tags)])) : Object.keys(tagColors);
   const openRow = pool.find((m) => m.id === openId) ?? null;
@@ -1591,15 +1532,11 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   );
   /* The link named someone who isn't on the list. Only once the list has loaded: a failed list isn't a missing person. */
   const openMissing = Boolean(openId) && !openRow && !load.loading && !listFailed && !(lab.loadFailed && !retried.list);
-  /* What can be typed after tag:, membership:, interest: and so on in the search box. */
+  /* What can be typed after tag:, membership:, tier: and so on in the search box. */
   const vocab: Vocabulary = {
     tags: allTags,
     membership: membershipOptions.map((value) => ({ value, label: membershipLabels[value] })),
     tier: tierOptions,
-    interests: intakeOptions.interests,
-    ways: intakeOptions.ways,
-    location: intakeOptions.location,
-    time: intakeOptions.time,
   };
 
   const rows = React.useMemo(() => {
@@ -2185,10 +2122,6 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
         />
       </FilterEditor>
     ),
-    interests: checkList("interests", "Interests", fromData(intakeOptions.interests)),
-    ways: checkList("ways", "Ways to help", fromData(intakeOptions.ways)),
-    location: checkList("location", "Location", fromData(intakeOptions.location)),
-    time: checkList("time", "Availability", fromData(intakeOptions.time)),
   };
 
   /** "A", "A or B", "A, B or C": the choices in plain words. */
@@ -2372,8 +2305,6 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 return <Ends>{last ? formatDate(last) : blank}</Ends>;
               },
             };
-          case "location":
-            return { key, header: label, sortKey: key, render: (m) => <Wrap>{m.intake?.location || blank}</Wrap> };
           case "referred":
             return { key, header: label, sortKey: key, render: (m) => <Wrap>{m.referredBy || blank}</Wrap> };
         }
@@ -2711,7 +2642,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                   <DatePopover side="bottom" align="start" sideOffset={4} collisionPadding={16} showClose={false} showArrow={false} aria-label={filterLabels[key]}>
                     <FilterOptionsLoader slow={lab.slowLoading}>{filterEditor[key]}</FilterOptionsLoader>
                   </DatePopover>
-                ) : intakeFilters.includes(key) || key === "tags" || key === "notTags" ? (
+                ) : key === "tags" || key === "notTags" ? (
                   <WidePopover side="bottom" align="start" sideOffset={4} collisionPadding={16} showClose={false} showArrow={false} aria-label={filterLabels[key]}>
                     <FilterOptionsLoader slow={lab.slowLoading}>{filterEditor[key]}</FilterOptionsLoader>
                   </WidePopover>

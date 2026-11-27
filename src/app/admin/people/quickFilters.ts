@@ -10,12 +10,11 @@ import { DEMO_DATA } from "@/lib/demoData";
  *   membership:cancelled       subscribed, unsubscribed, cancelled or all
  *   tier:Champion,"No tier"    people on any of these tiers
  *   joined:2025                a year, a month (2025-03), a day, >date (after), <date (before), a..b (between)
- *   interest: help: location: availability:   the intake-form filters
  *
  * Keys and values ignore case. Values can be a start of the name ("uns"), and names with spaces go in quotes.
  */
 
-export type QuickField = "tags" | "notTags" | "membership" | "tier" | "joined" | "interests" | "ways" | "location" | "time";
+export type QuickField = "tags" | "notTags" | "membership" | "tier" | "joined";
 
 /** The filter values the grammar can set. Structurally the same as the screen's `Filters`. */
 export interface QuickFilters {
@@ -25,10 +24,6 @@ export interface QuickFilters {
   notTags: string[];
   membership: string[];
   tier: string[];
-  interests: string[];
-  ways: string[];
-  location: string[];
-  time: string[];
 }
 
 /** What can be typed after a key. */
@@ -37,10 +32,6 @@ export interface Vocabulary {
   membership: { value: string; label: string }[];
   /** Tier names, "No tier" included. */
   tier: string[];
-  interests: string[];
-  ways: string[];
-  location: string[];
-  time: string[];
 }
 
 interface Operator {
@@ -59,14 +50,10 @@ const OPERATORS: Operator[] = [
   { key: "membership", aliases: [], field: "membership", noun: "membership" },
   { key: "tier", aliases: ["tiers"], field: "tier", noun: "tier" },
   { key: "joined", aliases: [], field: "joined", noun: "date" },
-  { key: "interest", aliases: ["interests"], field: "interests", noun: "interest" },
-  { key: "help", aliases: ["ways"], field: "ways", noun: "way to help" },
-  { key: "location", aliases: [], field: "location", noun: "location" },
-  { key: "availability", aliases: ["time"], field: "time", noun: "availability" },
 ];
 
 /** The keys offered by Tab, in the order they are tried. */
-const KEYS = ["tag", "membership", "tier", "joined", "interest", "help", "location", "availability"];
+const KEYS = ["tag", "membership", "tier", "joined"];
 
 function findOperator(minus: boolean, key: string): Operator | undefined {
   const k = key.toLowerCase();
@@ -247,7 +234,7 @@ export function applyQuick(text: string, vocab: Vocabulary): QuickResult {
         }
         continue;
       }
-      const list = op.field === "notTags" ? vocab.tags : vocab[op.field as "tags" | "tier" | "interests" | "ways" | "location" | "time"];
+      const list = op.field === "notTags" ? vocab.tags : vocab[op.field as "tags" | "tier"];
       const hit = resolve(list, v);
       if (hit) good.push(hit);
       else {
@@ -311,7 +298,7 @@ export function completeQuick(text: string, vocab: Vocabulary): Completion | nul
     const names =
       op.field === "membership"
         ? vocab.membership.map((m) => m.value)
-        : vocab[op.field as "tags" | "tier" | "interests" | "ways" | "location" | "time"] ?? [];
+        : vocab[op.field as "tags" | "tier"] ?? [];
     const hit = [...(op.field === "notTags" ? vocab.tags : names)].sort(byName).find((n) => n.toLowerCase().startsWith(typed.toLowerCase()) && n.length > typed.length);
     if (!hit) return null;
     const needQuote = open || /[\s,]/.test(hit);
@@ -337,7 +324,7 @@ export function completeQuick(text: string, vocab: Vocabulary): Completion | nul
 
 /* ---------- the URL ---------- */
 
-export const SORT_KEYS = ["name", "email", "value", "tier", "joined", "emailed", "location", "referred"];
+export const SORT_KEYS = ["name", "email", "value", "tier", "joined", "emailed", "referred"];
 
 export interface View {
   q: string;
@@ -346,8 +333,9 @@ export interface View {
   page: number;
 }
 
-/** The URL parameters this screen owns. Everything else in the URL (the State lab, say) is left alone. */
-const PARAMS = ["q", "tags", "nottags", "membership", "tier", "joined", "interests", "help", "location", "availability", "sort", "dir", "page"] as const;
+/** The URL parameters this screen owns. Everything else in the URL (the State lab, say) is left alone.
+    "interests", "help", "location" and "availability" are old intake-form filters: never read, and cleared from the URL on the next change. */
+const PARAMS = ["q", "tags", "nottags", "membership", "tier", "joined", "sort", "dir", "page", "interests", "help", "location", "availability"] as const;
 
 const esc = (v: string) => v.replace(/%/g, "%25").replace(/,/g, "%2C");
 const unesc = (v: string) => v.replace(/%2C/gi, ",").replace(/%25/g, "%");
@@ -373,10 +361,6 @@ export function writeView(params: URLSearchParams, view: View, isDefaultMembersh
   if (f.tier.length) params.set("tier", list(f.tier));
   const joined = joinedToParam(f.joined);
   if (joined) params.set("joined", joined);
-  if (f.interests.length) params.set("interests", list(f.interests));
-  if (f.ways.length) params.set("help", list(f.ways));
-  if (f.location.length) params.set("location", list(f.location));
-  if (f.time.length) params.set("availability", list(f.time));
   if (view.sort.key !== "name" || view.sort.direction !== "asc") {
     params.set("sort", view.sort.key);
     params.set("dir", view.sort.direction);
@@ -398,14 +382,6 @@ export function readView(params: URLSearchParams, vocab: Vocabulary, sortKeys: s
   if (tier.length) filters.tier = tier;
   const joined = params.get("joined") ? parseJoined(params.get("joined") as string) : null;
   if (joined) filters.joined = joined;
-  const interests = unlist(params.get("interests"));
-  if (interests.length) filters.interests = interests;
-  const ways = unlist(params.get("help"));
-  if (ways.length) filters.ways = ways;
-  const location = unlist(params.get("location"));
-  if (location.length) filters.location = location;
-  const time = unlist(params.get("availability"));
-  if (time.length) filters.time = time;
 
   const key = params.get("sort");
   const sort = key && sortKeys.includes(key) ? { key, direction: params.get("dir") === "desc" ? ("desc" as const) : ("asc" as const) } : undefined;
