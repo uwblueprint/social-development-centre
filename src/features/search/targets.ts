@@ -8,7 +8,7 @@ export const settingTargetId = (key: string) => `setting-${key}`;
 
 /** Opens their panel on People (?person=<id>); the page shows "not on the list" itself when they're gone. */
 export const personHref = (personId: string) => `/admin/people?person=${encodeURIComponent(personId)}`;
-export const emailHref = (emailId: string) => `/admin/automatic-emails/${emailId}`;
+export const emailHref = (emailId: string) => `/admin/automatic-emails?email=${encodeURIComponent(emailId)}`;
 
 /** How long the row stays tinted before fading back. */
 const MARK_MS = 1200;

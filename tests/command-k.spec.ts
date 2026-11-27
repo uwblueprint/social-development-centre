@@ -9,7 +9,7 @@ import AxeBuilder from "@axe-core/playwright";
 const SEARCH_API = "**/api/admin-search";
 
 async function openSettings(page: Page) {
-  await page.goto("/design/settings");
+  await page.goto("/admin/settings");
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
   // Hydrated and settled, so the page's own load-time focus handling is done before a test moves focus.
   await page.waitForLoadState("networkidle");
@@ -144,7 +144,7 @@ test("Ctrl+Enter opens the result in a new tab and keeps the palette open", asyn
   await page.keyboard.type("admins");
   const [tab] = await Promise.all([context.waitForEvent("page"), page.keyboard.press("Control+Enter")]);
   await tab.waitForLoadState();
-  expect(new URL(tab.url()).pathname).toBe("/design/admins");
+  expect(new URL(tab.url()).pathname).toBe("/admin/admins");
   await expect(palette(page)).toBeVisible();
 });
 

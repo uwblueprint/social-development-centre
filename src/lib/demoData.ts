@@ -1,15 +1,18 @@
+/** No Supabase credentials configured. */
+const NO_KEYS = !process.env.NEXT_PUBLIC_SUPABASE_URL;
+
 /**
- * Whether the admin portal runs on demo data instead of Supabase. Off unless NEXT_PUBLIC_DEMO_DATA=1, which is
- * only for reviewing screens (e.g. `NEXT_PUBLIC_DEMO_DATA=1 pnpm dev`). Never set it in production. With it off,
- * every screen reads the real backend, and anything that has no backend yet is hidden, never faked.
- * What still has no backend: docs/backend/admin-launch-gaps.md.
+ * Whether the admin portal runs on demo data instead of Supabase. On with NEXT_PUBLIC_DEMO_DATA=1 (reviewing
+ * screens, the shareable demo deployment) and in `pnpm dev` without credentials (UI work, tests). Never set
+ * NEXT_PUBLIC_DEMO_DATA in production. Off, every screen reads the real backend, and anything that has no backend
+ * yet is hidden, never faked. What still has no backend: docs/backend/launch-gaps/.
  */
-export const DEMO_DATA = process.env.NEXT_PUBLIC_DEMO_DATA === "1";
+export const DEMO_DATA =
+  process.env.NEXT_PUBLIC_DEMO_DATA === "1" || (process.env.NODE_ENV !== "production" && NO_KEYS);
 
 /**
  * No Supabase credentials at all: local UI work, or the shareable demo deployment (NEXT_PUBLIC_DEMO_DATA=1 and no
  * keys). Sign-in is skipped then, because there is no data to protect. A production build with credentials never
  * gets here.
  */
-export const NO_BACKEND =
-  !process.env.NEXT_PUBLIC_SUPABASE_URL && (process.env.NODE_ENV !== "production" || DEMO_DATA);
+export const NO_BACKEND = NO_KEYS && (process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_DEMO_DATA === "1");

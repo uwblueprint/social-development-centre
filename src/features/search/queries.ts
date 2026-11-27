@@ -3,10 +3,10 @@ import { createClient } from "@/lib/supabase/server";
 import { demoMembers, fullName } from "@/app/admin/people/data";
 import { DEMO_EMAILS } from "./demo";
 import type { EmailHit, Loaded, PersonHit, SearchIndex } from "./types";
-import { NO_BACKEND } from "@/lib/demoData";
+import { DEMO_DATA } from "@/lib/demoData";
 
-/** Like getCurrentAdmin: without Supabase credentials in dev, search runs on demo data. */
-const demo = () => NO_BACKEND;
+/** On demo data (src/lib/demoData.ts), search runs on the demo people and emails. */
+const demo = () => DEMO_DATA;
 
 /** PostgREST returns at most 1,000 rows a request. */
 const PAGE = 1000;
