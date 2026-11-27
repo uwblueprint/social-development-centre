@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { keyframes, styled } from "next-yak";
-import { Bell, Check, CheckCircle2, CreditCard, ListFilter, Send, Settings, UsersRound, X } from "lucide-react";
+import { Bell, Check, CheckCircle2, CircleAlert, CreditCard, ListFilter, RotateCw, Send, Settings, UsersRound, X } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
 import { Button, CancelButton } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
@@ -53,6 +53,8 @@ export function NotificationsButton(props: { source: NotificationsSource; settin
 
 /** The bell's count is refetched on a page change or focus at most this often. */
 const COUNT_REFRESH_MS = 60_000;
+/** A load still going after this long says so (docs/design/state-lab.md, rule 4a). */
+const SLOW_AFTER_MS = 4000;
 /** The check is self-explanatory after one use; its label only shows if you linger on it (owner). */
 const DONE_TOOLTIP_DELAY_MS = 1000;
 /** The beat, the fade, then the gap closing. Only for the reduced-motion fallback. */
@@ -188,7 +190,15 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
   // Only the latest request may set the count; opening the panel also moves this on, so a count fetched
   // before it opened can't bring the badge back.
   const countRequest = React.useRef(0);
+  // A different source (only the design screens' lab swaps it) is a different inbox: load its count now.
+  const countSource = React.useRef(source);
   React.useEffect(() => {
+    if (countSource.current !== source) {
+      countSource.current = source;
+      countLoadedAt.current = 0;
+      countRequest.current++;
+      setNewCount(0);
+    }
     const refresh = () => {
       if (Date.now() - countLoadedAt.current < COUNT_REFRESH_MS) return;
       countLoadedAt.current = Date.now();
@@ -204,6 +214,18 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, [source, pathname]);
+
+  // Still loading after SLOW_AFTER_MS: the skeleton adds the kit's "Still loading" line (state-lab rule 4a).
+  const [takingLonger, setTakingLonger] = React.useState(false);
+  const loading = list.status === "loading";
+  React.useEffect(() => {
+    if (!loading) return;
+    const timer = setTimeout(() => setTakingLonger(true), SLOW_AFTER_MS);
+    return () => {
+      clearTimeout(timer);
+      setTakingLonger(false);
+    };
+  }, [loading]);
 
   async function openPanel() {
     setList({ status: "loading" });
@@ -314,7 +336,12 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
           return next;
         });
         if (item) putBack(item, index);
-        toast({ title: item ? `Couldn’t mark “${describe(item).title}” as done. Try again.` : "Couldn’t mark that as done. Try again." });
+        toast({
+          title: item ? `Couldn’t mark “${describe(item).title}” as done` : "Couldn’t mark it as done",
+          tone: "danger",
+          // Nothing was typed, so a toast is enough; Try again checks it off again from where it was put back.
+          ...(item ? { actionLabel: "Try again", onAction: () => markDone(id, null) } : {}),
+        });
         return false;
       },
     );
@@ -356,8 +383,14 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
 
   function undoDone(item: AdminNotification, index: number) {
     source.setDone(item.id, false).catch(() => {
+      // Still done on the server: take it back out, say what's true now, and offer the Undo again.
       setList((l) => (l.status === "ready" ? { ...l, items: l.items.filter((n) => n.id !== item.id) } : l));
-      toast({ title: `Couldn’t undo “${describe(item).title}”. Try again.` });
+      toast({
+        title: `Couldn’t undo. “${describe(item).title}” is still marked as done`,
+        tone: "danger",
+        actionLabel: "Try again",
+        onAction: () => undoDone(item, index),
+      });
     });
     putBack(item, index);
   }
@@ -493,14 +526,22 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
 
         <Scroll ref={scrollRef} aria-busy={list.status === "loading" || (list.status === "ready" && list.loadingMore)}>
           {list.status === "loading" ? (
-            <LoadingRows label="Loading notifications" rows={6} />
+            <LoadingRows label="Loading notifications" rows={6} takingLonger={takingLonger} />
           ) : list.status === "error" ? (
-            <Status role="alert">
-              Notifications couldn’t load. Check your connection, then try again.
-              <Button type="button" $variant="outline" $size="sm" onClick={() => void openPanel()}>
-                Try again
-              </Button>
-            </Status>
+            // The header (filter, Email alerts, Close) keeps working; only the list says it failed.
+            <div role="alert">
+              <EmptyState
+                icon={CircleAlert}
+                title="Couldn’t load notifications"
+                description="Check your connection and try again."
+                action={
+                  <Button type="button" $variant="outline" $size="sm" onClick={() => void openPanel()}>
+                    <Icon icon={RotateCw} size={16} />
+                    Try again
+                  </Button>
+                }
+              />
+            </div>
           ) : list.items.length === 0 && !list.nextCursor ? (
             <EmptyState
               icon={CheckCircle2}
@@ -548,8 +589,12 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
               )}
               {list.moreFailed && (
                 <Status role="alert">
-                  Older notifications couldn’t load.
+                  <FailedLine>
+                    <Icon icon={CircleAlert} size={16} />
+                    Couldn’t load older notifications
+                  </FailedLine>
                   <Button type="button" $variant="outline" $size="sm" onClick={() => void loadMore()}>
+                    <Icon icon={RotateCw} size={16} />
                     Try again
                   </Button>
                 </Status>
@@ -956,10 +1001,12 @@ const Scroll = styled.div`
  * line, the time on the right), breathing slowly so the panel reads as busy rather than empty (PM, 24 Nov:
  * a skeleton, not "Loading…" text). The words are for screen readers only.
  */
-function LoadingRows({ label, rows }: { label: string; rows: number }) {
+function LoadingRows({ label, rows, takingLonger = false }: { label: string; rows: number; takingLonger?: boolean }) {
+  const text = takingLonger ? "Still loading. This is taking longer than usual." : label;
   return (
-    <div role="status" aria-label={label}>
-      <ScreenReaderOnly>{label}</ScreenReaderOnly>
+    <div>
+      <ScreenReaderOnly role="status">{text}</ScreenReaderOnly>
+      {takingLonger && <LongerNote aria-hidden="true">{text}</LongerNote>}
       {Array.from({ length: rows }, (_, i) => (
         <SkeletonRow key={i} aria-hidden="true">
           <SkeletonCircle />
@@ -1038,6 +1085,23 @@ const SkeletonTime = styled.span`
   height: var(--space-2);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
+`;
+
+/** "Still loading": one muted line above the placeholder rows, on the rows' inset. */
+const LongerNote = styled.p`
+  margin: 0;
+  padding: var(--space-3) var(--inset) 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+  color: var(--color-text-muted);
+`;
+
+/** A small region's failure: danger colour paired with the icon and the words (never colour alone). */
+const FailedLine = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-danger);
 `;
 
 const Status = styled.div`

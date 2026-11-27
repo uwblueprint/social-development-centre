@@ -23,7 +23,8 @@ export const LAB_DATA = [
 
 /** How calls behave. Any mix. */
 export const LAB_FAULTS = [
-  { id: "slow", label: "Slow network (5 seconds)" },
+  { id: "slow", label: "Slow network (10 seconds)" },
+  { id: "count-fails", label: "Bell count fails to load" },
   { id: "first-page-fails", label: "List fails to load" },
   { id: "next-page-fails", label: "Older ones fail to load" },
   { id: "done-fails", label: "Mark as done fails to save" },
@@ -36,18 +37,21 @@ export type LabFaultId = (typeof LAB_FAULTS)[number]["id"];
 /** Short notes under a choice, where the label alone doesn't say how to see it. */
 export const LAB_NOTES: Partial<Record<LabDataId | LabFaultId, string>> = {
   "closed-by-run": "10 seconds after the list loads, the daily run closes the Outbox one. The open panel still shows it; close and reopen to see it gone.",
-  "many-pages": "Only joins, payments, declines and unsubscribes. Filter to Outbox: the panel loads every page looking for one, then says nothing matches.",
-  "next-page-fails":"Scroll to the end of the list. Pair it with Many pages for more to scroll.",
+  "many-pages": "Only joins, payments, declines and unsubscribes. Filter to Outbox: the panel loads 5 more pages looking for one, then says nothing matches and offers Load older.",
+  "count-fails": "The bell shows no red count. Opening the panel still works and loads the list.",
+  slow: "After 4 seconds the loading list adds a \"Still loading\" line. Checks and Undo take 10 seconds to save.",
+  "next-page-fails": "Scroll to the end of the list. Pair it with Many pages for more to scroll.",
   "undo-fails": "Mark one as done, then press Undo in the toast.",
 };
 
-const SLOW_MS = 5000;
+/** Long enough to pass the panel's 4-second "Still loading" line, like the State lab's Slow loading. */
+const SLOW_MS = 10_000;
 /** How long a failing call takes to fail, so the row's exit plays first, as on a real network. */
 const FAIL_MS = 800;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const offline = () => new Error("The lab made this call fail.");
 
-/** Every type once, plus the second shape of the ones that have two (refund or reversal, ...). */
+/** Every type once, plus the second shape of the ones that have two (with and without a source, a reason). */
 function everyType(): AdminNotification[] {
   const all: AdminNotification[] = [
     { id: "t1", type: "outboxWaiting", occurredAt: ago(0.1), data: { count: 4 } },
@@ -56,8 +60,8 @@ function everyType(): AdminNotification[] {
     { id: "t4", type: "paymentDeclined", occurredAt: ago(2), data: { person: p("sam", "Sam Lee") } },
     { id: "t5", type: "paymentsStopped", occurredAt: ago(3), data: { person: p("marcus", "Marcus Lee") } },
     { id: "t6", type: "paymentUnmatched", occurredAt: ago(4), data: { amount: 5000, paymentId: "pay-8812" } },
-    { id: "t7", type: "refunds", occurredAt: ago(5), data: { person: p("dana", "Dana Wright"), amount: 2500, kind: "refund" } },
-    { id: "t7b", type: "refunds", occurredAt: ago(5.5), data: { person: p("ola", "Ola Nowak"), amount: 1000, kind: "reversal" } },
+    // A reversal only: SDC never refunds (23 Nov), so a "refund" row can't happen.
+    { id: "t7", type: "refunds", occurredAt: ago(5), data: { person: p("ola", "Ola Nowak"), amount: 1000, kind: "reversal" } },
     { id: "t8", type: "paymentReceived", occurredAt: ago(6), data: { person: p("ravi", "Ravi Shah"), amount: 2500 } },
     { id: "t9", type: "memberJoins", occurredAt: ago(8), data: { person: p("amira", "Amira Khan"), source: "Ride for Refuge" } },
     { id: "t9b", type: "memberJoins", occurredAt: ago(9), data: { person: p("noah", "Noah Kim") } },
@@ -155,7 +159,13 @@ export function withFaults(source: NotificationsSource, faults: ReadonlySet<LabF
   if (faults.size === 0) return source;
   const slow = () => (faults.has("slow") ? wait(SLOW_MS) : Promise.resolve());
   return {
-    loadNewCount: () => source.loadNewCount(),
+    async loadNewCount() {
+      if (faults.has("count-fails")) {
+        await wait(FAIL_MS);
+        throw offline();
+      }
+      return source.loadNewCount();
+    },
     async openPanel() {
       await slow();
       if (faults.has("first-page-fails")) {
