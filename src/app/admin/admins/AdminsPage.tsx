@@ -3,7 +3,7 @@
 import * as React from "react";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import { styled } from "next-yak";
-import { Copy, LogOut, Plus, UserMinus } from "lucide-react";
+import { Copy, LogOut, Plus, Send, UserMinus } from "lucide-react";
 import { ListPage, ListPageHeader } from "@/components/patterns/ListPage";
 import {
   AlertDialog,
@@ -24,6 +24,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
 import { addAdmin, removeAdmin } from "@/features/admins/actions";
+import { resendSignInLink } from "@/features/people/actions";
 import { DEMO_DATA } from "@/lib/demoData";
 import { isEmail, ME, SEED_ADMINS, type Admin } from "./data";
 
@@ -183,6 +184,38 @@ function AdminsScreen({ initial }: { initial?: AdminsInitial }) {
     toast({ title: result?.message ?? "We couldn’t remove this admin. Try again." });
   };
 
+  // Someone invited who hasn't signed in yet can be sent their sign-in link again (e.g. the first invite didn't send).
+  const [resendingId, setResendingId] = React.useState<string | null>(null);
+  const resend = async (a: Admin) => {
+    if (resendingId) return;
+    setResendingId(a.id);
+    let sent = DEMO_DATA;
+    if (!DEMO_DATA) {
+      try {
+        sent = (await resendSignInLink("admin", a.email)).status === "success";
+      } catch (e) {
+        unstable_rethrow(e);
+      }
+    }
+    setResendingId(null);
+    toast({ title: sent ? `Invite sent again to ${a.email}` : `We couldn’t resend the invite to ${a.email}. Try again.` });
+  };
+
+  const resendButton = (a: Admin) =>
+    a.signedIn ? null : (
+      <Button
+        type="button"
+        $variant="outline"
+        $size="sm"
+        aria-busy={resendingId === a.id}
+        aria-label={`Resend invite to ${a.name}`}
+        onClick={() => void resend(a)}
+      >
+        <Icon icon={Send} size={16} />
+        Resend invite
+      </Button>
+    );
+
   const removeButton = (a: Admin) => {
     const mine = a.id === meId;
     // The last admin can't leave, so SDC is never locked out. The button stays and says why.
@@ -248,7 +281,10 @@ function AdminsScreen({ initial }: { initial?: AdminsInitial }) {
                   </CopyHint>
                 </EmailCopy>
               </CardBody>
-              {removeButton(a) && <Actions>{removeButton(a)}</Actions>}
+              <Actions>
+                {resendButton(a)}
+                {removeButton(a)}
+              </Actions>
             </AdminCard>
           </Item>
         ))}
