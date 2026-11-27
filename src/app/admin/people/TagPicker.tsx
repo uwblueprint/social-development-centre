@@ -4,11 +4,14 @@ import * as React from "react";
 import { Plus } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
 import type { TagColor } from "@/components/ui/Tag";
+import { Tag } from "@/components/ui/Tag";
 import { TagCombobox } from "@/components/ui/TagCombobox";
+import { matchTag } from "@/lib/tagMatch";
 
 /**
  * The kit's TagCombobox, plus "Create “name”" for a typed name that isn't a tag yet. A typed name matching an
- * existing tag (any case) is not offered as new: it is already in the list. Leave `createLabel` out to pick
+ * existing tag (ignoring case, spaces and punctuation, or one close typo) is offered as that tag instead, first, so
+ * Enter or Tab picks it and no duplicate is created. Leave `createLabel` out to pick
  * from existing tags only.
  */
 export function TagPicker({
@@ -35,9 +38,16 @@ export function TagPicker({
 }) {
   const [query, setQuery] = React.useState("");
   const name = query.trim();
-  const exists = options.some((t) => t.toLowerCase() === name.toLowerCase());
-  const create =
-    createLabel && name && !exists
+  const match = name ? matchTag(name, options) : undefined;
+  const create = match
+    ? value.includes(match)
+      ? null
+      : {
+          label: <Tag color={colors[match]}>{match}</Tag>,
+          textValue: match,
+          onSelect: () => onValueChange([...value, match]),
+        }
+    : createLabel && name
       ? {
           label: (
             <>
@@ -46,7 +56,7 @@ export function TagPicker({
           ),
           textValue: createLabel(name),
           onSelect: () => {
-            if (!value.some((t) => t.toLowerCase() === name.toLowerCase())) onValueChange([...value, name]);
+            onValueChange([...value, name]);
           },
         }
       : null;

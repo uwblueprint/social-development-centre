@@ -17,6 +17,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/Popover
 import { TAG_COLORS, tagColorStyle } from "@/components/ui/Tag";
 import { TAG_ROLES, type TagEmailUse, type TagRole } from "@/features/tags/usage";
 import { DEMO_DATA } from "@/lib/demoData";
+import { tagKey } from "@/lib/tagMatch";
 import { colorName, type TagColor, type TagItem } from "./data";
 
 /* ---------- copy ---------- */
@@ -66,7 +67,7 @@ function emailsText(uses: TagEmailUse[]) {
     .join(", ");
 }
 
-const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const sameName = (a: string, b: string) => tagKey(a) === tagKey(b);
 
 /* ---------- the grid of cards ---------- */
 

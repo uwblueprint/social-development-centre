@@ -9,6 +9,7 @@ import { DisabledReason } from "@/components/ui/DisabledReason";
 import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
+import { tagKey } from "@/lib/tagMatch";
 import { Popover, PopoverActions, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
 import type { StateLab } from "@/app/design/_state-lab/useStateLab";
 import { BusyButton, SubmitNote, useSubmit } from "../people/DialogStates";
@@ -43,7 +44,7 @@ const GroupLabel = styled.span`
   color: var(--color-text);
 `;
 
-const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const sameName = (a: string, b: string) => tagKey(a) === tagKey(b);
 
 /**
  * New tag: a name and a colour, in a popover under the button. The same checks as renaming on the list: a blank
