@@ -24,10 +24,15 @@ export const ROLE: Record<TagRole, { label: string; icon: LucideIcon }> = {
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-CA")} ${n === 1 ? one : many}`;
 
-/** People's link for everyone with this tag: People reads `tags` as a comma list, commas in a name escaped. */
+/**
+ * People's link for everyone with this tag: People reads `tags` as a comma list, commas in a name escaped. The count
+ * includes unsubscribed (and, on the demo, cancelled) people while People shows subscribed people by default, so the
+ * link ticks every membership People offers and lists the same people the count counts.
+ */
+const EVERY_MEMBERSHIP = DEMO_DATA ? "subscribed,unsubscribed,cancelled" : "subscribed,unsubscribed";
 export function peopleHref(name: string) {
   const escaped = name.replace(/%/g, "%25").replace(/,/g, "%2C");
-  return `/admin/people?${new URLSearchParams({ tags: escaped })}`;
+  return `/admin/people?${new URLSearchParams({ tags: escaped, membership: EVERY_MEMBERSHIP })}`;
 }
 
 export const emailHref = (id: string) => `/admin/automatic-emails?${new URLSearchParams({ email: id })}`;

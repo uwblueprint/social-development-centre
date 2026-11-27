@@ -56,11 +56,14 @@ export const NO_TIER = "No tier";
 export const tierLabel = (m: Pick<Member, "tier">) => m.tier?.name ?? NO_TIER;
 
 /**
- * An amount as typed: "$25", "25.00", "1,200" or " 25 ". Strips the dollar sign, commas and spaces (a client typed "$25"
- * and it was refused). Null when what's left isn't a positive amount with at most two decimals.
+ * An amount as typed: "$25", "25.00", "1,200" or " 25 ". Strips the dollar sign and spaces (a client typed "$25" and it
+ * was refused). Commas only count as thousands separators ("1,200"); "12,50" is refused rather than read as 1250. Null
+ * when what's left isn't a positive amount with at most two decimals.
  */
 export function parseAmount(text: string): number | null {
-  const plain = text.replace(/[$,\s]/g, "");
+  const typed = text.replace(/[$\s]/g, "");
+  if (typed.includes(",") && !/^\d{1,3}(,\d{3})*(\.\d{1,2})?$/.test(typed)) return null;
+  const plain = typed.replace(/,/g, "");
   if (!/^\d+(\.\d{1,2})?$|^\.\d{1,2}$/.test(plain)) return null;
   const n = Number(plain);
   return n > 0 ? n : null;

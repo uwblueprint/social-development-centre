@@ -1283,12 +1283,46 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   const [tagColors, setTagColors] = React.useState<Record<string, TagColor>>(() =>
     initial ? colorsFrom(initial) : Object.fromEntries(demoTags.map((t) => [t.name, t.color])),
   );
-  /* Real data: a fresh read from the server (after a save, or Try again) replaces the list. */
+  /*
+   * Tag edits in the sheet are one editing session: nothing is saved or logged until it commits (Save tags, the sheet
+   * closing or moving to someone else, or the tab being hidden or closed). Escape doesn't commit: it puts the tags back
+   * as they were, so the session ends with nothing to save. On commit the net change is saved once, Activity gets one line per tag actually added or removed (a tag added and removed again leaves no
+   * trace), and one Undo covers it all. `before` is the row as saved, `tags` what the admin has set since.
+   */
+  const tagSession = React.useRef<{ id: string; before: Member; tags: string[] } | null>(null);
+  /** Tag saves sent and not yet answered, so closing the tab can warn while one is in flight. */
+  const tagSavesInFlight = React.useRef(0);
+  /*
+   * Real data: a fresh read from the server (after any save, or Try again) replaces the list. The open tag session's
+   * unsaved changes go back on top of the fresh row, and the fresh row becomes the session's `before`, so the change
+   * still saves (and is logged) once when the session commits.
+   */
   const [seenInitial, setSeenInitial] = React.useState(initial);
   if (initial && initial !== seenInitial) {
     setSeenInitial(initial);
-    setMembers(initial.members ?? []);
-    setTagColors(colorsFrom(initial));
+    let fresh = initial.members ?? [];
+    let pendingTags: string[] = [];
+    /* Rebasing is idempotent, so a replayed render rebases onto the same row with the same result. */
+    const session = tagSession.current;
+    if (session && initial.members) {
+      const server = fresh.find((m) => m.id === session.id);
+      if (!server) {
+        /* They're gone from the list: nothing left to save. */
+        tagSession.current = null;
+      } else {
+        const dropped = (t: string) => session.before.tags.includes(t) && !session.tags.includes(t);
+        const added = (t: string) => !session.before.tags.includes(t) && session.tags.includes(t);
+        const tags = [
+          ...session.tags.filter((t) => added(t) || server.tags.includes(t)),
+          ...server.tags.filter((t) => !session.tags.includes(t) && !dropped(t)),
+        ];
+        tagSession.current = { id: session.id, before: server, tags };
+        pendingTags = tags;
+        fresh = fresh.map((m) => (m.id === session.id ? { ...m, tags } : m));
+      }
+    }
+    setMembers(fresh);
+    setTagColors({ ...Object.fromEntries(pendingTags.map((t) => [t, undefined])), ...colorsFrom(initial) });
   }
   /* Tag ids by lower-cased name, for the actions. Tags made or renamed here since the last read are added as they happen. */
   const madeTagIds = React.useRef(new Map<string, string>());
@@ -1398,24 +1432,19 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   React.useEffect(() => {
     membersRef.current = members;
   });
-  /*
-   * Tag edits in the sheet are one editing session: nothing is saved or logged until it commits (Save tags, Escape, or
-   * the sheet closing or moving to someone else). Then the net change is saved once, Activity gets one line per tag
-   * actually added or removed (a tag added and removed again leaves no trace), and one Undo covers it all.
-   */
-  const tagSession = React.useRef<{ id: string; before: Member } | null>(null);
+  /** Commits the tag editing session (declared above, with the fresh-read rebase). */
   const flushTagSession = () => {
     const session = tagSession.current;
     tagSession.current = null;
     if (!session) return;
-    const now = membersRef.current.find((m) => m.id === session.id);
-    if (!now || now.tags.join("\n") === session.before.tags.join("\n")) return;
-    const id = session.id;
-    const before = session.before;
+    const { id, before } = session;
     const back = (from: string[], to: string[]) => from.filter((t) => !to.includes(t)).map((t): [string, string[]] => [t, [id]]);
-    const added = back(now.tags, before.tags);
-    const removed = back(before.tags, now.tags);
-    const snap: Snapshot = { before: [{ member: before, index: membersRef.current.indexOf(now) }] };
+    const added = back(session.tags, before.tags);
+    const removed = back(before.tags, session.tags);
+    if (!added.length && !removed.length) return;
+    const index = membersRef.current.findIndex((m) => m.id === id);
+    if (index < 0) return;
+    const snap: Snapshot = { before: [{ member: before, index }] };
     const title = `Updated ${nameOf(before)}'s tags`;
     const restored = `Restored ${nameOf(before)}'s tags`;
     if (!real) {
@@ -1428,7 +1457,9 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
       return undoable(title, snap, restored);
     }
     /* Real data: the server writes the activity rows; the panel reads them again once it has saved. */
+    tagSavesInFlight.current += 1;
     void commit(snap, () => saveTagChanges(added, removed)).then((ok) => {
+      tagSavesInFlight.current -= 1;
       if (!ok) return;
       void fetchDetail(id);
       undoable(title, snap, restored, undefined, () => saveTagChanges(removed, added));
@@ -1439,6 +1470,30 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     flushTags.current = flushTagSession;
   });
   React.useEffect(() => () => flushTags.current(), [openId]);
+  /*
+   * Reloading, closing or leaving the tab commits the session too. A save is a server call that may not finish once
+   * the page goes away, so with real data the browser's leave-page warning shows while a tag save is unsaved or in flight.
+   */
+  React.useEffect(() => {
+    const flush = () => flushTags.current();
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      flush();
+      if (!real || tagSavesInFlight.current === 0) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
+  }, [real]);
   const [dialog, setDialog] = React.useState<DialogState>(null);
   const [tagsOpen, setTagsOpen] = React.useState(false);
   /** The optional columns on show. Kept for the session. */
@@ -1495,10 +1550,11 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   /* Real data: the panel's activity, note and payments are read when it opens (loadPerson). */
   const [details, setDetails] = React.useState<Record<string, PersonDetail>>({});
   const [detailFailed, setDetailFailed] = React.useState<Record<string, true>>({});
-  const fetching = React.useRef(new Set<string>());
+  /* The read in flight for each person, and who needs one more read after it (a save landed while it ran). */
+  const fetching = React.useRef(new Map<string, Promise<void>>());
+  const fetchAgain = React.useRef(new Set<string>());
   const applyDetail = React.useCallback(
     (id: string, result: ActionState<PersonDetail | null>) => {
-      fetching.current.delete(id);
       if (result.status === "error") return setDetailFailed((f) => ({ ...f, [id]: true }));
       setDetailFailed((f) => withoutId(f, id));
       /* Not a member any more: the list's next read drops them. */
@@ -1509,11 +1565,24 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   );
   const fetchDetail = React.useCallback(
     (id: string): Promise<void> => {
-      if (fetching.current.has(id)) return Promise.resolve();
-      fetching.current.add(id);
-      return loadPerson(id)
-        .catch((): ActionState<PersonDetail | null> => ({ status: "error" }))
-        .then((result) => applyDetail(id, result));
+      /* A read already running may have started before the latest save: queue one more read after it, not a second at once. */
+      const running = fetching.current.get(id);
+      if (running) {
+        fetchAgain.current.add(id);
+        return running;
+      }
+      const read = (): Promise<void> =>
+        loadPerson(id)
+          .catch((): ActionState<PersonDetail | null> => ({ status: "error" }))
+          .then((result) => {
+            /* Superseded: skip this result and read again, so the panel ends on the newest data. */
+            if (fetchAgain.current.delete(id)) return read();
+            fetching.current.delete(id);
+            applyDetail(id, result);
+          });
+      const run = read();
+      fetching.current.set(id, run);
+      return run;
     },
     [applyDetail],
   );
@@ -3017,8 +3086,9 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
           onSetTags: (tags) => {
             if (!open) return;
             if (tagSession.current && tagSession.current.id !== open.id) flushTagSession();
-            /* The list row, not the panel's merged copy: the snapshot Undo puts back. */
-            tagSession.current ??= { id: open.id, before: members.find((m) => m.id === open.id) ?? open };
+            /* `before` is the list row, not the panel's merged copy: the snapshot Undo puts back. */
+            const before = tagSession.current?.before ?? members.find((m) => m.id === open.id) ?? open;
+            tagSession.current = { id: open.id, before, tags };
             /* On screen at once; saved and logged when the editing session commits (flushTagSession). */
             setTags(open.id, tags, false);
           },
@@ -3040,11 +3110,14 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
           onSave={(d) => {
             const newTags = d.tags.filter((t) => !(t in tagColors));
             if (newTags.length) setTagColors((c) => ({ ...c, ...Object.fromEntries(newTags.map((t) => [t, undefined])) }));
+            /* The new tag names only stay if the save that makes them does. */
+            const dropNewTags = () => newTags.length && setTagColors((c) => newTags.reduce((acc, t) => withoutKey(acc, t), c));
             if (real) {
               close();
               void (async () => {
                 const result = await addPerson(d.firstName, d.lastName, d.email).catch(() => null);
                 if (result?.status !== "success" || !result.data) {
+                  dropNewTags();
                   return toast({ title: result?.fieldErrors?.email ?? SAVE_FAILED, tone: "danger" });
                 }
                 const id = result.data.personId;
@@ -3068,7 +3141,10 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 if (!d.tags.length) return undoable(`Added ${nameOf(m)}`, { before: [], created: [id] }, `Removed ${nameOf(m)}`, opened, undo);
                 /* The person is added; their tags are a second save. If it fails, the toast says so and the tags come off. */
                 const ok = await commit(null, () => saveTagChanges(d.tags.map((t): [string, string[]] => [t, [id]]), []));
-                if (!ok) update(id, (x) => ({ ...x, tags: [] }));
+                if (!ok) {
+                  update(id, (x) => ({ ...x, tags: [] }));
+                  dropNewTags();
+                }
                 void fetchDetail(id);
                 undoable(`Added ${nameOf(m)}`, { before: [], created: [id] }, `Removed ${nameOf(m)}`, opened, undo);
               })();
@@ -3140,11 +3216,12 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
             const editing = dialog.payment;
             const snap = snapshotOf(members, [open.id]);
             if (editing) {
-              update(open.id, (m) => ({
-                ...m,
-                tier: d.tier ?? m.tier,
-                payments: m.payments.map((p) => (p.id === editing.id ? { ...p, amount: d.amount, date: d.date, method: d.method, note: d.note || undefined, tier: d.tier } : p)),
-              }));
+              update(open.id, (m) => {
+                const payments = m.payments.map((p) => (p.id === editing.id ? { ...p, amount: d.amount, date: d.date, method: d.method, note: d.note || undefined, tier: d.tier } : p));
+                /* Only their latest payment sets their tier: correcting an older one leaves the current tier alone. */
+                const latest = payments.reduce<Payment | undefined>((a, p) => (!a || p.date > a.date ? p : a), undefined);
+                return { ...m, tier: latest?.id === editing.id ? (d.tier ?? m.tier) : m.tier, payments };
+              });
               undoable(`Updated ${nameOf(open)}'s payment`, snap, `Restored the ${cad(editing.amount)} payment`);
             } else {
               const payment: Payment = { id: newId("p"), amount: d.amount, date: d.date, method: d.method, note: d.note || undefined, gift: d.gift || undefined, tier: d.tier };
