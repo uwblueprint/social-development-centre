@@ -223,7 +223,7 @@ function ReferLinkForm({ initial, onDone }: { initial: string; onDone: (words?: 
         onDone(value);
       }}
     >
-      <Field label="Refer link text" hint="You can change the words, not remove the link." error={error}>
+      <Field label="Refer link text" error={error}>
         {(props) => (
           <Input
             {...props}
