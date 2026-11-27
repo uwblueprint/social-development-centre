@@ -6,13 +6,16 @@ import { EditorContent, mergeAttributes, Node, NodeViewWrapper, ReactNodeViewRen
 import StarterKit from "@tiptap/starter-kit";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
-import { Bold, Italic, Underline, type LucideIcon } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { Bold, Italic, Pencil, Underline, type LucideIcon } from "lucide-react";
+import { Button, CancelButton } from "@/components/ui/Button";
+import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
+import { Input } from "@/components/ui/Input";
+import { Popover, PopoverActions, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
 import { Tag } from "@/components/ui/Tag";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { plainJson } from "@/features/email-editor/plainJson";
-import { countLinks, FOOTER_LINKS, type FooterDoc, type FooterLinkKind } from "./doc";
+import { countLinks, linkLabel, normalizeReferLinkText, referLinkTextError, type FooterDoc, type FooterLinkKind } from "./doc";
 
 const dropKey = new PluginKey<number | null>("footerDropCaret");
 
@@ -95,7 +98,8 @@ function dropCaret() {
 /**
  * A fixed link in the footer, shown as the kit's Tag. It's one character to the cursor, so you type before or
  * after it like a word, and you can drag it to another spot in the footer. Deleting or copying it is refused
- * (see the plugin below); a drag is a move, so it's allowed.
+ * (see the plugin below); a drag is a move, so it's allowed. The refer link also carries its words (`text`):
+ * clicking it opens a small popover to change them.
  */
 const FooterLink = Node.create({
   name: "footerLink",
@@ -112,6 +116,12 @@ const FooterLink = Node.create({
         parseHTML: (el) => el.getAttribute("data-footer-link"),
         renderHTML: (attrs) => ({ "data-footer-link": attrs.kind }),
       },
+      // The refer link's words (null on the other links).
+      text: {
+        default: null,
+        parseHTML: (el) => (el.getAttribute("data-footer-link") === "refer" ? el.textContent : null),
+        renderHTML: () => ({}),
+      },
     };
   },
 
@@ -120,11 +130,11 @@ const FooterLink = Node.create({
   },
 
   renderHTML({ node, HTMLAttributes }) {
-    return ["span", mergeAttributes(HTMLAttributes), FOOTER_LINKS[node.attrs.kind as FooterLinkKind] ?? ""];
+    return ["span", mergeAttributes(HTMLAttributes), linkLabel(node.toJSON() as FooterDoc)];
   },
 
   renderText({ node }) {
-    return FOOTER_LINKS[node.attrs.kind as FooterLinkKind] ?? "";
+    return linkLabel(node.toJSON() as FooterDoc);
   },
 
   addNodeView() {
@@ -147,13 +157,90 @@ const FooterLink = Node.create({
   },
 });
 
-function LinkTag({ node }: NodeViewProps) {
+function LinkTag(props: NodeViewProps) {
+  if ((props.node.attrs.kind as FooterLinkKind) === "refer") return <ReferLinkTag {...props} />;
   return (
     <NodeViewWrapper as="span">
       <Grab data-drag-handle="" contentEditable={false}>
-        <Tag>{FOOTER_LINKS[node.attrs.kind as FooterLinkKind]}</Tag>
+        <Tag>{linkLabel(props.node.toJSON() as FooterDoc)}</Tag>
       </Grab>
     </NodeViewWrapper>
+  );
+}
+
+/**
+ * The refer link: always in the footer, but its words can change (SDC calls it "invite a friend"). Clicking it, or
+ * Enter or Space on it, opens a popover with the words; the change is part of the footer, so Settings' Save saves it.
+ */
+function ReferLinkTag({ node, updateAttributes, editor }: NodeViewProps) {
+  const [open, setOpen] = React.useState(false);
+  const words = linkLabel(node.toJSON() as FooterDoc);
+  const editable = editor.isEditable;
+  return (
+    <NodeViewWrapper as="span">
+      <Grab data-drag-handle="" contentEditable={false}>
+        <Popover open={open} onOpenChange={setOpen}>
+          <ReferTrigger aria-label={`Refer link: ${words}. Change its words`} disabled={!editable}>
+            <Tag>
+              {words}
+              <Icon icon={Pencil} size={12} />
+            </Tag>
+          </ReferTrigger>
+          <PopoverContent side="top" align="start" showClose={false}>
+            {/* Mounted only while open, so each opening starts from the current words with no old error. */}
+            <ReferLinkForm
+              initial={words}
+              onDone={(next) => {
+                if (next !== undefined && next !== words) updateAttributes({ text: next });
+                setOpen(false);
+              }}
+            />
+          </PopoverContent>
+        </Popover>
+      </Grab>
+    </NodeViewWrapper>
+  );
+}
+
+function ReferLinkForm({ initial, onDone }: { initial: string; onDone: (words?: string) => void }) {
+  const [draft, setDraft] = React.useState(initial);
+  const [error, setError] = React.useState<string>();
+  return (
+    <ReferForm
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        // The footer's own Enter and shortcuts stay out of it: this form is outside the editor (a portal).
+        e.stopPropagation();
+        const value = normalizeReferLinkText(draft);
+        const problem = referLinkTextError(value);
+        if (problem) return setError(problem);
+        onDone(value);
+      }}
+    >
+      <Field label="Refer link text" hint="You can change the words, not remove the link." error={error}>
+        {(props) => (
+          <Input
+            {...props}
+            autoComplete="off"
+            value={draft}
+            maxLength={80}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setError(undefined);
+            }}
+          />
+        )}
+      </Field>
+      <PopoverActions>
+        <PopoverClose asChild>
+          <CancelButton $size="sm" />
+        </PopoverClose>
+        <Button type="submit" $size="sm">
+          Change words
+        </Button>
+      </PopoverActions>
+    </ReferForm>
   );
 }
 
@@ -172,7 +259,8 @@ export interface FooterEditorProps {
 
 /**
  * The email footer, as members see it under every email: a few short lines, with bold, italic and underline.
- * The unsubscribe and cancel-membership links are locked tags you can type around.
+ * The unsubscribe, cancel-membership and refer links are locked tags you can type around; the refer link's words
+ * can be changed by clicking it.
  */
 export function FooterEditor({ initial, onChange, id, "aria-describedby": describedBy, "aria-invalid": invalid, "aria-labelledby": labelledBy, "aria-label": ariaLabel }: FooterEditorProps) {
   const editor = useEditor({
@@ -323,6 +411,29 @@ const Content = styled(EditorContent)`
     background: var(--color-focus);
     pointer-events: none;
   }
+`;
+
+/* The refer link's Tag as a button: no box of its own, the kit focus ring from the keyboard. */
+const ReferTrigger = styled(PopoverTrigger)`
+  all: unset;
+  display: inline-flex;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+
+  &:focus-visible {
+    box-shadow: var(--focus-ring);
+  }
+  &:disabled {
+    cursor: default;
+  }
+`;
+
+/* The popover's form: the field, then its buttons. Body-sized text, whatever the footer around it. */
+const ReferForm = styled.form`
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-sm);
+  color: var(--color-text);
 `;
 
 /* Holds a fixed link's Tag; the whole tag is the drag handle. */

@@ -3,7 +3,7 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { styled } from "next-yak";
-import { CircleAlert, Copy, FilePen, Mail, MoreHorizontal, Plus, RotateCw, Send, Split, Trash2 } from "lucide-react";
+import { Ban, CircleAlert, Copy, FilePen, Layers, Mail, MoreHorizontal, Plus, RotateCw, Send, Split, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/DropdownMenu";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -15,7 +15,8 @@ import { Tag } from "@/components/ui/Tag";
 import { TruncatedText } from "@/components/ui/TruncatedText";
 import { ListEmptyState, ListPage, ListPageHeader, ListPageToolbar } from "@/components/patterns/ListPage";
 import { SkipLinks } from "@/components/patterns/SkipLinks";
-import { type AutomaticEmail, dayOf, displayName, effectiveAudience, isDiscardable, timingLabel } from "../_data";
+import { DEMO_DATA } from "@/lib/demoData";
+import { type AutomaticEmail, TIERS, dayOf, displayName, effectiveAudience, isDiscardable, timingLabel } from "../_data";
 import { type TagList, useTags } from "./tags";
 import { AudiencePills, TagPill } from "./AudiencePills";
 import { SkeletonBlock } from "./Skeleton";
@@ -27,6 +28,8 @@ import { SkeletonBlock } from "./Skeleton";
  *   every count is what its tab lists. Over 50 emails, a tab pages (kit Pagination).
  * - Tag chips, drawn like the editor's tags: click for "has it" (solid), double-click (or Delete) for
  *   "doesn't have it" (red ban). One tab stop; arrow keys move between chips (toolbar pattern).
+ * - Tier chips after them (demo only, like the editor's tier rows), the same way. A person is on one tier, so
+ *   "on it" picks one tier at a time; "not on it" can leave out several.
  * - The journey as it's set up: what starts it, then when. Each email is its own box. Drafts look the same; their tab is the difference.
  * - Keyboard: a skip link first; coming back from an email puts focus back on that email.
  * - Everything is in the URL (?q, ?tab, ?has, ?not, ?page), so Back retraces every step.
@@ -74,6 +77,20 @@ const ChipButton = styled(Button)`
   }
   &:hover:not([aria-pressed="true"]) > span {
     background: var(--pill-bg-strong, var(--color-bg-selected));
+  }
+`;
+
+/* A tier chip: outlined (a tier isn't a tag, so no colour), solid ink when picked, like a picked tag. */
+const TierChip = styled(Tag)`
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  color: var(--color-text-muted);
+
+  &[data-selected] {
+    background: var(--color-text);
+    box-shadow: none;
+    color: var(--color-bg);
+    font-weight: var(--weight-medium);
   }
 `;
 
@@ -398,18 +415,25 @@ export function EmailListSkeleton({ takingLonger }: { takingLonger: boolean }) {
 }
 
 type Filter = Record<string, "has" | "not">;
+/** The tier chips: the one tier someone is on, and the tiers to see emails that leave out. */
+type TierFilter = { on: string | null; not: string[] };
 
 /**
  * The chips' filter.
  * - Picked tags ("has"): the journey of someone who has exactly those tags. An email shows if its rule
  *   lets them in; an email that starts when a tag is added shows for a picked tag.
  * - Excluded tags ("not"): only emails that explicitly leave that tag out.
- * Both together narrow each other.
+ * - A picked tier: the journey of someone on it. Excluded tiers: only emails that leave that tier out.
+ * All of them narrow each other.
  */
-function shows(e: AutomaticEmail, f: Filter) {
+function shows(e: AutomaticEmail, f: Filter, tier: TierFilter) {
   const has = Object.keys(f).filter((t) => f[t] === "has");
   const not = Object.keys(f).filter((t) => f[t] === "not");
   const a = effectiveAudience(e);
+  const tiers = a.tiers ?? [];
+  const notTiers = a.notTiers ?? [];
+  if (tier.not.some((t) => !notTiers.includes(t))) return false;
+  if (tier.on && ((tiers.length && !tiers.includes(tier.on)) || notTiers.includes(tier.on))) return false;
   if (not.some((t) => !a.never.includes(t))) return false;
   if (!has.length) return true;
   if (e.trigger === "tag" && !has.includes(e.tag)) return false;
@@ -530,12 +554,18 @@ export function EmailList({
 
   // Published is the default tab, so it keeps the URL clean.
   const tab = params.get("tab") ?? "published";
+  /** Takes every chip filter, tags and tiers, out of the URL. */
+  const clearChips = (n: URLSearchParams) => {
+    n.delete("has");
+    n.delete("not");
+    n.delete("tier");
+    n.delete("notTier");
+  };
   const setTab = (t: string) =>
     edit((n) => {
       if (t === "published") n.delete("tab");
       else n.set("tab", t);
-      n.delete("has");
-      n.delete("not");
+      clearChips(n);
     });
   const q = params.get("q") ?? "";
   // Typing replaces the history entry instead of adding one per keystroke.
@@ -559,7 +589,22 @@ export function EmailList({
       n.delete("not");
       for (const [t, state] of Object.entries(f)) n.append(state, t);
     });
-  const filtering = Object.keys(filter).length > 0;
+  // Tiers have no backend yet: the chips and their filter are demo only, like the editor's tier rows.
+  const tiersOn = DEMO_DATA;
+  const tierFilter: TierFilter = tiersOn
+    ? { on: params.get("tier"), not: params.getAll("notTier").filter((t) => t !== params.get("tier")) }
+    : { on: null, not: [] };
+  const setTierState = (t: string, state: "has" | "not" | null) =>
+    edit((n) => {
+      const not = tierFilter.not.filter((x) => x !== t);
+      if (state === "has") n.set("tier", t);
+      else if (tierFilter.on === t) n.delete("tier");
+      n.delete("notTier");
+      for (const x of state === "not" ? [...not, t] : not) n.append("notTier", x);
+    });
+  const tierState = (t: string): "has" | "not" | undefined => (tierFilter.on === t ? "has" : tierFilter.not.includes(t) ? "not" : undefined);
+  const filtering = Object.keys(filter).length > 0 || !!tierFilter.on || tierFilter.not.length > 0;
+  const clearFilters = () => edit(clearChips);
   const setTagState = (t: string, state: "has" | "not" | null) => {
     const next = { ...filter };
     if (state) next[t] = state;
@@ -570,17 +615,21 @@ export function EmailList({
   /* One click toggles "has"; a second click within 300ms is a double-click: "doesn't have". A double
      tap or pressing Enter twice does the same; Delete (or Backspace) excludes straight away. */
   const clickTimer = useRef<{ tag: string; id: ReturnType<typeof setTimeout> } | null>(null);
+  // A chip's key is the tag's name, or "tier:" and the tier's name.
+  const stateOf = (key: string) => (key.startsWith("tier:") ? tierState(key.slice(5)) : filter[key]);
+  const setChipState = (key: string, state: "has" | "not" | null) =>
+    key.startsWith("tier:") ? setTierState(key.slice(5), state) : setTagState(key, state);
   const clickChip = (t: string) => {
     if (clickTimer.current?.tag === t) {
       clearTimeout(clickTimer.current.id);
       clickTimer.current = null;
-      setTagState(t, filter[t] === "not" ? null : "not");
+      setChipState(t, stateOf(t) === "not" ? null : "not");
       return;
     }
     if (clickTimer.current) clearTimeout(clickTimer.current.id);
     const id = setTimeout(() => {
       clickTimer.current = null;
-      setTagState(t, filter[t] ? null : "has");
+      setChipState(t, stateOf(t) ? null : "has");
     }, 300);
     clickTimer.current = { tag: t, id };
   };
@@ -589,7 +638,7 @@ export function EmailList({
      Home and End jump to the ends. */
   const chipsRef = useRef<HTMLDivElement>(null);
   // The chips' one tab stop: the first chosen tag, or All when none is.
-  const stopChip = tags.names.find((t) => filter[t]) ?? "*";
+  const stopChip = tags.names.find((t) => filter[t]) ?? (tiersOn ? TIERS.map((t) => `tier:${t}`).find((k) => stateOf(k)) : undefined) ?? "*";
   const chipKeys = (event: KeyboardEvent<HTMLDivElement>) => {
     const chips = [...(chipsRef.current?.querySelectorAll<HTMLButtonElement>("[data-chip]") ?? [])];
     const at = chips.indexOf(document.activeElement as HTMLButtonElement);
@@ -610,7 +659,7 @@ export function EmailList({
     const tag = chips[at].dataset.chip;
     if ((event.key === "Delete" || event.key === "Backspace") && tag && tag !== "*") {
       event.preventDefault();
-      setTagState(tag, filter[tag] === "not" ? null : "not");
+      setChipState(tag, stateOf(tag) === "not" ? null : "not");
     }
   };
 
@@ -621,7 +670,7 @@ export function EmailList({
     drafts: emails.filter((e) => e.state === "draft").length,
     trash: emails.filter(inTrash).length,
   };
-  const shown = (list: AutomaticEmail[]) => journeyOrder(list.filter((e) => matchesSearch(e, q) && (!filtering || shows(e, filter))));
+  const shown = (list: AutomaticEmail[]) => journeyOrder(list.filter((e) => matchesSearch(e, q) && (!filtering || shows(e, filter, tierFilter))));
   const lists = {
     published: shown(emails.filter((e) => e.state === "published")),
     drafts: shown(emails.filter((e) => e.state === "draft")),
@@ -765,13 +814,12 @@ export function EmailList({
       query={q}
       searchedFields="titles, descriptions and tags"
       onClearSearch={() => setQuery("")}
-      filtered={filtering ? `${SCOPE[t]}emails for these tags` : undefined}
-      onClearFilters={() => setFilter({})}
+      filtered={filtering ? `${SCOPE[t]}emails for these ${Object.keys(filter).length ? "tags" : "tiers"}` : undefined}
+      onClearFilters={clearFilters}
       onClearSearchAndFilters={() =>
         edit((n) => {
           n.delete("q");
-          n.delete("has");
-          n.delete("not");
+          clearChips(n);
         })
       }
       empty={EMPTY[t]}
@@ -882,10 +930,14 @@ export function EmailList({
         <Chips
           ref={chipsRef}
           role="toolbar"
-          aria-label="Filter by tag. Choose tags to see the journey of someone with all of them. Press Delete or double-click to see emails that leave a tag out."
+          aria-label={
+            tiersOn
+              ? "Filter by tag or tier. Choose tags and a tier to see the journey of someone with them. Press Delete or double-click to see emails that leave one out."
+              : "Filter by tag. Choose tags to see the journey of someone with all of them. Press Delete or double-click to see emails that leave a tag out."
+          }
           onKeyDown={chipKeys}
         >
-          <ChipButton $variant="ghost" data-chip="*" tabIndex={stopChip === "*" ? 0 : -1} aria-pressed={!filtering} onClick={() => setFilter({})}>
+          <ChipButton $variant="ghost" data-chip="*" tabIndex={stopChip === "*" ? 0 : -1} aria-pressed={!filtering} onClick={clearFilters}>
             <Tag style={!filtering ? { background: "var(--color-text)", color: "var(--color-bg)", fontWeight: "var(--weight-medium)" } : undefined}>
               All
             </Tag>
@@ -906,6 +958,28 @@ export function EmailList({
               </ChipButton>
             );
           })}
+          {tiersOn &&
+            TIERS.map((t) => {
+              const key = `tier:${t}`;
+              const state = stateOf(key);
+              return (
+                <ChipButton
+                  key={key}
+                  $variant="ghost"
+                  data-chip={key}
+                  tabIndex={stopChip === key ? 0 : -1}
+                  aria-pressed={!!state}
+                  aria-label={state === "has" ? `${t} tier: on this tier` : state === "not" ? `${t} tier: emails that leave it out` : `${t} tier`}
+                  onClick={() => clickChip(key)}
+                >
+                  {/* Outlined like the tier pills on each email; solid when picked, as a picked tag is. */}
+                  <TierChip data-selected={state ? "" : undefined}>
+                    <Icon icon={state === "not" ? Ban : Layers} size={14} />
+                    {t}
+                  </TierChip>
+                </ChipButton>
+              );
+            })}
         </Chips>
       )}
         {(["published", "drafts"] as const).map((t) => (

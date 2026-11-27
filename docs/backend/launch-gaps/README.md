@@ -51,7 +51,7 @@ These are in `supabase/migrations`, in this order. They add tables, columns and 
 7. `20261124000000_email_footer.sql`
 8. `20261124000000_payments.sql`: rename it first (see item 2 above)
 9. `20261126000000_community_survey.sql`: the Community survey and the personal survey links
-10. `20261127000000_refer_link_text.sql`: the refer link in every email footer (`email_settings`, `set_refer_link_text`, `email_deliveries.can_refer`). **Fix it before applying:** it recreates `email_deliveries()` as it was before number 9, which drops `community_survey_link`, so every survey email would be held. Add `'community_survey_link', si.token::text` to its `fields` and `left join public.survey_invites si on si.send_id = s.id`, as number 9 has them. See [automatic-emails.md](./automatic-emails.md).
+10. `20261127000000_refer_link_text.sql`: the refer link in every email footer (`email_settings`, `set_refer_link_text`, `email_deliveries.can_refer`). It keeps the `community_survey_link` field and `survey_invites` join that number 9 added (fixed when PR #95 was merged here).
 
 [../database-changes-to-apply.md](../database-changes-to-apply.md) has the older list and how to apply them. Afterwards run `notify pgrst, 'reload schema';`.
 

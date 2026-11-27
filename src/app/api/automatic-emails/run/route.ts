@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { missingSurveyLink, renderDelivery, type Delivery, type Fallbacks } from "@/features/automatic-emails/render";
 import { createSender } from "@/features/automatic-emails/sender";
 import type { FooterDoc } from "@/features/email-footer/doc";
+import { readReferLinkText } from "@/features/email-footer/queries";
 import { createSecretClient } from "@/lib/supabase/secret";
 
 // Vercel's Hobby limit. Sends left when time runs out stay ready and go in the next run.
@@ -65,6 +66,10 @@ export async function GET(request: NextRequest) {
     return Response.json({ error: "Couldn't load sends" }, { status: 500 });
   }
   const footer = footerRow.data?.doc as unknown as FooterDoc | undefined;
+  // The refer link's words. If they can't be read, the link goes out with its default words rather than holding
+  // up the day's emails.
+  const refer = await readReferLinkText(supabase);
+  if (refer.error) console.error("[automatic-emails] email_settings failed:", refer.error);
 
   const sender = createSender();
   const started = Date.now();
@@ -80,7 +85,7 @@ export async function GET(request: NextRequest) {
       held++;
       continue;
     }
-    const result = await sender.send(renderDelivery(delivery, request.nextUrl.origin, fallbacks, footer));
+    const result = await sender.send(renderDelivery(delivery, request.nextUrl.origin, fallbacks, footer, refer.text));
     const recorded = await supabase.rpc("record_send_result", {
       p_send_id: delivery.send_id,
       p_provider_message_id: result.ok ? result.messageId : null,

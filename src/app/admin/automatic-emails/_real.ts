@@ -7,6 +7,7 @@
 
 import type { TagColor } from "@/components/ui/Tag";
 import { TAG_COLORS as TAG_PALETTE } from "@/components/ui/Tag";
+import { sortTagNames } from "@/lib/sortTags";
 import type { FooterDoc } from "@/features/email-footer/doc";
 import { patchFromEmail } from "@/features/automatic-emails/mapping";
 import type { AutomaticEmail as DbEmail, Recipient, TagOption, Trigger as DbTrigger } from "@/features/automatic-emails/model";
@@ -35,7 +36,7 @@ const TO_DB = Object.fromEntries(Object.entries(TO_DESIGN).map(([db, design]) =>
 const GONE = "a deleted tag";
 
 export interface TagCatalog {
-  /** Names in the dropdowns' order: by colour in palette order, then A to Z. */
+  /** Names in the one tag order: by colour in palette order, then A to Z (src/lib/sortTags.ts). */
   names: string[];
   color: (name: string) => TagColor | undefined;
   id: (name: string) => string | undefined;
@@ -48,12 +49,12 @@ export function tagCatalog(tags: TagOption[]): TagCatalog {
   const colorByName = new Map(tags.map((t) => [t.name, (TAG_PALETTE as readonly string[]).includes(t.color) ? (t.color as TagColor) : undefined]));
   // Ids the list doesn't know get one name each, kept here so they still save back to themselves.
   const gone = new Map<string, string>();
-  const rank = (n: string) => {
-    const c = colorByName.get(n);
-    return c ? TAG_PALETTE.indexOf(c) : TAG_PALETTE.length;
-  };
   return {
-    names: tags.map((t) => t.name).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)),
+    // The one tag order (src/lib/sortTags.ts).
+    names: sortTagNames(
+      tags.map((t) => t.name),
+      Object.fromEntries(colorByName),
+    ),
     color: (n) => colorByName.get(n),
     id: (n) => idByName.get(n) ?? [...gone].find(([, label]) => label === n)?.[0],
     name: (id) => {
@@ -85,6 +86,9 @@ export function toDesign(e: DbEmail, tags: TagCatalog): AutomaticEmail {
       require: names(e.audience.require),
       never: names(e.audience.never),
       joined: e.audience.joined,
+      // The database has no tier conditions yet; the editor hides them on real data.
+      tiers: [],
+      notTiers: [],
     },
     mode: e.mode,
     state: e.state,
@@ -125,7 +129,14 @@ export function toPatch(e: AutomaticEmail, tags: TagCatalog): Record<string, Jso
     days: e.days,
     unit: e.unit ?? "days",
     daysEdited: e.daysEdited,
-    audience: { rows: e.audience.rows, only: ids(e.audience.only), require: ids(e.audience.require), never: ids(e.audience.never), joined: e.audience.joined },
+    // Tier rows are demo only (the database can't read them yet), so they never reach a save.
+    audience: {
+      rows: e.audience.rows.filter((k): k is DbEmail["audience"]["rows"][number] => k !== "tier" && k !== "notTier"),
+      only: ids(e.audience.only),
+      require: ids(e.audience.require),
+      never: ids(e.audience.never),
+      joined: e.audience.joined,
+    },
     mode: e.mode,
     sendToUnsubscribed: e.sendToUnsubscribed,
     state: e.state,

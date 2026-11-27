@@ -4,7 +4,8 @@
  */
 
 import type { JSONContent } from "@tiptap/react";
-import { TAG_COLORS as TAG_PALETTE, type TagColor } from "@/components/ui/Tag";
+import type { TagColor } from "@/components/ui/Tag";
+import { sortTagNames } from "@/lib/sortTags";
 import { VARIABLES, isAvailable, variableById, type EmailMoment } from "@/app/design/email-editor/variables";
 import { DELAY_MAX } from "@/features/automatic-emails/model";
 
@@ -21,12 +22,14 @@ export type Mode = "auto" | "review";
  * - Different kinds = AND. "Only Volunteer" and "joined after Jan 1" narrow each other.
  * - "require" (Must have) is AND within itself: the member needs every tag in it.
  * - "never" subtracts last.
+ * - Tiers work like tags: "tier" is "on any of these tiers", "notTier" subtracts, like "never". A person has one
+ *   tier (or none, who "notTier" never leaves out).
  * The admin adds conditions one kind at a time; each kind appears once, so rows never need merging.
- * More kinds (interests, member type) can be added as rows later. Mistakes are read for intent,
+ * More kinds (interests) can be added as rows later. Mistakes are read for intent,
  * never flagged: an empty condition is no filter, a tag lives in one list only (picking it in the
  * other moves it), swapped dates are swapped back, and a range with one date is open on that side.
  */
-export type CondKind = "only" | "require" | "never" | "joined";
+export type CondKind = "only" | "require" | "never" | "joined" | "tier" | "notTier";
 export interface JoinedRule {
   op: JoinedOp;
   from: string;
@@ -40,8 +43,16 @@ export interface Audience {
   require: string[];
   never: string[];
   joined: JoinedRule;
+  /**
+   * On any of these tiers (names). Demo only: the database's conditions have no tiers yet, so the editor hides the
+   * tier rows on real data (docs/backend/launch-gaps/automatic-emails.md). Optional, so emails saved before tiers
+   * (the demo keeps its emails for the tab) still read.
+   */
+  tiers?: string[];
+  /** Not on any of these tiers. */
+  notTiers?: string[];
 }
-export const EVERYONE: Audience = { rows: [], only: [], require: [], never: [], joined: { op: "any", from: "", to: "" } };
+export const EVERYONE: Audience = { rows: [], only: [], require: [], never: [], joined: { op: "any", from: "", to: "" }, tiers: [], notTiers: [] };
 
 export interface AutomaticEmail {
   id: string;
@@ -110,13 +121,11 @@ const TAG_COLORS: Record<string, TagColor> = {
   "Event attendee": "stone",
 };
 
-/** Tags for dropdowns: by colour in palette order, then A to Z within a colour. */
-export function sortTags(tags: string[]) {
-  const rank = (t: string) => { const c = TAG_COLORS[t]; return c ? TAG_PALETTE.indexOf(c) : TAG_PALETTE.length; };
-  return [...tags].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
-}
+/** Tags for dropdowns, in the one tag order (src/lib/sortTags.ts). */
+export const TAGS = sortTagNames(TAG_LIST, TAG_COLORS);
 
-export const TAGS = sortTags(TAG_LIST);
+/** The demo's membership tiers, cheapest first: the same as the Payments demo (src/app/admin/payments/data.ts). */
+export const TIERS = ["Friend", "Supporter", "Sustainer", "Champion"];
 
 export function tagColor(tag: string): TagColor | undefined {
   return TAG_COLORS[tag];
@@ -126,6 +135,8 @@ export interface Member {
   n: string;
   d: number;
   tags: string[];
+  /** Their membership tier; none for someone who hasn't chosen one. */
+  tier?: string;
   ref?: boolean;
   /** Demo events, in days ago: when this member last referred someone, when that referral joined, and when each tag was added. */
   referredDaysAgo?: number;
@@ -134,20 +145,20 @@ export interface Member {
 }
 
 export const MEMBERS: Member[] = [
-  { n: "Maya Singh", d: 0.3, tags: ["Newcomer"], tagsAdded: { Newcomer: 0.3 } },
-  { n: "Noah Clarke", d: 0.8, tags: ["Youth"], ref: true, referredDaysAgo: 0.8, tagsAdded: { Youth: 0.8 } },
-  { n: "Ana Okafor", d: 3, tags: [], ref: true, referredDaysAgo: 2, referralJoinedDaysAgo: 2 },
-  { n: "Ben Tran", d: 10, tags: ["Volunteer", "$1,000+"], referredDaysAgo: 6, referralJoinedDaysAgo: 4, tagsAdded: { Volunteer: 9, "$1,000+": 5 } },
-  { n: "Chloe Martin", d: 18, tags: ["$1,000+"], tagsAdded: { "$1,000+": 12 } },
-  { n: "Dev Patel", d: 25, tags: ["Housing", "Food bank"], ref: true, tagsAdded: { Housing: 20 } },
-  { n: "Emma Wilson", d: 41, tags: ["Volunteer", "Seniors", "Housing"], referredDaysAgo: 30, referralJoinedDaysAgo: 21, tagsAdded: { Volunteer: 35 } },
-  { n: "Farah Ali", d: 60, tags: ["Board", "$1,000+"], tagsAdded: { Board: 50, "$1,000+": 45 } },
-  { n: "Grace Liu", d: 75, tags: ["Lapsed"], tagsAdded: { Lapsed: 3 } },
-  { n: "Hiro Sato", d: 90, tags: ["Seniors", "Housing"] },
-  { n: "Isla Brown", d: 120, tags: ["Monthly donor", "Youth"] },
+  { n: "Maya Singh", tier: "Friend", d: 0.3, tags: ["Newcomer"], tagsAdded: { Newcomer: 0.3 } },
+  { n: "Noah Clarke", tier: "Supporter", d: 0.8, tags: ["Youth"], ref: true, referredDaysAgo: 0.8, tagsAdded: { Youth: 0.8 } },
+  { n: "Ana Okafor", tier: "Champion", d: 3, tags: [], ref: true, referredDaysAgo: 2, referralJoinedDaysAgo: 2 },
+  { n: "Ben Tran", tier: "Champion", d: 10, tags: ["Volunteer", "$1,000+"], referredDaysAgo: 6, referralJoinedDaysAgo: 4, tagsAdded: { Volunteer: 9, "$1,000+": 5 } },
+  { n: "Chloe Martin", tier: "Champion", d: 18, tags: ["$1,000+"], tagsAdded: { "$1,000+": 12 } },
+  { n: "Dev Patel", tier: "Friend", d: 25, tags: ["Housing", "Food bank"], ref: true, tagsAdded: { Housing: 20 } },
+  { n: "Emma Wilson", tier: "Sustainer", d: 41, tags: ["Volunteer", "Seniors", "Housing"], referredDaysAgo: 30, referralJoinedDaysAgo: 21, tagsAdded: { Volunteer: 35 } },
+  { n: "Farah Ali", tier: "Champion", d: 60, tags: ["Board", "$1,000+"], tagsAdded: { Board: 50, "$1,000+": 45 } },
+  { n: "Grace Liu", tier: "Friend", d: 75, tags: ["Lapsed"], tagsAdded: { Lapsed: 3 } },
+  { n: "Hiro Sato", tier: "Supporter", d: 90, tags: ["Seniors", "Housing"] },
+  { n: "Isla Brown", tier: "Sustainer", d: 120, tags: ["Monthly donor", "Youth"] },
   { n: "Jon Reyes", d: 150, tags: ["Seniors", "Housing", "Food bank"] },
-  { n: "Kim Nguyen", d: 200, tags: ["Volunteer", "Youth"], ref: true },
-  { n: "Leo Fischer", d: 260, tags: ["Lapsed"] },
+  { n: "Kim Nguyen", tier: "Supporter", d: 200, tags: ["Volunteer", "Youth"], ref: true },
+  { n: "Leo Fischer", tier: "Friend", d: 260, tags: ["Lapsed"] },
 ];
 
 export const TRIGGER_OPTIONS: { value: Trigger; label: string; group: string }[] = [
@@ -243,12 +254,25 @@ export function effectiveAudience(e: AutomaticEmail): Audience {
   const never = rows.includes("never") ? e.audience.never.filter((t) => t !== triggerTag) : [];
   const require = rows.includes("require") ? e.audience.require.filter((t) => t !== triggerTag && !never.includes(t)) : [];
   const only = rows.includes("only") ? e.audience.only.filter((t) => t !== triggerTag && !never.includes(t) && !require.includes(t)) : [];
+  // A tier lives in one list only, as a tag does; leaving out wins.
+  const notTiers = rows.includes("notTier") ? (e.audience.notTiers ?? []) : [];
+  const tiers = rows.includes("tier") ? (e.audience.tiers ?? []).filter((t) => !notTiers.includes(t)) : [];
   let { op, from, to } = e.audience.joined;
   if (!rows.includes("joined")) op = "any";
   if (op === "between" && from && to && from > to) [from, to] = [to, from];
   if (op === "between" && !from && !to) op = "any";
   if ((op === "before" || op === "after") && !from) op = "any";
-  return { rows, only, require, never, joined: { op, from, to } };
+  return { rows, only, require, never, joined: { op, from, to }, tiers, notTiers };
+}
+
+/** "a, b and c". */
+function andList(parts: string[]) {
+  return parts.length <= 2 ? parts.join(" and ") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
+/** "the Friend tier" / "the Friend or Supporter tier". */
+export function tierPhrase(tiers: string[]) {
+  return `the ${orList(tiers)} tier`;
 }
 
 export function joinedText({ op, from, to }: JoinedRule) {
@@ -289,13 +313,17 @@ export function summarize(e: AutomaticEmail) {
   const a = effectiveAudience(e);
   const jt = joinedText(a.joined);
   let s = d + t;
+  const tiers = a.tiers ?? [];
+  const notTiers = a.notTiers ?? [];
   const conds = [
+    tiers.length ? `are on ${tierPhrase(tiers)}` : "",
     a.only.length ? `have the tag ${orList(a.only)}` : "",
     a.require.length ? `${a.only.length ? "also have" : "have"} ${requireTags(a.require)}` : "",
     jt,
   ].filter(Boolean);
   if (conds.length) s += `, if they ${conds.join(" and ")}`;
-  if (a.never.length) s += `, except members with the tag ${orList(a.never)}`;
+  const except = [a.never.length ? `members with the tag ${orList(a.never)}` : "", notTiers.length ? `members on ${tierPhrase(notTiers)}` : ""].filter(Boolean);
+  if (except.length) s += `, except ${except.join(" and ")}`;
   return `${s}.`;
 }
 
@@ -312,23 +340,28 @@ export function joinedPhrase({ op, from, to }: JoinedRule) {
   return from ? `after ${withYear(from)}` : `before ${withYear(to)}`;
 }
 
-/** The whole Who gets it block in plain words, for any mix of tags, Joined rule and Exclude. */
+/** The whole Who gets it block in plain words, for any mix of tags, tiers, Joined rule and Exclude. */
 export function audienceSentence(a: Audience) {
-  const tags = a.only.length ? orList(a.only) : "";
-  const req = a.require.length ? requireTags(a.require) : "";
+  const tiers = a.tiers ?? [];
+  const notTiers = a.notTiers ?? [];
   const when = joinedPhrase(a.joined);
-  const who = !tags && !req && !when ? "Every member" : "Members";
-  let s = who;
-  if (when) s += ` who joined ${when}`;
-  if (tags) s += when ? ` and have the ${tags} tag` : ` with the ${tags} tag`;
-  if (req) s += tags ? (when ? " and also have " : " who also have ") + req : when ? ` and have ${req}` : ` with ${req}`;
-  if (a.never.length) s += `, except anyone with the ${orList(a.never)} tag`;
+  const quals = [
+    when ? `joined ${when}` : "",
+    tiers.length ? `are on ${tierPhrase(tiers)}` : "",
+    a.only.length ? `have the ${orList(a.only)} tag` : "",
+    a.require.length ? `${a.only.length ? "also have" : "have"} ${requireTags(a.require)}` : "",
+  ].filter(Boolean);
+  let s = quals.length ? `Members who ${andList(quals)}` : "Every member";
+  const except = [a.never.length ? `anyone with the ${orList(a.never)} tag` : "", notTiers.length ? `anyone on ${tierPhrase(notTiers)}` : ""].filter(Boolean);
+  if (except.length) s += `, except ${except.join(" and ")}`;
   return `${s}.`;
 }
 
 function matches(e: AutomaticEmail, m: Member) {
   const joined = iso(daysAgo(m.d));
-  const { only, require, never, joined: j } = effectiveAudience(e);
+  const { only, require, never, joined: j, tiers = [], notTiers = [] } = effectiveAudience(e);
+  if (m.tier && notTiers.includes(m.tier)) return false;
+  if (tiers.length && !(m.tier && tiers.includes(m.tier))) return false;
   if (never.some((t) => m.tags.includes(t))) return false;
   if (!require.every((t) => m.tags.includes(t))) return false;
   if (only.length && !only.some((t) => m.tags.includes(t))) return false;
@@ -416,17 +449,19 @@ const SEED_BODIES: Record<string, string> = {
   e8: "Hi [First name],\nSix months ago you joined SDC. Here's what members like you helped us do this year.\nSuhanya",
   e9: "Hi [First name],\nWelcome to the board. The meeting dates and onboarding packet are below.\nSuhanya",
   e6: "Hi [First name],\nYou've been with SDC for three months now. Thank you for sticking with us. Is there anything we could do better?\nSuhanya",
+  e10: "Hi [First name],\nJoining SDC as a Champion makes a real difference to our work in Waterloo Region. Thank you.\nI'd love to say hello at our next event.\nSuhanya",
   e7: "Hi [First name],\n[Referred person's first name] just joined because of you. Thank you for spreading the word.\nSuhanya",
 };
 
 const SEED_EMAILS: AutomaticEmail[] = [
-  { id: "e1", name: "Thank-you: standard", description: "Thanks them for joining and says what to expect from SDC.", trigger: "join_any", tag: "$1,000+", delay: "same", days: "1", audience: { ...EVERYONE, rows: ["never"], never: ["$1,000+"] }, mode: "auto", state: "published", subject: "Thank you for joining, [First name]!", edited: 1, approved: 0, waiting: 0 },
+  { id: "e1", name: "Thank-you: standard", description: "Thanks them for joining and says what to expect from SDC.", trigger: "join_any", tag: "$1,000+", delay: "same", days: "1", audience: EVERYONE, mode: "auto", state: "published", subject: "Thank you for joining, [First name]!", edited: 1, approved: 0, waiting: 0 },
   { id: "e2", name: "Thank-you: $1,000+", description: "A personal thank-you from Suhanya for a gift of $1,000 or more.", trigger: "tag", tag: "$1,000+", delay: "same", days: "1", audience: EVERYONE, mode: "review", state: "published", subject: "[First name], your support means so much", edited: 0, approved: 1, waiting: 1 },
   { id: "e5", name: "Welcome pack", description: "Ways to get involved: events, volunteering and the newsletter.", trigger: "join_any", tag: "$1,000+", delay: "same", days: "1", audience: { ...EVERYONE, rows: ["never"], never: ["Lapsed"] }, mode: "auto", state: "published", subject: "Here's how to get involved, [First name]", edited: 0, approved: 0, waiting: 0 },
   { id: "e3", name: "One-month check-in", description: "Asks how their first month went and offers a coffee chat.", trigger: "join_any", tag: "$1,000+", delay: "days", days: "30", audience: { ...EVERYONE, rows: ["only", "never"], only: ["Volunteer", "Board"], never: ["Lapsed"] }, mode: "auto", state: "published", subject: "One month in, how are things, [First name]?", edited: 0, approved: 0, waiting: 0 },
   { id: "e6", name: "Three-month check-in", description: "Thanks them for three months and asks what we could do better.", trigger: "join_any", tag: "$1,000+", delay: "days", days: "3", unit: "months", audience: { ...EVERYONE, rows: ["never"], never: ["Lapsed"] }, mode: "auto", state: "published", subject: "Three months in, [First name]", edited: 0, approved: 0, waiting: 0 },
   { id: "e7", name: "Referral thank-you", description: "Thanks them for bringing a friend to SDC.", trigger: "ref_joins", tag: "$1,000+", delay: "same", days: "1", audience: EVERYONE, mode: "auto", state: "published", subject: "Thank you for bringing [Referred person's first name] to SDC", edited: 0, approved: 0, waiting: 0 },
   { id: "e8", name: "Six-month check-in", description: "Shares what their membership helped SDC do this year.", trigger: "join_any", tag: "$1,000+", delay: "days", days: "6", unit: "months", audience: { ...EVERYONE, rows: ["require"], require: ["Volunteer", "Housing"] }, mode: "auto", state: "draft", subject: "Six months with SDC, [First name]", edited: 0, approved: 0, waiting: 0 },
+  { id: "e10", name: "Champion welcome", description: "Thanks them for joining at the Champion tier.", trigger: "join_any", tag: "$1,000+", delay: "days", days: "7", audience: { ...EVERYONE, rows: ["tier"], tiers: ["Champion"] }, mode: "review", state: "published", subject: "Thank you for joining as a Champion, [First name]", edited: 0, approved: 0, waiting: 0 },
   { id: "e9", wasPublished: true, name: "Board welcome", description: "Board meeting dates and the onboarding packet.", trigger: "tag", tag: "Board", delay: "days", days: "7", audience: { ...EVERYONE, rows: ["joined"], joined: { op: "after", from: "2026-01-01", to: "" } }, mode: "review", state: "draft", subject: "Welcome to the board, [First name]", edited: 0, approved: 0, waiting: 0 },
   { id: "e4", wasPublished: true, name: "Lapsed check-in", description: "Invites them back and asks if anything went wrong.", trigger: "tag", tag: "Lapsed", delay: "days", days: "7", audience: EVERYONE, mode: "review", state: "trash", subject: "We miss you, [First name]", edited: 0, approved: 0, waiting: 0 },
 ];

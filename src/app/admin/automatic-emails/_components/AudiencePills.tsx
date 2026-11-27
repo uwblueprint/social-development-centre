@@ -1,9 +1,10 @@
 "use client";
 
 import { styled } from "next-yak";
-import { BadgeCheck, Ban, CalendarDays, Link2, Link2Off, UserPlus } from "lucide-react";
+import { BadgeCheck, Ban, CalendarDays, Layers, Link2, Link2Off, UserPlus } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
 import { Tag } from "@/components/ui/Tag";
+import { sortTags } from "@/lib/sortTags";
 import { type AutomaticEmail, audienceSentence, effectiveAudience, joinedPhrase } from "../_data";
 import { useTags } from "./tags";
 
@@ -14,6 +15,7 @@ import { useTags } from "./tags";
  *   [✓ $1,000+]              BadgeCheck inside: they must have this tag
  *   [⊘ Lapsed]               a red Ban inside, the tag keeps its colour: people with it never get it
  *   [📅 Joined after Jan 1]  outlined: a date rule, not a tag
+ *   [≡ Champion] [⊘ Friend]  outlined: a tier, or a tier left out (red ban). Tiers aren't tags, so no colour
  * No rule shows nothing: no rule means everyone. Screen readers get the sentence; the pills are its picture.
  */
 
@@ -84,6 +86,9 @@ export function TagPill({ tag, mark, selected }: { tag: string; mark?: "must" | 
 
 export function AudiencePills({ email }: { email: AutomaticEmail }) {
   const a = effectiveAudience(email);
+  const { color } = useTags();
+  // Every tag list in the one tag order (src/lib/sortTags.ts).
+  const ordered = (list: string[]) => sortTags(list, (t) => t, color);
   const referrer = email.trigger === "refers" || email.trigger === "ref_joins";
   const date = joinedPhrase(a.joined);
   const sentence = `${referrer ? "Sent to the person who referred them. " : ""}${audienceSentence(a)}`;
@@ -98,8 +103,14 @@ export function AudiencePills({ email }: { email: AutomaticEmail }) {
             Who referred them
           </Tag>
         )}
-        {a.only.map((t) => <TagPill key={t} tag={t} />)}
-        {a.require.map((t) => <TagPill key={t} tag={t} mark="must" />)}
+        {(a.tiers ?? []).map((t) => (
+          <RulePill key={`tier-${t}`}>
+            <Icon icon={Layers} size={14} />
+            {t}
+          </RulePill>
+        ))}
+        {ordered(a.only).map((t) => <TagPill key={t} tag={t} />)}
+        {ordered(a.require).map((t) => <TagPill key={t} tag={t} mark="must" />)}
         {email.trigger === "join_noref" && (
           <RulePill>
             <Icon icon={Link2Off} size={14} />
@@ -118,7 +129,15 @@ export function AudiencePills({ email }: { email: AutomaticEmail }) {
             Joined {date}
           </RulePill>
         )}
-        {a.never.map((t) => <TagPill key={t} tag={t} mark="not" />)}
+        {ordered(a.never).map((t) => <TagPill key={t} tag={t} mark="not" />)}
+        {(a.notTiers ?? []).map((t) => (
+          <RulePill key={`not-tier-${t}`}>
+            <Danger>
+              <Icon icon={Ban} size={14} />
+            </Danger>
+            {t}
+          </RulePill>
+        ))}
       </Row>
     </Row>
   );

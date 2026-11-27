@@ -30,6 +30,8 @@ export interface EmailFooter {
   organization: string;
   address: string;
   contact: string;
+  /** The refer link's words, after Unsubscribe and Cancel membership. It's always there; only its words change. */
+  referLink?: string;
 }
 
 export interface MessageFieldProps {
@@ -388,7 +390,7 @@ export function MessageField({
                 {`${footer.address} · ${footer.contact}`}
               </div>
               <FooterSmall>
-                {footer.reason} <u>Unsubscribe from emails</u> · <u>Cancel membership</u>
+                {footer.reason} <u>Unsubscribe from emails</u> · <u>Cancel membership</u> · <u>{footer.referLink ?? "Invite a friend"}</u>
               </FooterSmall>
             </Footer>
           </TooltipTrigger>

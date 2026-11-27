@@ -56,6 +56,7 @@ export function EmailEditorDemo() {
           organization: "Social Development Centre Waterloo Region",
           address: "Mailing address to come",
           contact: "suhanya@waterlooregion.org",
+          referLink: "Invite a friend",
         }}
       fallbacks={fallbacks}
       onFallbackChange={(id, value) => setFallbacks((f) => ({ ...f, [id]: value }))}

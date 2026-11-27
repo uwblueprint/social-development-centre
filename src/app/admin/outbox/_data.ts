@@ -126,7 +126,7 @@ export const TEMPLATES: Record<TemplateKey, Template> = {
     name: "Thank-you: standard",
     subject: "Thank you for joining, [First name]!",
     body: "Hi [First name],\n\nThank you for joining the Social Development Centre. We are so glad to have you with us.\n\nWarmly,\nThe SDC team",
-    rule: { trigger: { kind: "joins" }, delay: { n: 1, unit: "days" }, audience: { only: [], require: [], never: ["$1,000+"] } },
+    rule: { trigger: { kind: "joins" }, delay: { n: 1, unit: "days" }, audience: { only: [], require: [], never: [] } },
   },
   big: {
     key: "big",
@@ -456,8 +456,7 @@ export function whyOf(s: Send, m: Member, rule: Rule): Why {
   const who: WhoLine[] = [];
   if (audience.require.length) who.push({ text: `Has ${audience.require.length > 1 ? "all of the tags" : "the tag"} ${andList(audience.require)}`, tags: m.tags.filter((t) => audience.require.includes(t)) });
   if (audience.only.length) who.push({ text: `Has ${audience.only.length > 1 ? "one of the tags" : "the tag"} ${orList(audience.only)}`, tags: m.tags.filter((t) => audience.only.includes(t)) });
-  // The excluded tags show as tags too, though the member (by the rule) doesn't have them.
-  if (audience.never.length) who.push({ text: `Doesn't have ${audience.never.length > 1 ? "any of the tags" : "the tag"}`, tags: audience.never });
+  // Reasons name what the person matched; tags they lack (exclusions) aren't a reason (PM, 27 Nov).
   if (!who.length) who.push({ text: "Any member", tags: [] });
 
   const verb = s.status === "sent" ? "Sent" : s.status === "couldnt" || s.day < 0 ? "Due" : "Sends";

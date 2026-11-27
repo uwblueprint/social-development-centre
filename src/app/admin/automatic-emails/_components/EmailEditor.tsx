@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import { styled } from "next-yak";
-import { ArrowLeft, BadgeCheck, Ban, CalendarDays, Check, ChevronDown, Clock, Eye, Info, Plus, Trash2, UserMinus, Users, X, Zap } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Ban, CalendarDays, Check, ChevronDown, Clock, Eye, Info, Layers, Plus, Trash2, UserMinus, Users, X, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
@@ -27,6 +27,9 @@ import { DateRulePicker, formatDateRule, monthOf, type DateRule } from "@/compon
 import { Tooltip } from "@/components/ui/Tooltip";
 import { EmailEditor as MessageEditor } from "@/app/design/email-editor";
 import { EmailEditor as ProductMessageEditor } from "@/features/email-editor";
+import { REFER_LINK } from "@/features/email-footer/doc";
+import { DEMO_DATA } from "@/lib/demoData";
+import { sortTags } from "@/lib/sortTags";
 import type { Recipient } from "@/features/automatic-emails/model";
 import {
   type AutomaticEmail,
@@ -36,6 +39,7 @@ import {
   type CondKind,
   type JoinedRule,
   EVERYONE,
+  TIERS,
   TRIGGER_OPTIONS,
   audienceSentence,
   checkEmail,
@@ -70,6 +74,8 @@ export const EMAIL_FOOTER = {
   organization: "Social Development Centre Waterloo Region",
   address: "Mailing address to come",
   contact: "suhanya@waterlooregion.org",
+  /** The refer link's demo words (REFER_LINK.demoText). Settings' footer editor changes them on real data. */
+  referLink: REFER_LINK.demoText,
 };
 import { MemberRows, Notice, Page, PageTitle, SectionTitle } from "./parts";
 
@@ -138,7 +144,7 @@ const HeaderMain = styled.div`
   align-items: center;
   gap: var(--space-1) var(--space-4);
   /* One title line tall in every state, so the row never shifts. */
-  min-height: calc(var(--text-lg) * var(--leading-heading));
+  min-height: calc(var(--text-xl) * var(--leading-heading));
 `;
 
 const Actions = styled.div`
@@ -179,8 +185,9 @@ const PushRight = styled.div`
 `;
 
 /*
- * The page title is the email's name, edited in place like a Notion page title: big and light, no box
- * in any state, a grey placeholder when empty, and the caret as the only sign of editing.
+ * The page title is the email's name, edited in place like a Notion page title: the admin's largest title size
+ * (--text-xl, as PlaceholderPage), no box in any state, a grey placeholder when empty, and the caret as the only
+ * sign of editing.
  * Input puts className on its wrapper, hence `input`; the repeated `&` outranks the kit's hover and
  * focus borders.
  */
@@ -190,7 +197,7 @@ const TitleInput = styled(Input)`
 
   &&&& input {
     /* Same height with the placeholder or a typed title. */
-    height: calc(var(--text-lg) * var(--leading-heading));
+    height: calc(var(--text-xl) * var(--leading-heading));
     padding: 0;
     border: 0;
     border-radius: 0;
@@ -198,7 +205,7 @@ const TitleInput = styled(Input)`
     /* Spans the whole row so clicking anywhere on the line edits the title. */
     width: 100%;
     max-width: 100%;
-    font-size: var(--text-lg);
+    font-size: var(--text-xl);
     font-weight: var(--weight-medium);
     line-height: var(--leading-heading);
     letter-spacing: var(--tracking-tight);
@@ -208,6 +215,12 @@ const TitleInput = styled(Input)`
     /* A light placeholder (owner): the empty title recedes so the sections read first. */
     color: var(--taupe-300);
   }
+`;
+
+/* A published or trashed email's name: the same size as the title field above, so the header doesn't jump on publish. */
+const EditorTitle = styled(PageTitle)`
+  margin: 0;
+  font-size: var(--text-xl);
 `;
 
 /* Always reserves the icon's width, so "Saving…" and "Saved as a draft" start at the same place. */
@@ -419,6 +432,14 @@ const ToBox = styled.div`
 const JOINED_HINT = "Only members who joined in this time frame receive this email.";
 const EXCLUDE_HINT ="Members with any of these tags won't receive this email.";
 const REQUIRE_HINT = "Members need every one of these tags to get this email.";
+const TIER_HINT = "Only members on any of these tiers receive this email.";
+const EXCLUDE_TIER_HINT = "Members on any of these tiers won't receive this email.";
+/** The tag picker's words, for tiers. */
+const TIER_COPY = {
+  allAdded: "All tiers are added",
+  noMatches: (query: string) => `No tiers match “${query}”`,
+  selectedCount: (n: number) => `${n} ${n === 1 ? "tier" : "tiers"} selected`,
+};
 const VisuallyHiddenHint = styled.span`
   position: absolute;
   width: 1px;
@@ -588,16 +609,18 @@ const HISTORY_LIMIT = 50;
 function describeChange(from: AudienceSnap, to: AudienceSnap, dir: "undo" | "redo") {
   const boxOf = (s: AudienceSnap, t: string) =>
     s.audience.only.includes(t) ? "Send to" : s.audience.require.includes(t) ? "Must have" : s.audience.never.includes(t) ? "Exclude" : null;
+  const tierBoxOf = (s: AudienceSnap, t: string) => ((s.audience.tiers ?? []).includes(t) ? "Tier" : (s.audience.notTiers ?? []).includes(t) ? "Exclude tier" : null);
   const tags = new Set([...from.audience.only, ...from.audience.require, ...from.audience.never, ...to.audience.only, ...to.audience.require, ...to.audience.never]);
+  const tiers = new Set([...(from.audience.tiers ?? []), ...(from.audience.notTiers ?? []), ...(to.audience.tiers ?? []), ...(to.audience.notTiers ?? [])]);
   const parts: string[] = [];
-  tags.forEach((t) => {
-    const was = boxOf(from, t);
-    const now = boxOf(to, t);
+  const say = (t: string, was: string | null, now: string | null) => {
     if (was === now) return;
     if (!was) parts.push(`${dir === "undo" ? "Restored" : "Added"} ${t}`);
     else if (!now) parts.push(`Removed ${t}`);
     else parts.push(`Moved ${t} to ${now}`);
-  });
+  };
+  tags.forEach((t) => say(t, boxOf(from, t), boxOf(to, t)));
+  tiers.forEach((t) => say(t, tierBoxOf(from, t), tierBoxOf(to, t)));
   const hadJoined = from.audience.rows.includes("joined");
   const hasJoined = to.audience.rows.includes("joined");
   if (hadJoined !== hasJoined) parts.push(hasJoined ? `${dir === "undo" ? "Restored" : "Added"} Join date` : "Removed Join date");
@@ -695,15 +718,23 @@ export function EmailEditor({
       setRowOrder({ id: ek, base, added });
     }
   }
-  const orderedRows: CondKind[] = [...(["joined", "require", "never"] as CondKind[]).filter((k) => rowOrder.base.includes(k)), ...rowOrder.added].filter((k) => a.rows.includes(k));
+  const orderedRows: CondKind[] = [...(["joined", "require", "never", "tier", "notTier"] as CondKind[]).filter((k) => rowOrder.base.includes(k)), ...rowOrder.added].filter((k) => a.rows.includes(k));
   const showJoined = a.rows.includes("joined");
   const showExclude = a.rows.includes("never");
   const showRequire = a.rows.includes("require");
+  // Tiers have no backend yet: only the demo offers them (docs/backend/launch-gaps/automatic-emails.md).
+  const tiersOn = DEMO_DATA && !real;
+  const showTier = tiersOn && a.rows.includes("tier");
+  const showNotTier = tiersOn && a.rows.includes("notTier");
   // Focus moves into a tag box only when it was just added, not when an email opens with one.
   const [focusRow, setFocusRow] = useState<CondKind | null>(null);
   const sendTo = a.only.filter((t) => t !== triggerTag);
   const must = a.require.filter((t) => t !== triggerTag);
   const exclude = a.never.filter((t) => t !== triggerTag);
+  const inTiers = a.tiers ?? [];
+  const notTiers = a.notTiers ?? [];
+  // Every tag list shows in the one tag order (src/lib/sortTags.ts), however the tags were picked.
+  const ordered = (list: string[]) => sortTags(list, (t) => t, tags.color);
   // One undo history for the whole audience section: both boxes, the Joined rule and where its pill sits.
   const hist = useRef({ past: [] as AudienceSnap[], future: [] as AudienceSnap[], group: null as AudienceSnap | null });
   const [announced, setAnnounced] = useState({ n: 0, text: "" });
@@ -769,6 +800,35 @@ export function EmailEditor({
   const setSendTo = (next: string[]) => setTagsIn("only", next);
   const setMust = (next: string[]) => setTagsIn("require", next);
   const setExclude = (next: string[]) => setTagsIn("never", next);
+  // A tier lives in one box only, as a tag does.
+  function setTiersIn(kind: "tier" | "notTier", next: string[]) {
+    const rows = next.length && !a.rows.includes(kind) ? [...a.rows, kind] : a.rows;
+    const keep = (list: string[]) => list.filter((t) => !next.includes(t));
+    setAudience({ rows, tiers: kind === "tier" ? next : keep(inTiers), notTiers: kind === "notTier" ? next : keep(notTiers) });
+  }
+  const setInTiers = (next: string[]) => setTiersIn("tier", next);
+  const setNotTiers = (next: string[]) => setTiersIn("notTier", next);
+  const tierPillActions = (kind: "tier" | "notTier", tier: string) => {
+    if (ro) return [];
+    const other: CondKind = kind === "tier" ? "notTier" : "tier";
+    const current = kind === "tier" ? inTiers : notTiers;
+    return [
+      {
+        label: kind === "tier" ? "Move to Exclude tier" : "Move to Tier",
+        icon: kind === "tier" ? Ban : Layers,
+        onSelect: () => {
+          const rows = a.rows.includes(other) ? a.rows : [...a.rows, other];
+          const without = (list: string[]) => list.filter((t) => t !== tier);
+          setAudience({ rows, tiers: other === "tier" ? [...without(inTiers), tier] : without(inTiers), notTiers: other === "notTier" ? [...without(notTiers), tier] : without(notTiers) });
+        },
+      },
+      { label: "Remove", icon: Trash2, danger: true, onSelect: () => (kind === "tier" ? setInTiers : setNotTiers)(current.filter((t) => t !== tier)) },
+    ];
+  };
+  const tierHint = (t: string, self: "tier" | "notTier") =>
+    self === "tier" && notTiers.includes(t) ? "Moves from Exclude tier" : self === "notTier" && inTiers.includes(t) ? "Moves from Tier" : undefined;
+  const tierOptions = TIERS.map((t) => ({ value: t, label: t, hint: tierHint(t, "tier") }));
+  const notTierOptions = TIERS.map((t) => ({ value: t, label: t, hint: tierHint(t, "notTier") }));
   function setJoined(patch: Partial<JoinedRule>) {
     setAudience({ joined: { ...a.joined, ...patch } });
   }
@@ -861,6 +921,8 @@ export function EmailEditor({
     if (kind === "joined") setAudience({ rows, joined: EVERYONE.joined });
     else if (kind === "never") setAudience({ rows, never: [] });
     else if (kind === "require") setAudience({ rows, require: [] });
+    else if (kind === "tier") setAudience({ rows, tiers: [] });
+    else if (kind === "notTier") setAudience({ rows, notTiers: [] });
     else setAudience({ rows });
   }
   const excludeOptions = tags.names.filter((t) => t !== triggerTag).map((t) => ({ value: t, label: t, hint: movesFrom(t, "never") }));
@@ -968,7 +1030,7 @@ export function EmailEditor({
               aria-describedby="must-have-hint"
               getColor={tags.color}
               options={mustOptions}
-              value={must}
+              value={ordered(must)}
               onValueChange={setMust}
               autoFocus={focusRow === "require"}
               pillActions={mustPillActions}
@@ -996,7 +1058,7 @@ export function EmailEditor({
             aria-label="Exclude"
             aria-describedby="exclude-hint"
             options={excludeOptions}
-            value={exclude}
+            value={ordered(exclude)}
             onValueChange={setExclude}
             autoFocus={focusRow === "never"}
             getColor={tags.color}
@@ -1008,6 +1070,65 @@ export function EmailEditor({
         </ToField>
         {!ro && (
           <RowRemove $variant="ghost" $size="sm" aria-label="Remove exclude" onClick={() => removeRow("never")}>
+            <Icon icon={X} />
+          </RowRemove>
+        )}
+      </ToBox>
+  );
+  rowNodes.tier = showTier && (
+      <ToBox>
+        <Tooltip content={TIER_HINT} pinOnClick={false}>
+          <ToLabel tabIndex={0}><Icon icon={Layers} size={14} />Tier</ToLabel>
+        </Tooltip>
+        <ToDivider aria-hidden />
+        <ToField>
+          <VisuallyHiddenHint id="tier-hint">{TIER_HINT}</VisuallyHiddenHint>
+          <TagCombobox
+            bare
+            aria-label="Tier"
+            aria-describedby="tier-hint"
+            options={tierOptions}
+            value={TIERS.filter((t) => inTiers.includes(t))}
+            onValueChange={setInTiers}
+            autoFocus={focusRow === "tier"}
+            pillIcon={Layers}
+            pillActions={(t) => tierPillActions("tier", t)}
+            copy={TIER_COPY}
+            readOnly={ro}
+          />
+        </ToField>
+        {!ro && (
+          <RowRemove $variant="ghost" $size="sm" aria-label="Remove tier" onClick={() => removeRow("tier")}>
+            <Icon icon={X} />
+          </RowRemove>
+        )}
+      </ToBox>
+  );
+  rowNodes.notTier = showNotTier && (
+      <ToBox>
+        <Tooltip content={EXCLUDE_TIER_HINT} pinOnClick={false}>
+          <ToLabel tabIndex={0}><Icon icon={UserMinus} size={14} />Exclude tier</ToLabel>
+        </Tooltip>
+        <ToDivider aria-hidden />
+        <ToField>
+          <VisuallyHiddenHint id="exclude-tier-hint">{EXCLUDE_TIER_HINT}</VisuallyHiddenHint>
+          <TagCombobox
+            bare
+            aria-label="Exclude tier"
+            aria-describedby="exclude-tier-hint"
+            options={notTierOptions}
+            value={TIERS.filter((t) => notTiers.includes(t))}
+            onValueChange={setNotTiers}
+            autoFocus={focusRow === "notTier"}
+            pillIcon={Ban}
+            pillIconTone="danger"
+            pillActions={(t) => tierPillActions("notTier", t)}
+            copy={TIER_COPY}
+            readOnly={ro}
+          />
+        </ToField>
+        {!ro && (
+          <RowRemove $variant="ghost" $size="sm" aria-label="Remove exclude tier" onClick={() => removeRow("notTier")}>
             <Icon icon={X} />
           </RowRemove>
         )}
@@ -1029,7 +1150,7 @@ export function EmailEditor({
                 aria-label="Send to"
                 aria-describedby="send-to-hint"
                 options={sendToOptions}
-                value={sendTo}
+                value={ordered(sendTo)}
                 onValueChange={setSendTo}
                 getColor={tags.color}
                 placeholder="Everyone"
@@ -1043,7 +1164,7 @@ export function EmailEditor({
           </ToField>
         </ToBox>
         {orderedRows.map((k) => <Fragment key={k}>{rowNodes[k]}</Fragment>)}
-        {!ro && (!showJoined || !showExclude || !showRequire) && (
+        {!ro && (!showJoined || !showExclude || !showRequire || (tiersOn && (!showTier || !showNotTier))) && (
           <AddRow>
             {!showRequire && (
               <Button $variant="secondary" $size="sm" onClick={() => addRow("require")}>
@@ -1061,6 +1182,18 @@ export function EmailEditor({
               <Button $variant="secondary" $size="sm" onClick={() => addRow("joined")}>
                 <Icon icon={Plus} size={14} />
                 Join date
+              </Button>
+            )}
+            {tiersOn && !showTier && (
+              <Button $variant="secondary" $size="sm" onClick={() => addRow("tier")}>
+                <Icon icon={Plus} size={14} />
+                Tier
+              </Button>
+            )}
+            {tiersOn && !showNotTier && (
+              <Button $variant="secondary" $size="sm" onClick={() => addRow("notTier")}>
+                <Icon icon={Plus} size={14} />
+                Exclude tier
               </Button>
             )}
           </AddRow>
@@ -1172,9 +1305,9 @@ export function EmailEditor({
               maxLength={80}
             />
           ) : (
-            <PageTitle id="editor-title" tabIndex={-1} style={{ margin: 0 }}>
+            <EditorTitle id="editor-title" tabIndex={-1}>
               {displayName(e)}
-            </PageTitle>
+            </EditorTitle>
           )}
           {isDraft ? (
             <DescriptionInput
