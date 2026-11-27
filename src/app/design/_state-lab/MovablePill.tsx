@@ -8,11 +8,16 @@
  * the pointer moves a few px, which then doesn't count as a click), or moved with the arrow keys on a focused
  * grip (Shift for bigger steps). A moved pill remembers where it is per browser; double-click the grip (or press
  * Home on it) to put it back. The Sidebar pattern is left untouched: this only reads its DOM.
+ *
+ * Whenever a pill would otherwise float over the page (sidebar collapsed, narrow screens) and hasn't been
+ * moved by hand, the pills fold into one small round "Review tools" button in the bottom-left corner. Its
+ * menu opens either lab, and the main area gets bottom padding while it shows, so it never covers content.
  */
 import * as React from "react";
 import { styled } from "next-yak";
-import { GripVertical } from "lucide-react";
+import { FlaskConical, GripVertical } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/DropdownMenu";
 import { Icon } from "@/components/ui/Icon";
 
 /** Order in the stack, from the bottom up. */
@@ -21,7 +26,7 @@ export type PillSlot = 0 | 1;
 type Point = { left: number; top: number };
 type Placement = { point: Point; maxWidth: number };
 /** The pill's default spot plus the sizes needed to keep a moved one on screen. */
-type Layout = Placement & { width: number; height: number; vw: number; vh: number };
+type Layout = Placement & { docked: boolean; corner: number; width: number; height: number; vw: number; vh: number };
 
 /* Layout math in px, matching --space-2/3/4 so the stack lines up with the sidebar's own padding. */
 const GAP = 8;
@@ -48,8 +53,10 @@ const Floating = styled.div`
   box-shadow: var(--shadow-sm);
   user-select: none;
   /* Hidden until measured, so it never flashes at the fallback before moving into the sidebar. */
-  &[data-pending] {
+  &[data-pending],
+  &[data-folded] {
     visibility: hidden;
+    pointer-events: none;
   }
   &[data-on] {
     border-color: var(--color-warning);
@@ -101,29 +108,67 @@ function measureOf(el: HTMLElement) {
 }
 
 function layoutOf(el: HTMLElement, slot: PillSlot): Layout {
-  return { ...defaultPlacement(el, slot), ...measureOf(el) };
+  const placed = defaultPlacement(el, slot);
+  return { ...placed, ...measureOf(el), docked: placed.docked, corner: placed.corner };
 }
 
-function defaultPlacement(el: HTMLElement, slot: PillSlot): Placement {
+function defaultPlacement(el: HTMLElement, slot: PillSlot): Placement & { docked: boolean; corner: number } {
   const height = el.offsetHeight;
   const offset = (slot + 1) * height + slot * GAP;
   const aside = document.querySelector<HTMLElement>("[data-sidebar-panel]");
   const footer = aside?.lastElementChild as HTMLElement | null | undefined;
   const above = footer?.previousElementSibling as HTMLElement | null | undefined;
+  // The corner button clears a collapsed sidebar rail instead of sitting on its footer icons.
+  const rail = aside && window.innerWidth > MOBILE_MAX && getComputedStyle(aside).position === "sticky" ? aside.getBoundingClientRect().right : 0;
+  const corner = rail > 0 ? rail + EDGE : EDGE;
   if (aside && footer && above && window.innerWidth > MOBILE_MAX && getComputedStyle(aside).position === "sticky") {
     const box = aside.getBoundingClientRect();
     const bandTop = above.getBoundingClientRect().bottom + GAP;
     const top = footer.getBoundingClientRect().top - GAP - offset;
     // Room for this pill and the ones below it, without touching the nav.
     if (top >= bandTop && box.width > 0) {
-      return { point: { left: box.left + SIDEBAR_INSET, top }, maxWidth: box.width - SIDEBAR_INSET * 2 };
+      return { point: { left: box.left + SIDEBAR_INSET, top }, maxWidth: box.width - SIDEBAR_INSET * 2, docked: true, corner };
     }
   }
   return {
     point: { left: EDGE, top: window.innerHeight - EDGE - offset },
     maxWidth: Math.min(FALLBACK_MAX, window.innerWidth - EDGE * 2),
+    docked: false,
+    corner,
   };
 }
+
+/* The pills that are folded into the corner button, shared between every MovablePill on the page. */
+type Entry = { label: string; slot: PillSlot; on: boolean; open: () => void };
+let entries: Entry[] = [];
+const listeners = new Set<() => void>();
+const subscribe = (fn: () => void) => {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+};
+const snapshot = () => entries;
+const serverSnapshot = (): Entry[] => [];
+function publish(next: Entry[]) {
+  entries = next.sort((a, b) => a.slot - b.slot);
+  listeners.forEach((fn) => fn());
+}
+
+const Corner = styled(Button)`
+  position: fixed;
+  bottom: var(--space-4);
+  z-index: var(--z-nav);
+  width: var(--space-6);
+  height: var(--space-6);
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-sm);
+  &[data-on] {
+    border-color: var(--color-warning);
+    background: var(--color-warning-subtle);
+  }
+`;
 
 /**
  * A lab's floating pill: `children` is its trigger (and any extra button). `storageKey` names where its
@@ -182,6 +227,23 @@ export function MovablePill({
   const moved = custom && layout && layout.vw > MOBILE_MAX ? custom : null;
   const point = layout ? (moved ? clamp(moved, layout) : layout.point) : null;
   const maxWidth = layout ? (moved ? Math.min(FALLBACK_MAX, layout.vw - EDGE * 2) : layout.maxWidth) : undefined;
+
+  // Folded into the corner button when it would float over the page; a hand-placed pill stays where it is.
+  const folded = !!layout && !layout.docked && !moved;
+  const foldedEntries = React.useSyncExternalStore(subscribe, snapshot, serverSnapshot);
+  React.useEffect(() => {
+    if (!folded) return;
+    const open = () => ref.current?.querySelector<HTMLElement>('[aria-haspopup="dialog"]')?.click();
+    const entry: Entry = { label, slot, on, open };
+    publish([...entries.filter((e) => e.slot !== slot), entry]);
+    return () => publish(entries.filter((e) => e.slot !== slot));
+  }, [folded, label, slot, on]);
+  const leader = folded && foldedEntries[0]?.slot === slot;
+  React.useEffect(() => {
+    if (!leader) return;
+    document.documentElement.setAttribute("data-review-tools", "");
+    return () => document.documentElement.removeAttribute("data-review-tools");
+  }, [leader]);
 
   const moveTo = (next: Point | null) => {
     const target = next && ref.current ? clamp(next, measureOf(ref.current)) : null;
@@ -246,8 +308,36 @@ export function MovablePill({
   };
 
   return (
+    <>
+    {leader && layout && (
+      <>
+        {/* Room at the end of the page, so the corner button never sits on content. */}
+        <style>{`html[data-review-tools] main { padding-bottom: var(--space-8); }`}</style>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Corner
+              type="button"
+              $variant="ghost"
+              aria-label="Review tools"
+              data-on={foldedEntries.some((e) => e.on) ? "" : undefined}
+              style={{ left: layout.corner }}
+            >
+              <Icon icon={FlaskConical} size={16} />
+            </Corner>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="start">
+            {foldedEntries.map((e) => (
+              <DropdownMenuItem key={e.slot} onSelect={() => e.open()}>
+                {e.on ? `${e.label} (on)` : e.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </>
+    )}
     <Floating
       ref={ref}
+      data-folded={folded ? "" : undefined}
       data-on={on ? "" : undefined}
       data-pending={point ? undefined : ""}
       data-dragging={dragging ? "" : undefined}
@@ -277,5 +367,6 @@ export function MovablePill({
       </Grip>
       {children}
     </Floating>
+    </>
   );
 }
