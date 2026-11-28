@@ -1,5 +1,6 @@
 import type { DateRule } from "@/components/ui/DateRulePicker";
 import { DEMO_DATA } from "@/lib/demoData";
+import { readPeopleParams, writePeopleParams, type PeopleSortColumn } from "@/lib/links";
 
 /*
  * Quick filters typed into the People search box, Gmail style: `tag:speaker membership:unsubscribed,cancelled`.
@@ -324,7 +325,9 @@ export function completeQuick(text: string, vocab: Vocabulary): Completion | nul
 
 /* ---------- the URL ---------- */
 
-export const SORT_KEYS = ["name", "email", "value", "tier", "joined", "emailed", "referred"];
+/** Screen sort keys whose URL name differs: the contribution column's key is "value" on screen. */
+const SORT_TO_URL: Record<string, PeopleSortColumn> = { value: "contribution" };
+const sortKeyFromUrl = (column: PeopleSortColumn) => Object.keys(SORT_TO_URL).find((k) => SORT_TO_URL[k] === column) ?? column;
 
 export interface View {
   q: string;
@@ -332,15 +335,6 @@ export interface View {
   sort: { key: string; direction: "asc" | "desc" };
   page: number;
 }
-
-/** The URL parameters this screen owns. Everything else in the URL (the State lab, say) is left alone.
-    "interests", "help", "location" and "availability" are old intake-form filters: never read, and cleared from the URL on the next change. */
-const PARAMS = ["q", "tags", "nottags", "membership", "tier", "joined", "sort", "dir", "page", "interests", "help", "location", "availability"] as const;
-
-const esc = (v: string) => v.replace(/%/g, "%25").replace(/,/g, "%2C");
-const unesc = (v: string) => v.replace(/%2C/gi, ",").replace(/%25/g, "%");
-const list = (values: string[]) => values.map(esc).join(",");
-const unlist = (raw: string | null) => (raw ? raw.split(",").map(unesc).filter(Boolean) : []);
 
 /** The date rule as one value: `<2025-03-01`, `>2025-03-01`, `2025-01-01..2025-06-30`, `2025-01-01..`, `..2025-06-30`. */
 function joinedToParam(r: DateRule): string {
@@ -350,41 +344,39 @@ function joinedToParam(r: DateRule): string {
   return `${r.from}..${r.to}`;
 }
 
-/** Writes the view into the params: only what differs from the default view, so a plain People page has a clean URL. */
-export function writeView(params: URLSearchParams, view: View, isDefaultMembership: (v: string[]) => boolean) {
-  for (const k of PARAMS) params.delete(k);
+/**
+ * Writes the view into the params (src/lib/links.ts has the scheme): only what differs from the default view, so a
+ * plain People page has a clean URL. With someone's panel open (`person`), the URL is that person alone.
+ */
+export function writeView(params: URLSearchParams, view: View & { person?: string | null }, isDefaultMembership: (v: string[]) => boolean) {
   const { filters: f } = view;
-  if (view.q.trim()) params.set("q", view.q.trim());
-  if (f.tags.length) params.set("tags", list(f.tags));
-  if (f.notTags.length) params.set("nottags", list(f.notTags));
-  if (!isDefaultMembership(f.membership)) params.set("membership", list(f.membership));
-  if (f.tier.length) params.set("tier", list(f.tier));
-  const joined = joinedToParam(f.joined);
-  if (joined) params.set("joined", joined);
-  if (view.sort.key !== "name" || view.sort.direction !== "asc") {
-    params.set("sort", view.sort.key);
-    params.set("dir", view.sort.direction);
-  }
-  if (view.page > 1) params.set("page", String(view.page));
+  writePeopleParams(params, {
+    person: view.person,
+    q: view.q,
+    tags: f.tags,
+    notTags: f.notTags,
+    tier: f.tier,
+    membership: isDefaultMembership(f.membership) ? undefined : f.membership,
+    joined: joinedToParam(f.joined),
+    sort: { column: (SORT_TO_URL[view.sort.key] ?? view.sort.key) as PeopleSortColumn, desc: view.sort.direction === "desc" },
+    page: view.page,
+  });
 }
 
-/** Reads the view back. Anything unreadable is ignored. `sortKeys` are the sort columns that are on show. */
+/** Reads the view back, old link forms included. Anything unreadable is ignored. `sortKeys` are the sort columns on show. */
 export function readView(params: URLSearchParams, vocab: Vocabulary, sortKeys: string[]): { q: string; filters: Partial<QuickFilters>; sort?: View["sort"]; page?: number } {
-  const tagNames = (raw: string | null) => unlist(raw).map((t) => vocab.tags.find((x) => x.toLowerCase() === t.toLowerCase()) ?? t);
+  const url = readPeopleParams(params);
+  const tagNames = (values: string[] = []) => values.map((t) => vocab.tags.find((x) => x.toLowerCase() === t.toLowerCase()) ?? t);
   const filters: Partial<QuickFilters> = {};
-  const tags = tagNames(params.get("tags"));
-  if (tags.length) filters.tags = tags;
-  const notTags = tagNames(params.get("nottags"));
-  if (notTags.length) filters.notTags = notTags;
-  const membership = unlist(params.get("membership")).filter((v) => vocab.membership.some((m) => m.value === v));
+  if (url.tags) filters.tags = tagNames(url.tags);
+  if (url.notTags) filters.notTags = tagNames(url.notTags);
+  const membership = (url.membership ?? []).filter((v) => vocab.membership.some((m) => m.value === v));
   if (membership.length) filters.membership = membership;
-  const tier = unlist(params.get("tier")).map((t) => vocab.tier.find((x) => x.toLowerCase() === t.toLowerCase()) ?? t);
-  if (tier.length) filters.tier = tier;
-  const joined = params.get("joined") ? parseJoined(params.get("joined") as string) : null;
+  if (url.tier) filters.tier = url.tier.map((t) => vocab.tier.find((x) => x.toLowerCase() === t.toLowerCase()) ?? t);
+  const joined = url.joined ? parseJoined(url.joined) : null;
   if (joined) filters.joined = joined;
 
-  const key = params.get("sort");
-  const sort = key && sortKeys.includes(key) ? { key, direction: params.get("dir") === "desc" ? ("desc" as const) : ("asc" as const) } : undefined;
-  const page = Math.floor(Number(params.get("page")));
-  return { q: params.get("q") ?? "", filters, sort, page: page > 1 ? page : undefined };
+  const key = url.sort ? sortKeyFromUrl(url.sort.column) : null;
+  const sort = key && url.sort && sortKeys.includes(key) ? { key, direction: url.sort.desc ? ("desc" as const) : ("asc" as const) } : undefined;
+  return { q: url.q ?? "", filters, sort, page: url.page };
 }

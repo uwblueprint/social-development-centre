@@ -12,8 +12,10 @@
  *   page     2 and up (Transactions; 1 is left out)
  *   payment  the payment whose details are open (Transactions)
  *
+ * The links to it and the writer are in src/lib/links.ts (paymentsHref, writePaymentsParams).
  * Anything invalid falls back to its default without a message. Defaults never appear in the URL.
  */
+import { writePaymentsParams } from "@/lib/links";
 import type { Period, PaymentsData } from "./data";
 import { defaultPeriod, periodBuckets } from "./data";
 
@@ -85,27 +87,21 @@ export function parseUrl(params: URLSearchParams, data: PaymentsData): PaymentsU
   };
 }
 
-const RANGE_KEYS = ["range", "tab", "on", "q", "tier", "type", "status", "page", "payment"];
-
-/** The search string for a view. Params this page doesn't own (?state, ?grid) are carried over from `current`. */
+/** The search string for a view (the shared writer in src/lib/links.ts). Params this page doesn't own (?state, ?grid) are carried over from `current`. */
 export function toSearch(state: PaymentsUrl, data: PaymentsData, current: URLSearchParams): string {
-  const params = new URLSearchParams(current);
-  for (const key of RANGE_KEYS) params.delete(key);
   const fallback = defaultPeriod(data);
   const { period } = state;
-  if (period === null) params.set("range", "all");
-  else if (period.from !== fallback.from || period.to !== fallback.to) {
-    params.set("range", period.from === period.to ? period.from : `${period.from}..${period.to}`);
-  }
-  if (state.tab !== "overview") params.set("tab", state.tab);
-  if (state.on) params.set("on", state.on);
-  if (state.tab === "transactions") {
-    if (state.q) params.set("q", state.q);
-    if (state.tiers.length) params.set("tier", state.tiers.join(","));
-    if (state.types.length) params.set("type", state.types.join(","));
-    if (state.statuses.length) params.set("status", state.statuses.join(","));
-    if (state.page > 1) params.set("page", String(state.page));
-    if (state.payment) params.set("payment", state.payment);
-  }
-  return params.toString();
+  const range =
+    period === null ? "all" : period.from !== fallback.from || period.to !== fallback.to ? (period.from === period.to ? period.from : `${period.from}..${period.to}`) : null;
+  return writePaymentsParams(new URLSearchParams(current), {
+    tab: state.tab,
+    range,
+    on: state.on,
+    q: state.q,
+    tier: state.tiers,
+    type: state.types,
+    status: state.statuses,
+    page: state.page,
+    payment: state.payment,
+  }).toString();
 }

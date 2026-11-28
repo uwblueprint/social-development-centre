@@ -9,6 +9,7 @@ import type { JSONContent } from "@tiptap/react";
 import { VARIABLES } from "@/app/design/email-editor/variables";
 import { whyLines, type WhyLine } from "@/features/automatic-emails/why";
 import { DEMO_DATA } from "@/lib/demoData";
+import { automaticEmailHref as emailHref } from "@/lib/links";
 import { CAST, DEMO_EMAILS, DEMO_SENDS, DEMO_TODAY, diffDays, latestJoin, nameOf, type WorldEmail } from "@/lib/demo/world";
 import { docToPlainText, fillDoc, templateDocs } from "./_emailDoc";
 
@@ -16,7 +17,7 @@ import { docToPlainText, fillDoc, templateDocs } from "./_emailDoc";
 export type TemplateKey = string;
 
 /** Where an automatic email opens. */
-export const automaticEmailHref = (key: TemplateKey) => `/admin/automatic-emails?email=${encodeURIComponent(key)}`;
+export const automaticEmailHref = (key: TemplateKey) => emailHref(key);
 
 /*
  * An automatic email's rule, in the Automatic Emails editor's words (gaurav/design-automatic-emails):

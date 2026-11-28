@@ -5,6 +5,7 @@ import { keyframes, styled } from "next-yak";
 import { ArrowUpRight, CalendarDays, Send, UserCheck, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { automaticEmailsHref } from "@/lib/links";
 import { SEND_TIME } from "../_data";
 
 /*
@@ -16,7 +17,7 @@ import { SEND_TIME } from "../_data";
  * one, so the eye reads them as a sequence. Nothing loops. Reduced motion is handled globally.
  */
 
-const AUTOMATIC_EMAILS_HREF = "/admin/automatic-emails";
+const AUTOMATIC_EMAILS_HREF = automaticEmailsHref();
 
 const STEPS: { icon: LucideIcon; title: string; detail: string }[] = [
   {

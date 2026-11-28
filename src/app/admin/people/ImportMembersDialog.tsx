@@ -19,6 +19,7 @@ import { Tag, TagList } from "@/components/ui/Tag";
 import { TODAY, plural } from "./data";
 import { TemplatePreview } from "./TemplatePreview";
 import { useStateLab } from "@/app/design/_state-lab/useStateLab";
+import { tagsHref } from "@/lib/links";
 import { BusyButton, DIALOG_NOT_APPLICABLE, Lock, NO_CONFLICT, NO_ITEMS, SubmitNote, useSubmit } from "./DialogStates";
 import {
   MAX_IMPORT_ROWS,
@@ -588,7 +589,7 @@ function ImportBody({
                     <Tag key={t}>{t}</Tag>
                   ))}
                   <span>
-                    Manage them on the <TagsLink href="/admin/tags" target="_blank" rel="noopener">Tags page</TagsLink>.
+                    Manage them on the <TagsLink href={tagsHref()} target="_blank" rel="noopener">Tags page</TagsLink>.
                   </span>
                 </NewTags>
               )}

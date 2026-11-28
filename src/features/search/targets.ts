@@ -1,3 +1,5 @@
+import { automaticEmailHref, peopleHref } from "@/lib/links";
+
 /*
  * Where search sends you, and what it marks when you get there. A result's link ends in `#<id>`; the
  * page gives the matching row that id, and `arrive` scrolls to it, focuses it and tints it briefly.
@@ -7,8 +9,8 @@ export const personTargetId = (personId: string) => `person-${personId}`;
 export const settingTargetId = (key: string) => `setting-${key}`;
 
 /** Opens their panel on People (?person=<id>); the page shows "not on the list" itself when they're gone. */
-export const personHref = (personId: string) => `/admin/people?person=${encodeURIComponent(personId)}`;
-export const emailHref = (emailId: string) => `/admin/automatic-emails?email=${encodeURIComponent(emailId)}`;
+export const personHref = (personId: string) => peopleHref({ person: personId });
+export const emailHref = (emailId: string) => automaticEmailHref(emailId);
 
 /** How long the row stays tinted before fading back. */
 const MARK_MS = 1200;

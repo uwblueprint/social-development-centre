@@ -18,6 +18,7 @@ import { SkipLinks } from "@/components/patterns/SkipLinks";
 import { DEMO_DATA } from "@/lib/demoData";
 import { type AutomaticEmail, TIERS, dayOf, displayName, effectiveAudience, isDiscardable, timingLabel } from "../_data";
 import { type TagList, useTags } from "./tags";
+import { hasOldAutomaticEmailsParams, readAutomaticEmailsParams, withQuery, writeAutomaticEmailsParams, type AutomaticEmailsView } from "@/lib/links";
 import { AudiencePills, TagPill } from "./AudiencePills";
 import { SkeletonBlock } from "./Skeleton";
 
@@ -536,73 +537,57 @@ export function EmailList({
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const go = (next: URLSearchParams, replace = false) => {
-    const qs = next.toString();
-    const href = qs ? `${pathname}?${qs}` : pathname;
+  /* The params are src/lib/links.ts's (tab, q, tags, notTags, tier, notTier, page); other params (?empty) are kept. */
+  const view = readAutomaticEmailsParams(params);
+  const go = (next: AutomaticEmailsView, replace = false) => {
+    const href = withQuery(pathname, writeAutomaticEmailsParams(new URLSearchParams(params.toString()), next));
     if (replace) router.replace(href, { scroll: false });
     else router.push(href, { scroll: false });
   };
+  /* An old link (repeated has= / not=) shows the same list, rewritten in the current form. */
+  const oldForm = hasOldAutomaticEmailsParams(params);
+  useEffect(() => {
+    if (oldForm) router.replace(withQuery(pathname, writeAutomaticEmailsParams(new URLSearchParams(window.location.search), view)), { scroll: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [oldForm]);
   /** Any change to what's listed starts again at page 1. */
-  const edit = (change: (next: URLSearchParams) => void, replace = false) => {
-    const next = new URLSearchParams(params.toString());
-    change(next);
-    next.delete("page");
-    go(next, replace);
-  };
+  const edit = (change: Partial<AutomaticEmailsView>, replace = false) => go({ ...view, ...change, page: 1 }, replace);
 
   // Published is the default tab, so it keeps the URL clean.
-  const tab = params.get("tab") ?? "published";
+  const tab = view.tab;
   /** Takes every chip filter, tags and tiers, out of the URL. */
-  const clearChips = (n: URLSearchParams) => {
-    n.delete("has");
-    n.delete("not");
-    n.delete("tier");
-    n.delete("notTier");
-  };
-  const setTab = (t: string) =>
-    edit((n) => {
-      if (t === "published") n.delete("tab");
-      else n.set("tab", t);
-      clearChips(n);
-    });
-  const q = params.get("q") ?? "";
+  const noChips = { tags: [], notTags: [], tier: null, notTier: [] };
+  const setTab = (t: string) => edit({ tab: t, ...noChips });
+  const q = view.q;
   // Typing replaces the history entry instead of adding one per keystroke.
-  const setQuery = (value: string) => edit((n) => (value.trim() ? n.set("q", value.trim()) : n.delete("q")), true);
-  const page = Math.max(1, Number(params.get("page")) || 1);
+  const setQuery = (value: string) => edit({ q: value }, true);
+  const page = view.page;
   const setPage = (p: number) => {
-    const next = new URLSearchParams(params.toString());
-    if (p <= 1) next.delete("page");
-    else next.set("page", String(p));
-    go(next);
+    go({ ...view, page: p });
     document.getElementById("automatic-emails-title")?.focus();
   };
 
   const filter: Filter = Object.fromEntries([
-    ...params.getAll("has").map((t) => [t, "has"] as const),
-    ...params.getAll("not").map((t) => [t, "not"] as const),
+    ...view.tags.map((t) => [t, "has"] as const),
+    ...view.notTags.map((t) => [t, "not"] as const),
   ]);
-  const setFilter = (f: Filter) =>
-    edit((n) => {
-      n.delete("has");
-      n.delete("not");
-      for (const [t, state] of Object.entries(f)) n.append(state, t);
-    });
+  const setFilter = (f: Filter) => {
+    const entries = Object.entries(f);
+    edit({ tags: entries.filter(([, st]) => st === "has").map(([t]) => t), notTags: entries.filter(([, st]) => st === "not").map(([t]) => t) });
+  };
   // Tiers have no backend yet: the chips and their filter are demo only, like the editor's tier rows.
   const tiersOn = DEMO_DATA;
-  const tierFilter: TierFilter = tiersOn
-    ? { on: params.get("tier"), not: params.getAll("notTier").filter((t) => t !== params.get("tier")) }
-    : { on: null, not: [] };
-  const setTierState = (t: string, state: "has" | "not" | null) =>
-    edit((n) => {
-      const not = tierFilter.not.filter((x) => x !== t);
-      if (state === "has") n.set("tier", t);
-      else if (tierFilter.on === t) n.delete("tier");
-      n.delete("notTier");
-      for (const x of state === "not" ? [...not, t] : not) n.append("notTier", x);
+  const tierFilter: TierFilter = tiersOn ? { on: view.tier, not: view.notTier.filter((t) => t !== view.tier) } : { on: null, not: [] };
+  const setTierState = (t: string, state: "has" | "not" | null) => {
+    const not = tierFilter.not.filter((x) => x !== t);
+    edit({
+      tier: state === "has" ? t : tierFilter.on === t ? null : tierFilter.on,
+      notTier: state === "not" ? [...not, t] : not,
     });
+  };
   const tierState = (t: string): "has" | "not" | undefined => (tierFilter.on === t ? "has" : tierFilter.not.includes(t) ? "not" : undefined);
   const filtering = Object.keys(filter).length > 0 || !!tierFilter.on || tierFilter.not.length > 0;
-  const clearFilters = () => edit(clearChips);
+  const clearFilters = () => edit(noChips);
   const setTagState = (t: string, state: "has" | "not" | null) => {
     const next = { ...filter };
     if (state) next[t] = state;
@@ -810,12 +795,7 @@ export function EmailList({
       onClearSearch={() => setQuery("")}
       filtered={filtering ? `${SCOPE[t]}emails for these ${Object.keys(filter).length ? "tags" : "tiers"}` : undefined}
       onClearFilters={clearFilters}
-      onClearSearchAndFilters={() =>
-        edit((n) => {
-          n.delete("q");
-          clearChips(n);
-        })
-      }
+      onClearSearchAndFilters={() => edit({ q: "", ...noChips })}
       empty={EMPTY[t]}
     />
   );

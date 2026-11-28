@@ -29,6 +29,7 @@ import { EmailEditor as MessageEditor } from "@/app/design/email-editor";
 import { EmailEditor as ProductMessageEditor } from "@/features/email-editor";
 import { REFER_LINK_DEMO_TEXT } from "@/features/email-footer/doc";
 import { DEMO_DATA } from "@/lib/demoData";
+import { peopleHref } from "@/lib/links";
 import { sortTags } from "@/lib/sortTags";
 import type { Recipient } from "@/features/automatic-emails/model";
 import {
@@ -917,8 +918,7 @@ export function EmailEditor({
     });
   }
   function viewMembers(tag: string) {
-    // People's tag filter (?tags=), with commas in a name escaped the way it reads them ("$1,000+").
-    window.open(`/admin/people?tags=${encodeURIComponent(tag.replace(/%/g, "%25").replace(/,/g, "%2C"))}`, "_blank", "noopener");
+    window.open(peopleHref({ tags: [tag] }), "_blank", "noopener");
   }
   const viewAction = (tag: string) => ({ label: "View members with this tag", icon: Users, onSelect: () => viewMembers(tag) });
   const pillActionsFor = (kind: "only" | "require" | "never", current: string[], set: (next: string[]) => void, tag: string) => {

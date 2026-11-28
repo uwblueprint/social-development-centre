@@ -1,3 +1,4 @@
+import { outboxHref, paymentsHref, peopleHref } from "@/lib/links";
 import type { AdminNotification, Cents, NotificationType, PersonRef } from "./types";
 
 /*
@@ -17,21 +18,11 @@ export interface NotificationCopy {
   href: string;
 }
 
-/* Where each action goes: pages that exist in the admin portal, with the params those pages read.
- * - Payments (payments/url.ts) reads its filters only on the Transactions tab: ?tab=transactions with
- *   type= (membership, gifted, declined, chargeback), q= (name or email), payment= (an open row).
- * - People (people/MemberDirectory.tsx) reads q= (search) and person= (opens that person's sheet). A person link
- *   carries both, so the list behind the sheet is searched to them too.
- * - Outbox (outbox/page.tsx) reads tab= (all, couldnt-send); without it the page opens on For review.
- * Check these against those pages if they change their params. */
-const OUTBOX = "/admin/outbox";
-const PAYMENTS = "/admin/payments";
-const PEOPLE = "/admin/people";
-const TRANSACTIONS = `${PAYMENTS}?tab=transactions`;
+/* Where each action goes: pages in the admin portal, through the shared link builders (src/lib/links.ts). */
 /** A person's payments: Transactions searched by their name. */
-const paymentsOf = (p: PersonRef) => `${TRANSACTIONS}&q=${encodeURIComponent(p.name)}`;
-/** A person in the member directory. */
-export const personHref = (p: PersonRef) => `${PEOPLE}?q=${encodeURIComponent(p.name)}&person=${encodeURIComponent(p.id)}`;
+const paymentsOf = (p: PersonRef) => paymentsHref({ q: p.name });
+/** A person's panel in the member directory. */
+export const personHref = (p: PersonRef) => peopleHref({ person: p.id });
 const person = personHref;
 
 /**
@@ -76,7 +67,7 @@ export function describe(n: AdminNotification): NotificationCopy {
       return {
         area: "Outbox",
         title: `${plural(n.data.count, "email is", "emails are")} waiting for your review`,
-        href: OUTBOX,
+        href: outboxHref(),
       };
     case "outboxPastDue": {
       const one = n.data.count === 1;
@@ -84,7 +75,7 @@ export function describe(n: AdminNotification): NotificationCopy {
         area: "Outbox",
         title: `${plural(n.data.count, "email", "emails")} missed ${one ? "its" : "their"} send day`,
         body: `Approve ${one ? "it" : "them"} to send the next morning.`,
-        href: OUTBOX,
+        href: outboxHref(),
       };
     }
     case "outboxFailed": {
@@ -95,7 +86,7 @@ export function describe(n: AdminNotification): NotificationCopy {
         area: "Outbox",
         title: `${plural(n.data.count, "email", "emails")} couldn't send`,
         body: `We tried ${one ? "it" : "each one"} 3 times and won't try again.`,
-        href: `${OUTBOX}?tab=couldnt-send`,
+        href: outboxHref({ tab: "couldnt-send" }),
       };
     }
     case "paymentDeclined":
@@ -104,7 +95,7 @@ export function describe(n: AdminNotification): NotificationCopy {
         title: `${n.data.person.name}'s card was declined`,
         people: [n.data.person],
         body: "PayPal will try again.",
-        href: `${TRANSACTIONS}&type=declined`,
+        href: paymentsHref({ type: ["declined"] }),
       };
     case "paymentsStopped":
       return {
@@ -119,7 +110,7 @@ export function describe(n: AdminNotification): NotificationCopy {
         area: "Payments",
         title: `A ${money(n.data.amount)} payment isn't linked to anyone`,
         body: "Choose who it's from so it counts toward their membership.",
-        href: `${TRANSACTIONS}&payment=${encodeURIComponent(n.data.paymentId)}`,
+        href: paymentsHref({ payment: n.data.paymentId }),
       };
     case "refunds":
       return {

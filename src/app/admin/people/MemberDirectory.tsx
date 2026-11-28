@@ -66,6 +66,7 @@ import { tagColorOf, withDetail, type PeopleInitial } from "./real";
 import { MemberSheet } from "./MemberSheet";
 import { QuickSearch, quickCopy } from "./QuickSearch";
 import { plainSearch, readView, writeView, type QuickResult, type Vocabulary } from "./quickFilters";
+import { signupLinksHref, withQuery } from "@/lib/links";
 import { ImportMembersDialog, type NewMember, type TagUpdate } from "./ImportMembersDialog";
 import { BulkTagsPopover } from "./BulkTagsPopover";
 import { downloadCsv, toCsv } from "./csv";
@@ -1635,25 +1636,30 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   const pageRows = React.useMemo(() => rows.slice((visiblePage - 1) * PAGE_SIZE, visiblePage * PAGE_SIZE), [rows, visiblePage]);
   const pageLoading = shownPage !== page;
 
-  /* The view lives in the URL: search, filters, sort and page, defaults left out. Written with replace (no history entry per change);
-     typing waits for a pause, everything else is written at once. Anything else in the URL (the State lab) is kept. */
+  /* The view lives in the URL (src/lib/links.ts): search, filters, sort and page, defaults left out, written with replace
+     (no history entry per change); typing waits for a pause, everything else is written at once. With a panel open the
+     URL is only ?person=<id>, so a shared link means that person; the view stays in memory and comes back on close.
+     Anything else in the URL (the State lab) is kept. */
   const urlView = React.useRef({ q: "", filters, sort, page, person: openId });
   React.useEffect(() => {
     urlView.current = { q: plainSearch(q), filters, sort, page, person: openId };
   });
+  /** The panel was opened from the list in this tab, with a history entry of its own: closing it goes Back to the list's URL. */
+  const pushedPanel = React.useRef(false);
+  /** Closing went Back; nothing is written until the list's URL is showing again. */
+  const awaitingBack = React.useRef(false);
   const writeUrl = React.useCallback(() => {
+    if (awaitingBack.current) return;
     const params = new URLSearchParams(window.location.search);
-    /* Opening the panel adds a history entry, so Back closes it. Closing it, or stepping to someone else, doesn't. */
+    /* Opening the panel adds a history entry, so Back closes it. Stepping to someone else doesn't. */
     const opening = Boolean(urlView.current.person) && !params.get("person");
     writeView(params, urlView.current, (v) => isDefaultMembership(v as Membership[]));
-    if (urlView.current.person) params.set("person", urlView.current.person);
-    else params.delete("person");
-    const readable = (s: string) => s.replace(/%2C/gi, ",");
-    const query = readable(params.toString());
-    if (query === readable(window.location.search.replace(/^\?/, ""))) return;
-    const href = query ? `${pathname}?${query}` : pathname;
-    if (opening) router.push(href, { scroll: false });
-    else router.replace(href, { scroll: false });
+    const href = withQuery(pathname, params);
+    if (href === withQuery(pathname, new URLSearchParams(window.location.search))) return;
+    if (opening) {
+      pushedPanel.current = true;
+      router.push(href, { scroll: false });
+    } else router.replace(href, { scroll: false });
   }, [router, pathname]);
   React.useEffect(() => {
     writeUrl();
@@ -1662,6 +1668,22 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     const timer = window.setTimeout(writeUrl, 300);
     return () => window.clearTimeout(timer);
   }, [q, writeUrl]);
+  React.useEffect(() => {
+    if (urlPerson) return;
+    /* Back (ours or the browser's) reached the list's URL: write anything that changed while the panel was open. */
+    pushedPanel.current = false;
+    if (!awaitingBack.current) return;
+    awaitingBack.current = false;
+    writeUrl();
+  }, [urlPerson, writeUrl]);
+  /** Closes the panel and puts the list's URL back: Back when the panel has its own history entry, else a replace. */
+  const closePanel = React.useCallback(() => {
+    setOpenId(null);
+    if (!pushedPanel.current) return;
+    pushedPanel.current = false;
+    awaitingBack.current = true;
+    router.back();
+  }, [router]);
   const scrollOnLand = React.useRef(false);
   const pendingFocus = React.useRef<string | null>(null);
   const changePage = (next: number) => {
@@ -2449,7 +2471,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     const snap = snapshotOf(members, ids);
     setMembers((list) => list.filter((m) => !ids.has(m.id)));
     setSelected((s) => new Set([...s].filter((id) => !ids.has(id))));
-    if (openId && ids.has(openId)) setOpenId(null);
+    if (openId && ids.has(openId)) closePanel();
     /* Real data: no Undo yet (launch-gaps/people.md). A delete that failed part way reads the list again. */
     if (real) {
       void commitInBatches([...ids], snap, (batch) => deletePeopleAction(batch)).then((ok) => ok && toast({ title: `Deleted ${whom(people)}` }));
@@ -2640,7 +2662,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                     <Icon icon={FileUp} size={16} />
                     Import from a spreadsheet
                   </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => router.push("/admin/signup-links?create=1")}>
+                  <DropdownMenuItem onSelect={() => router.push(signupLinksHref({ create: true }))}>
                     <Icon icon={Link2} size={16} />
                     Create sign-up link
                   </DropdownMenuItem>
@@ -2942,7 +2964,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
               }
             : undefined
         }
-        onOpenChange={(o) => !o && setOpenId(null)}
+        onOpenChange={(o) => !o && closePanel()}
         tagColors={tagColors}
         allTags={allTags}
         today={today}

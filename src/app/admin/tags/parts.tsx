@@ -17,6 +17,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/Popover
 import { TAG_COLORS, tagColorStyle } from "@/components/ui/Tag";
 import { TAG_ROLES, type TagEmailUse, type TagRole } from "@/features/tags/usage";
 import { DEMO_DATA } from "@/lib/demoData";
+import { automaticEmailHref, peopleHref } from "@/lib/links";
 import { tagKey } from "@/lib/tagMatch";
 import { colorName, type TagColor, type TagItem } from "./data";
 
@@ -39,17 +40,12 @@ export const ROLE: Record<TagRole, { label: string; icon: LucideIcon }> = {
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-CA")} ${n === 1 ? one : many}`;
 
 /**
- * People's link for everyone with this tag: People reads `tags` as a comma list, commas in a name escaped. The count
+ * People's link for everyone with this tag (src/lib/links.ts). The count
  * includes unsubscribed (and, on the demo, cancelled) people while People shows subscribed people by default, so the
  * link ticks every membership People offers and lists the same people the count counts.
  */
-const EVERY_MEMBERSHIP = DEMO_DATA ? "subscribed,unsubscribed,cancelled" : "subscribed,unsubscribed";
-export function peopleHref(name: string) {
-  const escaped = name.replace(/%/g, "%25").replace(/,/g, "%2C");
-  return `/admin/people?${new URLSearchParams({ tags: escaped, membership: EVERY_MEMBERSHIP })}`;
-}
-
-export const emailHref = (id: string) => `/admin/automatic-emails?${new URLSearchParams({ email: id })}`;
+const EVERY_MEMBERSHIP = DEMO_DATA ? ["subscribed", "unsubscribed", "cancelled"] : ["subscribed", "unsubscribed"];
+export const tagPeopleHref = (name: string) => peopleHref({ tags: [name], membership: EVERY_MEMBERSHIP });
 
 /* Real data stores grey as `stone`, so Stone is only offered on the demo. */
 export const PICKER_COLORS = TAG_COLORS.filter((c) => DEMO_DATA || c !== "stone");
@@ -642,7 +638,7 @@ function EmailsCell({ tag, uses }: { tag: TagItem; uses: TagEmailUse[] }) {
                   .filter((u) => u.role === role)
                   .map((u) => (
                     <li key={u.id}>
-                      <EmailRow href={emailHref(u.id)}>
+                      <EmailRow href={automaticEmailHref(u.id)}>
                         <EmailName>
                           <span>{u.name.trim() || "Untitled automatic email"}</span>
                           {u.draft && <Badge>Draft</Badge>}
@@ -721,7 +717,7 @@ export function TagCard({
         {tag.people === null ? (
           <Quiet>— people</Quiet>
         ) : tag.people > 0 ? (
-          <PeopleLink href={peopleHref(tag.name)} aria-label={`${plural(tag.people, "person", "people")} with ${tag.name}`}>
+          <PeopleLink href={tagPeopleHref(tag.name)} aria-label={`${plural(tag.people, "person", "people")} with ${tag.name}`}>
             {plural(tag.people, "person", "people")}
           </PeopleLink>
         ) : (

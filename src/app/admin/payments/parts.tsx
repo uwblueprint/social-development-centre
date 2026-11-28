@@ -56,6 +56,7 @@ import {
 } from "./data";
 import { CheckFilter, DateFilter, FilterArea, FilterToolbar } from "./filters";
 import { DisabledReason } from "@/components/ui/DisabledReason";
+import { peopleHref } from "@/lib/links";
 import {
   attemptText,
   BlockFailed,
@@ -321,7 +322,7 @@ const PersonLinkText = styled(Link)`
 function PersonLink({ personId, children }: { personId: string; children: React.ReactNode }) {
   return (
     <PersonLinkText
-      href={`/admin/people?person=${encodeURIComponent(personId)}`}
+      href={peopleHref({ person: personId })}
       onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => event.stopPropagation()}
     >
