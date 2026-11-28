@@ -87,6 +87,11 @@ const Row = styled.div`
       "lead slot"
       "field field";
     row-gap: var(--space-2);
+
+    /* An item's description goes under its name, on the name column, not under the icon. */
+    &[data-item] > :nth-child(2) {
+      margin-left: calc(var(--control-height) + var(--space-3));
+    }
   }
 `;
 
@@ -152,6 +157,11 @@ const IconButton = styled(Button)`
   width: var(--space-6);
   padding: 0;
   margin-right: calc(var(--space-2) * -1);
+`;
+
+/* A worded button: a lone + didn't say what it adds. Its box ends on the right edge, like Publish. */
+const AddButton = styled(Button)`
+  flex: none;
 `;
 
 /* The section's name on the left, Add on the right edge, both centred on one line. */
@@ -627,11 +637,10 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
                 </Hinted>
                 {/* At the most allowed, Add goes away; at the fewest, Remove does. */}
                 {items.length < spec.max && (
-                  <Tooltip content={spec.add} pinOnClick={false}>
-                    <IconButton id={`join-page-add-${list}`} type="button" $variant="ghost" $size="sm" aria-label={spec.add} onClick={() => addItem(list)}>
-                      <Icon icon={Plus} />
-                    </IconButton>
-                  </Tooltip>
+                  <AddButton id={`join-page-add-${list}`} type="button" $variant="ghost" $size="sm" onClick={() => addItem(list)}>
+                    <Icon icon={Plus} />
+                    {spec.add}
+                  </AddButton>
                 )}
               </SectionHead>
               {items.length > 0 && (
@@ -644,13 +653,12 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
                     const nameErrorId = `${fieldId(nameKey)}-error`;
                     return (
                       <li key={item.id}>
-                        <Row>
+                        <Row data-item="">
                           <ItemLead>
                             <IconPicker value={item.icon} onChange={(icon) => editItem(list, item.id, { icon })} label={`Icon for ${label}`} />
                             <Texts>
                               <CountedInput
                                 id={fieldId(nameKey)}
-                                appearance="quiet"
                                 aria-label={`Name of ${label}`}
                                 placeholder="Name"
                                 aria-invalid={nameError ? true : undefined}
