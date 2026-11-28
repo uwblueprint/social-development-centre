@@ -97,6 +97,14 @@ const methodOptions = (Object.keys(methodLabel) as PaymentMethod[]).map((k) => (
 /** The Tier select's choices: "No tier" first (prospects, people added by hand), then the tiers in their order. */
 const NONE = "none";
 const tierOptions = (tiers: TierRef[]) => [{ value: NONE, label: NO_TIER }, ...tiers.map((t) => ({ value: t.id, label: t.name }))];
+/** Why the Tier select is disabled for someone on a live PayPal subscription. */
+const PAYPAL_TIER_REASON = "Pays through PayPal, so their tier can't be changed here. To change it, they cancel and join again at the new tier.";
+/** True for someone paying through PayPal: still a member, and their latest payment was online. The server enforces the same rule. */
+export function paysThroughPayPal(m: Member): boolean {
+  if (m.cancelledAt) return false;
+  const latest = m.payments.reduce<Member["payments"][number] | undefined>((a, p) => (!a || p.date > a.date ? p : a), undefined);
+  return latest?.method === "online";
+}
 /** A tier with what it costs a year, so the amount can start from it. */
 type PricedTier = TierRef & { price?: number };
 const priceOf = (tiers: PricedTier[], id: string) => tiers.find((t) => t.id === id)?.price;
@@ -198,6 +206,7 @@ export function PaymentDialog({
   onDelete?: () => void;
 }) {
   const editing = Boolean(initial);
+  const paypal = paysThroughPayPal(member);
   const [amount, setAmount] = React.useState(
     initial
       ? String(initial.amount)
@@ -255,7 +264,7 @@ export function PaymentDialog({
             </Field>
           </Row>
           {tiers && (
-            <Field label="Tier">
+            <Field label="Tier" {...(paypal ? { disabled: true as const, disabledReason: PAYPAL_TIER_REASON } : {})}>
               {(props) => (
                 <Select
                   {...props}
@@ -318,13 +327,25 @@ export interface PersonDraft {
   email: string;
 }
 
+/** What Edit person saves. `tier` is only present when the admin changed it (undefined means "No tier"). */
+export type EditPersonDraft = PersonDraft & { tier?: TierRef };
+
 export function EditDetailsDialog({
   open,
   onOpenChange,
   member,
+  tiers,
   emailTaken,
   onSave,
-}: DialogBase & { member: Member; emailTaken: (email: string) => boolean; onSave: (draft: PersonDraft) => void }) {
+}: DialogBase & {
+  member: Member;
+  /** The tiers to pick from. Left out where storing a tier has no backend: the field is hidden. */
+  tiers?: TierRef[];
+  emailTaken: (email: string) => boolean;
+  onSave: (draft: EditPersonDraft) => void;
+}) {
+  const paypal = paysThroughPayPal(member);
+  const [tierId, setTierId] = React.useState(member.tier?.id ?? NONE);
   const [d, setD] = React.useState<PersonDraft>({ firstName: member.firstName, lastName: member.lastName, email: member.email });
   const [errors, setErrors] = React.useState<{ firstName?: string; email?: string }>({});
   const set = (k: keyof PersonDraft) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: e.target.value });
@@ -355,7 +376,15 @@ export function EditDetailsDialog({
             else if (lab.validationError) next.email = "We couldn't accept this email. Check it and try again.";
             setErrors(next);
             if (!Object.keys(next).length)
-              sub.run(() => onSave({ ...d, firstName: d.firstName.trim(), lastName: d.lastName.trim(), email: d.email.trim() }));
+              sub.run(() =>
+                onSave({
+                  ...d,
+                  firstName: d.firstName.trim(),
+                  lastName: d.lastName.trim(),
+                  email: d.email.trim(),
+                  ...(tiers && !paypal && tierId !== (member.tier?.id ?? NONE) ? { tier: tierOf(tiers, tierId) } : {}),
+                }),
+              );
           }}
         >
           <Lock disabled={sub.busy}>
@@ -364,6 +393,11 @@ export function EditDetailsDialog({
               <Field label="Last name">{(props) => <Input {...props} value={d.lastName} onChange={set("lastName")} />}</Field>
             </Row>
             <Field label="Email" error={errors.email}>{(props) => <Input {...props} type="email" value={d.email} onChange={set("email")} />}</Field>
+            {tiers && (
+              <Field label="Tier" {...(paypal ? { disabled: true as const, disabledReason: PAYPAL_TIER_REASON } : {})}>
+                {(props) => <Select {...props} options={tierOptions(tiers)} value={tierId} onValueChange={setTierId} />}
+              </Field>
+            )}
           </Lock>
           <SubmitNote submit={sub} />
           <SubmitActions submit="Save changes" icon={Pencil} state={sub} />

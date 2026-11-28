@@ -130,7 +130,9 @@ Hidden when `DEMO_DATA` is off. The UI is ready in the files named.
   - `set_member_tier(p_person_id uuid, p_tier_id uuid) returns text` (`updated` / `not_member` / `unavailable` for a
     deleted or unknown tier; null clears it). Admins only. Sets `memberships.tier_id`, `tier_chosen_at = now()` and
     adds a `tier_chosen` member event (with `tier_name`). `choose_tier` is the member's own and refuses a second
-    choice, so admins need this one.
+    choice, so admins need this one. It must refuse anyone with a live PayPal subscription (return `paypal`): their
+    tier only changes by cancelling and joining again, the same rule the Tier select shows in Edit person and Record
+    payment. Edit person also calls it when an admin changes a tier there (hidden with real data until it exists).
   - `record_manual_payment` above for the first payment (dated the day they're added).
   - Then `addPerson` calls `add_member`, `set_member_tier` when a tier is chosen, `record_manual_payment` when an
     amount is entered, and the tags, in that order. Better: one `add_member` that takes `p_tier_id` and
