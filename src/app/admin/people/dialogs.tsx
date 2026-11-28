@@ -105,6 +105,7 @@ export function paysThroughPayPal(m: Member): boolean {
   const latest = m.payments.reduce<Member["payments"][number] | undefined>((a, p) => (!a || p.date > a.date ? p : a), undefined);
   return latest?.method === "online";
 }
+const tierLock = (paypal: boolean): { disabled: true; disabledReason: string } | { disabled?: false } => (paypal ? { disabled: true, disabledReason: PAYPAL_TIER_REASON } : {});
 /** A tier with what it costs a year, so the amount can start from it. */
 type PricedTier = TierRef & { price?: number };
 const priceOf = (tiers: PricedTier[], id: string) => tiers.find((t) => t.id === id)?.price;
@@ -264,7 +265,7 @@ export function PaymentDialog({
             </Field>
           </Row>
           {tiers && (
-            <Field label="Tier" {...(paypal ? { disabled: true as const, disabledReason: PAYPAL_TIER_REASON } : {})}>
+            <Field label="Tier" {...tierLock(paypal)}>
               {(props) => (
                 <Select
                   {...props}
@@ -394,7 +395,7 @@ export function EditDetailsDialog({
             </Row>
             <Field label="Email" error={errors.email}>{(props) => <Input {...props} type="email" value={d.email} onChange={set("email")} />}</Field>
             {tiers && (
-              <Field label="Tier" {...(paypal ? { disabled: true as const, disabledReason: PAYPAL_TIER_REASON } : {})}>
+              <Field label="Tier" {...tierLock(paypal)}>
                 {(props) => <Select {...props} options={tierOptions(tiers)} value={tierId} onValueChange={setTierId} />}
               </Field>
             )}
