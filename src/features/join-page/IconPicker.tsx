@@ -10,7 +10,7 @@ import { ICON_NAMES, iconByName, iconWords, searchIcons } from "./icons";
 
 /** Icons drawn at first; scrolling near the end draws the next batch, so the whole set is reachable. */
 const BATCH = 112;
-// Seven 32px icons fill the kit popover's 280px width.
+/* Seven icons across: they share the popover's full inner width, so the grid and the search field end on both edges. */
 const COLUMNS = 7;
 
 /**
@@ -37,16 +37,25 @@ const Panel = styled.div`
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  width: calc(${COLUMNS} * var(--space-6) + ${COLUMNS - 1} * var(--space-1));
-  max-width: 100%;
+  width: 100%;
+`;
+
+/* The scroll area keeps a scrollbar gutter; the search row reserves the same, so both end on one line. */
+const Gutter = styled.div`
+  overflow: hidden;
+  scrollbar-gutter: stable;
+  /* Room for the focus ring, which overflow would otherwise cut off. */
+  padding: var(--space-1);
+  margin: calc(var(--space-1) * -1);
 `;
 
 /* One scroll area for both groups. */
 const Scroll = styled.div`
+  scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  max-height: calc(7 * var(--space-6) + 6 * var(--space-1));
+  max-height: calc(7 * var(--space-7));
   overflow-x: hidden;
   overflow-y: auto;
   /* Room for the focus ring on the edge icons. */
@@ -68,14 +77,15 @@ const GroupLabel = styled.span`
 
 const Grid = styled.div`
   display: grid;
-  grid-template-columns: repeat(${COLUMNS}, var(--space-6));
+  grid-template-columns: repeat(${COLUMNS}, minmax(0, 1fr));
   gap: var(--space-1);
 `;
 
 /* The chosen icon has a border as well as the fill, so it isn't shown by colour alone. */
 const Choice = styled(Button)`
-  width: var(--space-6);
-  height: var(--space-6);
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
   padding: 0;
   border: 1px solid transparent;
 
@@ -182,13 +192,15 @@ export function IconPicker({ value, onChange, label }: { value: string; onChange
       </PopoverTrigger>
       <PopoverContent showArrow={false} showClose={false} align="start" aria-label={label}>
         <Panel>
-          <SearchField
+          <Gutter>
+            <SearchField
             aria-label="Search icons"
             placeholder="Search icons"
             value={query}
             onChange={(e) => restart(e.target.value)}
             onSearch={restart}
-          />
+            />
+          </Gutter>
           {flat.length === 0 ? (
             <Quiet role="status">No icons match “{query.trim()}”</Quiet>
           ) : (

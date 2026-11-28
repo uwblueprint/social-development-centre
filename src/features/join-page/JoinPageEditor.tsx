@@ -65,14 +65,102 @@ const Section = styled.section`
   }
 `;
 
-/* The section's name on the left, Add on the right, the same height as a button. */
+/*
+ * Every row is the same grid, so everything lines up by construction:
+ * - lead: a label, or an item's icon and name, from the left edge (280px, as in Settings);
+ * - field: from the field column to the field edge;
+ * - slot: a trailing icon button (Remove), its glyph ending on the right edge. Empty on label rows, so every
+ *   field ends on the same line.
+ * Narrow: lead and slot share the first line, and the field takes the full width under them.
+ */
+const Row = styled.div`
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr) var(--space-6);
+  grid-template-areas: "lead field slot";
+  align-items: start;
+  column-gap: var(--space-5);
+  padding: var(--space-2) 0;
+
+  @container join-page (max-width: 599px) {
+    grid-template-columns: minmax(0, 1fr) var(--space-6);
+    grid-template-areas:
+      "lead slot"
+      "field field";
+    row-gap: var(--space-2);
+  }
+`;
+
+const Lead = styled.div`
+  grid-area: lead;
+  min-width: 0;
+`;
+
+/* An item's lead: its icon, then its name on the name column (the icon's width plus --space-3). */
+const ItemLead = styled(Lead)`
+  display: grid;
+  grid-template-columns: var(--control-height) minmax(0, 1fr);
+  column-gap: var(--space-3);
+  align-items: start;
+`;
+
+const Texts = styled.div`
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+`;
+
+/* The row's label is the visible one; the Field's own label row is kept for screen readers only. */
+const Cell = styled.div`
+  grid-area: field;
+  min-width: 0;
+
+  & > div > div:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+`;
+
+/* The trailing column: the button sits a --space-2 past the edge, so its 16px glyph, not its box, ends on it. */
+const Slot = styled.div`
+  grid-area: slot;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: var(--control-height);
+`;
+
+/* Remove shows on the row under the pointer or the keyboard; always on touch screens. */
+const RemoveSlot = styled(Slot)`
+  opacity: 0;
+  transition: opacity var(--duration) var(--ease);
+
+  li:hover &,
+  li:focus-within & {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    opacity: 1;
+  }
+`;
+
+/* Add and Remove: square, and pulled out by --space-2 so the glyph ends on the right edge like the fields' slot. */
+const IconButton = styled(Button)`
+  flex: none;
+  width: var(--space-6);
+  padding: 0;
+  margin-right: calc(var(--space-2) * -1);
+`;
+
+/* The section's name on the left, Add on the right edge, both centred on one line. */
 const SectionHead = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  min-height: var(--space-6);
-  padding-bottom: var(--space-2);
+  min-height: var(--control-height);
 
   & > h2 {
     margin: 0;
@@ -83,24 +171,10 @@ const SectionHead = styled.div`
   }
 `;
 
-/* Label on the left, field on the right; the label goes above its field when the column is narrow. */
-const Row = styled.div`
-  display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
-  align-items: start;
-  column-gap: var(--space-5);
-  padding: var(--space-2) 0;
-
-  @container join-page (max-width: 599px) {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: var(--space-2);
-  }
-`;
-
-/* Its first line sits level with the first line of text in the field, as in Settings. */
-/* Text only, as in Settings: the Field inside the row keeps the real (visually hidden) label. */
+/* Its first line sits level with the first line of text in the field, as in Settings. Text only, as in
+   Settings: the Field inside the row keeps the real (visually hidden) label. */
 const RowLabel = styled.span`
-  justify-self: start;
+  display: block;
   padding-block: calc((var(--control-height) - 1lh) / 2);
   font-size: var(--text-sm);
   font-weight: var(--weight-regular);
@@ -115,68 +189,15 @@ const RowLabel = styled.span`
   @container join-page (max-width: 599px) {
     &,
     &[data-multiline] {
-      padding-block: 0;
+      padding-block: calc((var(--control-height) - 1lh) / 2);
     }
   }
 `;
 
-/* Add and Remove: square, so their glyphs share the column's right edge. */
-const IconButton = styled(Button)`
-  width: var(--space-6);
-  padding: 0;
-`;
-
-/* The row's label is the visible one; the Field's own label row is kept for screen readers only. */
-const Cell = styled.div`
-  min-width: 0;
-
-  & > div > div:first-child {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-`;
-
-/* One item per row, the way the join page shows it: the icon, then the name over the description. */
 const Items = styled.ul`
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
-
-  & > li {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) var(--space-6);
-    align-items: start;
-    gap: var(--space-3);
-  }
-`;
-
-const Texts = styled.div`
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-`;
-
-/* Remove shows on the row under the pointer or the keyboard; always on touch screens. */
-const RemoveSlot = styled.div`
-  display: flex;
-  align-items: center;
-  height: var(--control-height);
-  opacity: 0;
-  transition: opacity var(--duration) var(--ease);
-
-  li:hover > &,
-  li:focus-within > & {
-    opacity: 1;
-  }
-  @media (hover: none) {
-    opacity: 1;
-  }
 `;
 
 const RowError = styled.p`
@@ -226,19 +247,21 @@ const VisuallyHidden = styled.span`
 
 /* ---------- Loading and failure (the State lab's and, later, the real loader's) ---------- */
 
-const Bars = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-`;
-
-const BarLine = styled.span<{ $width: string }>`
+/* Placeholder shapes on the same row grid as the form, so nothing moves when it loads. */
+const Bar = styled.span<{ $width?: string }>`
   display: block;
   height: var(--control-height);
-  width: ${({ $width }) => $width};
+  width: ${({ $width }) => $width ?? "100%"};
   max-width: 100%;
   border-radius: var(--radius-md);
   background: var(--color-surface);
+
+  /* A line of text: as tall as the text, level with where it will sit. */
+  &[data-text] {
+    height: var(--space-3);
+    margin-block: calc((var(--control-height) - var(--space-3)) / 2);
+    border-radius: var(--radius-sm);
+  }
 `;
 
 const Muted = styled.p`
@@ -253,13 +276,36 @@ export function JoinPageEditorLoading({ takingLonger = false }: { takingLonger?:
   return (
     <Column aria-busy="true">
       <ListPageHeader title="Join page" />
-      <Bars aria-hidden="true">
-        <BarLine $width="100%" />
-        <BarLine $width="100%" />
-        <BarLine $width="100%" />
-        <BarLine $width="100%" />
-        <BarLine $width="100%" />
-      </Bars>
+      <Sections aria-hidden="true">
+        <Section>
+          {[0, 1].map((i) => (
+            <Row key={i}>
+              <Lead>
+                <Bar data-text="" $width="30%" />
+              </Lead>
+              <Cell>
+                <Bar />
+              </Cell>
+            </Row>
+          ))}
+        </Section>
+        <Section>
+          <SectionHead>
+            <Bar data-text="" $width="25%" />
+          </SectionHead>
+          {[0, 1, 2].map((i) => (
+            <Row key={i}>
+              <ItemLead>
+                <Bar />
+                <Bar data-text="" $width="70%" />
+              </ItemLead>
+              <Cell>
+                <Bar />
+              </Cell>
+            </Row>
+          ))}
+        </Section>
+      </Sections>
       {takingLonger && <Muted aria-hidden="true">Still loading. This is taking longer than usual.</Muted>}
       <VisuallyHidden role="status">{status}</VisuallyHidden>
     </Column>
@@ -536,7 +582,9 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
       <Sections inert={publishing} aria-busy={publishing || undefined}>
         <Section aria-label="Welcome">
           <Row>
-            <RowLabel>Heading</RowLabel>
+            <Lead>
+              <RowLabel>Heading</RowLabel>
+            </Lead>
             <Cell>
               <Field label="Heading" id={fieldId("heading")} error={issueFor("heading")}>
                 {(p) => <CountedInput {...p} maxLength={LIMITS.heading} value={content.heading} onChange={(e) => set("heading", e.target.value)} />}
@@ -544,11 +592,11 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
             </Cell>
           </Row>
           <Row>
-            <Hinted hint="The price range follows it" hintId="join-page-subheading-hint">
-              <RowLabel data-multiline="">
-                Subheading
-              </RowLabel>
-            </Hinted>
+            <Lead>
+              <Hinted hint="The price range follows it" hintId="join-page-subheading-hint">
+                <RowLabel data-multiline="">Subheading</RowLabel>
+              </Hinted>
+            </Lead>
             <Cell>
               <Field label="Subheading" id={fieldId("subheading")} error={issueFor("subheading")}>
                 {(p) => (
@@ -592,50 +640,56 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
                     const label = `${spec.noun} ${index + 1}`;
                     const nameKey = `${list}.${item.id}.name` as const;
                     const descriptionKey = `${list}.${item.id}.description` as const;
-                    const rowError = issueFor(nameKey) ?? issueFor(descriptionKey);
-                    const errorId = `${fieldId(nameKey)}-error`;
+                    const nameError = issueFor(nameKey);
+                    const nameErrorId = `${fieldId(nameKey)}-error`;
                     return (
                       <li key={item.id}>
-                        <IconPicker value={item.icon} onChange={(icon) => editItem(list, item.id, { icon })} label={`Icon for ${label}`} />
-                        <Texts>
-                          <CountedInput
-                            id={fieldId(nameKey)}
-                            appearance="quiet"
-                            aria-label={`Name of ${label}`}
-                            placeholder="Name"
-                            aria-invalid={issueFor(nameKey) ? true : undefined}
-                            aria-describedby={issueFor(nameKey) ? errorId : undefined}
-                            maxLength={LIMITS.name}
-                            value={item.name}
-                            onChange={(e) => editItem(list, item.id, { name: e.target.value }, nameKey)}
-                          />
-                          <CountedInput
-                            id={fieldId(descriptionKey)}
-                            appearance="quiet"
-                            aria-label={`Description of ${label}`}
-                            placeholder="Description"
-                            aria-invalid={issueFor(descriptionKey) ? true : undefined}
-                            aria-describedby={issueFor(descriptionKey) ? errorId : undefined}
-                            maxLength={spec.description}
-                            value={item.description}
-                            onChange={(e) => editItem(list, item.id, { description: e.target.value }, descriptionKey)}
-                          />
-                          {rowError && (
-                            <RowError id={errorId}>
-                              <Icon icon={CircleAlert} size={14} />
-                              {rowError}
-                            </RowError>
-                          )}
-                        </Texts>
-                        <RemoveSlot>
-                          {items.length > spec.min && (
-                            <Tooltip content="Remove" pinOnClick={false}>
-                              <IconButton type="button" $variant="ghost" $size="sm" aria-label={`Remove ${label}`} onClick={() => removeItem(list, item.id)}>
-                                <Icon icon={Trash2} />
-                              </IconButton>
-                            </Tooltip>
-                          )}
-                        </RemoveSlot>
+                        <Row>
+                          <ItemLead>
+                            <IconPicker value={item.icon} onChange={(icon) => editItem(list, item.id, { icon })} label={`Icon for ${label}`} />
+                            <Texts>
+                              <CountedInput
+                                id={fieldId(nameKey)}
+                                appearance="quiet"
+                                aria-label={`Name of ${label}`}
+                                placeholder="Name"
+                                aria-invalid={nameError ? true : undefined}
+                                aria-describedby={nameError ? nameErrorId : undefined}
+                                maxLength={LIMITS.name}
+                                value={item.name}
+                                onChange={(e) => editItem(list, item.id, { name: e.target.value }, nameKey)}
+                              />
+                              {nameError && (
+                                <RowError id={nameErrorId}>
+                                  <Icon icon={CircleAlert} size={14} />
+                                  {nameError}
+                                </RowError>
+                              )}
+                            </Texts>
+                          </ItemLead>
+                          <Cell>
+                            <Field label={`Description of ${label}`} id={fieldId(descriptionKey)} error={issueFor(descriptionKey)}>
+                              {(p) => (
+                                <CountedInput
+                                  {...p}
+                                  placeholder="Description"
+                                  maxLength={spec.description}
+                                  value={item.description}
+                                  onChange={(e) => editItem(list, item.id, { description: e.target.value }, descriptionKey)}
+                                />
+                              )}
+                            </Field>
+                          </Cell>
+                          <RemoveSlot>
+                            {items.length > spec.min && (
+                              <Tooltip content="Remove" pinOnClick={false}>
+                                <IconButton type="button" $variant="ghost" $size="sm" aria-label={`Remove ${label}`} onClick={() => removeItem(list, item.id)}>
+                                  <Icon icon={Trash2} />
+                                </IconButton>
+                              </Tooltip>
+                            )}
+                          </RemoveSlot>
+                        </Row>
                       </li>
                     );
                   })}
