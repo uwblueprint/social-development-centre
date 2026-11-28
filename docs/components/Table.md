@@ -29,6 +29,7 @@ import type { TableColumn, TableSort } from "@/components/ui/Table";
 - On a column, `filter?`: `{ label, options: { value, label, count?, display? }[], selected, onChange, defaultSelected? }` (`display` shows something other than the label's text in the list, e.g. a `Tag` in its colour for a tags column) — a filter in the column header. See Filters.
 - On a column, `width?`: a fixed CSS width such as `"240px"`. See Row height and widths.
 - On a column, `isEmpty?`: `(row: T) => boolean` — when every row is empty for the column, the column is hidden. See Empty columns.
+- `resizable?`, `columnWidths?`, `onColumnWidthsChange?`, and on a column `resizable?` and `minWidth?`: people set column widths. Off by default. See Resizable columns.
 - `aria-label?`: accessible name for the table, when no visible heading already names it.
 
 Paginate below the table with `Pagination`, outside `Table` itself.
@@ -120,6 +121,24 @@ Show the chosen sort at once (`useListSort` does this optimistically) so the spi
 
 ## Frozen columns
 `stickyColumns={n}` keeps the first `n` columns (header and cells) in place while the rest scroll sideways, with the table background behind them. Columns only freeze when the table is actually wider than its container; a table that fits behaves like any other. The 1px `--color-border` divider and a soft `--shadow-edge` shadow after the last frozen column appear only while the table is scrolled sideways (the wrapper's `data-scrolled`, set on scroll), so an unscrolled table has no extra line. Freeze what identifies a row, usually the name (1) or name and organization (2), never more. Below 600px only the first column freezes, so frozen columns never fill a phone screen. It works with `sticky` (the header row stays up too). Row focus rings are drawn inside the cells, so the scroll container never clips them.
+
+## Resizable columns
+**Only the People page turns this on.** Don't add it to other tables without a product decision.
+
+`resizable` gives each column header a handle on its right edge; `columnWidths` (px by column key) and `onColumnWidthsChange` are controlled, and the page persists them (People keeps them in `localStorage`, next to its column choice, in try/catch).
+
+- **Handle:** a 12px hit area centred on the header's right edge with the `col-resize` cursor. A thin `--color-border-strong` line shows while the header is hovered (always on touch screens) and turns `--color-focus` while dragging or focused. Pointer events, so mouse, pen and touch all drag; `touch-action: none` keeps a drag from scrolling.
+- **Drag:** the column follows the pointer and the width is saved once, on release. A press that doesn't move changes nothing, and the handle sits outside the sort button, so a drag never sorts.
+- **Auto-fit:** double-click a handle (or Enter on it) to fit the column to its widest header or cell on screen, capped at `tableResize.autoFitMax` (480px).
+- **Limits:** each column has a `minWidth` (default `tableResize.min`, 64px; give the name column more). Dragging has no maximum; the table scrolls sideways in its existing container when the columns are wider than it.
+- **Layout:** the table uses fixed layout and is exactly as wide as its columns, at least its container's width. The last column takes the spare room when it has no handle, so put a control column (`resizable: false`) last. Checkbox and control columns take `resizable: false`. A resizable column without a `width` starts at three times `--space-8`. A resizable table skips the "cut a column in half" widening, so chosen widths stay exact.
+- **Truncation:** headers end in an ellipsis when narrowed; cells clip as with any fixed width (use `TruncatedText tooltip` for the full text on hover).
+- **Keyboard:** each handle is a focusable `role="separator"` with `aria-orientation="vertical"`, the name "Resize {column}", and `aria-valuenow`/`-min`/`-max` in px (copy in `tableResizeCopy`). Left and Right resize by 8px, Shift by 48px; Home goes to the min, End to the auto-fit cap; Enter auto-fits.
+- No reset option (PM, 28 Nov 2026).
+
+```tsx
+<Table resizable columnWidths={widths} onColumnWidthsChange={saveWidths} columns={columns} ... />
+```
 
 ## Hover
 Row hover is pure CSS on every cell (`tbody tr:is(:hover, :focus-within) > td`, frozen cells included) with no transition and no script, so the whole row highlights in the same frame. Don't add a hover transition to rows or cells: frozen cells paint their own background, and a transition makes them lag behind the rest of the row.

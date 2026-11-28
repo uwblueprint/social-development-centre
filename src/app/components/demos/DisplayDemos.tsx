@@ -173,6 +173,29 @@ export function TableDemo() {
   );
 }
 
+/* The last column has no handle, so it takes the spare room (on People, that's the columns menu). */
+const RESIZABLE_COLUMNS: TableColumn<DemoMember>[] = [
+  { ...TABLE_COLUMNS[0], width: "calc(var(--space-8) * 3)", minWidth: 120, render: (m) => <TruncatedText tooltip>{m.name ?? "No name"}</TruncatedText> },
+  { ...TABLE_COLUMNS[1], width: "calc(var(--space-8) * 3)", render: (m) => <TruncatedEmail email={m.email} /> },
+  { ...TABLE_COLUMNS[3], width: "calc(var(--space-8) * 2)", resizable: false },
+];
+
+/** Drag a header's right edge, double-click it to fit, or Tab to a handle and use the arrow keys. Widths live in state here; People keeps them in localStorage. */
+export function ResizableTableDemo() {
+  const [widths, setWidths] = useState<Record<string, number>>({});
+  return (
+    <Table
+      columns={RESIZABLE_COLUMNS}
+      rows={TABLE_ROWS}
+      getRowId={(m) => m.id}
+      resizable
+      columnWidths={widths}
+      onColumnWidthsChange={setWidths}
+      aria-label="Members, resizable columns"
+    />
+  );
+}
+
 const SORTABLE_COLUMNS: TableColumn<DemoMember>[] = [
   { ...TABLE_COLUMNS[0], sortKey: "name" },
   { ...TABLE_COLUMNS[1], sortKey: "email" },

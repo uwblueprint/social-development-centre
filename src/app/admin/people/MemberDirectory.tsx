@@ -1060,6 +1060,41 @@ function saveColumns(shown: Set<OptionalColumn>) {
   window.dispatchEvent(new Event(COLUMNS_EVENT));
 }
 
+/** This browser's column widths in px, by column key. Saved per browser only, like the column choice. */
+const COLUMN_WIDTHS_KEY = "sdc.memberDirectory.columnWidths";
+
+/** The saved widths as stored text, or null. Server render and first paint read null, so they match. */
+function readColumnWidthsRaw(): string | null {
+  try {
+    return window.localStorage.getItem(COLUMN_WIDTHS_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function parseColumnWidths(raw: string | null): Record<string, number> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as { v?: number; widths?: Record<string, unknown> };
+    const out: Record<string, number> = {};
+    for (const [key, px] of Object.entries(parsed.widths ?? {})) {
+      if (typeof px === "number" && Number.isFinite(px) && px > 0) out[key] = Math.round(px);
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveColumnWidths(widths: Record<string, number>) {
+  try {
+    window.localStorage.setItem(COLUMN_WIDTHS_KEY, JSON.stringify({ v: 1, widths }));
+  } catch {
+    /* Storage blocked or full: the widths just aren't remembered. */
+  }
+  window.dispatchEvent(new Event(COLUMNS_EVENT));
+}
+
 /** What a column sorts by. Blank values always sort last. */
 function sortValue(m: Member, key: string): string | number {
   switch (key) {
@@ -1454,6 +1489,9 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   /** The optional columns on show. Kept for the session. */
   const columnsRaw = React.useSyncExternalStore(subscribeColumns, readColumnsRaw, () => null);
   const shown = React.useMemo(() => parseColumns(columnsRaw), [columnsRaw]);
+  /** Column widths people dragged or auto-fitted, kept per browser. */
+  const columnWidthsRaw = React.useSyncExternalStore(subscribeColumns, readColumnWidthsRaw, () => null);
+  const columnWidths = React.useMemo(() => parseColumnWidths(columnWidthsRaw), [columnWidthsRaw]);
 
   /* Retry can only hide a lab error locally (the flags live in the URL). Switching a flag off starts it over. */
   const [retried, setRetried] = React.useState({ list: false, tags: false, signedIn: false });
@@ -2182,6 +2220,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     {
       key: "select",
       width: "var(--space-7)",
+      resizable: false,
       header: (
         <SelectBox>
           <Checkbox
@@ -2215,6 +2254,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     {
       key: "name",
       width: "calc(var(--space-8) * 4)",
+      /* Room for a short name and its Cancelled or Unsubscribed badge. */
+      minWidth: 160,
       header: "Name",
       sortKey: "name",
       render: (m) => {
@@ -2238,6 +2279,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
             return {
               key,
               width: "calc(var(--space-8) * 4)",
+              minWidth: 120,
               header: label,
               sortKey: key,
               /* Clicking an email copies it (the rest of the row still opens the person). */
@@ -2266,6 +2308,9 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
           case "tags":
             return {
               key: "tags",
+              /* Two tags and a "+N" fit; a resizable table needs a starting width. */
+              width: "calc(var(--space-8) * 3.5)",
+              minWidth: 96,
               header: "Tags",
               /* The same filter as the Tags button above the table: picking tags here sets it, "any of them" by default. */
               filter: {
@@ -2330,6 +2375,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     {
       key: "columnsMenu",
       width: "var(--space-7)",
+      /* Last and not resizable, so it takes the spare room and the button stays at the right edge. */
+      resizable: false,
       align: "right",
       header: (
         <DropdownMenu>
@@ -2727,6 +2774,9 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
       <Table
         aria-label="People"
         stickyColumns={2}
+        resizable
+        columnWidths={columnWidths}
+        onColumnWidthsChange={saveColumnWidths}
         columns={columns}
         rows={pageRows}
         busy={pageLoading || filterPending}

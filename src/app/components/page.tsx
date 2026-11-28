@@ -30,7 +30,7 @@ import {
   ToggleGroupDemo,
 } from "./demos/ControlDemos";
 import { OverlayDemos } from "./demos/OverlayDemos";
-import { DisplayDemos, EmptyStateDemo, FilterTableDemo, ListRowDemo, PaginationDemo, SortableTableDemo, TableDemo, TruncationDemo } from "./demos/DisplayDemos";
+import { DisplayDemos, EmptyStateDemo, FilterTableDemo, ListRowDemo, PaginationDemo, ResizableTableDemo, SortableTableDemo, TableDemo, TruncationDemo } from "./demos/DisplayDemos";
 
 export const metadata: Metadata = {
   title: "Components · Social Development Centre",
@@ -68,6 +68,7 @@ const sections: { id: string; title: string; description: string; demo: ReactNod
   { id: "table", title: "Table", description: "A semantic data table with column headers, row dividers and a clickable row.", demo: <TableDemo /> },
   { id: "table-sortable", title: "Table, sortable", description: "Select a column header to sort by it; select it again to reverse. The active column shows an arrow; others show a hint on hover or focus. While a sort loads, the arrow becomes a spinner (sortPending); while any rows load (busy), rows dim in place and a line runs under the header.", demo: <SortableTableDemo /> },
   { id: "table-filters", title: "Table, filters and frozen columns", description: "Filters live in column headers: the filter icon opens a checkbox list; changes apply with Apply, Clear selects everything, and closing discards. An active filter shows its count. The first two columns freeze only when the table overflows, with a divider and shadow once scrolled sideways (only the first below 600px). Organization and Email have fixed widths and truncate. The Tags column is hidden because no row has tags.", demo: <FilterTableDemo /> },
+  { id: "table-resizable", title: "Table, resizable columns", description: "Off by default; only People turns it on. Hover a header's right edge for the handle, drag it (mouse, pen or touch), or double-click to fit the column to its content. Each handle is a focusable separator: Left and Right resize, Shift for bigger steps, Home and End go to the min and the fit cap, Enter fits.", demo: <ResizableTableDemo /> },
   { id: "truncation", title: "Truncated text and email", description: "One line with an ellipsis. TruncatedText shows the full text in a tooltip only when it's cut off; TruncatedEmail keeps the @domain whole and shortens the name part.", demo: <TruncationDemo /> },
   { id: "empty-state", title: "Empty state", description: "An empty list, section or no-results placeholder. Lists use ListEmptyState, which picks the variant: matches elsewhere, no matches, filters, search plus filters, truly empty.", demo: <EmptyStateDemo /> },
   { id: "pagination", title: "Pagination", description: "Page summary, Previous/Next, page numbers and a jump-to-page field behind each ….", demo: <PaginationDemo /> },

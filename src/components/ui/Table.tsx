@@ -80,7 +80,26 @@ export interface TableColumn<T> {
    * uses `table-layout: fixed`.
    */
   width?: string;
+  /** In a `resizable` table, false leaves this column without a resize handle (checkbox and control columns). */
+  resizable?: boolean;
+  /** In a `resizable` table, the narrowest this column can be dragged, in px. Default `tableResize.min`. */
+  minWidth?: number;
 }
+
+/**
+ * Column resizing limits and steps, in px (they mirror --space-8, --space-2 and --space-7). Dragging has no
+ * maximum; double-click or Enter auto-fits up to `autoFitMax`, and End goes there too.
+ */
+export const tableResize = { min: 64, autoFitMax: 480, step: 8, bigStep: 48 } as const;
+
+/** Accessible names for the resize handles. The owner edits them here. */
+export const tableResizeCopy = {
+  handle: (label: string) => `Resize ${label}`,
+  value: (px: number) => `${px} pixels wide`,
+} as const;
+
+/** A resizable column without its own `width` starts this wide. */
+const DEFAULT_RESIZABLE_WIDTH = "calc(var(--space-8) * 3)";
 
 export interface TableColumnFilter {
   /** The column's name in the filter's accessible name and heading, e.g. "Status". */
@@ -160,6 +179,16 @@ export interface TableProps<T> {
    * fill a phone screen.
    */
   stickyColumns?: number;
+  /**
+   * Off by default, and only the People page turns it on. Each column header gets a drag handle on its
+   * right edge (keyboard: a focusable separator). The table switches to fixed layout; the last column takes
+   * the spare room when it isn't resizable itself (put a control column there).
+   */
+  resizable?: boolean;
+  /** Widths people chose, in px by column key, controlled. The page persists them. */
+  columnWidths?: Record<string, number>;
+  /** Called once per finished drag, key step, or auto-fit with every chosen width. */
+  onColumnWidthsChange?: (next: Record<string, number>) => void;
   "aria-label"?: string;
 }
 
@@ -307,7 +336,68 @@ const CellBox = styled.div`
   text-overflow: ellipsis;
 `;
 
+/*
+ * A column's resize handle: a 12px hit area centred on the header's right edge, with a thin line in its middle.
+ * The line shows while the header is hovered (always on touch screens, which have no hover), and turns
+ * --color-focus while dragging or focused by keyboard.
+ */
+const ResizeHandle = styled.div`
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: calc(var(--space-3) / -2);
+  width: var(--space-3);
+  z-index: var(--z-raised);
+  border-radius: var(--radius-sm);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: var(--space-2);
+    bottom: var(--space-2);
+    left: 50%;
+    width: 1px;
+    transform: translateX(-50%);
+    background: var(--color-border-strong);
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-out);
+    pointer-events: none;
+  }
+
+  &:hover::before {
+    opacity: 1;
+    width: 2px;
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring-inset);
+  }
+
+  &:focus-visible::before,
+  &[data-dragging]::before {
+    opacity: 1;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--color-focus);
+  }
+
+  @media (hover: none) {
+    &::before {
+      opacity: 1;
+    }
+  }
+`;
+
 const Th = styled.th<{ $align?: "left" | "right"; $sticky?: boolean }>`
+  &:hover > ${ResizeHandle}::before {
+    opacity: 1;
+  }
+
   height: var(--row-height);
   position: relative;
   padding: 0 var(--space-3);
@@ -706,6 +796,151 @@ const SortIndicator = styled.span`
   flex: none;
 `;
 
+/*
+ * A resizable column's header content: clipped to the column, the label ending in an ellipsis. Like CellBox,
+ * the clip reaches 4px past the content (padding cancelled by margin) so the sort button's focus ring shows.
+ */
+const HeaderBox = styled.span<{ $align?: "left" | "right" }>`
+  display: flex;
+  justify-content: ${({ $align }) => ($align === "right" ? "flex-end" : "flex-start")};
+  min-width: 0;
+  margin: calc(var(--space-1) * -1);
+  padding: var(--space-1);
+  overflow: hidden;
+
+  ${HeaderInner}, ${SortButton} {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  ${FilterButton} {
+    flex: none;
+  }
+
+  ${SortButton} > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+`;
+
+const HeaderText = styled.span`
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+`;
+
+function clampWidth(px: number, min: number) {
+  return Math.max(min, Math.round(px));
+}
+
+/**
+ * The drag handle on a resizable column's right edge. Pointer events cover mouse, pen and touch; a press that
+ * doesn't move changes nothing, and the click never reaches the sort button. As a focusable separator, Left and
+ * Right resize by `tableResize.step` (Shift: `bigStep`), Home and End go to the min and the auto-fit cap, and
+ * Enter auto-fits, like a double-click.
+ */
+function ColumnResizer({
+  label,
+  min,
+  onPreview,
+  onCommit,
+  onAutoFit,
+}: {
+  label: string;
+  min: number;
+  onPreview: (px: number | null) => void;
+  onCommit: (px: number) => void;
+  onAutoFit: () => void;
+}) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const drag = React.useRef<{ x: number; width: number; px: number | null } | null>(null);
+  const [dragging, setDragging] = React.useState(false);
+  const [now, setNow] = React.useState(0);
+
+  // aria-valuenow is the header's rendered width, whatever set it.
+  React.useLayoutEffect(() => {
+    const th = ref.current?.parentElement;
+    if (!th) return;
+    const measure = () => setNow(Math.round(th.getBoundingClientRect().width));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(th);
+    return () => observer.disconnect();
+  }, []);
+
+  const end = (commit: boolean) => {
+    const state = drag.current;
+    drag.current = null;
+    setDragging(false);
+    if (commit && state?.px != null) onCommit(state.px);
+    else onPreview(null);
+  };
+
+  const max = Math.max(tableResize.autoFitMax, min);
+
+  return (
+    <ResizeHandle
+      ref={ref}
+      role="separator"
+      tabIndex={0}
+      aria-orientation="vertical"
+      aria-label={tableResizeCopy.handle(label)}
+      aria-valuenow={now}
+      aria-valuemin={min}
+      aria-valuemax={Math.max(max, now)}
+      aria-valuetext={tableResizeCopy.value(now)}
+      data-dragging={dragging ? "" : undefined}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        const th = ref.current?.parentElement;
+        if (!th) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        drag.current = { x: event.clientX, width: th.getBoundingClientRect().width, px: null };
+        setDragging(true);
+      }}
+      onPointerMove={(event) => {
+        const state = drag.current;
+        if (!state) return;
+        const dx = event.clientX - state.x;
+        // A few pixels of wobble on press isn't a drag, so a double-click never nudges the width first.
+        if (state.px === null && Math.abs(dx) < 3) return;
+        state.px = clampWidth(state.width + dx, min);
+        onPreview(state.px);
+      }}
+      onPointerUp={() => end(true)}
+      onPointerCancel={() => end(false)}
+      onLostPointerCapture={() => {
+        if (drag.current) end(true);
+      }}
+      onClick={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => {
+        event.stopPropagation();
+        onAutoFit();
+      }}
+      onKeyDown={(event) => {
+        const step = event.shiftKey ? tableResize.bigStep : tableResize.step;
+        let next: number | null = null;
+        if (event.key === "ArrowLeft") next = clampWidth(now - step, min);
+        else if (event.key === "ArrowRight") next = clampWidth(now + step, min);
+        else if (event.key === "Home") next = min;
+        else if (event.key === "End") next = max;
+        else if (event.key === "Enter") {
+          event.preventDefault();
+          event.stopPropagation();
+          onAutoFit();
+          return;
+        } else return;
+        event.preventDefault();
+        event.stopPropagation();
+        onCommit(next);
+      }}
+    />
+  );
+}
+
 /* Fallback for a non-string `header`: its sort text is read after the label (possibly with a space before it). */
 const VisuallyHidden = styled.span`
   position: absolute;
@@ -985,13 +1220,59 @@ export function Table<T>({
   busy = false,
   sortPending = false,
   stickyColumns = 0,
+  resizable = false,
+  columnWidths,
+  onColumnWidthsChange,
   "aria-label": ariaLabel,
 }: TableProps<T>) {
   const visibleColumns = columns.filter(
     (col) => !col.isEmpty || isFilterActive(col.filter) || !rows.every(col.isEmpty),
   );
+
   const frozen = Math.max(0, Math.min(stickyColumns, visibleColumns.length));
   const tableRef = React.useRef<HTMLTableElement>(null);
+
+  // Resizing: the width being dragged (not committed yet), which columns have handles, and the last column,
+  // which takes the spare room when it has no handle itself.
+  const [draft, setDraft] = React.useState<{ key: string; px: number } | null>(null);
+  const hasHandle = (col: TableColumn<T>) => resizable && col.resizable !== false;
+  const lastColumn = visibleColumns[visibleColumns.length - 1];
+  const absorber = resizable && lastColumn && !hasHandle(lastColumn) ? lastColumn.key : undefined;
+  const widthOf = (col: TableColumn<T>): string | undefined => {
+    if (!resizable) return col.width;
+    if (col.key === absorber) return undefined;
+    const px = draft?.key === col.key ? draft.px : columnWidths?.[col.key];
+    if (px !== undefined) return `${px}px`;
+    return col.width ?? (hasHandle(col) ? DEFAULT_RESIZABLE_WIDTH : undefined);
+  };
+  const commitWidth = (key: string, px: number) => {
+    setDraft(null);
+    onColumnWidthsChange?.({ ...columnWidths, [key]: px });
+  };
+  /** Fits a column to its widest header or cell on screen, between its min and the auto-fit cap. */
+  const autoFit = (index: number, col: TableColumn<T>) => {
+    const table = tableRef.current;
+    const th = table?.tHead?.rows[0]?.cells[index];
+    if (!table || !th) return;
+    const style = getComputedStyle(th);
+    const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    let widest = 0;
+    const measure = (box: HTMLElement | null | undefined) => {
+      if (!box) return;
+      const before = box.style.width;
+      box.style.width = "max-content";
+      const boxStyle = getComputedStyle(box);
+      const inset = parseFloat(boxStyle.paddingLeft) + parseFloat(boxStyle.paddingRight);
+      widest = Math.max(widest, box.getBoundingClientRect().width - inset);
+      box.style.width = before;
+    };
+    measure(th.querySelector<HTMLElement>("[data-header-box]"));
+    for (const row of Array.from(table.tBodies[0]?.rows ?? [])) {
+      measure(row.cells[index]?.querySelector<HTMLElement>("[data-cell-box]"));
+    }
+    const min = col.minWidth ?? tableResize.min;
+    commitWidth(col.key, Math.min(Math.max(tableResize.autoFitMax, min), clampWidth(Math.ceil(widest + padding), min)));
+  };
   const [offsets, setOffsets] = React.useState<number[]>([]);
   const columnKeys = visibleColumns.map((col) => col.key).join("|");
 
@@ -1064,6 +1345,8 @@ export function Table<T>({
     };
     const update = () => {
       reset();
+      // A resizable table keeps exactly the widths people chose: no peek widening.
+      if (resizable) return;
       // Columns only grow (PM, 24 Nov): sorting, paging or filtering brings different rows, and re-fitting each
       // time made columns jump. Each column remembers the widest it has needed (measured at its natural width,
       // the table momentarily at width: auto so spare room isn't counted) and keeps at least that. A reload or a
@@ -1127,11 +1410,16 @@ export function Table<T>({
       reset();
     };
     // rows: new rows (a sort, a page, a filter) are re-measured so a column can grow to fit them.
-  }, [frozen, columnKeys, hasRows, rows]);
+  }, [frozen, columnKeys, hasRows, rows, resizable]);
 
   if (!hasRows && !emptyBelowHeader) return <>{empty}</>;
 
-  const fixed = visibleColumns.every((col) => col.width);
+  const fixed = resizable || visibleColumns.every((col) => col.width);
+  // Fixed layout spreads spare room over every column, so a resizable table is exactly as wide as its columns
+  // (the last one taking the rest) and at least as wide as its container.
+  const tableWidth = resizable
+    ? `max(100%, calc(${visibleColumns.map((col) => (col.key === absorber ? col.width ?? "0px" : widthOf(col) ?? "0px")).join(" + ")}))`
+    : undefined;
 
   return (
     <>
@@ -1141,6 +1429,7 @@ export function Table<T>({
         aria-label={ariaLabel}
         aria-busy={busy || sortPending || undefined}
         data-fixed={fixed ? "" : undefined}
+        style={tableWidth ? { width: tableWidth } : undefined}
       >
         <thead>
           <tr>
@@ -1167,9 +1456,22 @@ export function Table<T>({
                   aria-sort={ariaSort}
                   $align={col.align}
                   $sticky={sticky}
-                  {...frozenProps(index, frozen, offsets, col.width)}
+                  {...frozenProps(index, frozen, offsets, widthOf(col))}
                 >
-                  {col.filter ? (
+                  {hasHandle(col) ? (
+                    <HeaderBox data-header-box="" $align={col.align}>
+                      {col.filter ? (
+                        <HeaderInner $align={col.align}>
+                          {label}
+                          <ColumnFilter filter={col.filter} />
+                        </HeaderInner>
+                      ) : typeof label === "string" ? (
+                        <HeaderText>{label}</HeaderText>
+                      ) : (
+                        label
+                      )}
+                    </HeaderBox>
+                  ) : col.filter ? (
                     <HeaderInner $align={col.align}>
                       {label}
                       <ColumnFilter filter={col.filter} />
@@ -1178,6 +1480,15 @@ export function Table<T>({
                     label
                   )}
                   <ColumnFloor aria-hidden="true" />
+                  {hasHandle(col) && col.key !== absorber && (
+                    <ColumnResizer
+                      label={typeof col.header === "string" ? col.header : (col.filter?.label ?? col.key)}
+                      min={col.minWidth ?? tableResize.min}
+                      onPreview={(px) => setDraft(px === null ? null : { key: col.key, px })}
+                      onCommit={(px) => commitWidth(col.key, px)}
+                      onAutoFit={() => autoFit(index, col)}
+                    />
+                  )}
                 </Th>
               );
             })}
@@ -1213,8 +1524,8 @@ export function Table<T>({
               >
                 {visibleColumns.map((col, index) => (
                   <Td key={col.key} $align={col.align} $busy={busy} {...frozenProps(index, frozen, offsets)}>
-                    {col.width ? (
-                      <CellBox data-cell-box="" style={{ "--column-width": col.width } as React.CSSProperties}>{col.render(row)}</CellBox>
+                    {widthOf(col) ? (
+                      <CellBox data-cell-box="" style={{ "--column-width": widthOf(col) } as React.CSSProperties}>{col.render(row)}</CellBox>
                     ) : (
                       col.render(row)
                     )}
