@@ -3,6 +3,7 @@
 import * as React from "react";
 import { styled } from "next-yak";
 import { CircleAlert, Info, Plus, RotateCw, Trash2 } from "lucide-react";
+import { ListPageHeader } from "@/components/patterns/ListPage";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Field } from "@/components/ui/Field";
@@ -10,72 +11,181 @@ import { Icon } from "@/components/ui/Icon";
 import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { SidebarOpenButton } from "@/components/patterns/Sidebar";
 import { CountedInput } from "./CountedInput";
 import { IconPicker } from "./IconPicker";
 import { LIMITS, sameContent, toPublish, validate, type ActionResult, type FieldKey, type JoinPageContent, type JoinPageItem } from "./model";
 
 /*
  * The Join page section (/admin/join-page): the join page's heading, subheading, benefits and "What happens
- * next" steps. Like the Community survey's questions, nothing is saved until Publish, and leaving the page
- * drops unpublished changes. One version for everyone: no tiers, no channels.
+ * next" steps. Laid out like Settings: one centred column, a line between sections and none between rows,
+ * hints on hover instead of under fields. Like the Community survey's questions, nothing is saved until
+ * Publish, and leaving the page drops unpublished changes. Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z) undo and redo.
+ * One version for everyone: no tiers, no channels.
  */
 
 /** The PM's words (27 Nov), as given. To confirm: "and memberships" may have meant "and what happens next". */
 const ABOUT = "When a member joins, edit the membership benefits and memberships when they try to join.";
 
-const Wrap = styled.div`
+/* ---------- Layout (Settings' column, sections and rows: src/app/admin/settings/parts.tsx) ---------- */
+
+const Column = styled.div`
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+  container: join-page / inline-size;
+  padding-bottom: var(--space-8);
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
-  width: 100%;
-  max-width: var(--flow-width);
 `;
 
-/* Title and info on the left, Publish on the right. Sticks while the form scrolls, like the survey's bar. */
-const Bar = styled.div`
-  position: sticky;
-  top: 0;
-  z-index: var(--z-sticky);
-  display: flex;
-  flex-wrap: wrap;
+/* The title, with the info button beside it. */
+const TitleText = styled.span`
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
-  min-height: var(--control-height);
-  padding: var(--space-2) 0;
-  background: var(--color-bg);
-  border-bottom: 1px solid var(--color-border);
+  gap: var(--space-2);
 `;
 
-const TitleGroup = styled.div`
+const Sections = styled.div`
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
-  min-width: 0;
+  flex-direction: column;
 `;
 
-/* The page's h1, styled like ListPageHeader's, with the sidebar's open button before it as ListPageHeader does. */
-const Title = styled.h1`
-  margin: 0;
-  font-size: var(--text-lg);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-heading);
-  letter-spacing: var(--tracking-tight);
-  color: var(--color-text);
+/* One line between sections, none between rows: the lines show what belongs together. */
+const Section = styled.section`
+  display: flex;
+  flex-direction: column;
+  padding-block: var(--space-6);
 
-  /* Focused by script only (after a publish, or arriving from the mobile navigation). */
-  &:focus {
-    outline: none;
+  &:first-child {
+    padding-top: 0;
+  }
+  & + & {
+    border-top: 1px solid var(--color-border);
   }
 `;
 
-const Quiet = styled.span`
-  display: inline-flex;
+/* The section's name on the left, Add on the right, the same height as a button. */
+const SectionHead = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--space-6);
+  padding-bottom: var(--space-2);
+
+  & > h2 {
+    margin: 0;
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-heading);
+    color: var(--color-text);
+  }
+`;
+
+/* Label on the left, field on the right; the label goes above its field when the column is narrow. */
+const Row = styled.div`
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--space-5);
+  padding: var(--space-2) 0;
+
+  @container join-page (max-width: 599px) {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-2);
+  }
+`;
+
+/* Its first line sits level with the first line of text in the field, as in Settings. */
+/* Text only, as in Settings: the Field inside the row keeps the real (visually hidden) label. */
+const RowLabel = styled.span`
+  justify-self: start;
+  padding-block: calc((var(--control-height) - 1lh) / 2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-ui);
+  color: var(--color-text);
+
+  /* Beside a textarea: level with its first line (inside its 1px border and --space-3 padding, at its 1.5 line height). */
+  &[data-multiline] {
+    padding-block: calc(1px + var(--space-3) + (1.5em - 1lh) / 2) 0;
+  }
+
+  @container join-page (max-width: 599px) {
+    &,
+    &[data-multiline] {
+      padding-block: 0;
+    }
+  }
+`;
+
+/* Add and Remove: square, so their glyphs share the column's right edge. */
+const IconButton = styled(Button)`
+  width: var(--space-6);
+  padding: 0;
+`;
+
+/* The row's label is the visible one; the Field's own label row is kept for screen readers only. */
+const Cell = styled.div`
+  min-width: 0;
+
+  & > div > div:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+`;
+
+/* One item per row, the way the join page shows it: the icon, then the name over the description. */
+const Items = styled.ul`
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  & > li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) var(--space-6);
+    align-items: start;
+    gap: var(--space-3);
+  }
+`;
+
+const Texts = styled.div`
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+`;
+
+/* Remove shows on the row under the pointer or the keyboard; always on touch screens. */
+const RemoveSlot = styled.div`
+  display: flex;
+  align-items: center;
+  height: var(--control-height);
+  opacity: 0;
+  transition: opacity var(--duration) var(--ease);
+
+  li:hover > &,
+  li:focus-within > & {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    opacity: 1;
+  }
+`;
+
+const RowError = styled.p`
+  display: flex;
   align-items: center;
   gap: var(--space-1);
+  margin: 0;
   font-size: var(--text-xs);
+  line-height: var(--leading-ui);
   color: var(--color-danger);
 `;
 
@@ -105,70 +215,13 @@ const Alert = styled.div`
   }
 `;
 
-const Locked = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-`;
-
-const Section = styled.section`
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-`;
-
-/* The section's name, and the one way to add to it on the right. */
-const SectionHead = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-height: var(--space-6);
-
-  & > h2 {
-    margin: 0;
-    font-size: var(--text-md);
-    font-weight: var(--weight-medium);
-    line-height: var(--leading-heading);
-    color: var(--color-text);
-  }
-`;
-
-/* One row per item, the way the join page shows it: the icon, then the name over the description. */
-const Rows = styled.ul`
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--color-border);
-
-  & > li {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: start;
-    gap: var(--space-3);
-    padding: var(--space-3) 0;
-    border-bottom: 1px solid var(--color-border);
-  }
-`;
-
-/* Name and description read as one item, so they sit close. */
-const Texts = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  min-width: 0;
-`;
-
-const RowError = styled.p`
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin: 0;
-  font-size: var(--text-xs);
-  line-height: var(--leading-ui);
-  color: var(--color-danger);
+const VisuallyHidden = styled.span`
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 `;
 
 /* ---------- Loading and failure (the State lab's and, later, the real loader's) ---------- */
@@ -176,7 +229,7 @@ const RowError = styled.p`
 const Bars = styled.div`
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-4);
 `;
 
 const BarLine = styled.span<{ $width: string }>`
@@ -188,34 +241,20 @@ const BarLine = styled.span<{ $width: string }>`
   background: var(--color-surface);
 `;
 
-const VisuallyHidden = styled.span`
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-`;
-
 const Muted = styled.p`
   margin: 0;
   font-size: var(--text-sm);
   color: var(--color-text-muted);
 `;
 
-/** First load: the title row for real, placeholder fields where the form will be. */
+/** First load: the title for real, placeholder fields where the form will be. */
 export function JoinPageEditorLoading({ takingLonger = false }: { takingLonger?: boolean }) {
   const status = takingLonger ? "Still loading. This is taking longer than usual." : "Loading the join page";
   return (
-    <Wrap aria-busy="true">
-      <Bar>
-        <TitleGroup>
-          <SidebarOpenButton slot />
-          <Title>Join page</Title>
-        </TitleGroup>
-      </Bar>
+    <Column aria-busy="true">
+      <ListPageHeader title="Join page" />
       <Bars aria-hidden="true">
-        <BarLine $width="60%" />
+        <BarLine $width="100%" />
         <BarLine $width="100%" />
         <BarLine $width="100%" />
         <BarLine $width="100%" />
@@ -223,20 +262,15 @@ export function JoinPageEditorLoading({ takingLonger = false }: { takingLonger?:
       </Bars>
       {takingLonger && <Muted aria-hidden="true">Still loading. This is taking longer than usual.</Muted>}
       <VisuallyHidden role="status">{status}</VisuallyHidden>
-    </Wrap>
+    </Column>
   );
 }
 
-/** The content couldn't load. Only this tab says so; the links tab still works. */
+/** The content couldn't load. */
 export function JoinPageEditorFailed({ onRetry }: { onRetry: () => void }) {
   return (
-    <Wrap>
-      <Bar>
-        <TitleGroup>
-          <SidebarOpenButton slot />
-          <Title>Join page</Title>
-        </TitleGroup>
-      </Bar>
+    <Column>
+      <ListPageHeader title="Join page" />
       <div role="alert">
         <EmptyState
           icon={CircleAlert}
@@ -249,7 +283,21 @@ export function JoinPageEditorFailed({ onRetry }: { onRetry: () => void }) {
           }
         />
       </div>
-    </Wrap>
+    </Column>
+  );
+}
+
+/* ---------- Hints: on hover, not under the field ---------- */
+
+/** Text with a hint on hover. Screen readers get the hint through `hintId` on the field it describes. */
+function Hinted({ hint, hintId, children }: { hint: string; hintId: string; children: React.ReactElement }) {
+  return (
+    <>
+      <Tooltip content={hint} pinOnClick={false} delayDuration={300}>
+        {children}
+      </Tooltip>
+      <VisuallyHidden id={hintId}>{hint}</VisuallyHidden>
+    </>
   );
 }
 
@@ -257,15 +305,38 @@ export function JoinPageEditorFailed({ onRetry }: { onRetry: () => void }) {
 
 const PUBLISH_ID = "join-page-publish";
 const RETRY_ID = "join-page-retry";
-const TITLE_ID = "join-page-title";
 const fieldId = (key: FieldKey) => `join-page-${key.replace(/\./g, "-")}`;
 
 type ListKey = "benefits" | "steps";
 
 const LISTS = {
-  benefits: { title: "Membership benefits", noun: "benefit", add: "Add benefit", min: LIMITS.minBenefits, max: LIMITS.maxBenefits, description: LIMITS.benefitDescription, icon: "Star" },
-  steps: { title: "What happens next", noun: "step", add: "Add step", min: 0, max: LIMITS.maxSteps, description: LIMITS.stepDescription, icon: "CircleCheck" },
+  benefits: {
+    title: "Membership benefits",
+    hint: "3 to 5 benefits",
+    noun: "benefit",
+    add: "Add benefit",
+    min: LIMITS.minBenefits,
+    max: LIMITS.maxBenefits,
+    description: LIMITS.benefitDescription,
+    icon: "Star",
+  },
+  steps: {
+    title: "What happens next",
+    hint: "Up to 3 steps, on the page they see after paying. With none, this part is left out",
+    noun: "step",
+    add: "Add step",
+    min: 0,
+    max: LIMITS.maxSteps,
+    description: LIMITS.stepDescription,
+    icon: "CircleCheck",
+  },
 } as const;
+
+/** Typing in one field within this long is one undo step. */
+const TYPING_MERGE_MS = 1000;
+const HISTORY_LIMIT = 100;
+/** Read in event handlers only (edits), never while rendering. */
+const clock = () => Date.now();
 
 /** A write that throws counts as a failed one. */
 async function attempt(run: () => Promise<ActionResult>): Promise<ActionResult> {
@@ -308,17 +379,71 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
     focusNext.current = null;
   });
 
+  /* ---------- Undo and redo ---------- */
+
+  const history = React.useRef<{ past: JoinPageContent[]; future: JoinPageContent[]; key: string | null; at: number }>({
+    past: [],
+    future: [],
+    key: null,
+    at: 0,
+  });
+
+  /** Every edit goes through here. `key` names the field being typed in, so a burst of typing is one step. */
+  function update(next: JoinPageContent, key: string | null = null) {
+    const h = history.current;
+    const now = clock();
+    if (!(key && h.key === key && now - h.at < TYPING_MERGE_MS)) {
+      h.past.push(content);
+      if (h.past.length > HISTORY_LIMIT) h.past.shift();
+    }
+    h.future = [];
+    h.key = key;
+    h.at = now;
+    setContent(next);
+  }
+
+  function step(direction: "undo" | "redo") {
+    const h = history.current;
+    const from = direction === "undo" ? h.past : h.future;
+    const to = direction === "undo" ? h.future : h.past;
+    const target = from.pop();
+    if (!target) return;
+    to.push(content);
+    h.key = null;
+    setContent(target);
+  }
+
+  // Read at key time, so the listener always acts on the latest content.
+  const stepRef = React.useRef(step);
+  React.useEffect(() => {
+    stepRef.current = step;
+  });
+  React.useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.defaultPrevented) return;
+      const key = event.key.toLowerCase();
+      const redo = key === "y" || (key === "z" && event.shiftKey);
+      if (key !== "z" && !redo) return;
+      // Not while something else is open on top (the icon picker, a dialog).
+      if ((event.target as Element | null)?.closest?.("[role=dialog]")) return;
+      event.preventDefault();
+      stepRef.current(redo ? "redo" : "undo");
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   /* ---------- Editing ---------- */
 
-  const set = <K extends "heading" | "subheading">(key: K, value: string) => setContent((c) => ({ ...c, [key]: value }));
+  const set = (key: "heading" | "subheading", value: string) => update({ ...content, [key]: value }, key);
 
-  function editItem(list: ListKey, id: string, patch: Partial<JoinPageItem>) {
-    setContent((c) => ({ ...c, [list]: c[list].map((i) => (i.id === id ? { ...i, ...patch } : i)) }));
+  function editItem(list: ListKey, id: string, patch: Partial<JoinPageItem>, key: string | null = null) {
+    update({ ...content, [list]: content[list].map((i) => (i.id === id ? { ...i, ...patch } : i)) }, key);
   }
 
   function addItem(list: ListKey) {
     const item: JoinPageItem = { id: crypto.randomUUID(), icon: LISTS[list].icon, name: "", description: "" };
-    setContent((c) => ({ ...c, [list]: [...c[list], item] }));
+    update({ ...content, [list]: [...content[list], item] });
     setFocusTarget(fieldId(`${list}.${item.id}.name`));
   }
 
@@ -326,7 +451,7 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
     const items = content[list];
     const index = items.findIndex((i) => i.id === id);
     const rest = items.filter((i) => i.id !== id);
-    setContent((c) => ({ ...c, [list]: rest }));
+    update({ ...content, [list]: rest });
     // The cursor goes to the row that takes its place, the one before it, or Add.
     const next = rest[index] ?? rest[index - 1];
     setFocusTarget(next ? fieldId(`${list}.${next.id}.name`) : `join-page-add-${list}`);
@@ -359,49 +484,42 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
     setPublished(snapshot);
     setContent(structuredClone(snapshot));
     setTried(false);
-    // Publish goes away with nothing left to publish: the cursor moves to the title.
-    setFocusTarget(TITLE_ID);
+    // Publish goes away with nothing left to publish: the cursor moves to the page's heading.
+    setFocusTarget("join-page-heading");
     toast({ title: "Published the join page", description: "People who join from now see it" });
     onPublished?.();
   }
 
-  const problems = issues.length;
-
   return (
-    <Wrap>
-      <Bar>
-        <TitleGroup>
-          <SidebarOpenButton slot />
-          <Title id={TITLE_ID} tabIndex={-1}>
+    <Column>
+      <ListPageHeader
+        title={
+          <TitleText>
             Join page
-          </Title>
-          <Tooltip content={ABOUT}>
-            <Button type="button" $variant="ghost" $size="sm" aria-label={`About the join page. ${ABOUT}`}>
-              <Icon icon={Info} />
+            <Tooltip content={ABOUT}>
+              <Button type="button" $variant="ghost" $size="sm" aria-label={`About the join page. ${ABOUT}`}>
+                <Icon icon={Info} />
+              </Button>
+            </Tooltip>
+          </TitleText>
+        }
+        actions={
+          changed && (
+            <Button
+              id={PUBLISH_ID}
+              type="button"
+              onClick={() => void requestPublish()}
+              aria-busy={publishing || undefined}
+              aria-disabled={publishing || undefined}
+            >
+              <Labels>
+                <span aria-hidden={publishing || undefined}>Publish</span>
+                <span aria-hidden={!publishing || undefined}>Publishing…</span>
+              </Labels>
             </Button>
-          </Tooltip>
-          {problems > 0 && (
-            <Quiet role="status">
-              <Icon icon={CircleAlert} size={14} />
-              {problems === 1 ? "Fix 1 field to publish" : `Fix ${problems} fields to publish`}
-            </Quiet>
-          )}
-        </TitleGroup>
-        {changed && (
-          <Button
-            id={PUBLISH_ID}
-            type="button"
-            onClick={() => void requestPublish()}
-            aria-busy={publishing || undefined}
-            aria-disabled={publishing || undefined}
-          >
-            <Labels>
-              <span aria-hidden={publishing || undefined}>Publish</span>
-              <span aria-hidden={!publishing || undefined}>Publishing…</span>
-            </Labels>
-          </Button>
-        )}
-      </Bar>
+          )
+        }
+      />
 
       {error && (
         <Alert role="alert">
@@ -415,35 +533,61 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
       )}
 
       {/* While publishing, the form holds still: what's being published is what's on screen. */}
-      <Locked inert={publishing} aria-busy={publishing || undefined}>
+      <Sections inert={publishing} aria-busy={publishing || undefined}>
         <Section aria-label="Welcome">
-          <Field label="Heading" id={fieldId("heading")} error={issueFor("heading")}>
-            {(p) => <CountedInput {...p} maxLength={LIMITS.heading} value={content.heading} onChange={(e) => set("heading", e.target.value)} />}
-          </Field>
-          <Field label="Subheading" id={fieldId("subheading")} error={issueFor("subheading")}>
-            {(p) => <Textarea {...p} rows={3} maxLength={LIMITS.subheading} value={content.subheading} onChange={(e) => set("subheading", e.target.value)} />}
-          </Field>
+          <Row>
+            <RowLabel>Heading</RowLabel>
+            <Cell>
+              <Field label="Heading" id={fieldId("heading")} error={issueFor("heading")}>
+                {(p) => <CountedInput {...p} maxLength={LIMITS.heading} value={content.heading} onChange={(e) => set("heading", e.target.value)} />}
+              </Field>
+            </Cell>
+          </Row>
+          <Row>
+            <Hinted hint="The price range follows it" hintId="join-page-subheading-hint">
+              <RowLabel data-multiline="">
+                Subheading
+              </RowLabel>
+            </Hinted>
+            <Cell>
+              <Field label="Subheading" id={fieldId("subheading")} error={issueFor("subheading")}>
+                {(p) => (
+                  <Textarea
+                    {...p}
+                    aria-describedby={[p["aria-describedby"], "join-page-subheading-hint"].filter(Boolean).join(" ")}
+                    rows={3}
+                    maxLength={LIMITS.subheading}
+                    value={content.subheading}
+                    onChange={(e) => set("subheading", e.target.value)}
+                  />
+                )}
+              </Field>
+            </Cell>
+          </Row>
         </Section>
 
         {(["benefits", "steps"] as const).map((list) => {
           const spec = LISTS[list];
           const items = content[list];
           const titleId = `join-page-${list}-title`;
+          const hintId = `join-page-${list}-hint`;
           return (
-            <Section key={list} aria-labelledby={titleId}>
+            <Section key={list} aria-labelledby={titleId} aria-describedby={hintId}>
               <SectionHead>
-                <h2 id={titleId}>{spec.title}</h2>
+                <Hinted hint={spec.hint} hintId={hintId}>
+                  <h2 id={titleId}>{spec.title}</h2>
+                </Hinted>
                 {/* At the most allowed, Add goes away; at the fewest, Remove does. */}
                 {items.length < spec.max && (
                   <Tooltip content={spec.add} pinOnClick={false}>
-                    <Button id={`join-page-add-${list}`} type="button" $variant="ghost" $size="sm" aria-label={spec.add} onClick={() => addItem(list)}>
+                    <IconButton id={`join-page-add-${list}`} type="button" $variant="ghost" $size="sm" aria-label={spec.add} onClick={() => addItem(list)}>
                       <Icon icon={Plus} />
-                    </Button>
+                    </IconButton>
                   </Tooltip>
                 )}
               </SectionHead>
               {items.length > 0 && (
-                <Rows aria-labelledby={titleId}>
+                <Items aria-labelledby={titleId}>
                   {items.map((item, index) => {
                     const label = `${spec.noun} ${index + 1}`;
                     const nameKey = `${list}.${item.id}.name` as const;
@@ -463,7 +607,7 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
                             aria-describedby={issueFor(nameKey) ? errorId : undefined}
                             maxLength={LIMITS.name}
                             value={item.name}
-                            onChange={(e) => editItem(list, item.id, { name: e.target.value })}
+                            onChange={(e) => editItem(list, item.id, { name: e.target.value }, nameKey)}
                           />
                           <CountedInput
                             id={fieldId(descriptionKey)}
@@ -474,7 +618,7 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
                             aria-describedby={issueFor(descriptionKey) ? errorId : undefined}
                             maxLength={spec.description}
                             value={item.description}
-                            onChange={(e) => editItem(list, item.id, { description: e.target.value })}
+                            onChange={(e) => editItem(list, item.id, { description: e.target.value }, descriptionKey)}
                           />
                           {rowError && (
                             <RowError id={errorId}>
@@ -483,24 +627,24 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
                             </RowError>
                           )}
                         </Texts>
-                        {items.length > spec.min ? (
-                          <Tooltip content="Remove" pinOnClick={false}>
-                            <Button type="button" $variant="ghost" $size="sm" aria-label={`Remove ${label}`} onClick={() => removeItem(list, item.id)}>
-                              <Icon icon={Trash2} />
-                            </Button>
-                          </Tooltip>
-                        ) : (
-                          <span />
-                        )}
+                        <RemoveSlot>
+                          {items.length > spec.min && (
+                            <Tooltip content="Remove" pinOnClick={false}>
+                              <IconButton type="button" $variant="ghost" $size="sm" aria-label={`Remove ${label}`} onClick={() => removeItem(list, item.id)}>
+                                <Icon icon={Trash2} />
+                              </IconButton>
+                            </Tooltip>
+                          )}
+                        </RemoveSlot>
                       </li>
                     );
                   })}
-                </Rows>
+                </Items>
               )}
             </Section>
           );
         })}
-      </Locked>
-    </Wrap>
+      </Sections>
+    </Column>
   );
 }

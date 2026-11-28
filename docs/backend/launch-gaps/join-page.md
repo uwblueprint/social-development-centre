@@ -91,6 +91,7 @@ Icons are lucide-react names (PascalCase, as exported). The database only checks
 - Sidebar: "Join page", tooltip "What people see when they join SDC."
 - Buttons: "Publish" / "Publishing…". Icon-only with tooltips: "Add benefit", "Add step", "Remove".
 - Field labels "Heading", "Subheading". Benefit and step rows have no visible labels: placeholders "Name" and "Description", and screen-reader names like "Name of benefit 1".
-- Errors: "Write a heading", "Write a subheading", "Name the benefit", "Describe the benefit", "Name the step", "Describe the step", "Keep it to {n} characters", "Fix {n} fields to publish", "Couldn't publish. Your changes are still here", "Couldn't load the join page".
+- Errors: "Write a heading", "Write a subheading", "Name the benefit", "Describe the benefit", "Name the step", "Describe the step", "Keep it to {n} characters", "Couldn't publish. Your changes are still here", "Couldn't load the join page".
 - Toast: "Published the join page", "People who join from now see it".
-- Icon picker: "Search icons", "No icons match “{query}”", "Search to see more icons".
+- Icon picker: "Search icons", "Suggested", "All icons", "No icons match “{query}”".
+- Hover hints (tooltips, not on the page): on Subheading "The price range follows it"; on Membership benefits "3 to 5 benefits"; on What happens next "Up to 3 steps, on the page they see after paying. With none, this part is left out".

@@ -6,12 +6,24 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
 import { SearchField } from "@/components/ui/SearchField";
-import { iconByName, iconWords, searchIcons } from "./icons";
+import { ICON_NAMES, iconByName, iconWords, searchIcons } from "./icons";
 
-/** How many icons show at once; searching finds the rest. */
-const SHOWN = 120;
+/** Icons drawn at first; scrolling near the end draws the next batch, so the whole set is reachable. */
+const BATCH = 112;
 // Seven 32px icons fill the kit popover's 280px width.
 const COLUMNS = 7;
+
+/**
+ * Icons that fit a membership page, first when nothing is searched: community, having a say, learning,
+ * events, contact, the local area and causes.
+ */
+const SUGGESTED = [
+  "UsersRound", "Users", "HeartHandshake", "Handshake", "HandHeart", "Heart", "Vote",
+  "Megaphone", "Lightbulb", "Sparkles", "Star", "Award", "Gift", "PartyPopper",
+  "CalendarDays", "Ticket", "Mail", "Bell", "MessageCircle", "Newspaper", "BookOpen",
+  "GraduationCap", "House", "MapPin", "Globe", "Leaf", "Sprout", "Scale",
+  "Accessibility", "Utensils", "CircleCheck",
+];
 
 /* The icon itself, at the size the join page shows it, in a box the height of a text field. */
 const Trigger = styled(Button)`
@@ -29,16 +41,35 @@ const Panel = styled.div`
   max-width: 100%;
 `;
 
-const Grid = styled.div`
-  display: grid;
-  grid-template-columns: repeat(${COLUMNS}, var(--space-6));
-  gap: var(--space-1);
-  max-height: calc(6 * var(--space-6) + 5 * var(--space-1));
+/* One scroll area for both groups. */
+const Scroll = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-height: calc(7 * var(--space-6) + 6 * var(--space-1));
   overflow-x: hidden;
   overflow-y: auto;
   /* Room for the focus ring on the edge icons. */
   padding: var(--space-1);
   margin: calc(var(--space-1) * -1);
+`;
+
+const Group = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+`;
+
+const GroupLabel = styled.span`
+  font-size: var(--text-xs);
+  line-height: var(--leading-ui);
+  color: var(--color-text-muted);
+`;
+
+const Grid = styled.div`
+  display: grid;
+  grid-template-columns: repeat(${COLUMNS}, var(--space-6));
+  gap: var(--space-1);
 `;
 
 /* The chosen icon has a border as well as the fill, so it isn't shown by colour alone. */
@@ -62,52 +93,65 @@ const Quiet = styled.p`
 `;
 
 /**
- * Picks one icon from the whole lucide set. The icons are a radio group: Tab lands on the chosen one
- * (or the first), arrow keys move, Enter or Space picks and closes. Searching filters as you type.
+ * Picks one icon from the whole lucide set: suggested ones first, then every icon A to Z; typing searches
+ * all of them. The icons are one radio group: Tab lands on the first, arrow keys move, Enter or Space picks
+ * and closes.
  */
-export function IconPicker({
-  value,
-  onChange,
-  label,
-  triggerProps,
-}: {
-  value: string;
-  onChange: (name: string) => void;
-  /** Names the trigger and the popover, e.g. "Icon for benefit 1". */
-  label: string;
-  /** From the enclosing Field, so its visible label points at the trigger. */
-  triggerProps?: { id: string; "aria-describedby"?: string };
-}) {
+export function IconPicker({ value, onChange, label }: { value: string; onChange: (name: string) => void; /** e.g. "Icon for benefit 1" */ label: string }) {
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
-  // Before a search, the chosen icon comes first, so it's always in view and Tab lands on it.
-  const matches = React.useMemo(
-    () => (query.trim() ? searchIcons(query) : [value, ...searchIcons("").filter((n) => n !== value)]),
-    [query, value],
-  );
-  const shown = matches.slice(0, SHOWN);
+  const [limit, setLimit] = React.useState(BATCH);
+
+  // Before a search: the chosen icon (if it isn't a suggested one) leads the suggestions, so it's always in view.
+  const groups = React.useMemo(() => {
+    if (query.trim()) return [{ label: null, names: searchIcons(query) }];
+    const suggested = SUGGESTED.includes(value) ? SUGGESTED : [value, ...SUGGESTED];
+    const rest = ICON_NAMES.filter((n) => !suggested.includes(n));
+    return [
+      { label: "Suggested", names: suggested },
+      { label: "All icons", names: rest },
+    ];
+  }, [query, value]);
+
+  // Draw at most `limit` icons in all; the last group is cut and grows as it scrolls.
+  let left = limit;
+  const shownGroups = groups.map((g) => {
+    const names = g.names.slice(0, Math.max(0, left));
+    left -= names.length;
+    return { ...g, names };
+  });
+  const total = groups.reduce((n, g) => n + g.names.length, 0);
+  const flat = shownGroups.flatMap((g) => g.names);
+
   const [active, setActive] = React.useState(0);
-  const tabStop = Math.min(active, Math.max(0, shown.length - 1));
-  const gridRef = React.useRef<HTMLDivElement>(null);
+  const tabStop = Math.min(active, Math.max(0, flat.length - 1));
+  const scrollRef = React.useRef<HTMLDivElement>(null);
 
   function move(to: number) {
-    const next = Math.max(0, Math.min(shown.length - 1, to));
+    const next = Math.max(0, Math.min(flat.length - 1, to));
     setActive(next);
-    gridRef.current?.querySelectorAll<HTMLElement>("[role=radio]")[next]?.focus();
+    scrollRef.current?.querySelectorAll<HTMLElement>("[role=radio]")[next]?.focus();
   }
 
   function onKeyDown(event: React.KeyboardEvent, index: number) {
     const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: COLUMNS, ArrowUp: -COLUMNS }[event.key];
     if (step !== undefined) {
       event.preventDefault();
+      // Arrowing past what's drawn draws the next batch first.
+      if (index + step >= flat.length && flat.length < total) setLimit((l) => l + BATCH);
       move(index + step);
     } else if (event.key === "Home") {
       event.preventDefault();
       move(0);
     } else if (event.key === "End") {
       event.preventDefault();
-      move(shown.length - 1);
+      move(flat.length - 1);
     }
+  }
+
+  function onScroll(event: React.UIEvent<HTMLDivElement>) {
+    const el = event.currentTarget;
+    if (flat.length < total && el.scrollTop + el.clientHeight > el.scrollHeight - 4 * 36) setLimit((l) => l + BATCH);
   }
 
   function pick(name: string) {
@@ -115,25 +159,24 @@ export function IconPicker({
     setOpen(false);
   }
 
+  function restart(nextQuery: string) {
+    setQuery(nextQuery);
+    setActive(0);
+    setLimit(BATCH);
+    scrollRef.current?.scrollTo({ top: 0 });
+  }
+
+  let index = -1;
   return (
     <Popover
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (next) {
-          setQuery("");
-          setActive(0);
-        }
+        if (next) restart("");
       }}
     >
       <PopoverTrigger asChild>
-        <Trigger
-          id={triggerProps?.id}
-          aria-describedby={triggerProps?.["aria-describedby"]}
-          type="button"
-          $variant="outline"
-          aria-label={`${label}: ${iconWords(value)}`}
-        >
+        <Trigger type="button" $variant="outline" aria-label={`${label}: ${iconWords(value)}`}>
           <Icon icon={iconByName(value)} size={20} />
         </Trigger>
       </PopoverTrigger>
@@ -143,38 +186,45 @@ export function IconPicker({
             aria-label="Search icons"
             placeholder="Search icons"
             value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setActive(0);
-            }}
-            onSearch={(v) => {
-              setQuery(v);
-              setActive(0);
-            }}
+            onChange={(e) => restart(e.target.value)}
+            onSearch={restart}
           />
-          {shown.length === 0 ? (
+          {flat.length === 0 ? (
             <Quiet role="status">No icons match “{query.trim()}”</Quiet>
           ) : (
-            <Grid ref={gridRef} role="radiogroup" aria-label="Icons">
-              {shown.map((name, i) => (
-                <Choice
-                  key={name}
-                  type="button"
-                  $variant="ghost"
-                  role="radio"
-                  aria-checked={name === value}
-                  aria-label={iconWords(name)}
-                  tabIndex={i === tabStop ? 0 : -1}
-                  onKeyDown={(e) => onKeyDown(e, i)}
-                  onFocus={() => setActive(i)}
-                  onClick={() => pick(name)}
-                >
-                  <Icon icon={iconByName(name)} size={20} />
-                </Choice>
-              ))}
-            </Grid>
+            <Scroll ref={scrollRef} role="radiogroup" aria-label="Icons" onScroll={onScroll}>
+              {shownGroups.map(
+                (g) =>
+                  g.names.length > 0 && (
+                    <Group key={g.label ?? "results"} role={g.label ? "group" : undefined} aria-label={g.label ?? undefined}>
+                      {g.label && <GroupLabel aria-hidden="true">{g.label}</GroupLabel>}
+                      <Grid>
+                        {g.names.map((name) => {
+                          index += 1;
+                          const i = index;
+                          return (
+                            <Choice
+                              key={name}
+                              type="button"
+                              $variant="ghost"
+                              role="radio"
+                              aria-checked={name === value}
+                              aria-label={iconWords(name)}
+                              tabIndex={i === tabStop ? 0 : -1}
+                              onKeyDown={(e) => onKeyDown(e, i)}
+                              onFocus={() => setActive(i)}
+                              onClick={() => pick(name)}
+                            >
+                              <Icon icon={iconByName(name)} size={20} />
+                            </Choice>
+                          );
+                        })}
+                      </Grid>
+                    </Group>
+                  ),
+              )}
+            </Scroll>
           )}
-          {matches.length > SHOWN && <Quiet>Search to see more icons</Quiet>}
         </Panel>
       </PopoverContent>
     </Popover>
