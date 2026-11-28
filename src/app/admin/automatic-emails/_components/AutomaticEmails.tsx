@@ -11,38 +11,33 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/AlertDialog";
 import { Button } from "@/components/ui/Button";
-import { ErrorIcon } from "@/components/ui/Field";
 import { AppToastProvider, useToast } from "@/components/ui/Toast";
-import { Tag as TagIcon } from "lucide-react";
-import { styled } from "next-yak";
 import { useLabLoad, useStateLab } from "@/app/design/_state-lab/useStateLab";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Accordion";
 import {
   createAutomaticEmail,
   duplicateAutomaticEmail,
-  finishSplit,
   loadEmailOutbox,
   publishAutomaticEmail,
   saveAutomaticEmail,
   setEmailFallback,
-  splitAutomaticEmail,
   unpublishAutomaticEmail,
 } from "@/features/automatic-emails/actions";
 import type { Recipient } from "@/features/automatic-emails/model";
 import { FooterContent } from "@/features/email-footer/FooterContent";
 import { type AutomaticEmail, SEED, audienceSentence, displayName, effectiveAudience, isDiscardable, upcomingRecipients, missingAttachment, newEmail, timingPhrase } from "../_data";
-import { type RealInitial, type TagCatalog, markFailedHandovers, tagCatalog, toDesign, toEligible, toPatch } from "../_real";
-import { EmailEditor, PickRow, type RealEditor } from "./EmailEditor";
+import { type RealInitial, type TagCatalog, tagCatalog, toDesign, toEligible, toPatch } from "../_real";
+import { EmailEditor, type RealEditor } from "./EmailEditor";
 import { Notice, Page, PageTitle } from "./parts";
 import { EmailList } from "./EmailList";
 import { MemberRows } from "./parts";
-import { TagsProvider, useTags } from "./tags";
+import { TagsProvider } from "./tags";
 import { ArrowLeft } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
 
 /** "idle": a new email nobody has touched yet, so there is nothing saved to report. */
 export type SaveStatus = "idle" | "saved" | "saving" | "error";
-type ModalKind = "publish" | "unpublish" | "leave" | "split";
+type ModalKind = "publish" | "unpublish" | "leave";
 
 /** How long "Undo" works after moving an email to trash. The server call is held back this long. */
 const UNDO_MS = 5000;
@@ -100,7 +95,7 @@ function longText(e: AutomaticEmail): AutomaticEmail {
 function loadReal(initial: RealInitial): { catalog: TagCatalog; emails: AutomaticEmail[] } | null {
   if (!initial.emails || !initial.tags) return null;
   const catalog = tagCatalog(initial.tags);
-  return { catalog, emails: markFailedHandovers(initial.emails.map((e) => toDesign(e, catalog))) };
+  return { catalog, emails: initial.emails.map((e) => toDesign(e, catalog)) };
 }
 
 function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty: boolean; failSaves: boolean; initial?: RealInitial }) {
@@ -115,14 +110,8 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
     ],
     actions: [
       { id: "duplicate-failed", label: "Couldn't duplicate", description: "The copy isn't made: a banner over the list says so, with Try again." },
-      { id: "split-failed", label: "Couldn't split", description: "Split email fails: the dialog stays open with the error and the chosen tag." },
       { id: "publish-failed", label: "Couldn't publish", description: "Publish fails: the dialog stays open with the error; the email stays a draft." },
       { id: "trash-failed", label: "Couldn't move to trash", description: "Move to trash fails: a banner over the list says so, with Try again; the email stays where it was." },
-      {
-        id: "handover-failed",
-        label: "Split published, original not updated",
-        description: "A split version publishes but the original doesn't start leaving its tag out: people with the tag could get both. The new version says so, with Try again.",
-      },
     ],
     notApplicable: ["noPermission", "sessionExpired", "offline", "reconnecting", "readOnly", "sectionFailed", "sectionEmpty", "partialData", "staleData", "singleItem", "conflict", "rateLimited", "actionDenied", "undoExpired", "validationError", "saving"],
   });
@@ -465,66 +454,11 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
       waiting: 0,
       wasPublished: false,
       clientKey: undefined,
-      // The database's copy isn't part of a split.
-      ...(real && { splitFrom: undefined, handoverFailed: undefined }),
     };
     setEmails((list) => [...list, copy]);
     snapshot(copy);
     open(id);
     toast({ title: `“${displayName(copy)}” created as a draft` });
-  }
-
-  /**
-   * Split by a tag: a draft copy for people with the tag (same rule, plus "must have" the tag), opened
-   * straight away. The original keeps sending to everyone until the copy is published; then it starts
-   * excluding the tag, so nobody gets both and nobody is left out in between. False if it didn't happen.
-   */
-  async function split(e: AutomaticEmail, tag: string): Promise<boolean> {
-    let id = newId();
-    if (real) {
-      const tagId = catalog?.id(tag);
-      if (!tagId) return false;
-      // The copy is made from what's saved, so the original's latest edits go first.
-      await flush(keyFor(e.id));
-      let result: Awaited<ReturnType<typeof splitAutomaticEmail>>;
-      try {
-        result = await splitAutomaticEmail(e.id, tagId);
-      } catch {
-        result = { ok: false };
-      }
-      if (!result.ok) return false;
-      id = result.id;
-    }
-    const a = e.audience;
-    const copy: AutomaticEmail = {
-      ...clone(e),
-      id,
-      // split_automatic_email allows 200 characters; the demo kept 80.
-      name: `${e.name} (${tag})`.slice(0, real ? 200 : 80),
-      state: "draft",
-      audience: {
-        ...a,
-        rows: a.rows.includes("require") ? a.rows : [...a.rows, "require"],
-        require: a.require.includes(tag) ? a.require : [...a.require, tag],
-        only: a.only.filter((t) => t !== tag),
-        never: a.never.filter((t) => t !== tag),
-      },
-      splitFrom: { id: e.id, tag },
-      edited: 0,
-      approved: 0,
-      waiting: 0,
-      wasPublished: false,
-      clientKey: undefined,
-      handoverFailed: undefined,
-    };
-    setEmails((list) => [...list, copy]);
-    snapshot(copy);
-    open(id);
-    toast({
-      title: `Split “${displayName(e)}” for ${tag}`,
-      description: "Edit the new version, then publish it. Until then, nothing changes for anyone.",
-    });
-    return true;
   }
 
   /* Moving to trash has no confirmation: the email moves at once and a toast offers Undo for 5 seconds.
@@ -704,15 +638,7 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
     goTo(null);
   }
 
-  /** Publishing a split copy hands its tag over: the original now skips people with it. */
-  function handOver(from: AutomaticEmail, tag: string) {
-    const a = from.audience;
-    patchEmail(from.id, {
-      audience: { ...a, rows: a.rows.includes("never") ? a.rows : [...a.rows, "never"], never: a.never.includes(tag) ? a.never : [...a.never, tag] },
-    });
-  }
-
-  async function confirm(splitTag?: string): Promise<ConfirmResult> {
+  async function confirm(): Promise<ConfirmResult> {
     if (!modal) return null;
     const e = byKey(emails, modal.id);
     if (!e) {
@@ -723,12 +649,6 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
       // Only reached when the last save failed.
       setModal(null);
       leave();
-      return null;
-    }
-    if (modal.kind === "split") {
-      if (!splitTag) return null;
-      if (!(await split(e, splitTag))) return true;
-      setModal(null);
       return null;
     }
     if (modal.kind === "unpublish") {
@@ -743,7 +663,6 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
       return null;
     }
     // Publish. Real data: what's saved is what publishes, so the latest edits go first.
-    let handover: "done" | "none" | "failed" = lab.is("handover-failed") ? "failed" : "done";
     let id = e.id;
     if (real) {
       const key = keyFor(modal.id);
@@ -759,21 +678,10 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
       const result = await publishAutomaticEmail(id);
       if (!result.ok) return true;
       if (result.blockers.length) return `To publish: ${result.blockers.join(", ")}.`;
-      handover = result.handover;
     }
     setModal(null);
     patchEmail(id, { state: "published", wasPublished: true });
-    const from = e.splitFrom && emails.find((x) => x.id === e.splitFrom!.id && x.state !== "trash");
-    if (from && e.splitFrom && handover === "failed") {
-      patchEmail(id, { handoverFailed: true });
-      toast({ title: `“${displayName(e)}” published` });
-    } else if (from && e.splitFrom && handover === "done") {
-      // Only when finish_split says it excluded the tag; "none" changed nothing, so nothing is claimed.
-      handOver(from, e.splitFrom.tag);
-      toast({ title: `“${displayName(e)}” published`, description: `“${displayName(from)}” no longer goes to people with ${e.splitFrom.tag}.` });
-    } else {
-      toast({ title: `“${displayName(e)}” published`, description: "It starts sending on schedule." });
-    }
+    toast({ title: `“${displayName(e)}” published`, description: "It starts sending on schedule." });
     return null;
   }
 
@@ -809,26 +717,6 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
           key={stableKey(cur)}
           email={cur}
           real={realEditor}
-          note={<SplitNote email={cur} emails={emails} onRetryHandover={async () => {
-            const from = cur.splitFrom && emails.find((x) => x.id === cur.splitFrom!.id);
-            if (!from || !cur.splitFrom) return;
-            if (real) {
-              let result: Awaited<ReturnType<typeof finishSplit>>;
-              try {
-                result = await finishSplit(cur.id);
-              } catch {
-                result = { ok: false };
-              }
-              // Only "done" means the original now leaves the tag out; anything else changed nothing.
-              if (!result.ok || result.handover !== "done") {
-                toast({ title: SOMETHING_WRONG });
-                return;
-              }
-            }
-            handOver(from, cur.splitFrom.tag);
-            patchEmail(cur.id, { handoverFailed: false });
-            toast({ title: `“${displayName(from)}” no longer goes to people with ${cur.splitFrom.tag}` });
-          }} />}
           saved={saved}
           onUpdate={update}
           onRetrySave={() => save(cur.id)}
@@ -848,26 +736,19 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
           onCreate={create}
           onOpen={open}
           onDuplicate={(e) => void duplicate(e)}
-          onSplit={(e) => setModal({ kind: "split", id: e.id })}
           onTrash={trash}
         />
       )}
 
       <AlertDialog open={!!modalEmail} onOpenChange={(isOpen) => !isOpen && setModal(null)}>
-        {modal && modalEmail && modal.kind === "split" ? (
-          <SplitContent email={modalEmail} failed={lab.is("split-failed")} onConfirm={(tag) => confirm(tag)} />
-        ) : (
-          modal &&
-          modalEmail && (
-            <ConfirmContent
-              kind={modal.kind}
-              email={modalEmail}
-              emails={emails}
-              real={real}
-              failed={modal.kind === "publish" && lab.is("publish-failed")}
-              onConfirm={() => confirm()}
-            />
-          )
+        {modal && modalEmail && (
+          <ConfirmContent
+            kind={modal.kind}
+            email={modalEmail}
+            real={real}
+            failed={modal.kind === "publish" && lab.is("publish-failed")}
+            onConfirm={() => confirm()}
+          />
         )}
       </AlertDialog>
     </>
@@ -881,7 +762,7 @@ function focusDialogItself(event: Event) {
   (event.currentTarget as HTMLElement | null)?.focus();
 }
 
-function confirmCopy(kind: ModalKind, e: AutomaticEmail, emails: AutomaticEmail[], real: boolean) {
+function confirmCopy(kind: ModalKind, e: AutomaticEmail, real: boolean) {
   const name = displayName(e);
   if (kind === "unpublish") {
     const lines = ["Sending stops until you publish again."];
@@ -902,8 +783,6 @@ function confirmCopy(kind: ModalKind, e: AutomaticEmail, emails: AutomaticEmail[
   }
   if (kind === "publish") {
     const lines = [`It sends ${timingPhrase(e)}.`, `Who gets it: ${audienceSentence(effectiveAudience(e))}`];
-    const from = e.splitFrom && emails.find((x) => x.id === e.splitFrom!.id && x.state !== "trash");
-    if (from && e.splitFrom) lines.push(`“${displayName(from)}” stops going to people with ${e.splitFrom.tag}, so nobody gets both.`);
     if (e.wasPublished) {
       const back = e.waiting + e.approved;
       if (back) lines.push(`${back}${back === 1 ? " email comes" : " emails come"} back for review.`);
@@ -924,21 +803,19 @@ function confirmCopy(kind: ModalKind, e: AutomaticEmail, emails: AutomaticEmail[
 function ConfirmContent({
   kind,
   email,
-  emails,
   real,
   failed,
   onConfirm,
 }: {
   kind: ModalKind;
   email: AutomaticEmail;
-  emails: AutomaticEmail[];
   real: boolean;
   /** The action fails (State lab): the dialog stays open and says so. */
   failed?: boolean;
   /** Resolves to null when it worked (the dialog closes), else what to say. */
   onConfirm: () => Promise<ConfirmResult>;
 }) {
-  const copy = confirmCopy(kind, email, emails, real);
+  const copy = confirmCopy(kind, email, real);
   const [error, setError] = useState<ConfirmResult>(null);
   const busy = useRef(false);
   const what = kind === "publish" ? "publish" : "do that";
@@ -1006,36 +883,6 @@ function EligibleAccordion({ email }: { email: AutomaticEmail }) {
   );
 }
 
-/** "Split from …" on the new version, the pending handover on the original, or a failed handover. */
-function SplitNote({ email: e, emails, onRetryHandover }: { email: AutomaticEmail; emails: AutomaticEmail[]; onRetryHandover: () => void }): ReactNode {
-  if (e.splitFrom) {
-    const from = emails.find((x) => x.id === e.splitFrom!.id && x.state !== "trash");
-    if (from && e.handoverFailed)
-      return (
-        <Notice tone="danger" alert>
-          “{displayName(from)}” still goes to people with {e.splitFrom.tag}, so they could get both emails.{" "}
-          <Button $variant="outline" $size="sm" onClick={onRetryHandover}>
-            Try again
-          </Button>
-        </Notice>
-      );
-    if (from && e.state === "draft")
-      return (
-        <Notice tone="info">
-          Split from “{displayName(from)}”. When you publish this, people with {e.splitFrom.tag} get this email instead of “{displayName(from)}”.
-        </Notice>
-      );
-  }
-  const pending = emails.find((x) => x.splitFrom?.id === e.id && x.state === "draft");
-  if (pending && e.state !== "trash")
-    return (
-      <Notice tone="info">
-        “{displayName(pending)}” is a draft split from this email. Until it&apos;s published, people with {pending.splitFrom!.tag} still get this one.
-      </Notice>
-    );
-  return null;
-}
-
 /** Many emails, for the State lab: copies of the real ones, so pagination, search and chips have something to page. */
 function manyEmails(emails: AutomaticEmail[]): AutomaticEmail[] {
   if (!emails.length) return emails;
@@ -1058,86 +905,5 @@ function NotFound({ onBack }: { onBack: () => void }) {
       </PageTitle>
       <p style={{ margin: 0, color: "var(--color-text-muted)" }}>It may have been moved to trash and removed, or the link is wrong.</p>
     </Page>
-  );
-}
-
-const SplitError = styled.p`
-  display: flex;
-  gap: var(--space-1);
-  align-items: center;
-  margin: var(--space-1) 0 0;
-  font-size: var(--text-sm);
-  color: var(--color-danger);
-`;
-
-/**
- * Split by a tag. The tag field is the editor's own tag picker. Split is never disabled: pressing it
- * without a tag shows the error under the field (NN/g: errors next to the field, not a dead button).
- */
-function SplitContent({ email, failed, onConfirm }: { email: AutomaticEmail; failed?: boolean; onConfirm: (tag: string) => Promise<ConfirmResult> }) {
-  const tags = useTags();
-  const [tag, setTag] = useState("");
-  const [error, setError] = useState<"" | "missing" | "failed">("");
-  const busy = useRef(false);
-  const a = effectiveAudience(email);
-  const options = tags.names.filter((t) => !a.never.includes(t) && !a.require.includes(t) && !(email.trigger === "tag" && email.tag === t)).map((t) => ({
-    value: t,
-    label: t,
-    color: tags.color(t),
-  }));
-  async function submit() {
-    if (!tag) return setError("missing");
-    if (failed) return setError("failed");
-    if (busy.current) return;
-    busy.current = true;
-    let result: ConfirmResult = true;
-    try {
-      result = await onConfirm(tag);
-    } catch {
-      result = true;
-    } finally {
-      busy.current = false;
-    }
-    if (result) setError("failed");
-  }
-  return (
-    <AlertDialogContent onOpenAutoFocus={focusDialogItself}>
-      <AlertDialogTitle>Split “{displayName(email)}” by a tag</AlertDialogTitle>
-      <AlertDialogDescription>People with the tag get their own version to edit. Nothing changes until you publish it.</AlertDialogDescription>
-      {error === "failed" && (
-        <Notice tone="danger" alert>
-          Couldn&apos;t split it. Check your connection, then try again.
-        </Notice>
-      )}
-      <div>
-        <PickRow
-          hideLabel
-          icon={TagIcon}
-          label="Tag"
-          heading="Tag"
-          placeholder="Choose a tag"
-          options={options}
-          value={tag}
-          onChange={(v) => {
-            setTag(v);
-            setError("");
-          }}
-          invalid={error === "missing"}
-          describedBy={error === "missing" ? "split-tag-error" : undefined}
-        />
-        {error === "missing" && (
-          <SplitError id="split-tag-error" role="alert">
-            <ErrorIcon />
-            Choose a tag to split by
-          </SplitError>
-        )}
-      </div>
-      <AlertDialogActions>
-        <AlertDialogCancel asChild>
-          <Button $variant="outline">Cancel</Button>
-        </AlertDialogCancel>
-        <Button onClick={() => void submit()}>{tag ? `Split by ${tag}` : "Split email"}</Button>
-      </AlertDialogActions>
-    </AlertDialogContent>
   );
 }

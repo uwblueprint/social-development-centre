@@ -173,7 +173,9 @@ This is the one list of every backend piece the admin portal and the member-faci
 
 ## 5. Automatic emails (`/admin/automatic-emails`)
 
-**Works on real data today:** list, tags, backup text, footer, new email, autosave, publish and unpublish, trash, duplicate, split by tag, audience count for published emails (`getEmailOutbox`).
+Split by a tag was removed from the product (PM decision, 28 Nov); see item 4 under the migrations below.
+
+**Works on real data today:** list, tags, backup text, footer, new email, autosave, publish and unpublish, trash, duplicate, audience count for published emails (`getEmailOutbox`).
 
 **Missing backend**
 
@@ -359,7 +361,7 @@ This is the one list of every backend piece the admin portal and the member-faci
    1. `20261121000000_tag_colors.sql`: `tags.color`, `set_tag_color`
    2. `20261121000100_automatic_email_description.sql`: `automatic_emails.description`
    3. `20261121000200_send_to_unsubscribed.sql`: the per-email "also send to unsubscribed" flag
-   4. `20261121000300_split_automatic_email.sql`: `split_from_id`, `split_tag_id`, `split_automatic_email`, `finish_split`
+   4. `20261121000300_split_automatic_email.sql`: not needed any more. Split by a tag was removed from the product (PM decision, 28 Nov) and nothing reads it. Skipping it and dropping the file is cleaner; applying it is harmless.
    5. `20261123000000_admin_notifications.sql`: the bell
    6. `20261123000100_referral_names.sql`: `split_referred_name`, `refer_friend` with a first-name greeting
    7. `20261124000000_email_footer.sql`: `email_footer`, `set_email_footer`
@@ -367,7 +369,7 @@ This is the one list of every backend piece the admin portal and the member-faci
    9. `20261126000000_community_survey.sql`: the survey, personal survey links, the intake backfill and trigger, `email_field_available` with `community_survey_link`, and a new `email_deliveries` with the survey link
    10. `20261127000100_footer_refer_link.sql`: the refer link in every footer (`set_email_footer` needs exactly one refer link; label rules) and `email_deliveries` again with `can_refer`. **Use this branch's file.** Carolyn's PR #99 version was written against main and drops the `community_survey_link` field and the `survey_invites` join that number 9 added. This branch's copy keeps both (checked). Apply 9 before 10: 10 joins `survey_invites`.
    - Then run `notify pgrst, 'reload schema';`.
-3. **sdc-dev** is missing at least `tag_colors`, `split_automatic_email` and `admin_notifications` (so Automatic emails and the bell show their error states there). Nothing records whether `email_footer`, `payments`, `community_survey` or `footer_refer_link` are on sdc-dev or production. Check with `supabase migration list` against each project before pushing.
+3. **sdc-dev** is missing at least `tag_colors`, `split_automatic_email` (no longer needed) and `admin_notifications` (so Automatic emails and the bell show their error states there until `tag_colors` and `admin_notifications` are applied). Nothing records whether `email_footer`, `payments`, `community_survey` or `footer_refer_link` are on sdc-dev or production. Check with `supabase migration list` against each project before pushing.
 4. `docs/backend/database-changes-to-apply.md` row 1 names `20261112000000_referrals.sql`; the file is `20261120000000_referrals.sql`.
 5. After every new migration from this list, regenerate `src/lib/supabase/database.types.ts`. Today it matches the migrations exactly, and every `.rpc()` and `.from()` in `src` exists in a migration.
 

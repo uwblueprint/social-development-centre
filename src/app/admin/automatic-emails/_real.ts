@@ -100,20 +100,7 @@ export function toDesign(e: DbEmail, tags: TagCatalog): AutomaticEmail {
     waiting: e.waiting,
     wasPublished: e.wasPublished,
     sendToUnsubscribed: e.sendToUnsubscribed,
-    splitFrom: e.splitFrom ? { id: e.splitFrom.id, tag: tags.name(e.splitFrom.tag) } : undefined,
   };
-}
-
-/**
- * A published split copy whose original still sends to people with the tag: finish_split didn't land (it failed
- * after publishing). The design's "could get both" notice, with Try again, shows for these.
- */
-export function markFailedHandovers(list: AutomaticEmail[]): AutomaticEmail[] {
-  return list.map((e) => {
-    if (e.state !== "published" || !e.splitFrom) return e;
-    const from = list.find((x) => x.id === e.splitFrom!.id && x.state !== "trash");
-    return from && !from.audience.never.includes(e.splitFrom.tag) ? { ...e, handoverFailed: true } : e;
-  });
 }
 
 /** The draft as save_automatic_email's patch, in ids. ProseMirror's prototype-less attrs become plain objects. */

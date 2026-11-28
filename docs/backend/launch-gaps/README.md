@@ -49,7 +49,7 @@ These are in `supabase/migrations`, in this order. They add tables, columns and 
 1. `20261121000000_tag_colors.sql`: `tags.color`, `set_tag_color`
 2. `20261121000100_automatic_email_description.sql`
 3. `20261121000200_send_to_unsubscribed.sql`
-4. `20261121000300_split_automatic_email.sql`: `split_from_id`, `split_tag_id`, `split_automatic_email`, `finish_split`
+4. `20261121000300_split_automatic_email.sql`: not needed any more. Split by a tag was removed from the product (PM decision, 28 Nov); skip it and drop the file (cleaner), or apply it (harmless, nothing reads it).
 5. `20261123000000_admin_notifications.sql`: the bell
 6. `20261123000100_referral_names.sql`
 7. `20261124000000_email_footer.sql`

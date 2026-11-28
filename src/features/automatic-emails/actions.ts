@@ -38,41 +38,14 @@ export async function saveAutomaticEmail(id: string, patch: Record<string, Json>
   return { ok: true };
 }
 
-/**
- * Publishes, or returns what still blocks it in the editor's words ("add a name"). A split copy that goes live
- * hands its tag over (finish_split), so the original stops going to people with it. `handover` says how that
- * went: "failed" means the copy is live but the original still goes to people with the tag, so they could get
- * both emails until finishSplit succeeds.
- */
-export async function publishAutomaticEmail(
-  id: string,
-): Promise<{ ok: true; blockers: string[]; handover: "done" | "none" | "failed" } | { ok: false }> {
+/** Publishes, or returns what still blocks it in the editor's words ("add a name"). */
+export async function publishAutomaticEmail(id: string): Promise<{ ok: true; blockers: string[] } | { ok: false }> {
   await requireAdmin();
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("publish_automatic_email", { p_id: id });
   if (error) return failed("publish_automatic_email", error);
-  if (data.length > 0) return { ok: true, blockers: data, handover: "none" };
-  const { data: split, error: splitError } = await supabase.rpc("finish_split", { p_id: id });
-  revalidatePath(LIST);
-  if (splitError) {
-    console.error("finish_split failed:", splitError.message);
-    return { ok: true, blockers: [], handover: "failed" };
-  }
-  return { ok: true, blockers: [], handover: split === "excluded" ? "done" : "none" };
-}
-
-/**
- * Try again after a split copy published but its tag didn't reach the original. Safe to call twice.
- * `handover` is "done" only when finish_split says it excluded the tag; "none" means it changed nothing
- * (the copy isn't published, the original is in trash, or the tag is gone).
- */
-export async function finishSplit(id: string): Promise<{ ok: true; handover: "done" | "none" } | { ok: false }> {
-  await requireAdmin();
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("finish_split", { p_id: id });
-  if (error) return failed("finish_split", error);
-  revalidatePath(LIST);
-  return { ok: true, handover: data === "excluded" ? "done" : "none" };
+  if (data.length === 0) revalidatePath(LIST);
+  return { ok: true, blockers: data };
 }
 
 export async function unpublishAutomaticEmail(id: string): Promise<Result> {
@@ -89,16 +62,6 @@ export async function duplicateAutomaticEmail(id: string): Promise<{ ok: true; i
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("duplicate_automatic_email", { p_id: id });
   if (error) return failed("duplicate_automatic_email", error);
-  revalidatePath(LIST);
-  return { ok: true, id: data };
-}
-
-/** A draft copy for people with the tag ("Welcome pack ($1,000+)"). Returns its id. */
-export async function splitAutomaticEmail(id: string, tagId: string): Promise<{ ok: true; id: string } | { ok: false }> {
-  await requireAdmin();
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("split_automatic_email", { p_id: id, p_tag_id: tagId });
-  if (error) return failed("split_automatic_email", error);
   revalidatePath(LIST);
   return { ok: true, id: data };
 }

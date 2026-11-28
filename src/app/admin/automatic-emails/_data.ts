@@ -101,13 +101,6 @@ export interface AutomaticEmail {
   /** Legally required emails can also go to people who unsubscribed (they're still members). */
   sendToUnsubscribed?: boolean;
   /**
-   * A copy made by splitting another email by a tag. When this one is published, the original starts
-   * excluding the tag, so nobody gets both and nobody is left out in between.
-   */
-  splitFrom?: { id: string; tag: string };
-  /** This split copy published, but handing its tag over to the original failed (the demo, or finish_split). */
-  handoverFailed?: boolean;
-  /**
    * The id this email had before its first save (a new email is only created in the database once it changes).
    * The screen keys the editor by it, so getting the real id doesn't rebuild the editor mid-typing.
    */

@@ -492,11 +492,6 @@ const PickBox = styled(ToBox)`
   &:has(> button:focus-visible) {
     box-shadow: var(--focus-ring);
   }
-
-  /* An error (the split dialog's tag): the kit's danger border, with the message under the row. */
-  &[data-invalid] {
-    border-color: var(--color-danger);
-  }
 `;
 
 /* The kit Button, unstyled to read as part of its row; the repeated & outranks the kit's own rules. */
@@ -542,15 +537,6 @@ const PickValueText = styled.span`
   align-self: flex-start;
   gap: var(--space-1);
   min-height: var(--pill-height);
-
-  &[data-placeholder] {
-    color: var(--color-text-subtle);
-  }
-
-  /* No label column (the split dialog): the value fills the field and the chevron sits at the right edge, like a select. */
-  &[data-full] {
-    justify-content: space-between;
-  }
 `;
 
 /* What sits after the trigger in the same box (the tag picker, the delay inputs). Not part of the trigger button. */
@@ -672,14 +658,11 @@ export function EmailEditor({
   onRetrySave,
   onAsk,
   onBack,
-  note,
   real,
 }: {
   /** Real data: the Outbox's queue, saved fallbacks and footer, and the product editor (no images or files). */
   real?: RealEditor;
   email: AutomaticEmail;
-  /** A notice about this email's link to another (a split): shown under the title. */
-  note?: React.ReactNode;
   saved: SaveStatus;
   onUpdate: (patch: Partial<AutomaticEmail>) => void;
   onRetrySave: () => void;
@@ -1314,7 +1297,6 @@ export function EmailEditor({
           This email is live and read-only. To change it, unpublish it. Sending stops until you publish again.
         </Notice>
       )}
-      {note}
       {e.state === "trash" && <Notice tone="info">This email is in trash. It won&apos;t send, and it can&apos;t be restored.</Notice>}
       {saved === "error" && (
         <Notice tone="danger" alert>
@@ -1449,11 +1431,6 @@ const PickContent = styled(DropdownMenuContent)`
     max-height: none;
     overflow-y: visible;
   }
-
-  /* Full-width rows: the menu is exactly as wide as the field, like a select. */
-  &&[data-full] {
-    width: var(--radix-dropdown-menu-trigger-width);
-  }
 `;
 
 const HeadingInfo = styled.span`
@@ -1479,7 +1456,7 @@ const PickItem = styled(DropdownMenuItem)`
 
 const JOIN_ANY_INFO = "Use this for anything tied to when someone joined: thank-yous, anniversaries, onboarding series.";
 
-export function PickRow({
+function PickRow({
   icon,
   label,
   heading,
@@ -1488,10 +1465,6 @@ export function PickRow({
   value,
   onChange,
   disabled,
-  placeholder,
-  invalid,
-  describedBy,
-  hideLabel,
   children,
 }: {
   icon: typeof Zap;
@@ -1499,13 +1472,6 @@ export function PickRow({
   heading: string;
   /** `color` draws the option as that tag, as the Tag picker does. */
   options: { value: string; label: string; group?: string; color?: string }[];
-  /** Shown, muted, while nothing is picked. */
-  placeholder?: string;
-  /** Marks the row as having an error (the caller shows the message and passes its id). */
-  invalid?: boolean;
-  describedBy?: string;
-  /** Just the value and its menu, no label column (the split dialog's title already says what it is). */
-  hideLabel?: boolean;
   /** Optional group details; `info` shows as a hover tooltip beside the group heading. */
   groups?: { name: string; info?: string }[];
   value: string;
@@ -1514,28 +1480,22 @@ export function PickRow({
   children?: React.ReactNode;
 }) {
   const picked = options.find((o) => o.value === value);
-  const current = picked?.label ?? (value || placeholder || "");
+  const current = picked?.label ?? value;
   const hasExtras = Boolean(children);
   return (
-    <PickBox data-invalid={invalid ? "" : undefined}>
-      <PickMenu heading={heading} hideHeading full={hideLabel} options={options} groups={groups} value={value} onChange={onChange} disabled={disabled}>
+    <PickBox>
+      <PickMenu heading={heading} hideHeading options={options} groups={groups} value={value} onChange={onChange} disabled={disabled}>
         <PickTrigger
           type="button"
           $tight={hasExtras}
           aria-label={picked || value ? `${heading}: ${current}` : heading}
-          aria-invalid={invalid || undefined}
-          aria-describedby={describedBy}
         >
-          {!hideLabel && (
-            <>
-              <ToLabel>
-                <Icon icon={icon} size={14} />
-                {label}
-              </ToLabel>
-              <ToDivider aria-hidden />
-            </>
-          )}
-          <PickValueText data-pick-value data-full={hideLabel ? "" : undefined} data-placeholder={!picked && !value ? "" : undefined}>
+          <ToLabel>
+            <Icon icon={icon} size={14} />
+            {label}
+          </ToLabel>
+          <ToDivider aria-hidden />
+          <PickValueText data-pick-value>
             {picked?.color ? <Tag color={picked.color as TagColor}>{picked.label}</Tag> : current}
             <Icon icon={ChevronDown} size={14} />
           </PickValueText>
@@ -1554,12 +1514,9 @@ function PickMenu({
   value,
   onChange,
   disabled,
-  full,
   children,
 }: {
   heading: string;
-  /** The menu matches the trigger's width and lines up with its edge. */
-  full?: boolean;
   /** Row menus sit right under their row label, so they skip repeating it as a heading. */
   hideHeading?: boolean;
   options: { value: string; label: string; group?: string; color?: string }[];
@@ -1588,7 +1545,7 @@ function PickMenu({
   /* Line the menu items' text up with the value text: offset = value x - trigger x - (menu padding + item padding), measured on open. */
   function measure(open: boolean) {
     const trigger = triggerRef.current;
-    if (!open || !trigger || full) return;
+    if (!open || !trigger) return;
     const valueEl = trigger.querySelector<HTMLElement>("[data-pick-value]");
     const tr = trigger.getBoundingClientRect();
     const valueLeft = valueEl ? valueEl.getBoundingClientRect().left : tr.left + parseFloat(getComputedStyle(trigger).paddingLeft || "0");
@@ -1604,7 +1561,7 @@ function PickMenu({
       <DropdownMenuTrigger asChild disabled={disabled} ref={triggerRef}>
         {children}
       </DropdownMenuTrigger>
-      <PickContent align="start" alignOffset={full ? 0 : alignOffset} data-full={full ? "" : undefined} aria-label={heading}>
+      <PickContent align="start" alignOffset={alignOffset} aria-label={heading}>
         {!hideHeading && <PickHeading>{heading}</PickHeading>}
         {grouped
           ? groupNames.map((g, i) => (

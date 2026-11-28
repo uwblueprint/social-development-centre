@@ -3,7 +3,7 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { styled } from "next-yak";
-import { Ban, CircleAlert, Copy, FilePen, Layers, Mail, MoreHorizontal, Plus, RotateCw, Send, Split, Trash2 } from "lucide-react";
+import { Ban, CircleAlert, Copy, FilePen, Layers, Mail, MoreHorizontal, Plus, RotateCw, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/DropdownMenu";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -506,7 +506,6 @@ export function EmailList({
   onCreate,
   onOpen,
   onDuplicate,
-  onSplit,
   onTrash,
   loading,
   loadFailed,
@@ -519,7 +518,6 @@ export function EmailList({
   onCreate: () => void;
   onOpen: (id: string) => void;
   onDuplicate: (e: AutomaticEmail) => void;
-  onSplit: (e: AutomaticEmail) => void;
   onTrash: (e: AutomaticEmail) => void;
   /** The page's own loading phases (State lab): first load, and "taking longer". */
   loading?: { loading: boolean; takingLonger: boolean };
@@ -739,10 +737,6 @@ export function EmailList({
               <DropdownMenuItem onSelect={() => onDuplicate(e)}>
                 <Icon icon={Copy} size={16} />
                 Duplicate
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => onSplit(e)}>
-                <Icon icon={Split} size={16} />
-                Split by a tag
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem $variant="danger" onSelect={() => onTrash(e)}>
