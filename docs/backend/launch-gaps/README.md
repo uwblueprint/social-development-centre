@@ -1,3 +1,5 @@
+**Start with [../BACKEND-NEEDED.md](../BACKEND-NEEDED.md): the complete, checked list of everything the backend still needs, page by page. It wins wherever this folder disagrees.**
+
 # Admin portal: what the backend still needs
 
 This is the backend handoff for the admin portal at `/admin`. Every screen is the PM's latest design. Each one reads and writes Supabase wherever a backend exists. Anything without a backend is hidden in production and never faked. Each section's file says exactly what's connected, what's hidden and what to build:
