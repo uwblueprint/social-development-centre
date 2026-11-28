@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { styled } from "next-yak";
-import { keepOpenForBugBash, overlayMotion } from "./internal";
+import { keepOpenForBugBashPointer, overlayMotion } from "./internal";
 import { Tooltip as TooltipPrimitive } from "radix-ui";
 import type { ReactNode } from "react";
 
@@ -62,7 +62,7 @@ export function TooltipContent({
 }) {
   return (
     <TooltipPrimitive.Portal>
-      <Content sideOffset={sideOffset} data-motion={motion} {...keepOpenForBugBash(props)}>
+      <Content sideOffset={sideOffset} data-motion={motion} {...keepOpenForBugBashPointer(props)}>
         {children}
         <Arrow />
       </Content>

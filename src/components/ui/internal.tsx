@@ -88,6 +88,11 @@ type OutsideHandlers = {
  * Wraps a Radix content's outside handlers so the bug bash tool never dismisses it. Radix runs onPointerDownOutside and
  * onFocusOutside before onInteractOutside, so a content that sets its own onInteractOutside after this spread is still covered.
  */
+/** For Radix parts that only take onPointerDownOutside (Tooltip, Select): passing the others puts them on the DOM. */
+export function keepOpenForBugBashPointer<P extends Pick<OutsideHandlers, "onPointerDownOutside">>(props: P): P {
+  return { ...props, onPointerDownOutside: skipBugBash(props.onPointerDownOutside) };
+}
+
 export function keepOpenForBugBash<P extends OutsideHandlers>(props: P): P {
   return {
     ...props,
