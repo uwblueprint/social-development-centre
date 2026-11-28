@@ -3090,6 +3090,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
           onOpenChange={close}
           member={open}
           emailTaken={(e) => emailTaken(e, open.id)}
+          tiers={real ? undefined : demoTiers}
           onSave={(d) => {
             const snap = snapshotOf(members, [open.id]);
             update(open.id, (m) => ({ ...m, ...d }));
