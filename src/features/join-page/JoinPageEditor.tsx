@@ -117,27 +117,25 @@ const Section = styled.section`
   gap: var(--space-3);
 `;
 
+/* The section's name, and the one way to add to it on the right. */
 const SectionHead = styled.div`
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--space-6);
 
-  & > h3 {
+  & > h2 {
     margin: 0;
     font-size: var(--text-md);
     font-weight: var(--weight-medium);
     line-height: var(--leading-heading);
     color: var(--color-text);
   }
-  & > p {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-ui);
-    color: var(--color-text-muted);
-  }
 `;
 
-const Rows = styled.div`
+/* One row per item, the way the join page shows it: the icon, then the name over the description. */
+const Rows = styled.ul`
   display: flex;
   flex-direction: column;
   margin: 0;
@@ -145,44 +143,32 @@ const Rows = styled.div`
   list-style: none;
   border-top: 1px solid var(--color-border);
 
-  & > div {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
+  & > li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--space-3);
     padding: var(--space-3) 0;
     border-bottom: 1px solid var(--color-border);
   }
 `;
 
-const RowHead = styled.div`
+/* Name and description read as one item, so they sit close. */
+const Texts = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+`;
+
+const RowError = styled.p`
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-height: var(--space-6);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  color: var(--color-text);
-`;
-
-/* Icon, name and description side by side; under 768px the description drops to its own line. */
-const RowFields = styled.div`
-  display: grid;
-  grid-template-columns: auto minmax(0, 2fr) minmax(0, 3fr);
-  align-items: start;
-  gap: var(--space-3);
-
-  @media (max-width: 767px) {
-    grid-template-columns: auto minmax(0, 1fr);
-
-    & > :last-child {
-      grid-column: 1 / -1;
-    }
-  }
-`;
-
-const AddRow = styled.div`
-  display: flex;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: var(--leading-ui);
+  color: var(--color-danger);
 `;
 
 /* ---------- Loading and failure (the State lab's and, later, the real loader's) ---------- */
@@ -277,8 +263,8 @@ const fieldId = (key: FieldKey) => `join-page-${key.replace(/\./g, "-")}`;
 type ListKey = "benefits" | "steps";
 
 const LISTS = {
-  benefits: { title: "Membership benefits", noun: "Benefit", add: "Add benefit", min: LIMITS.minBenefits, max: LIMITS.maxBenefits, description: LIMITS.benefitDescription, hint: "3 to 5 benefits", icon: "Star" },
-  steps: { title: "What happens next", noun: "Step", add: "Add step", min: 0, max: LIMITS.maxSteps, description: LIMITS.stepDescription, hint: "Up to 3 steps, on the page they see after paying. With none, this part is left out", icon: "CircleCheck" },
+  benefits: { title: "Membership benefits", noun: "benefit", add: "Add benefit", min: LIMITS.minBenefits, max: LIMITS.maxBenefits, description: LIMITS.benefitDescription, icon: "Star" },
+  steps: { title: "What happens next", noun: "step", add: "Add step", min: 0, max: LIMITS.maxSteps, description: LIMITS.stepDescription, icon: "CircleCheck" },
 } as const;
 
 /** A write that throws counts as a failed one. */
@@ -434,7 +420,7 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
           <Field label="Heading" id={fieldId("heading")} error={issueFor("heading")}>
             {(p) => <CountedInput {...p} maxLength={LIMITS.heading} value={content.heading} onChange={(e) => set("heading", e.target.value)} />}
           </Field>
-          <Field label="Subheading" id={fieldId("subheading")} error={issueFor("subheading")} hint="The price range follows it">
+          <Field label="Subheading" id={fieldId("subheading")} error={issueFor("subheading")}>
             {(p) => <Textarea {...p} rows={3} maxLength={LIMITS.subheading} value={content.subheading} onChange={(e) => set("subheading", e.target.value)} />}
           </Field>
         </Section>
@@ -442,67 +428,74 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
         {(["benefits", "steps"] as const).map((list) => {
           const spec = LISTS[list];
           const items = content[list];
+          const titleId = `join-page-${list}-title`;
           return (
-            <Section key={list} aria-labelledby={`join-page-${list}-title`}>
+            <Section key={list} aria-labelledby={titleId}>
               <SectionHead>
-                <h3 id={`join-page-${list}-title`}>{spec.title}</h3>
-                <p>{spec.hint}</p>
+                <h2 id={titleId}>{spec.title}</h2>
+                {/* At the most allowed, Add goes away; at the fewest, Remove does. */}
+                {items.length < spec.max && (
+                  <Tooltip content={spec.add} pinOnClick={false}>
+                    <Button id={`join-page-add-${list}`} type="button" $variant="ghost" $size="sm" aria-label={spec.add} onClick={() => addItem(list)}>
+                      <Icon icon={Plus} />
+                    </Button>
+                  </Tooltip>
+                )}
               </SectionHead>
               {items.length > 0 && (
-                <Rows>
+                <Rows aria-labelledby={titleId}>
                   {items.map((item, index) => {
                     const label = `${spec.noun} ${index + 1}`;
-                    const rowTitle = `join-page-${list}-${item.id}-title`;
+                    const nameKey = `${list}.${item.id}.name` as const;
+                    const descriptionKey = `${list}.${item.id}.description` as const;
+                    const rowError = issueFor(nameKey) ?? issueFor(descriptionKey);
+                    const errorId = `${fieldId(nameKey)}-error`;
                     return (
-                      <div key={item.id} role="group" aria-labelledby={rowTitle}>
-                        <RowHead>
-                          <span id={rowTitle}>{label}</span>
-                          {items.length > spec.min && (
-                            <Button type="button" $variant="ghost" $size="sm" aria-label={`Remove ${label.toLowerCase()}`} onClick={() => removeItem(list, item.id)}>
-                              <Icon icon={Trash2} />
-                              Remove
-                            </Button>
+                      <li key={item.id}>
+                        <IconPicker value={item.icon} onChange={(icon) => editItem(list, item.id, { icon })} label={`Icon for ${label}`} />
+                        <Texts>
+                          <CountedInput
+                            id={fieldId(nameKey)}
+                            appearance="quiet"
+                            aria-label={`Name of ${label}`}
+                            placeholder="Name"
+                            aria-invalid={issueFor(nameKey) ? true : undefined}
+                            aria-describedby={issueFor(nameKey) ? errorId : undefined}
+                            maxLength={LIMITS.name}
+                            value={item.name}
+                            onChange={(e) => editItem(list, item.id, { name: e.target.value })}
+                          />
+                          <CountedInput
+                            id={fieldId(descriptionKey)}
+                            appearance="quiet"
+                            aria-label={`Description of ${label}`}
+                            placeholder="Description"
+                            aria-invalid={issueFor(descriptionKey) ? true : undefined}
+                            aria-describedby={issueFor(descriptionKey) ? errorId : undefined}
+                            maxLength={spec.description}
+                            value={item.description}
+                            onChange={(e) => editItem(list, item.id, { description: e.target.value })}
+                          />
+                          {rowError && (
+                            <RowError id={errorId}>
+                              <Icon icon={CircleAlert} size={14} />
+                              {rowError}
+                            </RowError>
                           )}
-                        </RowHead>
-                        <RowFields>
-                          <Field label="Icon">
-                            {(p) => (
-                              <IconPicker
-                                value={item.icon}
-                                onChange={(icon) => editItem(list, item.id, { icon })}
-                                label={`Icon for ${label.toLowerCase()}`}
-                                triggerProps={p}
-                              />
-                            )}
-                          </Field>
-                          <Field label="Name" id={fieldId(`${list}.${item.id}.name`)} error={issueFor(`${list}.${item.id}.name`)}>
-                            {(p) => (
-                              <CountedInput {...p} maxLength={LIMITS.name} value={item.name} onChange={(e) => editItem(list, item.id, { name: e.target.value })} />
-                            )}
-                          </Field>
-                          <Field label="Description" id={fieldId(`${list}.${item.id}.description`)} error={issueFor(`${list}.${item.id}.description`)}>
-                            {(p) => (
-                              <CountedInput
-                                {...p}
-                                maxLength={spec.description}
-                                value={item.description}
-                                onChange={(e) => editItem(list, item.id, { description: e.target.value })}
-                              />
-                            )}
-                          </Field>
-                        </RowFields>
-                      </div>
+                        </Texts>
+                        {items.length > spec.min ? (
+                          <Tooltip content="Remove" pinOnClick={false}>
+                            <Button type="button" $variant="ghost" $size="sm" aria-label={`Remove ${label}`} onClick={() => removeItem(list, item.id)}>
+                              <Icon icon={Trash2} />
+                            </Button>
+                          </Tooltip>
+                        ) : (
+                          <span />
+                        )}
+                      </li>
                     );
                   })}
                 </Rows>
-              )}
-              {items.length < spec.max && (
-                <AddRow>
-                  <Button id={`join-page-add-${list}`} type="button" $variant="secondary" onClick={() => addItem(list)}>
-                    <Icon icon={Plus} />
-                    {spec.add}
-                  </Button>
-                </AddRow>
               )}
             </Section>
           );
