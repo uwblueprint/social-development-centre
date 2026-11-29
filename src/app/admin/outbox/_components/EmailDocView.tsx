@@ -1,6 +1,7 @@
 import * as React from "react";
 import { styled } from "next-yak";
 import type { JSONContent } from "@tiptap/react";
+import { VARIABLES as PRODUCT_VARIABLES } from "@/features/email-editor/variables";
 
 /*
  * A small, static view of an Email Editor document, for places too light for a read-only editor (the bulk dialog's
@@ -47,6 +48,15 @@ function render(node: JSONContent, key: React.Key): React.ReactNode {
       return <li key={key}>{children()}</li>;
     case "blockquote":
       return <blockquote key={key}>{children()}</blockquote>;
+    case "personalizedText": {
+      // Only a link chip reaches here (fillDoc fills the rest): its words as a link that goes nowhere, until it sends.
+      const v = PRODUCT_VARIABLES.find((x) => x.id === node.attrs?.id);
+      return (
+        <span key={key} data-link="">
+          {v?.example ?? "Link"}
+        </span>
+      );
+    }
     case "emailImage":
       // eslint-disable-next-line @next/next/no-img-element -- the image is the member-facing email's own, at a URL we don't control
       return <img key={key} src={String(node.attrs?.src ?? "")} alt={String(node.attrs?.alt ?? "")} width={node.attrs?.width ?? undefined} />;
@@ -88,7 +98,8 @@ export function EmailDocView({ doc, className, tight, inline }: EmailDocViewProp
 const InlineRoot = styled.span`
   overflow-wrap: anywhere;
 
-  & a {
+  & a,
+  & [data-link] {
     color: var(--color-mention);
     text-decoration: underline;
     text-underline-offset: 2px;
@@ -133,7 +144,8 @@ const Root = styled.div`
     border-left: 2px solid var(--color-border-strong);
     color: var(--color-text-muted);
   }
-  & a {
+  & a,
+  & [data-link] {
     color: var(--color-mention);
     text-decoration: underline;
     text-underline-offset: 2px;

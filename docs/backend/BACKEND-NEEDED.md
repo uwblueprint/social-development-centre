@@ -214,6 +214,7 @@ Split by a tag was removed from the product (PM decision, 28 Nov); see item 4 un
 12. **Raised by signup link.** LATER, M. `load.ts:180` (`sources: []`; the Sources card draws only when non-empty). `memberships.source_detail` / `signup_link_id` ([section 15](#15-data-model-changes-several-pages-depend-on)), copied to `payments.signup_link_id` at insert, and the link's name kept when the link is gone ("Deleted link", `data.ts:632`). Shape: `Source { id: string; name: string }[]`, `Person.sourceId`.
 13. **Sandbox rows in production.** NEEDED soon, S. `payments` and `subscriptions` have no environment. Add `env text not null default 'live' check (env in ('sandbox','live'))` from `paypalEnvironment()`, and filter `env = 'live'` in production, or keep separate databases and say so.
 14. **Server-side totals.** LATER, L. Past ~20,000 payments: `payments_numbers(p_from date, p_to date)`, `payments_series(p_from, p_to, p_bucket text)`, `payments_by_tier(p_from, p_to)`, `payments_page(…)`, all America/Toronto, returning null (never 0) for an unknown fee.
+15. **Edit a manual payment's tier and amount.** NEEDED soon (with item 4), S. Demo only: `PaymentsPage.tsx` passes `onEdit` to `PaymentSheet` only off real data. `update_payment(p_payment_id uuid, p_tier_id uuid, p_amount_cents integer, p_paid_on date, p_method text) returns text` (`'updated' | 'not_found' | 'not_manual' | 'invalid'`), admin only; refuses PayPal rows (`method = 'online'` or `paypal_transaction_id is not null`); `p_amount_cents > 0`; writes an activity or audit row (admin, old and new tier and amount). Needs `payments.method` and `payments.tier_id` read in `load.ts`. Supersedes the signature in section 2 (which adds `p_note`). Details: [launch-gaps/payments.md](./launch-gaps/payments.md), item 12.
 
 **Bugs or mismatches**
 
@@ -269,6 +270,12 @@ Split by a tag was removed from the product (PM decision, 28 Nov); see item 4 un
 ## 9. Community survey (`/admin/community-survey`) and `/survey/[token]`
 
 **Works on real data today:** the whole admin page (insights, responses, sends, the questions editor: `save_survey_draft`, `discard_survey_draft`, `publish_survey_draft`), personal survey links in emails, and the public survey (`survey_open`, `survey_save_answer`, `survey_view_question`, `survey_finish`; rate limit 120 writes a minute per invite; closed after 60 days or when not a member). The only gate is `page.tsx:25` (demo branch).
+
+
+**Community survey link in emails: Not completed yet.** NEEDED, not BLOCKER: the rest of launch works without it. It becomes a BLOCKER only if the survey is sent at launch.
+- The chip is in the editor's "@" menu in demo and real mode (one shared list, `src/features/email-editor/variables.ts`). On real data it needs `20261126000000_community_survey.sql` applied (`survey_invites`, `create_survey_invites`, `email_deliveries.community_survey_link`), then `20261127000100_footer_refer_link.sql` after it.
+- The daily run must call `create_survey_invites()` after `prepare_due_sends()` and before sending.
+- End-to-end check, not done yet: a sent email holds a working personal `/survey/<token>` link, and a send with the chip but no invite is held, not sent without it.
 
 **Missing backend**
 

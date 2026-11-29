@@ -80,6 +80,12 @@ const MailBody = styled.div`
   p {
     margin: 0;
   }
+  /* The survey link: made per person when it sends, so here it is link-styled words that go nowhere. */
+  [data-link] {
+    color: var(--color-mention);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
 `;
 
 const BodyPlaceholder = styled.div`
