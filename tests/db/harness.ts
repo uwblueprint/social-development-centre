@@ -37,19 +37,13 @@ export interface BootOptions {
   beforeMigration?: (db: TestDb) => Promise<void>;
 }
 
-/**
- * Applies every migration. Two files share version 20261027000000: intake_page_visits recreates the
- * page_visits table that 20261008000000 made, and rename_page_visit_link_token targets that old table.
- * Production ran them out of band; this reproduces the end state (the new table, no rename).
- */
+/** Applies every migration. */
 export async function bootDb(options: BootOptions = {}): Promise<TestDb> {
   const db = new TestDb(new PGlite());
   await db.pg.exec(SUPABASE_STUBS);
   const files = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();
   for (const file of files) {
     if (options.pauseAt && file === options.pauseAt && options.beforeMigration) await options.beforeMigration(db);
-    if (file === "20261027000000_intake_page_visits.sql") await db.pg.exec("drop table public.page_visits cascade;");
-    if (file === "20261027000000_rename_page_visit_link_token.sql") continue;
     try {
       await db.pg.exec(readFileSync(path.join(MIGRATIONS, file), "utf8"));
     } catch (e) {
