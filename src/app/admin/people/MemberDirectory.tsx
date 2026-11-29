@@ -76,7 +76,7 @@ import { Tag } from "@/components/ui/Tag";
 import { sortTagNames } from "@/lib/sortTags";
 import { SEARCH_FOR, SLOW_SEARCH_FOR, useLabDeferred, useLabLoad, useStateLab } from "@/app/design/_state-lab/useStateLab";
 import { VisuallyHidden } from "./SheetStates";
-import { AccessState, FilterOptionsLoader, ListFailed, ListLoading, StatusBanner, TagsFailed } from "./ListStates";
+import { AccessState, FilterButtonsLoading, FilterOptionsLoader, ListFailed, ListLoading, StatusBanner, TagsFailed } from "./ListStates";
 import {
   AddMemberDialog,
   ConfirmDialog,
@@ -2666,7 +2666,6 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
         }
       />
 
-      {loading && <ListLoading takingLonger={load.takingLonger} />}
       {!loading && (pageFailed || listFailed) && (
         <ListFailed onRetry={() => (realListFailed ? router.refresh() : setRetried((r) => ({ ...r, list: true })))} />
       )}
@@ -2771,6 +2770,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
           )}
         </FilterRow>
       )}
+      {loading && <FilterButtonsLoading />}
       </Toolbar>
       </ToolbarBox>
       )}
@@ -2782,6 +2782,22 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
         </VisuallyHidden>
       )}
       </FilterArea>
+
+      {loading && (
+        <ListLoading
+          takingLonger={load.takingLonger}
+          columns={columns.map(({ key, header, width, align, resizable, minWidth, sortKey }) => ({
+            key,
+            header: typeof header === "string" ? header : "",
+            width,
+            align,
+            resizable,
+            minWidth,
+            sortKey,
+          }))}
+          columnWidths={columnWidths}
+        />
+      )}
 
       {showList && (
       <ListWrap ref={listRef} role="presentation" onKeyDown={onListKeyDown} onClickCapture={onListClickCapture} onFocus={onListFocus}>

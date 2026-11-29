@@ -8,6 +8,9 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { useLabDelay } from "@/app/design/_state-lab/useStateLab";
 import { Skeleton } from "./SheetStates";
+import { ListPage, ListPageHeader } from "@/components/patterns/ListPage";
+import { Table, type TableColumn, type TableSort } from "@/components/ui/Table";
+import { SkeletonBlock } from "../outbox/_components/Skeleton";
 
 /* ---------- page-wide banner: offline, reconnecting, signed out ---------- */
 
@@ -84,31 +87,6 @@ export function StatusBanner({
 
 /* ---------- loading ---------- */
 
-const Rows = styled.div`
-  display: flex;
-  flex-direction: column;
-`;
-
-/* Placeholder rows at the table's row rhythm, like PageLoading. */
-const Row = styled.div`
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3);
-
-  &:not(:first-child) {
-    border-top: 1px solid var(--color-border);
-  }
-`;
-
-const Bar = styled.span<{ $width: string }>`
-  display: block;
-  height: var(--space-3);
-  width: ${({ $width }) => $width};
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-`;
-
 const Slow = styled.p`
   margin: 0;
   font-size: var(--text-sm);
@@ -124,23 +102,232 @@ const VisuallyHidden = styled.span`
   white-space: nowrap;
 `;
 
-/** The list while people load: placeholder rows, plus a reassurance once it's taking longer than usual. */
-export function ListLoading({ takingLonger }: { takingLonger: boolean }) {
+/** A column of the table while it loads: the real table's key, label, width and alignment, with placeholder cells. */
+export interface LoadingColumn {
+  key: string;
+  header: string;
+  width?: string;
+  align?: "left" | "right";
+  resizable?: boolean;
+  minWidth?: number;
+  sortKey?: string;
+}
+
+/** The table's default columns (MemberDirectory's DEFAULT_COLUMNS), for the route's loading state, which can't read this browser's choice. */
+const DEFAULT_LOADING_COLUMNS: LoadingColumn[] = [
+  { key: "select", header: "", width: "var(--space-7)", resizable: false },
+  { key: "name", header: "Name", width: "calc(var(--space-8) * 4)", sortKey: "name" },
+  { key: "email", header: "Email", width: "calc(var(--space-8) * 4)", sortKey: "email" },
+  { key: "tags", header: "Tags", width: "calc(var(--space-8) * 3.5)" },
+  { key: "value", header: "Lifetime contribution", width: "calc(var(--space-8) * 2.75)", align: "right", sortKey: "value" },
+  { key: "columnsMenu", header: "", width: "var(--space-7)", align: "right", resizable: false },
+];
+
+const LOADING_ROWS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+const LOADING_SORT: TableSort = { key: "name", direction: "asc" };
+const noSort = () => {};
+
+/* Ends at the cell's right edge, like the right-aligned amounts. */
+const EndBlock = styled(SkeletonBlock)`
+  margin-inline-start: auto;
+`;
+
+/* The same 16px box as the row checkboxes. */
+const CheckBlock = styled(SkeletonBlock)`
+  width: var(--space-4);
+  height: var(--space-4);
+`;
+
+function placeholder(col: LoadingColumn, row: number) {
+  if (col.key === "columnsMenu") return null;
+  if (col.key === "select") return <CheckBlock />;
+  /* Some people have no tags, like the real list. */
+  if (col.key === "tags") return row % 3 === 2 ? null : <SkeletonBlock $width="45%" $height="var(--space-5)" />;
+  if (col.align === "right") return <EndBlock $width="40%" />;
+  if (col.key === "name")
+    return (
+      <NameBlocks>
+        <SkeletonBlock $width="55%" />
+        <PhoneOnly $width="75%" $height="var(--space-2)" />
+      </NameBlocks>
+    );
+  return <SkeletonBlock $width="70%" />;
+}
+
+/* Phones: the name cell shows the email under the name, as in MemberDirectory's MobileEmail. */
+const NameBlocks = styled.span`
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+`;
+
+const PhoneOnly = styled(SkeletonBlock)`
+  display: none;
+
+  @media (max-width: 639px) {
+    display: block;
+  }
+`;
+
+/* Phones: the same rule as MemberDirectory's ListWrap. Only the select, Name and columns-menu columns, and no minimum width. */
+const TableBox = styled.div`
+  @media (max-width: 639px) {
+    &&& table {
+      min-width: 0;
+    }
+    &&& :is(th, td):nth-child(n + 3):not(:last-child) {
+      display: none;
+    }
+  }
+`;
+
+/**
+ * The list while people load: the real table (same columns, widths, header and row height) with placeholder cells, so
+ * nothing moves when the people arrive. Inert: nothing in it can be clicked or focused.
+ */
+export function ListLoading({
+  takingLonger,
+  columns = DEFAULT_LOADING_COLUMNS,
+  columnWidths,
+}: {
+  takingLonger: boolean;
+  columns?: LoadingColumn[];
+  columnWidths?: Record<string, number>;
+}) {
+  const tableColumns: TableColumn<number>[] = columns.map((col) => ({ ...col, render: (row) => placeholder(col, row) }));
   return (
     <div aria-busy="true">
-      <VisuallyHidden role="status">{takingLonger ? "Still loading. This is taking longer than usual." : "Loading"}</VisuallyHidden>
+      <VisuallyHidden role="status">{takingLonger ? "Still loading. This is taking longer than usual." : "Loading people"}</VisuallyHidden>
       {takingLonger && <Slow aria-hidden="true">Still loading. This is taking longer than usual.</Slow>}
-      <Rows aria-hidden="true">
-        {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
-          <Row key={i}>
-            <Bar $width="30%" />
-            <Bar $width="35%" />
-            <Bar $width="12%" />
-            <Bar $width="15%" />
-          </Row>
-        ))}
-      </Rows>
+      <TableBox inert aria-hidden="true">
+        <Table
+          columns={tableColumns}
+          rows={LOADING_ROWS}
+          getRowId={String}
+          rowFocusable={false}
+          stickyColumns={2}
+          resizable
+          columnWidths={columnWidths}
+          sort={LOADING_SORT}
+          onSortChange={noSort}
+        />
+      </TableBox>
     </div>
+  );
+}
+
+/* The quick-filter buttons (Tags, Joined, Membership, Tier, More filters) at their widths and the search's height. */
+const FILTER_WIDTHS = [
+  "calc(var(--space-8) + var(--space-3))",
+  "calc(var(--space-8) + var(--space-5))",
+  "calc(var(--space-8) * 2 - var(--space-1))",
+  "calc(var(--space-8) + var(--space-2))",
+  "calc(var(--space-8) + var(--space-7) + var(--space-1))",
+];
+
+const FilterBlocks = styled.div`
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+`;
+
+/** Placeholders for the quick-filter buttons while the list loads (their options come from the list). */
+export function FilterButtonsLoading() {
+  return (
+    <FilterBlocks aria-hidden="true">
+      {FILTER_WIDTHS.map((width) => (
+        <SkeletonBlock key={width} $width={width} $height="var(--control-height)" $radius="var(--radius-md)" />
+      ))}
+    </FilterBlocks>
+  );
+}
+
+/* Mirrors MemberDirectory's FilterArea, ToolbarBox, Toolbar and SearchBox, so the route's loading state has the same rows. */
+const FilterArea = styled.div`
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+`;
+
+const ToolbarBox = styled.div`
+  container-type: inline-size;
+  min-width: 0;
+`;
+
+const Toolbar = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+
+  @container (max-width: 640px) {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+  }
+`;
+
+const SearchBlock = styled(SkeletonBlock)`
+  flex: 1 1 calc(var(--space-8) * 2);
+  min-width: calc(var(--space-8) * 2);
+  height: var(--control-height);
+  border-radius: var(--radius-md);
+
+  @container (max-width: 640px) {
+    flex: none;
+    min-width: 0;
+  }
+`;
+
+/* "People" and a placeholder for its count, which arrives with the list. */
+const TitleRow = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+`;
+
+/* The kit Button's 36px, as --space-6 plus --space-1. */
+const HeaderActions = styled.div`
+  --button-h: calc(var(--space-6) + var(--space-1));
+  display: flex;
+  gap: var(--space-2);
+`;
+
+/** The whole People page while it loads (the route's loading.tsx): title, actions, search and filters, then the table. */
+export function PeopleLoading() {
+  return (
+    <ListPage aria-busy="true">
+      <ListPageHeader
+        title={
+          <TitleRow>
+            People
+            <SkeletonBlock aria-hidden="true" $width="calc(var(--space-5) + var(--space-1))" />
+          </TitleRow>
+        }
+        actions={
+          <HeaderActions aria-hidden="true">
+            <SkeletonBlock $width="var(--button-h)" $height="var(--button-h)" $radius="var(--radius-md)" />
+            <SkeletonBlock $width="var(--button-h)" $height="var(--button-h)" $radius="var(--radius-md)" />
+            <SkeletonBlock $width="calc(var(--space-8) * 2.5 + var(--space-1))" $height="var(--button-h)" $radius="var(--radius-md)" />
+          </HeaderActions>
+        }
+      />
+      <FilterArea aria-hidden="true">
+        <ToolbarBox>
+          <Toolbar>
+            <SearchBlock />
+            <FilterButtonsLoading />
+          </Toolbar>
+        </ToolbarBox>
+      </FilterArea>
+      <ListLoading takingLonger={false} />
+    </ListPage>
   );
 }
 
