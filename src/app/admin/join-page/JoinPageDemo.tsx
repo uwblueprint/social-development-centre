@@ -14,6 +14,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { SAVING_FOR, useLabLoad, useStateLab } from "@/app/design/_state-lab/useStateLab";
 import { publishJoinPage } from "@/features/join-page/actions";
+import { currentCommunityPhoto, saveCommunityPhoto } from "@/features/join-page/communityPhoto";
 import { JoinPageEditor, JoinPageEditorFailed, JoinPageEditorLoading } from "@/features/join-page/JoinPageEditor";
 import { LIMITS, type JoinPageContent, type JoinPageItem, type OfferedTier, type TierDraft } from "@/features/join-page/model";
 
@@ -107,5 +108,15 @@ export function JoinPageDemo({ published, tiers }: { published: JoinPageContent;
   // A new key when a lab state changes the starting content, so the editor starts again from it. So do new
   // tier ids after a publish, so tiers added then aren't added twice.
   const key = `${lab.is("at-limits")}-${lab.longText}-${lab.is("fewest")}-${offered.map((t) => t.id).join()}`;
-  return <JoinPageEditor key={key} published={content} tiers={offered} publish={publish} onPublished={() => router.refresh()} />;
+  return (
+    <JoinPageEditor
+      key={key}
+      published={content}
+      tiers={offered}
+      publish={publish}
+      onPublished={() => router.refresh()}
+      // The community photo: demo only (kept in this browser) until it has storage.
+      photo={{ published: currentCommunityPhoto(), save: saveCommunityPhoto }}
+    />
+  );
 }

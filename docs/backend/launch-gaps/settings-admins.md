@@ -25,7 +25,7 @@ Screens: `src/app/admin/settings/`, `src/app/admin/admins/`. With `NEXT_PUBLIC_D
 All in `settings/SettingsPage.tsx` behind `DEMO_DATA`.
 - **Email alerts** (13 rows in 3 sections, `settings/data.ts` `ALERTS`). Needs `alert_recipients(type notification_type, person_id uuid)` plus read/write RPCs, e.g. `get_alert_recipients() -> {type, person_id}[]` and `set_alert_recipients(p_type, p_person_ids uuid[])` (admin only; people must be admins), and the daily digest send (`docs/backend/notifications.md`, "Email alerts").
 - **Reply-to address.** Needs a one-row settings table with a `reply_to text` column, `get`/`set` RPC with email validation, and the email sender reading it as Reply-To.
-- **Community Photos** (`src/features/account/CommunityPhotos.tsx`, demo `communityPhoto.ts`). Needs a storage bucket, an upload, and `community_photo(url, alt)` get/set; see `docs/backend/settings.md`.
+- **Community photo**: moved to the Join page (28 Nov); see [join-page.md](./join-page.md), "Community photo".
 - **Support email row.** The address is a placeholder (`bsf-support@example.com`). Needs the real address (config or setting).
 
 ## Wiring to check

@@ -12,6 +12,8 @@ import { Icon } from "@/components/ui/Icon";
 import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { CommunityPhotoControls, type PhotoUpload } from "./PhotoControls";
+import { samePhoto, type CommunityPhoto } from "./communityPhoto";
 import { CountedInput } from "./CountedInput";
 import { IconPicker } from "./IconPicker";
 import {
@@ -487,18 +489,35 @@ export interface JoinPageEditorProps {
   publish: (content: JoinPageContent, tiers: TierDraft[]) => Promise<ActionResult>;
   /** Called after a publish works, e.g. to load the new content into the page. */
   onPublished?: () => void;
+  /**
+   * The community photo section (the referral page's banner). Demo data only until it has storage
+   * (docs/backend/launch-gaps/join-page.md, "Community photo"): without it the section isn't shown.
+   */
+  photo?: { published: CommunityPhoto | null; save: (photo: CommunityPhoto | null) => Promise<{ ok: boolean }> };
 }
 
-export function JoinPageEditor({ published: initialContent, tiers: initialTiers, publish, onPublished }: JoinPageEditorProps) {
+const PHOTO = {
+  title: "Community photo",
+  hint: "The photo at the top of the referral page",
+};
+
+export function JoinPageEditor({ published: initialContent, tiers: initialTiers, publish, onPublished, photo: photoSection }: JoinPageEditorProps) {
   const { toast } = useToast();
-  const [published, setPublished] = React.useState<JoinPageDraft>(() => ({ content: initialContent, tiers: tierDrafts(initialTiers) }));
+  const [published, setPublished] = React.useState<JoinPageDraft>(() => ({
+    content: initialContent,
+    tiers: tierDrafts(initialTiers),
+    photo: photoSection?.published ?? null,
+  }));
+  // A photo uploading or its last upload error: outside the draft and its undo history.
+  const [upload, setUpload] = React.useState<PhotoUpload>({ uploading: false });
   const [draft, setDraft] = React.useState<JoinPageDraft>(() => structuredClone(published));
   const [tried, setTried] = React.useState(false);
   const [publishing, setPublishing] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const { content, tiers } = draft;
 
-  const changed = !sameContent(content, published.content) || !sameTiers(tiers, published.tiers);
+  const photoChanged = !!photoSection && !samePhoto(draft.photo ?? null, published.photo ?? null);
+  const changed = !sameContent(content, published.content) || !sameTiers(tiers, published.tiers) || photoChanged;
 
   const issues = React.useMemo(() => (tried ? [...validate(content), ...validateTiers(tiers)] : []), [tried, content, tiers]);
   const issueFor = (key: FieldKey) => issues.find((i) => i.field === key)?.message;
@@ -538,6 +557,7 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
   }
   const updateContent = (next: JoinPageContent, key: string | null = null) => update({ ...draft, content: next }, key);
   const updateTiers = (next: TierDraft[], key: string | null = null) => update({ ...draft, tiers: next }, key);
+  const updatePhoto = (next: CommunityPhoto | null, key: string | null = null) => update({ ...draft, photo: next }, key);
 
   function step(direction: "undo" | "redo") {
     const h = history.current;
@@ -620,7 +640,8 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
   const publishingRef = React.useRef(false);
 
   async function requestPublish() {
-    if (publishingRef.current) return;
+    // Publish waits for a photo that's still uploading (the button is hidden meanwhile).
+    if (publishingRef.current || upload.uploading) return;
     if (document.activeElement?.id === RETRY_ID) document.getElementById(PUBLISH_ID)?.focus();
     setTried(true);
     setError(null);
@@ -635,7 +656,18 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
     const snapshot: JoinPageDraft = {
       content: toPublish(content),
       tiers: tiers.map((t) => ({ ...t, name: t.name.trim(), price: String(tierPrice(t.price) ?? t.price.trim()) })),
+      photo: draft.photo ? { ...draft.photo, alt: draft.photo.alt.trim() } : (draft.photo ?? null),
     };
+    // The photo first (its own store), then the content and tiers.
+    if (photoSection && photoChanged) {
+      const saved = await photoSection.save(snapshot.photo ?? null).catch(() => ({ ok: false }));
+      if (!saved.ok) {
+        publishingRef.current = false;
+        setPublishing(false);
+        setError("Couldn't publish. Your changes are still here");
+        return;
+      }
+    }
     const result = await attempt(() => publish(snapshot.content, snapshot.tiers));
     publishingRef.current = false;
     setPublishing(false);
@@ -667,7 +699,8 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
           </TitleText>
         }
         actions={
-          changed && (
+          changed &&
+          !upload.uploading && (
             <Button
               id={PUBLISH_ID}
               type="button"
@@ -730,6 +763,24 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
             </Cell>
           </Row>
         </Section>
+
+        {/* Right after the heading and subheading: it's the banner photo, the first thing on the page. */}
+        {photoSection && (
+          <Section aria-labelledby="join-page-photo-title" aria-describedby="join-page-photo-hint">
+            <SectionHead>
+              <Hinted hint={PHOTO.hint} hintId="join-page-photo-hint">
+                <h2 id="join-page-photo-title">{PHOTO.title}</h2>
+              </Hinted>
+            </SectionHead>
+            <CommunityPhotoControls
+              photo={draft.photo ?? null}
+              upload={upload}
+              onUpload={setUpload}
+              onPhoto={(next) => updatePhoto(next)}
+              onAlt={(alt) => draft.photo && updatePhoto({ ...draft.photo, alt }, "photo-alt")}
+            />
+          </Section>
+        )}
 
         {(["benefits", "steps"] as const).map((list) => {
           const spec = LISTS[list];

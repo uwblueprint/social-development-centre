@@ -1,4 +1,5 @@
 import type { ActionState } from "@/lib/forms";
+import type { CommunityPhoto } from "./communityPhoto";
 
 /*
  * The join page's content: the welcome heading and subheading, the membership benefits and the "What
@@ -118,6 +119,8 @@ export const sameTiers = (a: TierDraft[], b: TierDraft[]) => JSON.stringify(tier
 export interface JoinPageDraft {
   content: JoinPageContent;
   tiers: TierDraft[];
+  /** The community photo (the referral page's banner); null for none. Only where the section shows. */
+  photo?: CommunityPhoto | null;
 }
 
 /** Payments' words for a tier (src/app/admin/payments/Tiers.tsx). */

@@ -82,6 +82,36 @@ Icons are lucide-react names. The database only checks the format; the publish a
 - There's no way to bring back a removed tier yet (no `unarchive_tier`).
 - Swapping two tiers' names in one publish fails with the name-clash message (`update_tier` meets the unique index half-way); publish twice instead.
 
+## Community photo (demo data only)
+
+The photo at the top of the referral page, and its alt text. One photo for the whole organization: any admin can replace it, and it changes for everyone. It moved here from Settings on 28 Nov: on `/admin/join-page` it's the section right after Heading and Subheading (the page's banner photo), and it's part of the draft: picking, replacing or removing a photo, or editing its alt text, shows Publish; Publish makes it live; Ctrl+Z undoes it.
+
+- Frontend: `src/features/join-page/PhotoControls.tsx` (the controls), `src/features/join-page/communityPhoto.ts` (the demo seam to replace: `uploadCommunityPhoto`, `saveCommunityPhoto`, `currentCommunityPhoto`).
+- **Hidden in production.** Only `JoinPageDemo` passes the editor's `photo` prop; `JoinPageLive` passes none, so the section isn't shown. Connecting it: implement the three functions below, then pass `photo={{ published: await getCommunityPhoto(), save: saveCommunityPhoto }}` from the real page.
+- **Where it shows today:** nowhere outside the editor. The referral page banner (`src/features/referrals/SplitLayout.tsx`, and the design copy) still uses the static `referral-photo.jpg`, and Justin's join page uses its own static `join-photo.jpg` (`src/app/design/membership/PhotoPanel.tsx`). Both should read `getCommunityPhoto()` and fall back to their static photo.
+
+
+### Storing it
+- A Supabase Storage bucket, e.g. `community-photos`. Admins write; anyone reads, since the referral page is public.
+- A one-row settings record for the current photo: `path` (the object in the bucket), `file_name`, `alt` (text, at most 250 characters, may be empty), `updated_by` (people id), `updated_at`.
+- Accept JPEG, PNG and WebP up to 5 MB. Check both on the server too: the browser check is only for quick feedback.
+
+### Uploading and replacing
+- Two steps, matching the page: picking a file uploads it straight away so it can be previewed, and only **Publish** makes it the live photo.
+  - Upload: `uploadCommunityPhoto(file)` puts the file in the bucket under a new name (never overwriting the live one) and returns a URL to preview. Errors: wrong type, too large, or anything else. The page shows "Choose a JPG, PNG or WebP image.", "Choose an image under 5 MB." or "The photo didn’t upload. Try again."
+  - Save: server action `saveCommunityPhoto({ path, alt })` returning `ActionState`. It points the settings record at the new file and the alt text in one write, then deletes the old file. Alt text alone can change without a new file.
+  - Remove: **Remove photo** on the photo, then Publish, calls `saveCommunityPhoto(null)`: it clears the record and deletes the file. The banner then shows whatever the no-photo fallback is (open question below).
+- Admins only, enforced on the server (the same check as the rest of `/admin`).
+- Uploads that were never saved (the admin left the page) get cleaned up, e.g. a daily job removing files no record points to that are over a day old.
+- Revalidates the referral page so the new photo shows straight away.
+
+### Serving it
+- `getCommunityPhoto()` returns `{ url, alt }` or `null`. The referral page banner and the Join page editor both read it.
+- The referral page uses the stored alt text on the banner image.
+- Open: what the banner shows before anyone uploads a photo. Keeping today's static photo as the fallback is the simplest answer.
+- Serve it through `next/image` (add the Supabase Storage host to `images.remotePatterns`) so the banner gets resized copies, not the 5 MB original.
+- Publish saves the photo first, then the content and tiers; if the photo fails, nothing else is published and the editor says "Couldn't publish. Your changes are still here".
+
 ## Wiring to check
 
 - Leaving the page (the sidebar, Back, closing the browser tab) drops unpublished changes without asking. Nothing is saved until Publish. Ctrl+Z and Ctrl+Y undo and redo.
@@ -97,4 +127,5 @@ Icons are lucide-react names. The database only checks the format; the publish a
 - Errors: "Write a heading", "Write a subheading", "Name the benefit", "Describe the benefit", "Name the step", "Describe the step", "Keep it to {n} characters", "Couldn't publish. Your changes are still here", "Couldn't load the join page", "Some fields can't be published yet. Check the ones marked", and the session message from the State lab rules. Tier errors reuse Payments': "Enter a name up to 60 characters", "Enter a whole dollar amount above 0", "Another tier already has this name".
 - Toast: "Published the join page", "People who join from now see it".
 - Icon picker: "Search icons", "Suggested", "All icons", "No icons match “{query}”".
+- Community photo: section "Community photo", hint "The photo at the top of the referral page"; the upload and error strings are Settings' as they were ("Upload", "or drag and drop a photo here", "Drop the photo to upload it", "JPG, PNG or WebP, up to 5 MB", "Replace photo", "Remove photo", "Alt text", "Choose a JPG, PNG or WebP image.", "Choose an image under 5 MB.", "The photo didn’t upload. Try again.").
 - Hover hints (tooltips, not on the page): on Subheading "The price range follows it"; on Membership benefits "3 to 5 benefits"; on What happens next "Up to 3 steps, on the page they see after paying. With none, this part is left out"; on Tiers "Yearly amounts in dollars. A new cost applies to new members only. People on a removed tier keep it" (the middle sentence is Payments').
