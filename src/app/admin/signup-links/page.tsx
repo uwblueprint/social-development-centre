@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { PageLoading } from "@/components/patterns/PageLoading";
+import { SignupLinksLoading } from "@/features/signup-links/SignupLinksLoading";
 import { requireAdmin } from "@/features/auth/session";
 import { demoSignupLinks } from "@/features/signup-links/demo";
 import { listSignupLinks } from "@/features/signup-links/queries";
@@ -16,7 +16,7 @@ export default async function SignupLinksRoute({ searchParams }: PageProps<"/adm
   if (tab === "join") redirect("/admin/join-page");
   const startCreating = create === "1";
   if (DEMO_DATA) {
-    if (state === "loading") return <PageLoading title="Signup links" />;
+    if (state === "loading") return <SignupLinksLoading />;
     return <SignupLinksPage demo links={state === "empty" ? [] : demoSignupLinks} startCreating={startCreating} />;
   }
   await requireAdmin();
