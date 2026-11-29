@@ -5,7 +5,7 @@
  */
 
 import type { MonthRange } from "@/components/ui/MonthRangePicker";
-import { CAST, DEMO_PAYMENTS, DEMO_TIERS, DEMO_TODAY, PENDING_PAYER, currentTier, isCancelled, latestJoin, nameOf, paymentsOf } from "@/lib/demo/world";
+import { CAST, DEMO_PAYMENTS, DEMO_TIERS, DEMO_TODAY, PENDING_PAYER, currentTier, isCancelled, latestJoin, nameOf, paymentsOf, type PayMethod } from "@/lib/demo/world";
 import { demoSignupLinks } from "./demoSignupLinks";
 
 export type Status = "active" | "payment_problem" | "suspended" | "pending" | "cancelled";
@@ -93,6 +93,12 @@ export interface Payment {
   fee: number;
   paidAt: string;
   payerEmail: string;
+  /**
+   * How it was paid: "online" is PayPal; "cash" and "etransfer" were recorded by an admin (Record payment, Add
+   * person) and are the only payments an admin can edit. Demo data only: every real row is a PayPal charge (it has a
+   * paypal_transaction_id), so a missing method means PayPal.
+   */
+  method?: PayMethod;
   /** Real data only: PayPal's transaction id, the time it was paid (HH:MM, Toronto) and its currency. */
   paypalId?: string;
   time?: string;
@@ -128,6 +134,9 @@ export function chargeAmounts(person: Pick<Person, "pays" | "giftsMembership">, 
   const gifts = person.giftsMembership ?? charged === 2 * person.pays;
   return gifts ? [person.pays, person.pays] : [charged];
 }
+
+/** Recorded by an admin (cash or e-transfer), so its tier and amount can be edited. PayPal's can't. */
+export const isManual = (p: Pick<Payment, "method">) => p.method === "cash" || p.method === "etransfer";
 
 /** Money actually received: every row except a declined payment. */
 export const received = (items: Payment[]) => items.filter((p) => p.kind !== "declined");
@@ -242,6 +251,7 @@ function generate(): PaymentsData {
     fee: r.fee,
     paidAt: r.date,
     payerEmail: r.payerEmail,
+    method: r.method,
   }));
   return { today: TODAY, tiers, sources, people, payments };
 }

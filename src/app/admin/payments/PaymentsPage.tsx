@@ -12,7 +12,7 @@ import { AppToastProvider, useToast } from "@/components/ui/Toast";
 import { BSF_SUPPORT_EMAIL } from "@/lib/contact";
 import { matchPayment } from "./actions";
 import { EarnedCard, SourcesCard, TierEarnedCard } from "./Chart";
-import { formatMoney, type Bucket, type Payment, type PaymentsData, type Person } from "./data";
+import { formatMoney, NO_TIER, type Bucket, type Payment, type PaymentsData, type Person } from "./data";
 import {
   DownloadButton,
   Figures,
@@ -25,7 +25,7 @@ import {
   useUndo,
   type PaymentsView,
 } from "./parts";
-import { BlockFailed, labData, PageNotices, useRefreshing, useRetry, usePaymentsLab, type PaymentsLab } from "./states";
+import { BlockFailed, labData, lockReason, PageNotices, useRefreshing, useRetry, usePaymentsLab, type PaymentsLab } from "./states";
 
 /*
  * An insights page with two jobs: hand finance a spreadsheet that ties out, and answer questions from
@@ -137,6 +137,26 @@ function Screen({ data, pl }: { data: PaymentsData; pl: PaymentsLab }) {
     record(`Matched ${amount} to ${person.name}`, `Unmatched ${amount} from ${person.name}`, () => set(null));
   }
 
+  /**
+   * Demo data: a manual payment's new tier and amount show at once (the row, the totals, Earned by tier), then roll
+   * back with a toast if the save fails. Real data has no update_payment RPC yet, so the sheet stays read-only there.
+   */
+  function edit(payment: Payment, tierId: string | null, amount: number) {
+    const set = (next: { tierId: string | null; amount: number }) =>
+      view.setData((d) => ({ ...d, payments: d.payments.map((p) => (p.id === payment.id ? { ...p, ...next } : p)) }));
+    const before = { tierId: payment.tierId, amount: payment.amount };
+    set({ tierId, amount });
+    const label = (t: string | null, a: number) => `${view.data.tiers.find((x) => x.id === t)?.name ?? NO_TIER}, ${formatMoney(a)}`;
+    window.setTimeout(() => {
+      if (pl.lab.saveFailed) {
+        set(before);
+        toast({ title: "Couldn't save the payment. Try again" });
+        return;
+      }
+      record(`Changed payment to ${label(tierId, amount)}`, `Changed payment back to ${label(before.tierId, before.amount)}`, () => set(before));
+    }, 300);
+  }
+
   // A chart period opens Transactions for that week, month, quarter or year, and focus follows so keyboard users land there.
   const transactionsPanel = React.useRef<HTMLDivElement>(null);
   const focusPanel = React.useRef(false);
@@ -216,7 +236,13 @@ function Screen({ data, pl }: { data: PaymentsData; pl: PaymentsLab }) {
         </Panel>
       </Tabs>
       <MatchDialog key={matching ?? "none"} view={view} pl={pl} paymentId={matching} onClose={() => setMatching(null)} onMatched={match} onSave={view.data.live ? save : undefined} />
-      <PaymentSheet view={view} payment={opened} onClose={view.closePayment} />
+      <PaymentSheet
+        view={view}
+        payment={opened}
+        onClose={view.closePayment}
+        onEdit={view.data.live ? undefined : edit}
+        locked={lockReason(pl.lab, "save changes")}
+      />
     </ListPage>
   );
 }

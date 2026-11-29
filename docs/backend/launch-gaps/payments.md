@@ -101,7 +101,25 @@ Each is hidden in production and still works on demo data.
 11. **PayPal status and `complete_through`** (`paypal_status` ok / behind / not_set_up, from `paypal_events.error`
     and `isPayPalConfigured()`). Unlocks the "PayPal is behind" / "PayPal isn't set up" notices and "Up to Nov 18" on
     numbers (`states.tsx` `PageNotices`). Hidden: the design's cutoff date is made up from today on demo data.
-12. **Server-side totals.** The page loads every payment into the browser and computes totals there. That is fine
+12. **Edit a manual payment's tier and amount** (details sheet). Demo data only today: `PaymentsPage.tsx` passes
+    `onEdit` to `PaymentSheet` only when `data.live` is unset, so on real data the sheet stays read-only. A payment an
+    admin recorded (cash or e-transfer) shows Tier and Amount fields; picking a tier fills in its yearly price, which
+    the admin can still change; Save is optimistic and rolls back with a toast on failure. A PayPal payment shows both
+    read-only: "Paid through PayPal, so it can't be edited here." Needs:
+    - `payments.method` (`online` / `cash` / `etransfer`) and `payments.tier_id`, read into `Payment.method` and
+      `Payment.tierId` in `load.ts`. Until `method` is read, every real row counts as PayPal (they all have a
+      `paypal_transaction_id`).
+    - `update_payment(p_payment_id uuid, p_tier_id uuid, p_amount_cents integer, p_paid_on date, p_method text)
+      returns text`: `'updated' | 'not_found' | 'not_manual' | 'invalid'`. Admins only (`is_admin()`, security definer,
+      42501 otherwise). Refuses a PayPal payment (`method = 'online'` or `paypal_transaction_id is not null`) with
+      `'not_manual'`. `p_amount_cents > 0`; `p_tier_id` may be null (no tier) and must be a tier that exists;
+      `p_paid_on` not after today (America/Toronto); `p_method` is `cash` or `etransfer`. Writes an activity row
+      (`member_events` kind `payment_edited`, or an audit row) with the admin, the payment and the old and new tier
+      and amount. This replaces the `update_payment` in [people.md](./people.md) (same RPC, which also took `p_note`;
+      keep `p_note` optional if People's Edit payment needs it).
+    - To connect: a server action `updatePayment` in `src/app/admin/payments/actions.ts`, then pass `onEdit` on real
+      data too, calling it after the optimistic update and rolling back when it doesn't answer `'updated'`.
+13. **Server-side totals.** The page loads every payment into the browser and computes totals there. That is fine
     for the first years (a few thousand people, one payment each a year), but past ~20,000 payments it needs the RPCs in
     `payments-insights.md` ("What loads when"): numbers per range, totals per bucket, paged transactions, and a
     spreadsheet built on the server.
@@ -159,3 +177,7 @@ Each is hidden in production and still works on demo data.
   {date}".
 - Reorder that fails to save: toast "Couldn't save the changes" (no design string for this).
 - The match toast "Matched $25 to {name}" and the delete toast "Deleted {tier}" have no Undo in production.
+- Editing a manual payment (demo data only): fields "Tier", "Amount"; "Paid by" row (People's "Cash or cheque",
+  "E-transfer"); buttons "Cancel", "Save changes"; the PayPal reason "Paid through PayPal, so it can't be edited
+  here."; toasts "Changed payment to {tier}, {amount}" (Undo: "Changed payment back to {tier}, {amount}") and
+  "Couldn't save the payment. Try again"; the amount error is People's "Enter an amount, for example 25".

@@ -11,6 +11,7 @@ import { Card } from "@/components/ui/Card";
 import { Dialog, DialogActions, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/Dialog";
 import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
+import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { List, ListRow } from "@/components/ui/ListRow";
 import { formatMonthRange, MonthRangePicker } from "@/components/ui/MonthRangePicker";
@@ -34,6 +35,7 @@ import {
   formatMoney,
   feesMissing,
   giftedRaised,
+  isManual,
   NO_TIER,
   NOT_LINKED,
   isMoneyBack,
@@ -57,6 +59,7 @@ import {
 import { CheckFilter, DateFilter, FilterArea, FilterToolbar } from "./filters";
 import { DisabledReason } from "@/components/ui/DisabledReason";
 import { peopleHref } from "@/lib/links";
+import { methodLabel, parseAmount } from "../people/data";
 import {
   attemptText,
   BlockFailed,
@@ -1040,8 +1043,137 @@ const SheetNote = styled.p`
   line-height: var(--leading-ui);
 `;
 
+const EditFields = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+`;
+
+const EditActions = styled.div`
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+`;
+
+/** Why a PayPal payment's tier and amount are read-only. */
+const PAYPAL_LOCK = "Paid through PayPal, so it can't be edited here.";
+/** The Tier select's value for no tier (Radix can't use an empty value). */
+const NONE = "none";
+
+/**
+ * A payment's tier and amount. Editable for one an admin recorded (cash or e-transfer): picking a tier fills in its
+ * yearly price, which the admin can still change. A PayPal payment shows both read-only with the reason. Demo data
+ * only: there's no update_payment RPC yet (docs/backend/launch-gaps/payments.md).
+ */
+function PaymentEditor({
+  view,
+  payment,
+  onSave,
+  locked,
+}: {
+  view: PaymentsView;
+  payment: Payment;
+  onSave: (tierId: string | null, amount: number) => void;
+  locked: string | null;
+}) {
+  const saved = { tierId: payment.tierId ?? NONE, amount: String(payment.amount) };
+  const [tierId, setTierId] = React.useState(saved.tierId);
+  const [amount, setAmount] = React.useState(saved.amount);
+  const [error, setError] = React.useState<string | null>(null);
+  const tiers = view.data.tiers.filter((t) => !t.archived || t.id === payment.tierId);
+  const options = [{ value: NONE, label: NO_TIER }, ...tiers.map((t) => ({ value: t.id, label: t.name }))];
+  const manual = isManual(payment);
+  const lock = manual ? {} : ({ disabled: true, disabledReason: PAYPAL_LOCK } as const);
+  const dirty = tierId !== saved.tierId || parseAmount(amount) !== payment.amount;
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const paid = parseAmount(amount);
+    if (paid === null) return setError("Enter an amount, for example 25");
+    setError(null);
+    setAmount(String(paid));
+    onSave(tierId === NONE ? null : tierId, paid);
+  }
+
+  return (
+    <form onSubmit={submit} noValidate>
+      <EditFields>
+        <Field label="Tier" {...lock}>
+          {(props) => (
+            <Select
+              {...props}
+              options={options}
+              value={tierId}
+              onValueChange={(id) => {
+                const price = view.data.tiers.find((t) => t.id === id)?.price;
+                if (price !== undefined) {
+                  setAmount(String(price));
+                  setError(null);
+                }
+                setTierId(id);
+              }}
+            />
+          )}
+        </Field>
+        <Field label="Amount" error={error} {...lock}>
+          {(props) => (
+            <Input
+              {...props}
+              inputMode="decimal"
+              value={manual ? amount : formatMoney(payment.amount)}
+              onChange={(e) => {
+                setAmount(e.target.value);
+                setError(null);
+              }}
+            />
+          )}
+        </Field>
+        {manual && dirty && (
+          <EditActions>
+            <Button
+              type="button"
+              $variant="secondary"
+              onClick={() => {
+                setTierId(saved.tierId);
+                setAmount(saved.amount);
+                setError(null);
+              }}
+            >
+              Cancel
+            </Button>
+            {locked ? (
+              <DisabledReason reason={locked}>
+                <Button type="submit" disabled>
+                  Save changes
+                </Button>
+              </DisabledReason>
+            ) : (
+              <Button type="submit">Save changes</Button>
+            )}
+          </EditActions>
+        )}
+      </EditFields>
+    </form>
+  );
+}
+
 /** One payment's details: the place where PayPal's fee and what SDC kept are shown. */
-export function PaymentSheet({ view, payment, onClose }: { view: PaymentsView; payment: Payment | null; onClose: () => void }) {
+export function PaymentSheet({
+  view,
+  payment,
+  onClose,
+  onEdit,
+  locked = null,
+}: {
+  view: PaymentsView;
+  payment: Payment | null;
+  onClose: () => void;
+  /** Demo data only: saves a manual payment's new tier and amount. Without it the sheet is read-only. */
+  onEdit?: (payment: Payment, tierId: string | null, amount: number) => void;
+  /** Why saving is off (the session ended), or null. */
+  locked?: string | null;
+}) {
   const person = payment?.personId ? view.data.people.find((p) => p.id === payment.personId) : undefined;
   // Matched to someone who has since been deleted: the payment stays, with no name, email or link to People.
   const deleted = !!payment?.personId && !person;
@@ -1053,6 +1185,10 @@ export function PaymentSheet({ view, payment, onClose }: { view: PaymentsView; p
   const partnerTier = partner?.tierId ? view.data.tiers.find((t) => t.id === partner.tierId)?.name : undefined;
   const partnerText = partner?.kind === "gift" ? "a gifted membership" : partnerTier ? `their own ${partnerTier} membership` : "their own membership";
   const together = partner && payment ? `Paid together with ${partnerText} in one PayPal payment, ${formatMoney(payment.amount + partner.amount)} total` : null;
+  const manual = !!payment && isManual(payment);
+  // The payer's own membership shows its tier and amount as fields: editable when an admin recorded it (cash or
+  // e-transfer), read-only with the reason when it came through PayPal.
+  const editable = !!payment && !!onEdit && payment.kind === "payment" && !!payment.personId;
   return (
     <Sheet open={payment !== null} onOpenChange={(open) => !open && onClose()}>
       {payment && (
@@ -1067,18 +1203,31 @@ export function PaymentSheet({ view, payment, onClose }: { view: PaymentsView; p
             {payment.kind === "refund" && <SheetNote>This payment was reversed in PayPal on {formatDate(payment.paidAt)}</SheetNote>}
             {payment.kind === "reversal" && <SheetNote>The payer&apos;s bank took this payment back on {formatDate(payment.paidAt)}</SheetNote>}
             {together && <SheetNote>{together}</SheetNote>}
+            {editable && onEdit && (
+              <PaymentEditor key={payment.id} view={view} payment={payment} locked={locked} onSave={(tierId, amount) => onEdit(payment, tierId, amount)} />
+            )}
             <Details>
-              {payment.kind !== "declined" && (
+              {payment.kind !== "declined" && !editable && (
                 <>
                   <dt>Paid</dt>
                   <dd>{formatMoney(payment.amount)}</dd>
+                </>
+              )}
+              {payment.kind !== "declined" && !manual && (
+                <>
                   <dt>PayPal fee</dt>
                   <dd>{feeKnown ? formatMoney(payment.fee) : "Not in from PayPal yet"}</dd>
                   <dt>Earned</dt>
                   <dd>{feeKnown ? formatMoney(payment.amount - payment.fee) : "—"}</dd>
                 </>
               )}
-              {(tier || payment.kind === "gift" || (payment.personId && !view.data.live)) && (
+              {payment.method && manual && (
+                <>
+                  <dt>Paid by</dt>
+                  <dd>{methodLabel[payment.method]}</dd>
+                </>
+              )}
+              {!editable && (tier || payment.kind === "gift" || (payment.personId && !view.data.live)) && (
                 <>
                   <dt>Tier</dt>
                   <dd>{payment.kind === "gift" ? GIFTED : (tier?.name ?? NO_TIER)}</dd>
@@ -1099,8 +1248,12 @@ export function PaymentSheet({ view, payment, onClose }: { view: PaymentsView; p
                   <dd>{person?.email || payment.payerEmail}</dd>
                 </>
               )}
-              <dt>PayPal ID</dt>
-              <dd>{paypalId(payment)}</dd>
+              {!manual && (
+                <>
+                  <dt>PayPal ID</dt>
+                  <dd>{paypalId(payment)}</dd>
+                </>
+              )}
             </Details>
           </SheetBody>
         </SheetContent>
