@@ -98,10 +98,10 @@ const ActionSlot = styled.div`
   margin-inline-end: calc(var(--space-3) * -1);
 `;
 
-/* The plot, the gap and padding around it, and one line of labels: a card's loading and empty states keep this height. */
-/* Plus the two axis titles, each a line of small text and a gap. */
-const BODY = "calc(var(--space-8) * 3.75 + var(--space-2) * 4 + var(--text-xs) * var(--leading-ui) * 3)";
-const BODY_PHONE = "calc(var(--space-8) * 3.125 + var(--space-2) * 4 + var(--text-xs) * var(--leading-ui) * 3)";
+/* The columns chart (SeriesChart): the plot, the space above it, and one line of month labels. A card's loading, empty
+   and failed states keep this height, so nothing moves when the chart arrives. (The axis titles are gone, so they aren't counted.) */
+const BODY = "calc(var(--space-8) * 3.75 + var(--space-2) + var(--text-xs) * var(--leading-ui))";
+const BODY_PHONE = "calc(var(--space-8) * 3.125 + var(--space-2) + var(--text-xs) * var(--leading-ui))";
 
 const Placeholder = styled.div`
   display: flex;
