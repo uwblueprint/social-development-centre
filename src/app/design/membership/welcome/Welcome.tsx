@@ -178,7 +178,17 @@ const SHARE_LINK = "sdcwr.org/join?ref=placeholder";
 /** Today's first step, which names the email they gave; an edited step shows as written. */
 const EMAIL_STEP = DEFAULT_JOIN_PAGE.steps[0].description;
 
-type WelcomeProps = { planId?: string; steps: ShownItem[]; /** The published tiers (get_join_page). */ tiers: JoinTier[] };
+type WelcomeProps = {
+  planId?: string;
+  /**
+   * They supported gifted memberships. The real page reads this and the amount from the stored subscription,
+   * never from the link.
+   */
+  gift?: boolean;
+  steps: ShownItem[];
+  /** The published tiers (get_join_page). */
+  tiers: JoinTier[];
+};
 
 export function Welcome(props: WelcomeProps) {
   return (
@@ -188,7 +198,7 @@ export function Welcome(props: WelcomeProps) {
   );
 }
 
-function WelcomeBody({ planId, steps, tiers: published }: WelcomeProps) {
+function WelcomeBody({ planId, gift = false, steps, tiers: published }: WelcomeProps) {
   const { toast } = useToast();
   const person = useSavedDetails();
   const tiers = offeredTiers(published);
@@ -212,8 +222,14 @@ function WelcomeBody({ planId, steps, tiers: published }: WelcomeProps) {
         <Summary>
           <dt>Membership</dt>
           <dd>{plan.name}</dd>
+          {gift && (
+            <>
+              <dt>Gifted memberships</dt>
+              <dd>${plan.price}</dd>
+            </>
+          )}
           <dt>Paid with PayPal</dt>
-          <dd>${plan.price}</dd>
+          <dd>${gift ? plan.price * 2 : plan.price}</dd>
           <dt>Renews</dt>
           <dd>Placeholder date</dd>
         </Summary>

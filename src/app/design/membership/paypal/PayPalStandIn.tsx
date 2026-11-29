@@ -79,11 +79,14 @@ const Buttons = styled.div`
 
 export function PayPalStandIn({
   planId,
+  gift = false,
   via,
   referralCode,
   tiers: published,
 }: {
   planId?: string;
+  /** They ticked "Support gifted memberships": the real page is the tier's gift plan, at double. */
+  gift?: boolean;
   via?: string;
   referralCode?: string;
   /** The published tiers (get_join_page), so the amount is the one chosen on the join page. */
@@ -91,12 +94,19 @@ export function PayPalStandIn({
 }) {
   const tiers = offeredTiers(published);
   const plan = tiers.find((p) => p.id === planId) ?? tiers[0];
+  const total = gift ? plan.price * 2 : plan.price;
   const [paying, setPaying] = React.useState(false);
 
   function pay() {
     setPaying(true);
     // PayPal takes a moment, then sends them to SDC's return URL.
-    setTimeout(() => window.location.assign(withChannel("/design/membership/welcome", { plan: plan.id, via, ref: referralCode })), 900);
+    setTimeout(
+      () =>
+        window.location.assign(
+          withChannel("/design/membership/welcome", { plan: plan.id, gift: gift ? "1" : undefined, via, ref: referralCode }),
+        ),
+      900,
+    );
   }
 
   return (
@@ -105,13 +115,13 @@ export function PayPalStandIn({
       <Box>
         <h1>Pay Social Development Centre</h1>
         <Lines>
-          <dt>{plan.name} membership, 1 year</dt>
-          <dd>${plan.price}.00 CAD</dd>
+          <dt>{gift ? `${plan.name} membership and gifted memberships, 1 year` : `${plan.name} membership, 1 year`}</dt>
+          <dd>${total}.00 CAD</dd>
         </Lines>
         <Buttons>
           <Button type="button" $size="lg" onClick={pay} disabled={paying}>
             <Icon icon={Lock} />
-            {paying ? "Paying…" : `Pay $${plan.price}.00`}
+            {paying ? "Paying…" : `Pay $${total}.00`}
           </Button>
           <Button
             type="button"

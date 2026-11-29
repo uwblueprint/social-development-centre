@@ -11,6 +11,7 @@ This is the backend handoff for the admin portal at `/admin`. Every screen is th
 | Outbox | [outbox.md](./outbox.md) | `/admin/outbox` |
 | Payments | [payments.md](./payments.md) | `/admin/payments` |
 | How payments and tiers connect to everything else | [payments-connections.md](./payments-connections.md) | Payments, People, Automatic emails, Join, Cancel |
+| PayPal: gifted memberships, tier plans, payments not linked to a person (checklist) | [gifted-memberships.md](./gifted-memberships.md) | public `/join`, `/admin/join-page`, `/admin/payments`, the PayPal webhook |
 | Automatic emails | [automatic-emails.md](./automatic-emails.md) | `/admin/automatic-emails` |
 | Signup links | [signup-links.md](./signup-links.md) | `/admin/signup-links` |
 | Join page and tiers (built; apply migration 11) | [join-page.md](./join-page.md) | `/admin/join-page`, public `/join` |

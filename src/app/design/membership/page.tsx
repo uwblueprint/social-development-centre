@@ -21,6 +21,9 @@ export default async function MembershipDesign({ searchParams }: PageProps<"/des
       channel={channelFrom(via)}
       referralCode={typeof ref === "string" ? ref : undefined}
       cancelled={paypal === "cancelled"}
+      // On here: the design's Pay goes to a stand-in, so nothing is charged. Keep it off on a real join
+      // page until the gift plans exist (see giftEnabled).
+      giftEnabled
     />
   );
 }

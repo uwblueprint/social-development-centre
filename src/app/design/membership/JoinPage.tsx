@@ -10,10 +10,12 @@ import skyline from "./waterloo-skyline.png";
 import { ArrowLeft, ArrowRight, Info, Mail } from "lucide-react";
 import type { ShownItem } from "@/features/join-page/JoinContent";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
+import { EmailInput } from "../referrals/EmailInput";
 import { saveDetails, useSavedDetails, withChannel, type JoinDetails } from "./checkout";
 import { offeredTiers, WELCOME, type Channel, type JoinTier } from "./plans";
 
@@ -66,6 +68,20 @@ const Page = styled.div`
 /* Back sits on its own row above both columns, so the benefits line up with the heading. */
 const BackRow = styled.div`
   grid-column: 1 / -1;
+`;
+
+/*
+ * Back as a quiet text action: no padding, so the arrow lines up with the heading's left edge, and an
+ * underline on hover instead of the ghost fill (PM, 28 Nov), like BackLink in Automatic emails.
+ */
+const BackButton = styled(Button)`
+  padding-inline: 0;
+  text-underline-offset: 2px;
+
+  &:hover:not(:disabled) {
+    background: transparent;
+    text-decoration: underline;
+  }
 `;
 
 /* Top-aligned with the heading, and stays put while the form scrolls. */
@@ -165,6 +181,24 @@ const Pay = styled.div`
   padding-top: var(--space-2);
 `;
 
+/* "Support gifted memberships": the checkbox, then what it costs right under it. */
+const Gift = styled.div`
+  display: flex;
+  flex-direction: column;
+`;
+
+/* Lined up with the label text: past the 20px box and the kit's --space-2 gap after it. */
+const GiftHint = styled.p`
+  margin: 0;
+  padding-left: calc(var(--space-5) + var(--space-1));
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+  color: var(--color-text-muted);
+`;
+
+/** What one year costs: the tier, doubled when they support gifted memberships. */
+const yearly = (plan: JoinTier, gift: boolean) => (gift ? plan.price * 2 : plan.price);
+
 /* PayPal's own mark (paypalobjects.com, unchanged), at icon size. Decorative: the label says PayPal. */
 const PayPalMark = styled(Image)`
   flex: none;
@@ -261,13 +295,35 @@ const SkylineLines = styled.div`
     bottom: 0;
     width: auto;
   }
+
+  /*
+   * On the form: fixed to the bottom of the window, so the gift line growing the right column never moves
+   * it or makes the page scroll (PM, 28 Nov). Phones keep it at the end of the page, under the form.
+   */
+  @media (min-width: 800px) {
+    &[data-floor] {
+      position: fixed;
+      left: 50%;
+      bottom: 0;
+      transform: translateX(-50%);
+    }
+  }
 `;
 
-function Skyline({ pinned = false }: { pinned?: boolean }) {
+/* Room under the form for the fixed skyline, so the last row never sits behind it: its own height. */
+const FloorSpace = styled.div`
+  @media (min-width: 800px) {
+    flex: none;
+    height: calc(min(100vw - 2 * var(--space-4), 1200px) * 182 / 1600);
+  }
+`;
+
+function Skyline({ pinned = false, floor = false }: { pinned?: boolean; floor?: boolean }) {
   return (
     <SkylineLines
       aria-hidden="true"
       data-pinned={pinned ? "" : undefined}
+      data-floor={floor ? "" : undefined}
       style={{ maskImage: `url(${skyline.src})`, WebkitMaskImage: `url(${skyline.src})` }}
     />
   );
@@ -404,27 +460,34 @@ const Currency = styled.span`
   color: var(--color-text-muted);
 `;
 
-/** The chosen tier and what it costs; a dash before one is chosen. Updates as they choose. */
-function OrderSummary({ plan }: { plan: JoinTier | undefined }) {
-  const none = <span aria-label="Not chosen yet">—</span>;
+/**
+ * The chosen tier and what it costs, plus the gift line when they support gifted memberships. Shown once a
+ * tier is chosen; updates as they change it, announced once through this one live region.
+ */
+function OrderSummary({ plan, gift }: { plan: JoinTier; gift: boolean }) {
   return (
-    <SummaryBox aria-label="Total" aria-live="polite">
+    <SummaryBox role="status" aria-label="Total" aria-live="polite">
       <SummaryLine>
         <span>
-          <strong>{plan ? `${plan.name} membership` : "Choose a tier"}</strong>
-          {plan && <small>1 year</small>}
+          <strong>{plan.name} membership</strong>
+          <small>1 year</small>
         </span>
-        {plan ? <span>${plan.price}</span> : none}
+        <span>${plan.price}</span>
       </SummaryLine>
+      {gift && (
+        <SummaryLine>
+          <span>
+            <strong>Gifted memberships</strong>
+            <small>1 year</small>
+          </span>
+          <span>${plan.price}</span>
+        </SummaryLine>
+      )}
       <SummaryLine data-total="">
         <span>Total</span>
-        {plan ? (
-          <span>
-            <Currency>CAD</Currency>${plan.price}
-          </span>
-        ) : (
-          none
-        )}
+        <span>
+          <Currency>CAD</Currency>${yearly(plan, gift)}
+        </span>
       </SummaryLine>
     </SummaryBox>
   );
@@ -474,9 +537,23 @@ export interface JoinPageProps {
   referralCode?: string;
   /** Back from PayPal without paying: open on the form, details kept, with a note. */
   cancelled?: boolean;
+  /**
+   * Shows "Support gifted memberships". Off by default: turn it on for a real join page only once every
+   * offered tier has a PayPal gift plan at exactly double its price, and startJoin refuses a gift it has no
+   * plan for (docs/backend/launch-gaps/gifted-memberships.md). Otherwise the page would show double while
+   * PayPal charges single.
+   */
+  giftEnabled?: boolean;
 }
 
-export function JoinPage({ content, tiers: published, channel, referralCode, cancelled = false }: JoinPageProps) {
+export function JoinPage({
+  content,
+  tiers: published,
+  channel,
+  referralCode,
+  cancelled = false,
+  giftEnabled = false,
+}: JoinPageProps) {
   const tiers = offeredTiers(published);
   const prices = tiers.map((t) => t.price);
   const welcome = welcomeFor(channel, content);
@@ -487,9 +564,11 @@ export function JoinPage({ content, tiers: published, channel, referralCode, can
   const [leaving, setLeaving] = React.useState(false);
   // What's typed, or (before anything is typed) what was saved before going to PayPal. Otherwise the
   // form starts empty, even from a referral link: they type their own details.
-  const start: JoinDetails = { firstName: "", lastName: "", email: "", planId: "" };
+  // The gift always starts unticked; back from PayPal it keeps their own choice, like their details.
+  const start: JoinDetails = { firstName: "", lastName: "", email: "", planId: "", gift: false };
   const values = details ?? (cancelled ? saved : start);
   const plan = tiers.find((p) => p.id === values.planId);
+  const gift = giftEnabled && values.gift;
   const via = channel === "website" ? undefined : channel;
 
   const headingRef = React.useRef<HTMLHeadingElement>(null);
@@ -517,10 +596,13 @@ export function JoinPage({ content, tiers: published, channel, referralCode, can
       document.getElementById(`join-${first}`)?.focus();
       return;
     }
-    // Real flow: a server action creates the PayPal order for this tier and redirects to PayPal.
-    saveDetails(values);
+    // Real flow: startJoin gets the tier id and the gift choice (never an amount), picks the PayPal plan on
+    // the server and redirects to PayPal to approve the yearly subscription.
+    saveDetails({ ...values, gift });
     setLeaving(true);
-    window.location.assign(withChannel("/design/membership/paypal", { plan: values.planId, via, ref: referralCode }));
+    window.location.assign(
+      withChannel("/design/membership/paypal", { plan: values.planId, gift: gift ? "1" : undefined, via, ref: referralCode }),
+    );
   }
 
   if (screen === "why") {
@@ -562,10 +644,10 @@ export function JoinPage({ content, tiers: published, channel, referralCode, can
       <Clouds margins />
       <Page>
         <BackRow>
-          <Button type="button" $variant="ghost" $size="sm" onClick={() => setScreen("why")}>
+          <BackButton type="button" $variant="ghost" $size="sm" onClick={() => setScreen("why")}>
             <Icon icon={ArrowLeft} />
             Back
-          </Button>
+          </BackButton>
         </BackRow>
         <DetailsForm noValidate onSubmit={submit}>
           <StepHead>
@@ -612,17 +694,18 @@ export function JoinPage({ content, tiers: published, channel, referralCode, can
             </Field>
           </NameRow>
           <Field label={<RequiredLabel>Email address</RequiredLabel>} error={errors.email}>
+            {/* Finishes common domains as they type ("alex@g" offers gmail.com; Tab, → or tapping the key
+                accepts it), the same field as the referral page's. */}
             {(p) => (
-              <Input
+              <EmailInput
                 {...p}
                 required
                 id="join-email"
                 name="email"
                 placeholder="e.g. alex@example.com"
-                type="email"
                 autoComplete="email"
                 value={values.email}
-                onChange={(e) => set("email", e.target.value)}
+                onValue={(v) => set("email", v)}
               />
             )}
           </Field>
@@ -644,21 +727,40 @@ export function JoinPage({ content, tiers: published, channel, referralCode, can
             )}
           </Field>
 
+          {/* Only once a tier is chosen: before that there's no amount to add. */}
+          {giftEnabled && plan && (
+            <Gift>
+              <Checkbox
+                id="join-gift"
+                name="gift"
+                label="Support gifted memberships"
+                aria-describedby="join-gift-hint"
+                checked={values.gift}
+                onCheckedChange={(v) => set("gift", v === true)}
+              />
+              <GiftHint id="join-gift-hint">
+                Adds ${plan.price} a year, so you pay ${plan.price * 2} a year.
+              </GiftHint>
+            </Gift>
+          )}
+
           <Pay>
             <Button type="submit" $size="lg" disabled={leaving}>
               <PayPalMark src={paypalMark} alt="" width={20} height={20} />
-              {plan ? `Pay $${plan.price} with PayPal` : "Pay with PayPal"}
+              {plan ? `Pay $${yearly(plan, gift)} with PayPal` : "Pay with PayPal"}
             </Button>
           </Pay>
         </DetailsForm>
         <Aside>
           <AsideStack>
-            <OrderSummary plan={plan} />
+            {/* Only once a tier is chosen: before that it would be all dashes. */}
+            {plan && <OrderSummary plan={plan} gift={gift} />}
             <MembershipBenefits benefits={content.benefits} />
           </AsideStack>
         </Aside>
       </Page>
-      <Skyline />
+      <FloorSpace />
+      <Skyline floor />
     </Screen>
   );
 }
