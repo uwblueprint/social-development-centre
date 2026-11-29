@@ -7,6 +7,8 @@ import { AppToastProvider } from "@/components/ui/Toast";
 import { SidebarLayout, type SidebarNavItem } from "@/components/patterns/Sidebar";
 import type { AdminSection } from "../_data/types";
 import { signOut } from "@/features/auth/actions";
+import { NotificationsButton } from "@/features/notifications/NotificationsPanel";
+import { serverNotifications } from "@/features/notifications/source";
 
 /** `description` shows as a delayed tooltip on the sidebar item; it replaces the old page descriptions. */
 const sections: { key: AdminSection; label: string; description: string; icon: SidebarNavItem["icon"] }[] = [
@@ -37,6 +39,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           navLabel: "Admin navigation",
           items,
           docsHref: "/admin/documentation",
+          headerActions: <NotificationsButton source={serverNotifications} settingsHref="/admin/settings#alerts" />,
           onSignOut: () => void signOut("admin"),
         }}
       >

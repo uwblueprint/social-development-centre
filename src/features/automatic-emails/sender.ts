@@ -6,7 +6,8 @@ export type OutgoingEmail = {
   subject: string;
   text: string;
   html: string;
-  unsubscribeUrl: string;
+  /** Member emails only. Admin alert emails have none: admins change their alerts in Settings. */
+  unsubscribeUrl?: string;
 };
 
 export type SendResult = { ok: true; messageId: string } | { ok: false; error: string };
@@ -66,7 +67,7 @@ function smtpFromEnv(): Sender | null {
           subject: email.subject,
           text: email.text,
           html: email.html,
-          headers: { "List-Unsubscribe": `<${email.unsubscribeUrl}>` },
+          headers: email.unsubscribeUrl ? { "List-Unsubscribe": `<${email.unsubscribeUrl}>` } : undefined,
         });
         return { ok: true, messageId: info.messageId };
       } catch (error) {

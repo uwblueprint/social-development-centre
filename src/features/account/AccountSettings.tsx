@@ -6,6 +6,8 @@ import { styled } from "next-yak";
 import { ListPage, ListPageHeader } from "@/components/patterns/ListPage";
 import type { FooterDoc } from "@/features/email-footer/doc";
 import { FooterSettings } from "@/features/email-footer/FooterSettings";
+import type { AlertAdmin, AlertRecipients } from "@/features/notifications/alerts";
+import { AlertSettings } from "@/features/notifications/AlertSettings";
 import {
   AlertDialog,
   AlertDialogActions,
@@ -35,7 +37,15 @@ const PageColumn = styled(Column)`
   gap: var(--space-7);
 `;
 
-export function AccountSettings({ account, footer }: { account: Account; footer: FooterDoc }) {
+export function AccountSettings({
+  account,
+  footer,
+  alerts,
+}: {
+  account: Account;
+  footer: FooterDoc;
+  alerts: { recipients: AlertRecipients; admins: AlertAdmin[] };
+}) {
   return (
     <ListPage>
       <PageColumn>
@@ -50,6 +60,7 @@ export function AccountSettings({ account, footer }: { account: Account; footer:
               </Cell>
             </Row>
           </Section>
+          <AlertSettings initial={alerts.recipients} admins={alerts.admins} />
           <DeleteAccount onlyAdmin={account.onlyAdmin} />
         </Sections>
       </PageColumn>
