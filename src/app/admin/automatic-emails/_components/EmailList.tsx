@@ -286,14 +286,8 @@ const TitleTarget = styled.span`
   }
 `;
 
-/* Loading: the page's own shape, so nothing jumps when the emails arrive. */
-const Loading = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  min-width: 0;
-`;
-
+/* Loading: the page's own parts (header, tabs, chip row, journeys, stages, rows) with placeholders inside, so nothing
+   jumps when the emails arrive. */
 const VisuallyHidden = styled.span`
   position: absolute;
   width: 1px;
@@ -309,108 +303,122 @@ const LongerNote = styled.p`
   color: var(--color-text-muted);
 `;
 
-const SkelHeader = styled.div`
+/* A placeholder as tall as one line of the text it stands in for, so each part keeps its real height. */
+const SkelLine = styled.span<{ $height: string }>`
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  min-height: 36px;
-`;
-
-const SkelTitle = styled.h1`
-  flex: 1 1 auto;
-  margin: 0;
-  font-size: var(--text-lg);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-heading);
-  letter-spacing: var(--tracking-tight);
-`;
-
-const SkelRow = styled.div`
-  display: flex;
-  gap: var(--space-3);
-  align-items: center;
-  padding: var(--space-4) var(--space-3) var(--space-4) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-`;
-
-const SkelLines = styled.span`
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
   gap: var(--space-2);
-  min-width: 0;
+  height: ${({ $height }) => $height};
 `;
 
-const SkelPills = styled.span`
-  display: flex;
-  gap: var(--space-2);
+/* The name is a kit Button (NameButton): its text line plus the Button's 1px transparent border. */
+const SkelNameLine = styled(SkelLine)`
+  box-sizing: content-box;
+  border-block: 1px solid transparent;
 `;
 
-const SkelLine = styled.span`
-  display: flex;
-  gap: var(--space-2);
+/* A chip: the kit Tag's height inside the ChipButton's 1px border, like the real chips. */
+const SkelChip = styled(SkeletonBlock)`
+  box-sizing: content-box;
+  height: var(--pill-height);
+  border: 1px solid transparent;
+  background-clip: padding-box;
 `;
 
-const SkelTabs = styled(SkelLine)`
-  gap: var(--space-5);
-  padding-block: var(--space-2);
-`;
+/* The kit Button's 36px (--space-6 + --space-1), for the header's search and New automatic email. */
+const BUTTON_H = "calc(var(--space-6) + var(--space-1))";
+const NAME_LINE = "var(--text-md)";
+const DESCRIPTION_LINE = "calc(var(--text-sm) * var(--leading-body))";
 
-const SKEL_CHIPS = ["44px", "72px", "88px", "64px", "96px", "80px"];
-const SKEL_TABS = ["72px", "56px", "48px"];
-const SKEL_JOURNEYS: { title: string; rows: [string, string, number][] }[] = [
-  { title: "140px", rows: [["55%", "38%", 1], ["48%", "32%", 2], ["60%", "44%", 1]] },
-  { title: "200px", rows: [["42%", "30%", 2], ["58%", "40%", 1], ["50%", "35%", 1]] },
+/* Chip widths: All, then tags of different lengths. */
+const SKEL_CHIPS = [
+  "var(--space-6)",
+  "calc(var(--space-8) * 2)",
+  "calc(var(--space-8) + var(--space-1))",
+  "calc(var(--space-8) * 2 - var(--space-2))",
+  "calc(var(--space-8) * 2.5)",
+  "calc(var(--space-8) + var(--space-7))",
+  "calc(var(--space-8) + var(--space-4))",
+];
+/* Two journeys: a stage title, then an email's name and description widths and how many audience pills it has. */
+const SKEL_JOURNEYS: { title: string; stages: [string, string, number][] }[] = [
+  { title: "calc(var(--space-8) * 2.25)", stages: [["30%", "45%", 0], ["26%", "40%", 1], ["34%", "50%", 2]] },
+  { title: "calc(var(--space-8) * 3)", stages: [["28%", "42%", 1], ["32%", "38%", 0]] },
 ];
 
-/** The list's loading skeleton: the header, chip row, tabs and two journeys, in the real rows' boxes. */
+/** The list's loading skeleton: the header, tabs, chip row and two journeys, in the real parts' boxes. */
 export function EmailListSkeleton({ takingLonger }: { takingLonger: boolean }) {
   const text = takingLonger ? "Still loading. This is taking longer than usual." : "Loading automatic emails";
   return (
     <ListPage aria-busy="true">
       <VisuallyHidden role="status">{text}</VisuallyHidden>
-      <Loading aria-hidden="true">
-        <SkelHeader>
-          <SkelTitle>Automatic emails</SkelTitle>
-          <SkeletonBlock $width="var(--search-width)" $height="36px" $radius="var(--radius-md)" />
-          <SkeletonBlock $width="168px" $height="36px" $radius="var(--radius-md)" />
-        </SkelHeader>
-        <SkelTabs>
-          {SKEL_TABS.map((w, i) => (
-            <SkeletonBlock key={i} $width={w} />
-          ))}
-        </SkelTabs>
-        <SkelLine>
-          {SKEL_CHIPS.map((w, i) => (
-            <SkeletonBlock key={i} $width={w} $height="24px" $radius="var(--radius-full)" />
-          ))}
-        </SkelLine>
-        <Journeys>
-          {SKEL_JOURNEYS.map((j, i) => (
-            <Journey key={i}>
-              <SkeletonBlock $width={j.title} $height="var(--space-4)" />
-              <Stages>
-                {j.rows.map(([name, desc, pills], k) => (
-                  <SkelRow key={k}>
-                    <SkelLines>
-                      <SkeletonBlock $width={name} $height="var(--space-4)" />
-                      <SkeletonBlock $width={desc} />
-                    </SkelLines>
-                    <SkelPills>
-                      {Array.from({ length: pills }, (_, n) => (
-                        <SkeletonBlock key={n} $width="64px" $height="20px" $radius="var(--radius-full)" />
-                      ))}
-                    </SkelPills>
-                  </SkelRow>
-                ))}
-              </Stages>
-            </Journey>
-          ))}
-        </Journeys>
-        {takingLonger && <LongerNote>{text}</LongerNote>}
-      </Loading>
+      <ListPageHeader
+        title="Automatic emails"
+        search={<SkeletonBlock aria-hidden="true" $width="100%" $height={BUTTON_H} $radius="var(--radius-md)" />}
+        actions={<SkeletonBlock aria-hidden="true" $width="calc(var(--space-8) * 3 - var(--space-1))" $height={BUTTON_H} $radius="var(--radius-md)" />}
+      />
+      {/* The real tabs without their counts (nobody knows them yet), not usable until the emails arrive. */}
+      <div inert>
+        <Tabs value="published">
+          <ListPageToolbar
+            tabs={
+              <TabsList aria-label="Automatic emails by status">
+                <TabsTrigger value="published">Published</TabsTrigger>
+                <TabsTrigger value="drafts">Drafts</TabsTrigger>
+                <TabsTrigger value="trash">Trash</TabsTrigger>
+              </TabsList>
+            }
+          />
+          <Chips aria-hidden="true">
+            {SKEL_CHIPS.map((w) => (
+              <SkelChip key={w} $width={w} $radius="var(--radius-sm)" />
+            ))}
+          </Chips>
+          <TabsContent value="published" tabIndex={-1} aria-hidden="true">
+          <Journeys>
+            {SKEL_JOURNEYS.map((j) => (
+              <Journey key={j.title}>
+                <SkelLine $height="calc(var(--text-md) * var(--leading-heading))">
+                  <SkeletonBlock $width={j.title} />
+                </SkelLine>
+                <Stages>
+                  {j.stages.map(([name, desc, pills], k) => (
+                    <Stage key={k}>
+                      <SkelLine $height="calc(var(--text-sm) * var(--leading-ui))">
+                        <SkeletonBlock $width="calc(var(--space-8) + var(--space-5))" />
+                      </SkelLine>
+                      <Row>
+                        <RowMain>
+                          <What>
+                            <SkelNameLine $height={NAME_LINE}>
+                              <SkeletonBlock $width={name} />
+                            </SkelNameLine>
+                            <SkelLine $height={DESCRIPTION_LINE}>
+                              <SkeletonBlock $width={desc} />
+                            </SkelLine>
+                          </What>
+                          <Who>
+                            {pills > 0 && (
+                              <SkelLine $height="var(--pill-height)">
+                                {Array.from({ length: pills }, (_, n) => (
+                                  <SkeletonBlock key={n} $width="calc(var(--space-8) + var(--space-2))" $height="var(--space-5)" $radius="var(--radius-sm)" />
+                                ))}
+                              </SkelLine>
+                            )}
+                          </Who>
+                        </RowMain>
+                        <SkeletonBlock $width="var(--space-6)" $height="var(--space-6)" $radius="var(--radius-md)" />
+                      </Row>
+                    </Stage>
+                  ))}
+                </Stages>
+              </Journey>
+            ))}
+          </Journeys>
+          </TabsContent>
+        </Tabs>
+      </div>
+      {takingLonger && <LongerNote>{text}</LongerNote>}
     </ListPage>
   );
 }
