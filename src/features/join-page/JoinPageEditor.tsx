@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
-import { MOVE_SHORTCUTS, SortableList } from "@/components/ui/SortableList";
 import { Icon } from "@/components/ui/Icon";
 import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
@@ -20,6 +19,7 @@ import {
   sameContent,
   sameTiers,
   tierDrafts,
+  tierPrice,
   toPublish,
   validate,
   validateTiers,
@@ -37,6 +37,7 @@ import {
  * next" steps and the tiers people choose from. Laid out like Settings: one centred column, a line between sections and none between rows,
  * hints on hover instead of under fields. Like the Community survey's questions, nothing is saved until
  * Publish, and leaving the page drops unpublished changes. Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z) undo and redo.
+ * Nothing on the page moves: rows stay in the order they were added, which is the order the join page shows.
  * One version for everyone: no channels. Tier changes are part of the draft too: Publish applies them with the
  * content in one go (publish_join_page), with Payments' rules: a removed tier is archived and the people on it
  * keep it; a new name or amount applies to new members only.
@@ -223,57 +224,30 @@ const RowLabel = styled.span`
   }
 `;
 
-/*
- * The kit's SortableList, restyled so each row is just our grid: no position numbers, padding or dividers.
- * Its drag handle hangs in the left gutter level with the row's first line, showing on hover or focus (always
- * on touch). Under 768px there's no gutter, so it sits at the right, beside the description, which leaves room
- * for it. Alt+Up and Alt+Down move a row from its name field.
- */
-const Sortable = styled.div`
-  &&& > ul > li {
-    display: block;
-    padding: 0;
-    border-bottom: 0;
-    background: transparent;
-  }
-  &&& > ul > li > span[aria-hidden="true"] {
-    display: none;
-  }
-  &&& > ul > li > button:first-child {
-    position: absolute;
-    top: var(--space-2);
-    left: calc((var(--control-height) + var(--space-1)) * -1);
-  }
-  @media (hover: hover) {
-    &&& > ul > li > button:first-child {
-      opacity: 0;
-    }
-    &&& > ul > li:is(:hover, :focus-within, [data-dragging="true"]) > button:first-child {
-      opacity: 1;
-    }
-  }
-  @media (max-width: 767px) {
-    &&& > ul > li > button:first-child {
-      left: auto;
-      top: calc(var(--space-2) * 2 + var(--control-height));
-      /* The glyph, not the 40px box, ends on the right edge. */
-      right: calc(var(--space-3) * -1);
-      opacity: 1;
-    }
-    &&& [data-item] > :nth-child(2),
-    &&& [data-tier] > :nth-child(2) {
-      margin-right: calc(var(--space-6) + var(--space-3));
-    }
-  }
+/* Rows stay in the order they were added; there's no reordering on this page (PM, 28 Nov). */
+const Items = styled.ul`
+  margin: 0;
+  padding: 0;
+  list-style: none;
 `;
 
-/* A tier's name fills the lead, from the left edge (tiers have no icon). */
-const TierLead = styled(Cell)`
+/* A tier's name fills the lead from the left edge (tiers have no icon); its Field's own label is for screen readers. */
+const TierName = styled.div`
   grid-area: lead;
+  min-width: 0;
+
+  & > div > div:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 `;
 
 /* A tier's amount: a short number, so a short field at the start of the field column. */
-const AmountCell = styled(Cell)`
+const TierAmount = styled(TierName)`
+  grid-area: field;
   justify-self: start;
   width: calc(var(--space-8) * 2);
   max-width: 100%;
@@ -478,6 +452,17 @@ async function attempt(run: () => Promise<ActionResult>): Promise<ActionResult> 
   }
 }
 
+/** A row's Remove: the trash icon with a "Remove" tooltip. */
+function RemoveButton({ label, onRemove }: { label: string; onRemove: () => void }) {
+  return (
+    <Tooltip content="Remove" pinOnClick={false}>
+      <IconButton type="button" $variant="ghost" $size="sm" aria-label={`Remove ${label}`} onClick={onRemove}>
+        <Icon icon={Trash2} />
+      </IconButton>
+    </Tooltip>
+  );
+}
+
 export interface JoinPageEditorProps {
   /** What's live now: the published content, or today's copy before the first publish. */
   published: JoinPageContent;
@@ -630,7 +615,11 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
     }
     publishingRef.current = true;
     setPublishing(true);
-    const snapshot: JoinPageDraft = { content: toPublish(content), tiers: tiers.map((t) => ({ ...t, name: t.name.trim(), price: t.price.trim() })) };
+    // Amounts as stored: "$30.00" is published as 30, and shows as 30 afterwards.
+    const snapshot: JoinPageDraft = {
+      content: toPublish(content),
+      tiers: tiers.map((t) => ({ ...t, name: t.name.trim(), price: String(tierPrice(t.price) ?? t.price.trim()) })),
+    };
     const result = await attempt(() => publish(snapshot.content, snapshot.tiers));
     publishingRef.current = false;
     setPublishing(false);
@@ -647,14 +636,6 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
     // New tiers get their ids on the server; the page loads them again.
     onPublished?.();
   }
-
-  const removeButton = (label: string, onRemove: () => void) => (
-    <Tooltip content="Remove" pinOnClick={false}>
-      <IconButton type="button" $variant="ghost" $size="sm" aria-label={`Remove ${label}`} onClick={onRemove}>
-        <Icon icon={Trash2} />
-      </IconButton>
-    </Tooltip>
-  );
 
   return (
     <Column>
@@ -754,22 +735,15 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
                 )}
               </SectionHead>
               {items.length > 0 && (
-                <Sortable>
-                  <SortableList
-                    items={items}
-                    getId={(i) => i.id}
-                    getLabel={(i) => i.name.trim() || `${spec.noun} ${items.indexOf(i) + 1}`}
-                    onReorder={(next) => updateContent({ ...content, [list]: next })}
-                    aria-label={spec.title}
-                    handleTabbable={false}
-                  >
-                    {(item, row) => {
-                      const label = `${spec.noun} ${row.index + 1}`;
+                <Items aria-labelledby={titleId}>
+                  {items.map((item, index) => {
+                      const label = `${spec.noun} ${index + 1}`;
                       const nameKey = `${list}.${item.id}.name` as const;
                       const descriptionKey = `${list}.${item.id}.description` as const;
                       const nameError = issueFor(nameKey);
                       const nameErrorId = `${fieldId(nameKey)}-error`;
                       return (
+                        <li key={item.id}>
                         <Row data-item="">
                           <ItemLead>
                             <IconPicker value={item.icon} onChange={(icon) => editItem(list, item.id, { icon })} label={`Icon for ${label}`} />
@@ -780,8 +754,6 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
                                 placeholder="Name"
                                 aria-invalid={nameError ? true : undefined}
                                 aria-describedby={nameError ? nameErrorId : undefined}
-                                aria-keyshortcuts={MOVE_SHORTCUTS}
-                                onKeyDown={row.moveKeyDown}
                                 maxLength={LIMITS.name}
                                 value={item.name}
                                 onChange={(e) => editItem(list, item.id, { name: e.target.value }, nameKey)}
@@ -807,12 +779,12 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
                               )}
                             </Field>
                           </Cell>
-                          <RemoveSlot>{items.length > spec.min && removeButton(label, () => removeItem(list, item.id))}</RemoveSlot>
+                          <RemoveSlot>{items.length > spec.min && <RemoveButton label={label} onRemove={() => removeItem(list, item.id)} />}</RemoveSlot>
                         </Row>
+                        </li>
                       );
-                    }}
-                  </SortableList>
-                </Sortable>
+                    })}
+                </Items>
               )}
             </Section>
           );
@@ -831,55 +803,46 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
             )}
           </SectionHead>
           {tiers.length > 0 && (
-            <Sortable>
-              <SortableList
-                items={tiers}
-                getId={(t) => t.key}
-                getLabel={(t) => t.name.trim() || `tier ${tiers.indexOf(t) + 1}`}
-                onReorder={(next) => updateTiers(next)}
-                aria-label={TIERS.title}
-                handleTabbable={false}
-              >
-                {(tier, row) => {
-                  const label = `tier ${row.index + 1}`;
+            <Items aria-labelledby="join-page-tiers-title">
+              {tiers.map((tier, index) => {
+                  const label = `tier ${index + 1}`;
                   const nameKey = `tiers.${tier.key}.name` as const;
                   const priceKey = `tiers.${tier.key}.price` as const;
                   return (
+                    <li key={tier.key}>
                     <Row data-tier="">
-                      <TierLead>
+                      <TierName>
                         <Field label={`Name of ${label}`} id={fieldId(nameKey)} error={issueFor(nameKey)}>
                           {(p) => (
                             <CountedInput
                               {...p}
                               placeholder="Name"
-                              aria-keyshortcuts={MOVE_SHORTCUTS}
-                              onKeyDown={row.moveKeyDown}
                               maxLength={LIMITS.tierName}
                               value={tier.name}
                               onChange={(e) => editTier(tier.key, { name: e.target.value }, nameKey)}
                             />
                           )}
                         </Field>
-                      </TierLead>
-                      <AmountCell>
-                          <Field label={`Yearly amount of ${label}`} id={fieldId(priceKey)} error={issueFor(priceKey)}>
-                            {(p) => (
-                              <Input
-                                {...p}
-                                inputMode="numeric"
-                                placeholder="Amount"
-                                value={tier.price}
-                                onChange={(e) => editTier(tier.key, { price: e.target.value.replace(/[^0-9]/g, "") }, priceKey)}
-                              />
-                            )}
-                          </Field>
-                      </AmountCell>
-                      <RemoveSlot>{tiers.length > LIMITS.minTiers && removeButton(label, () => removeTier(tier.key))}</RemoveSlot>
+                      </TierName>
+                      <TierAmount>
+                        <Field label={`Yearly amount of ${label}`} id={fieldId(priceKey)} error={issueFor(priceKey)}>
+                          {(p) => (
+                            <Input
+                              {...p}
+                              inputMode="decimal"
+                              placeholder="Amount"
+                              value={tier.price}
+                              onChange={(e) => editTier(tier.key, { price: e.target.value }, priceKey)}
+                            />
+                          )}
+                        </Field>
+                      </TierAmount>
+                      <RemoveSlot>{tiers.length > LIMITS.minTiers && <RemoveButton label={label} onRemove={() => removeTier(tier.key)} />}</RemoveSlot>
                     </Row>
+                    </li>
                   );
-                }}
-              </SortableList>
-            </Sortable>
+                })}
+            </Items>
           )}
         </Section>
       </Sections>

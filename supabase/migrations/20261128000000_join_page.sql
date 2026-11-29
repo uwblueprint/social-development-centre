@@ -3,8 +3,9 @@
 --
 -- One row: the published heading, subheading, benefits and "What happens next" steps. No row means nothing has
 -- been published yet, and the join pages show today's copy. Tiers stay in public.tiers; publishing applies the
--- admin's tier list through the existing tier functions (add_tier, update_tier, archive_tier, reorder_tiers),
--- in the same transaction as the content, so one Publish changes everything or nothing.
+-- admin's tier list through the existing tier functions (add_tier, update_tier, archive_tier), in the same
+-- transaction as the content, so one Publish changes everything or nothing. Tiers aren't reordered here: they
+-- keep their stored order and a new one goes last (add_tier), which is the order the editor shows (PM, 28 Nov).
 
 create table public.join_page (
   id boolean primary key default true check (id),
@@ -72,7 +73,7 @@ $$;
 
 -- ---------- publishing (admins) ----------
 
--- p_content: the content (checked above). p_tiers: every tier to offer, in order, as
+-- p_content: the content (checked above). p_tiers: every tier to offer, as
 -- [{ "id": uuid or null for a new tier, "name": text, "price_cad": integer }], 1 to 6 of them; offered tiers
 -- left out are archived (people on them keep them), or null to leave tiers as they are.
 -- Raises 42501 for a non-admin, 22023 for anything invalid, 23505 ('name_taken') when a name clashes.
@@ -86,7 +87,6 @@ declare
   tier jsonb;
   result text;
   tier_id uuid;
-  ordered uuid[] := '{}';
   published timestamptz := now();
 begin
   if not public.is_admin() then
@@ -135,8 +135,6 @@ begin
         if result <> 'added' then
           raise exception '%', result using errcode = case when result = 'name_taken' then '23505' else '22023' end;
         end if;
-        select o.id into tier_id from public.tiers o
-        where o.archived_at is null and lower(btrim(o.name)) = lower(btrim(tier ->> 'name'));
       else
         tier_id := (tier ->> 'id')::uuid;
         result := public.update_tier(tier_id, tier ->> 'name', (tier ->> 'price_cad')::integer);
@@ -144,9 +142,7 @@ begin
           raise exception '%', result using errcode = case when result = 'name_taken' then '23505' else '22023' end;
         end if;
       end if;
-      ordered := ordered || tier_id;
     end loop;
-    perform public.reorder_tiers(ordered);
   end if;
 
   insert into public.join_page (id, content, published_at, published_by)

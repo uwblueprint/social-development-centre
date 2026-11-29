@@ -28,7 +28,7 @@ Tiers stay in `public.tiers` (`20261117000000_membership_tiers.sql`).
 
 ### `get_join_page() returns jsonb` (public)
 
-`{ "content": <the row's content or null>, "published_at": <or null>, "tiers": [{ "id", "name", "price_cad" }] }`, tiers being every tier still offered, in order. `security definer`, granted to anon and authenticated: the join pages are signed out. Tiers carry only what the page shows.
+`{ "content": <the row's content or null>, "published_at": <or null>, "tiers": [{ "id", "name", "price_cad" }] }`, tiers being every tier still offered, in their stored order. `security definer`, granted to anon and authenticated: the join pages are signed out. Tiers carry only what the page shows.
 
 ### `publish_join_page(p_content jsonb, p_tiers jsonb default null) returns timestamptz` (admins)
 
@@ -36,8 +36,8 @@ Tiers stay in `public.tiers` (`20261117000000_membership_tiers.sql`).
 2. `join_page_content_valid(p_content)` or `22023`.
 3. If `p_tiers` isn't null: 1 to 6 tiers, each `{ "id": an offered tier's id or null for a new one, "name": 1–60 characters, "price_cad": whole dollars 1–100,000 }`, names unique ignoring case and spaces, ids not repeated; otherwise `22023`. Then, in the same transaction:
    - offered tiers left out of the list: `archive_tier` (people on them keep them);
-   - each tier in order: `update_tier` (with an id) or `add_tier` (without); a clash raises `23505`;
-   - `reorder_tiers` with the list's order.
+   - each tier: `update_tier` (with an id) or `add_tier` (without, which puts it last); a clash raises `23505`.
+   - No reordering: nothing on the page moves (PM, 28 Nov). Tiers keep their stored order, so the editor, `/join` and the design pages show the same order. Benefits and steps are published in the editor's order, which is the order they were added.
 4. Upserts the row, trimmed, with `published_by`. Returns `published_at`.
 
 Anything that fails rolls the whole publish back: content and tiers change together or not at all.
@@ -57,7 +57,7 @@ Anything that fails rolls the whole publish back: content and tiers change toget
 | item `icon` | yes, matches `^[A-Z][A-Za-z0-9]*$` | 64 |
 | tiers | 1 to 6 | |
 | tier `name` | yes, unique among the list | 60 |
-| tier `price_cad` | whole dollars, at least 1 | 100,000 |
+| tier `price_cad` | whole dollars, at least 1 (the editor accepts "$25", "25" and "25.00", People's `parseAmount`) | 100,000 |
 
 Icons are lucide-react names. The database only checks the format; the publish action also checks the name exists (`isIconName`), and readers draw an unknown name as a plain dot, so a removed icon never breaks the page. No other keys are allowed in `content` or in an item.
 

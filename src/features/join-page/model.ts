@@ -90,8 +90,27 @@ export const tierDrafts = (tiers: OfferedTier[]): TierDraft[] =>
   tiers.map((t) => ({ key: t.id, id: t.id, name: t.name, price: String(t.price) }));
 
 /** What publish_join_page takes: every tier to offer, in order. */
+/**
+ * An amount as typed: "$25", "25.00", "1,200" or " 25 " (People's parseAmount, src/app/admin/people/data.ts).
+ * Null when it isn't a positive amount with at most two decimals.
+ */
+export function parseAmount(text: string): number | null {
+  const typed = text.replace(/[$\s]/g, "");
+  if (typed.includes(",") && !/^\d{1,3}(,\d{3})*(\.\d{1,2})?$/.test(typed)) return null;
+  const plain = typed.replace(/,/g, "");
+  if (!/^\d+(\.\d{1,2})?$|^\.\d{1,2}$/.test(plain)) return null;
+  const n = Number(plain);
+  return n > 0 ? n : null;
+}
+
+/** A tier's yearly price as typed, in whole dollars ("25.00" is 25), or null when it isn't one. */
+export function tierPrice(text: string): number | null {
+  const n = parseAmount(text);
+  return n !== null && Number.isInteger(n) && n <= LIMITS.maxPrice ? n : null;
+}
+
 export const tiersToPublish = (tiers: TierDraft[]) =>
-  tiers.map((t) => ({ id: t.id, name: t.name.trim(), price_cad: Number(t.price.trim()) }));
+  tiers.map((t) => ({ id: t.id, name: t.name.trim(), price_cad: tierPrice(t.price) ?? 0 }));
 
 export const sameTiers = (a: TierDraft[], b: TierDraft[]) => JSON.stringify(tiersToPublish(a)) === JSON.stringify(tiersToPublish(b));
 
@@ -150,8 +169,7 @@ export function validateTiers(tiers: TierDraft[]): Issue[] {
     const name = t.name.trim();
     if (!name || name.length > LIMITS.tierName) issues.push({ field: `tiers.${t.key}.name`, message: TIER_NAME_ERROR });
     else if (names.indexOf(names[i]) !== i) issues.push({ field: `tiers.${t.key}.name`, message: TIER_TAKEN_ERROR });
-    const price = t.price.trim();
-    if (!/^[0-9]+$/.test(price) || Number(price) < 1 || Number(price) > LIMITS.maxPrice)
+    if (tierPrice(t.price) === null)
       issues.push({ field: `tiers.${t.key}.price`, message: TIER_PRICE_ERROR });
   });
   return issues;

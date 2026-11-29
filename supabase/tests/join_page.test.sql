@@ -108,15 +108,15 @@ set role anon;
 select t.eq('the public reads the published content', (public.get_join_page() -> 'content' ->> 'heading'), 'Join us');
 reset role;
 
--- Tiers: rename one, drop one, add one, reorder.
+-- Tiers: rename one, drop one, add one. No reordering: stored order, the new one last.
 select t.as_user('00000000-0000-0000-0000-0000000000a1', 'authenticated');
 select public.publish_join_page(t.page(), jsonb_build_array(
   jsonb_build_object('id', null, 'name', 'Friend', 'price_cad', 5),
   jsonb_build_object('id', (select id from public.tiers where name = 'Silver'), 'name', 'Member', 'price_cad', 30),
   jsonb_build_object('id', (select id from public.tiers where name = 'Gold'), 'name', 'Gold', 'price_cad', 50)));
-select t.eq('tiers in the new order with the new names',
+select t.eq('tiers in their stored order, the new one last, with the new names',
   (select array_agg(e ->> 'name' || ':' || (e ->> 'price_cad') order by n) from jsonb_array_elements(public.get_join_page() -> 'tiers') with ordinality x(e, n)),
-  array['Friend:5', 'Member:30', 'Gold:50']);
+  array['Gold:50', 'Member:30', 'Friend:5']);
 reset role;
 select t.eq('a dropped tier is archived, not deleted', (select archived_at is not null from public.tiers where name = 'Bronze'), true);
 

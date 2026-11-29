@@ -250,7 +250,7 @@ Split by a tag was removed from the product (PM decision, 28 Nov); see item 4 un
 1. **Join page content and tiers.** BUILT (28 Nov), not applied. `supabase/migrations/20261128000000_join_page.sql`, tests in `supabase/tests/join_page.test.sql` (written, not run here: no local Postgres). Spec: [launch-gaps/join-page.md](./launch-gaps/join-page.md).
    - `public.join_page` (one row: `content`, `published_at`, `published_by` → `people`), RLS on, no policies.
    - `get_join_page() returns jsonb` (`{ content, published_at, tiers: [{ id, name, price_cad }] }`), anon and authenticated.
-   - `publish_join_page(p_content jsonb, p_tiers jsonb default null) returns timestamptz`, admins only: checks the content (`join_page_content_valid`), then applies the tier list through `archive_tier`, `update_tier`, `add_tier` and `reorder_tiers` in the same transaction. `42501` not an admin, `22023` invalid, `23505` a tier name clash.
+   - `publish_join_page(p_content jsonb, p_tiers jsonb default null) returns timestamptz`, admins only: checks the content (`join_page_content_valid`), then applies the tier list through `archive_tier`, `update_tier` and `add_tier` in the same transaction (no reordering: tiers keep their stored order, new ones last). `42501` not an admin, `22023` invalid, `23505` a tier name clash.
    - App: `src/features/join-page/queries.ts` (`loadJoinPage`, `getJoinPage`), `actions.ts` (`publishJoinPage`, with `requireAdmin()`), `src/app/admin/join-page/JoinPageLive.tsx`. The sidebar entry shows in production.
    - Left: a rename that swaps two tiers' names in one publish fails with "Another tier already has this name" (`update_tier` hits the unique index mid-way); publish twice instead.
 2. **Nobody can join on their own.** BLOCKER, L.
