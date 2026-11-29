@@ -598,7 +598,7 @@ export const DEMO_EMAILS: WorldEmail[] = [
     id: "welcome", name: "Welcome to SDC", description: "Thanks them for joining and says what to expect from SDC.",
     trigger: "join_any", delay: null, audience: {}, mode: "auto", state: "published",
     subject: "Welcome to SDC, [First name]",
-    body: "Hi [First name],\nThank you for joining the Social Development Centre. We're so glad you're here.\nYou'll hear from us about once a month with ways to get involved. If anything is unclear, just reply to this email.\nSuhanya",
+    body: "Hi [First name],\nThank you for joining the Social Development Centre. We're so glad you're here.\nYou'll hear from us about once a month with ways to get involved. If anything is unclear, just reply to this email.\nTell us what matters to you: [Community survey link]\nSuhanya",
   },
   {
     id: "leadership-thanks", name: "Thank-you: leadership donors", description: "A personal thank-you from Suhanya for a gift of $1,000 or more.",
@@ -628,7 +628,7 @@ export const DEMO_EMAILS: WorldEmail[] = [
     id: "three-month", name: "Three-month check-in", description: "Thanks them for three months and asks what we could do better.",
     trigger: "join_any", delay: { n: 3, unit: "months" }, audience: { never: ["Do not contact"] }, mode: "auto", state: "published",
     subject: "Three months in, [First name]",
-    body: "Hi [First name],\nYou've been with SDC for three months now. Thank you for sticking with us. Is there anything we could do better?\nSuhanya",
+    body: "Hi [First name],\nYou've been with SDC for three months now. Thank you for sticking with us. Is there anything we could do better? [Community survey link]\nSuhanya",
   },
   {
     id: "six-month", name: "Six-month check-in", description: "Shares what their membership helped SDC do this year.",
