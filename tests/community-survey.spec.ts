@@ -3,16 +3,19 @@ import AxeBuilder from "@axe-core/playwright";
 
 /**
  * The Community survey on its design routes (demo data, no database):
- *   /design/community-survey   the admin screen: Answers, Responses and Sends tabs, and the question editor
+ *   /admin/community-survey    the admin screen: Answers, Responses and Sends tabs, and the question editor
  *                              (Edit questions opens it full screen, ?tab=questions)
  *   /design/survey             the public survey a person fills in from their email
- *   /design/member-directory   the person panel's "Community survey" tab
+ *   /admin/people?person=<id>  the person panel's "Community survey" tab
  * Pure logic is in community-survey.unit.spec.ts. States come from the State lab: ?lab=<id>[,<id>].
  * The demo's newest published version is 3; with no version in the address the tabs show version 3.
  */
 
-const ADMIN = "/design/community-survey";
+const ADMIN = "/admin/community-survey";
 const PUBLIC = "/design/survey";
+const PEOPLE = "/admin/people";
+/** A person in the demo world who finished the survey through the intake form (version 1, 23 Nov). */
+const TARA = { id: "m17", name: "Tara Novak" };
 
 /* ---------- helpers ---------- */
 
@@ -442,24 +445,27 @@ test.describe("admin: Answers", () => {
   });
 
   test("each type draws its own chart: ranking as an ordered list, checkboxes and multiple choice as bars, text as quotes", async ({ page }) => {
-    await openAdmin(page);
+    // Version 1 has the most responses in the demo world, so every chart has something to draw.
+    await openAdmin(page, "?version=1");
     await expect(region(page, TOPICS).getByRole("list", { name: /by average rank$/ })).toBeVisible();
     await expect(region(page, WAYS).getByRole("list", { name: `Answers to “${WAYS}”` })).toBeVisible();
     await expect(region(page, HOPES).getByRole("list", { name: "Newest answers first" })).toBeVisible();
   });
 
   test("ranking is sorted by average rank, best first, and never shows a percentage", async ({ page }) => {
-    await openAdmin(page);
+    await openAdmin(page, "?version=1");
     const rows = region(page, TOPICS).getByRole("list", { name: /by average rank$/ }).getByRole("listitem");
-    const averages = (await rows.allInnerTexts()).map((t) => Number(t.match(/^\s*(\d+\.\d)/)?.[1]));
-    expect(averages.length).toBeGreaterThan(2);
-    expect(averages.every(Number.isFinite)).toBe(true);
+    // Only topics ranked by 5 or more people have an average; the rest are a dash and come after.
+    const texts = await rows.allInnerTexts();
+    const averages = texts.map((t) => Number(t.match(/^\s*(\d+\.\d)/)?.[1])).filter(Number.isFinite);
+    expect(averages.length).toBeGreaterThan(1);
+    expect(texts.slice(0, averages.length).every((t) => /^\s*\d+\.\d/.test(t))).toBe(true);
     expect([...averages].sort((a, b) => a - b)).toEqual(averages);
     await expect(region(page, TOPICS)).not.toContainText("%");
   });
 
   test("a ranking's average shows its spread on hover and on keyboard focus", async ({ page }) => {
-    await openAdmin(page);
+    await openAdmin(page, "?version=1");
     const average = region(page, TOPICS).getByRole("listitem").first().locator("[tabindex]").first();
     await average.focus();
     const tip = page.getByRole("tooltip");
@@ -469,14 +475,14 @@ test.describe("admin: Answers", () => {
   });
 
   test("a choice no longer in the survey is marked for screen readers", async ({ page }) => {
-    await openAdmin(page);
+    await openAdmin(page, "?version=1");
     await expect(region(page, TOPICS).getByRole("listitem").filter({ hasText: "Arts-based approaches" })).toContainText("no longer in the survey");
   });
 
   test("choices show one figure: the share of the people who answered, with the count read out", async ({ page }) => {
-    await openAdmin(page);
-    const often = region(page, /How often would you like to hear/);
-    await expect(often.getByRole("link", { name: /^Once a month , 4 people 40%$/ })).toBeVisible();
+    await openAdmin(page, "?version=1");
+    // 5 of the 11 people who answered; under 5 people a group shows only its count.
+    await expect(region(page, WAYS).getByRole("link", { name: /^Receive invitations to occasional workshops.*, 5 people\s*45%$/ })).toBeVisible();
   });
 
   test("Stats for nerds opens from the icon with reached, answered, skipped, stopped here and median time; Escape closes", async ({ page }) => {
@@ -504,7 +510,7 @@ test.describe("admin: Answers", () => {
   });
 
   test("Other is collapsed with its figure, expands to what people typed, and collapses again", async ({ page }) => {
-    await openAdmin(page);
+    await openAdmin(page, "?version=1");
     const trigger = region(page, WAYS).getByRole("button", { name: /^Other/ });
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
     await trigger.click();
@@ -517,7 +523,7 @@ test.describe("admin: Answers", () => {
   });
 
   test("Other opens and closes from the keyboard", async ({ page }) => {
-    await openAdmin(page);
+    await openAdmin(page, "?version=1");
     const trigger = region(page, WAYS).getByRole("button", { name: /^Other/ });
     await trigger.focus();
     await page.keyboard.press("Enter");
@@ -527,7 +533,7 @@ test.describe("admin: Answers", () => {
   });
 
   test("free text shows the newest three, and Show all reveals every answer, then Show fewer hides them", async ({ page }) => {
-    await openAdmin(page, "?version=2");
+    await openAdmin(page, "?version=1");
     const hopes = region(page, HOPES);
     const answers = hopes.getByLabel("Newest answers first").getByRole("listitem");
     await expect(answers).toHaveCount(3);
@@ -543,15 +549,15 @@ test.describe("admin: Answers", () => {
   });
 
   test("clicking an answer opens Responses with a chip for it, and removing the chip takes it out", async ({ page }) => {
-    await openAdmin(page, "?version=2&period=90d");
+    await openAdmin(page, "?version=1&period=90d");
     await region(page, LOCATION).getByRole("link", { name: /^Waterloo/ }).click();
     await expect(page.getByRole("tab", { name: "Responses" })).toHaveAttribute("aria-selected", "true");
-    await expect.poll(() => urlParams(page)).toEqual({ tab: "responses", version: "2", period: "90d", question: "location", choice: "waterloo" });
+    await expect.poll(() => urlParams(page)).toEqual({ tab: "responses", version: "1", period: "90d", question: "location", choice: "waterloo" });
     const chips = page.getByRole("group", { name: "Showing only" });
     await expect(chips).toContainText("Waterloo · Where are you based?");
     await chips.getByRole("button", { name: "Remove" }).click();
     await expect(chips).toBeHidden();
-    await expect.poll(() => urlParams(page)).toEqual({ tab: "responses", version: "2", period: "90d" });
+    await expect.poll(() => urlParams(page)).toEqual({ tab: "responses", version: "1", period: "90d" });
     // Focus goes somewhere real, not the page.
     await expect(page.locator("body")).not.toBeFocused();
   });
@@ -612,14 +618,15 @@ test.describe("admin: Sends", () => {
   });
 
   test("the funnel never grows, and each figure is the share of Sent", async ({ page }) => {
-    await openAdmin(page, "?tab=sends");
+    // Version 1 has the most sends in the demo world.
+    await openAdmin(page, "?tab=sends&version=1");
     const list = page.getByRole("list", { name: "Sent to finished" }).first();
     const steps = await funnelNumbers(list);
-    expect(steps).toEqual([52, 30, 16, 14]);
+    expect(steps).toEqual([8, 6, 5, 4]);
     for (let i = 1; i < steps.length; i++) expect(steps[i]).toBeLessThanOrEqual(steps[i - 1]);
     const items = list.getByRole("listitem");
     for (let i = 1; i < steps.length; i++) await expect(items.nth(i)).toContainText(`${Math.round((steps[i] / steps[0]) * 100)}%`);
-    await expect(items.nth(1)).toContainText("22 didn’t open");
+    await expect(items.nth(1)).toContainText("2 didn’t open");
   });
 
   test("Opened has a caveat on its info icon", async ({ page }) => {
@@ -628,10 +635,10 @@ test.describe("admin: Sends", () => {
   });
 
   test("finished by membership duration shows a rate with its counts, and only a count under 5 people", async ({ page }) => {
-    await openAdmin(page, "?tab=sends");
+    await openAdmin(page, "?tab=sends&version=1");
     const groups = page.getByRole("list", { name: "Finished by membership duration" }).getByRole("listitem");
     await expect(groups.filter({ hasText: "First month" })).toContainText(/\d+%\s*\d+ of \d+/);
-    const small = groups.filter({ hasText: "Over a year" });
+    const small = groups.filter({ hasText: "1 to 6 months" });
     await expect(small).toContainText("2 sent");
     await expect(small).not.toContainText("%");
   });
@@ -729,20 +736,20 @@ test.describe("admin: Responses", () => {
     await row.getByRole("button").first().click();
     const sheet = page.getByRole("dialog", { name });
     await expect(sheet).toBeVisible();
-    await expect.poll(() => search(page).get("response")).toMatch(/^resp-/);
-    await expect(sheet.getByText(/@example\.com$/)).toBeVisible();
+    await expect.poll(() => search(page).get("response")).toMatch(/^survey-/);
+    await expect(sheet.getByText(/@example\.org$/)).toBeVisible();
     await expect(sheet).toContainText(/\d+ of \d+ answered/);
     for (const term of ["Source", "Version"]) await expect(sheet.getByRole("term").filter({ hasText: term })).toBeVisible();
     await expect(sheet).toContainText("Which topics would you most like");
   });
 
   test("a response opens from its address", async ({ page }) => {
-    await openAdmin(page, "?tab=responses&response=resp-26");
-    await expect(page.getByRole("dialog").getByRole("heading", { name: "Leila Bell" })).toBeVisible();
+    await openAdmin(page, "?tab=responses&response=survey-m13-0");
+    await expect(page.getByRole("dialog").getByRole("heading", { name: "Priya Raman" })).toBeVisible();
   });
 
   test("Escape closes the panel, puts focus back on the row's name, and removes the response from the address", async ({ page }) => {
-    await openAdmin(page, "?tab=responses");
+    await openAdmin(page, "?tab=responses&version=1");
     const nameButton = bodyRows(page).nth(2).getByRole("button").first();
     await nameButton.click();
     await expect(page.getByRole("dialog")).toBeVisible();
@@ -1773,62 +1780,56 @@ test.describe("public survey", () => {
  * ====================================================================== */
 
 test.describe("person panel: Community survey", () => {
-  const MEMBERS = "/design/member-directory";
-  const openMembers = (page: Page, query = "") => open(page, `${MEMBERS}${query}`, page.getByRole("row").nth(1));
-
-  async function openPerson(page: Page, name: string) {
-    await page.getByRole("row", { name: new RegExp(name) }).first().click();
+  /** Opens a person's panel from its address (?person=<id>) on the Community survey tab. */
+  async function openPerson(page: Page, id: string, name: string, query = "") {
+    await open(page, `${PEOPLE}?person=${id}${query}`, page.getByRole("dialog").getByRole("heading", { name }));
     const panel = page.getByRole("dialog");
-    await expect(panel.getByRole("heading", { name })).toBeVisible();
     await panel.getByRole("tab", { name: "Community survey" }).click();
     return panel;
   }
+  // The demo world has nobody with more than one response, so the order of several isn't covered here.
+  const responseButtons = (panel: Locator) => panel.getByRole("tabpanel").locator("button[aria-expanded]").first();
 
-  test("a person with several responses sees them newest first, the latest open and the rest closed", async ({ page }) => {
-    await openMembers(page);
-    const panel = await openPerson(page, "Ananya Leblanc");
-    const triggers = panel.getByRole("tabpanel").locator("button[aria-expanded]");
-    await expect(triggers).toHaveText([/^Finished\s*20 Nov · 1st invite · version 3$/, /^Finished\s*5 Oct · Intake form · version 1$/]);
-    await expect(triggers.nth(0)).toHaveAttribute("aria-expanded", "true");
-    await expect(triggers.nth(1)).toHaveAttribute("aria-expanded", "false");
-    // The open one shows its questions and answers.
-    await expect(panel.getByRole("tabpanel")).toContainText("What is one thing SDC should do next?");
-    // Opening the older one shows the form as it was.
-    await triggers.nth(1).click();
-    await expect(triggers.nth(1)).toHaveAttribute("aria-expanded", "true");
+  test("a person's latest response is open, with its questions and answers", async ({ page }) => {
+    const panel = await openPerson(page, TARA.id, TARA.name);
+    const trigger = responseButtons(panel);
+    await expect(trigger).toHaveText(/^Finished\s*23 Nov · Intake form · version 1$/);
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
     await expect(panel.getByRole("tabpanel")).toContainText("What would make being part of SDC useful or meaningful to you?");
+    await trigger.click();
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
   });
 
-  test("a person with one response sees it open", async ({ page }) => {
-    await openMembers(page);
-    const panel = await openPerson(page, "Adaeze Kumar");
-    const triggers = panel.getByRole("tabpanel").locator("button[aria-expanded]");
-    await expect(triggers).toHaveCount(1);
-    await expect(triggers).toHaveText(/^Finished\s*10 Oct · Intake form · version 1$/);
-    await expect(triggers).toHaveAttribute("aria-expanded", "true");
+  test("a response from an email names the invite it answered", async ({ page }) => {
+    const panel = await openPerson(page, "m20", "Amara Okafor");
+    const trigger = responseButtons(panel);
+    await expect(trigger).toHaveText(/^Finished\s*10 Oct · 1st invite · version 1$/);
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  });
+
+  test("a person who stopped says where", async ({ page }) => {
+    const panel = await openPerson(page, "m9", "Bea Morland");
+    await expect(responseButtons(panel)).toHaveText(/^Stopped at 3 of 5\s*20 Oct · 1st invite · version 1$/);
   });
 
   test("a person who has never answered sees the empty state", async ({ page }) => {
-    await openMembers(page);
-    const panel = await openPerson(page, "Aaliyah Bowman");
+    const panel = await openPerson(page, "m2", "Margaret Ellison");
     await expect(panel.getByRole("tabpanel").getByText("No answers yet")).toBeVisible();
     await expect(panel.getByRole("tabpanel").locator("button[aria-expanded]")).toHaveCount(0);
   });
 
   test("the survey tab opens with the keyboard", async ({ page }) => {
-    await openMembers(page);
-    await page.getByRole("row", { name: /Ananya Leblanc/ }).first().click();
+    await open(page, `${PEOPLE}?person=${TARA.id}`, page.getByRole("dialog").getByRole("heading", { name: TARA.name }));
     const panel = page.getByRole("dialog");
     const tab = panel.getByRole("tab", { name: "Community survey" });
     await tab.focus();
     await page.keyboard.press("Enter");
     await expect(tab).toHaveAttribute("aria-selected", "true");
-    await expect(panel.getByRole("tabpanel").locator("button[aria-expanded]").first()).toBeVisible();
+    await expect(responseButtons(panel)).toBeVisible();
   });
 
   test("when the answers can't load the tab says so and the rest of the panel works", async ({ page }) => {
-    await openMembers(page, "?lab=survey-failed");
-    const panel = await openPerson(page, "Ananya Leblanc");
+    const panel = await openPerson(page, TARA.id, TARA.name, "&lab=survey-failed");
     await expect(panel.getByRole("tabpanel")).toContainText("Couldn't load the survey answers");
     await expect(panel.getByRole("tabpanel")).toContainText("Everything else here still works");
     await panel.getByRole("tab", { name: /^Activity/ }).click();
@@ -1879,7 +1880,7 @@ test.describe("360px wide", () => {
   test("the responses list becomes rows a thumb can hit, and a response opens as a full-width panel", async ({ page }) => {
     await openAdmin(page, "?tab=responses");
     await expect(page.getByRole("table", { name: "Responses" })).toBeHidden();
-    const first = page.getByRole("button", { name: /^Leila Bell Finished · 1st invite/ });
+    const first = page.getByRole("button", { name: /^Priya Raman Stopped at 2 of 6/ });
     await expect(first).toBeVisible();
     await first.click();
     const sheet = page.getByRole("dialog");
@@ -1925,10 +1926,9 @@ test.describe("360px wide", () => {
   }
 
   test("the person panel's survey tab fits", async ({ page }) => {
-    await open(page, "/design/member-directory", page.getByRole("row").nth(1));
-    await page.getByRole("row", { name: /Ananya Leblanc/ }).first().click();
+    await open(page, `${PEOPLE}?person=${TARA.id}`, page.getByRole("dialog").getByRole("heading", { name: TARA.name }));
     await page.getByRole("dialog").getByRole("tab", { name: "Community survey" }).click();
-    await expect(page.getByRole("dialog").getByText(/20 Nov/).first()).toBeVisible();
+    await expect(page.getByRole("dialog").getByText(/23 Nov/).first()).toBeVisible();
     await expectNoSideScroll(page);
   });
 });
@@ -2028,7 +2028,7 @@ test.describe("accessibility (WCAG 2.2 AA)", () => {
   });
 
   test("Stats for nerds, the Other list and a ranking's spread", async ({ page }) => {
-    await openAdmin(page);
+    await openAdmin(page, "?version=1");
     await page.getByRole("region", { name: TOPICS }).getByRole("button", { name: "Stats for nerds" }).click();
     await expect(page.getByLabel(`About “${TOPICS}”`)).toBeVisible();
     await expectNoViolations(page);
@@ -2066,8 +2066,8 @@ test.describe("accessibility (WCAG 2.2 AA)", () => {
   }
 
   test("the response panel, open and for an unfinished response", async ({ page }) => {
-    await openAdmin(page, "?tab=responses&response=resp-26");
-    await expect(page.getByRole("dialog").getByRole("heading", { name: "Leila Bell" })).toBeVisible();
+    await openAdmin(page, "?tab=responses&response=survey-m13-0");
+    await expect(page.getByRole("dialog").getByRole("heading", { name: "Priya Raman" })).toBeVisible();
     await expectNoViolations(page);
     await page.goto(`${ADMIN}?tab=responses&status=unfinished`);
     await page.getByRole("table", { name: "Responses" }).getByRole("rowgroup").nth(1).getByRole("row").first().getByRole("button").first().click();
@@ -2168,24 +2168,22 @@ test.describe("accessibility (WCAG 2.2 AA)", () => {
   });
 
   test("the person panel's Community survey tab", async ({ page }) => {
-    await open(page, "/design/member-directory", page.getByRole("row").nth(1));
-    await page.getByRole("row", { name: /Ananya Leblanc/ }).first().click();
+    await open(page, `${PEOPLE}?person=${TARA.id}`, page.getByRole("dialog").getByRole("heading", { name: TARA.name }));
     const panel = page.getByRole("dialog");
     await panel.getByRole("tab", { name: "Community survey" }).click();
-    await expect(panel.getByText(/20 Nov/).first()).toBeVisible();
+    await expect(panel.getByText(/23 Nov/).first()).toBeVisible();
     await expectNoViolations(page);
-    await panel.getByRole("tabpanel").locator("button[aria-expanded]").nth(1).click();
+    // Closed, then open again.
+    await panel.getByRole("tabpanel").locator("button[aria-expanded]").first().click();
     await expectNoViolations(page);
   });
 
   test("the person panel's Community survey tab when it can't load, and when empty", async ({ page }) => {
-    await open(page, "/design/member-directory?lab=survey-failed", page.getByRole("row").nth(1));
-    await page.getByRole("row", { name: /Ananya Leblanc/ }).first().click();
+    await open(page, `${PEOPLE}?person=${TARA.id}&lab=survey-failed`, page.getByRole("dialog").getByRole("heading", { name: TARA.name }));
     await page.getByRole("dialog").getByRole("tab", { name: "Community survey" }).click();
     await expect(page.getByRole("dialog").getByText("Couldn't load the survey answers")).toBeVisible();
     await expectNoViolations(page);
-    await open(page, "/design/member-directory", page.getByRole("row").nth(1));
-    await page.getByRole("row", { name: /Aaliyah Bowman/ }).first().click();
+    await open(page, `${PEOPLE}?person=m2`, page.getByRole("dialog").getByRole("heading", { name: "Margaret Ellison" }));
     await page.getByRole("dialog").getByRole("tab", { name: "Community survey" }).click();
     await expect(page.getByRole("dialog").getByText("No answers yet")).toBeVisible();
     await expectNoViolations(page);
@@ -2197,7 +2195,7 @@ test.describe("accessibility (WCAG 2.2 AA)", () => {
  * ====================================================================== */
 
 test.describe("no errors in the console", () => {
-  for (const url of [ADMIN, `${ADMIN}?tab=sends`, `${ADMIN}?tab=questions`, `${ADMIN}?tab=responses&response=resp-26`, PUBLIC, `${PUBLIC}?lab=resuming`]) {
+  for (const url of [ADMIN, `${ADMIN}?tab=sends`, `${ADMIN}?tab=questions`, `${ADMIN}?tab=responses&response=survey-m13-0`, PUBLIC, `${PUBLIC}?lab=resuming`]) {
     test(`${url} loads without uncaught errors`, async ({ page }) => {
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));

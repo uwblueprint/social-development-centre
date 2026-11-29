@@ -19,6 +19,11 @@ const WAIT_MS = 3000;
 
 let arrival = 0;
 
+/** The page's own h1: a loading skeleton's title (inside aria-busy) is replaced once the page loads, so it doesn't count. */
+export function realHeading(root: ParentNode): HTMLElement | null {
+  return [...root.querySelectorAll<HTMLElement>("main h1")].find((h) => !h.closest('[aria-busy="true"]')) ?? null;
+}
+
 /**
  * After navigating to `href`: wait for its page, then scroll to the `#id` row, focus it (the
  * row, so Tab goes into its control) and tint it. A link with no `#id`
@@ -41,7 +46,7 @@ export function arrive(href: string, onMissing?: () => void) {
     }
     pathStart ||= now;
 
-    const target = id ? document.getElementById(id) : document.querySelector<HTMLElement>("main h1");
+    const target = id ? document.getElementById(id) : realHeading(document);
     if (target) return land(target, Boolean(id));
     if (now - pathStart < WAIT_MS) return void requestAnimationFrame(tick);
     // Only say someone is missing when their list is on screen; an error page isn't a missing person.

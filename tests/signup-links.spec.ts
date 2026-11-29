@@ -45,7 +45,7 @@ test("the join steps keep the link's source and visit to the end, and count the 
 }) => {
   const counted = countRequests(page);
   await page.goto("/join?source=fall-community-fair");
-  await expect(page.getByRole("heading", { name: "Welcome" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your community, your say" })).toBeVisible();
   await expect.poll(() => counted).toEqual(["/join"]);
 
   for (const step of ["Add your details", "Pay us", "Thank you!"]) {

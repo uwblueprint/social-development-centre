@@ -261,6 +261,8 @@ const NameInput = styled(Input)`
     width: auto;
     max-width: 100%;
     height: auto;
+    /* A 24px target (WCAG 2.2 target size), the text still looks the same size. */
+    min-height: var(--space-5);
     padding: 0 var(--space-1);
     margin-left: calc(var(--space-1) * -1);
     border: 0;
@@ -403,6 +405,10 @@ const PeopleLink = styled(Link)`
   border-radius: var(--radius-sm);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  /* A 24px target (WCAG 2.2 target size). */
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--space-5);
 
   &:hover {
     color: var(--color-text);

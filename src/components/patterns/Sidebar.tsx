@@ -757,7 +757,8 @@ const FOCUSABLE =
 function focusHeading(container: HTMLElement | null) {
   let frames = 0;
   const tryFocus = () => {
-    const heading = container?.querySelector<HTMLElement>("h1");
+    // Not a loading skeleton's title (inside aria-busy): the real page replaces it and focus would be lost.
+    const heading = [...(container?.querySelectorAll<HTMLElement>("h1") ?? [])].find((h) => !h.closest('[aria-busy="true"]'));
     if (heading) {
       if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
       heading.focus();
