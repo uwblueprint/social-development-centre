@@ -731,6 +731,15 @@ function OutboxScreen({ initial, initialTab, leaveToast }: OutboxScreenInnerProp
 
   const saveEdits = () => {
     if (!open || !openSend) return;
+    // An email always has a subject and a message (bug bash, 28 Nov): spaces alone count as empty.
+    const blank = (doc: typeof open.draftSubject) => isEmptyDoc(doc) || !docToPlainText(doc).trim();
+    if (blank(open.draftSubject) || blank(open.draftBody)) {
+      setFieldErrors({
+        ...(blank(open.draftSubject) ? { subject: "Add a subject." } : {}),
+        ...(blank(open.draftBody) ? { body: "Add a message." } : {}),
+      });
+      return;
+    }
     // State lab Validation error: the server rejects the subject (and an empty message) and says where.
     if (lab.validationError) {
       setFieldErrors({

@@ -1711,8 +1711,60 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     });
   }
 
-  /** Adds every tag in one go per person, so each person's tags are only set once. */
-  function tagPeople(tags: string[], people: Member[]) {
+  /*
+   * The selection bar's tag popover: each click saves at once, but its toast waits until the popover closes, so toasts
+   * never stack over the list while you're still choosing (bug bash, 28 Nov). The snapshot is the people as they were
+   * at the popover's first change; closing it shows one toast with one Undo for the net change.
+   */
+  const bulkTags = React.useRef<Snapshot | null>(null);
+  function startBulkTags(people: Member[]) {
+    bulkTags.current ??= snapshotOf(members, people.map((p) => p.id));
+  }
+  function flushBulkTags() {
+    const snap = bulkTags.current;
+    bulkTags.current = null;
+    if (!snap) return;
+    /* Real data: after every save from the popover has answered (a failed one has already put its people back). */
+    void queue.current.then(() => {
+      const now = new Map(membersRef.current.map((m) => [m.id, m]));
+      const add = new Map<string, string[]>();
+      const remove = new Map<string, string[]>();
+      const changed: Member[] = [];
+      for (const { member: before } of snap.before) {
+        const after = now.get(before.id);
+        if (!after) continue;
+        const on = after.tags.filter((t) => !before.tags.includes(t));
+        const off = before.tags.filter((t) => !after.tags.includes(t));
+        if (!on.length && !off.length) continue;
+        changed.push(after);
+        on.forEach((t) => add.set(t, [...(add.get(t) ?? []), before.id]));
+        off.forEach((t) => remove.set(t, [...(remove.get(t) ?? []), before.id]));
+      }
+      if (!changed.length) return;
+      const added = [...add.keys()];
+      const removed = [...remove.keys()];
+      const title =
+        added.length && removed.length
+          ? `Tagged ${whom(changed)} ${added.join(", ")}, removed ${removed.join(", ")}`
+          : added.length
+            ? `Tagged ${whom(changed)} ${added.join(", ")}`
+            : `Removed ${removed.join(", ")} from ${whom(changed)}`;
+      const restored =
+        added.length && removed.length
+          ? `Restored ${whom(changed)}'s tags`
+          : added.length
+            ? `Removed ${added.join(", ")} from ${whom(changed)}`
+            : `${removed.join(", ")} put back on ${whom(changed)}`;
+      const kept = new Set(changed.map((p) => p.id));
+      const undoSnap: Snapshot = { before: snap.before.filter((b) => kept.has(b.member.id)) };
+      if (!real) return undoable(title, undoSnap, restored);
+      undoable(title, undoSnap, restored, undefined, () => saveTagChanges([...remove], [...add]));
+    });
+  }
+
+  /** Adds every tag in one go per person, so each person's tags are only set once. `quiet`: no toast (the tag popover's comes on close). */
+  function tagPeople(tags: string[], people: Member[], quiet = false) {
+    if (quiet) startBulkTags(people);
     const changed: Member[] = [];
     people.forEach((p) => {
       const missing = tags.filter((t) => !p.tags.includes(t));
@@ -1721,13 +1773,14 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
       setTags(p.id, [...p.tags, ...missing]);
     });
     const snap = snapshotOf(members, changed.map((p) => p.id));
-    if (!real) return undoable(`Tagged ${whom(changed)} ${tags.join(", ")}`, snap, `Removed ${tags.join(", ")} from ${whom(changed)}`);
+    if (!real) return quiet ? undefined : undoable(`Tagged ${whom(changed)} ${tags.join(", ")}`, snap, `Removed ${tags.join(", ")} from ${whom(changed)}`);
     if (!changed.length) return;
     /* Per tag, only the people who didn't have it: Undo takes it off just them. */
     const added = tags.map((t): [string, string[]] => [t, changed.filter((p) => !p.tags.includes(t)).map((p) => p.id)]);
     void commit(snap, () => saveTagChanges(added, [])).then((ok) => {
       if (!ok) return;
       if (openId && changed.some((p) => p.id === openId)) void fetchDetail(openId);
+      if (quiet) return;
       undoable(`Tagged ${whom(changed)} ${tags.join(", ")}`, snap, `Removed ${tags.join(", ")} from ${whom(changed)}`, undefined, () =>
         saveTagChanges([], added),
       );
@@ -2438,7 +2491,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   }
 
   /** Removes the tags from everyone who has any of them. */
-  function removeTags(tags: string[], people: Member[]) {
+  function removeTags(tags: string[], people: Member[], quiet = false) {
+    if (quiet) startBulkTags(people);
     const changed: Member[] = [];
     people.forEach((p) => {
       if (!p.tags.some((t) => tags.includes(t))) return;
@@ -2448,12 +2502,13 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     const snap = snapshotOf(members, changed.map((p) => p.id));
     const title = `Removed ${tags.join(", ")} from ${whom(changed)}`;
     const restored = `${tags.join(", ")} put back on ${whom(changed)}`;
-    if (!real) return undoable(title, snap, restored);
+    if (!real) return quiet ? undefined : undoable(title, snap, restored);
     if (!changed.length) return;
     const removed = tags.map((t): [string, string[]] => [t, changed.filter((p) => p.tags.includes(t)).map((p) => p.id)]);
     void commit(snap, () => saveTagChanges([], removed)).then((ok) => {
       if (!ok) return;
       if (openId && changed.some((p) => p.id === openId)) void fetchDetail(openId);
+      if (quiet) return;
       undoable(title, snap, restored, undefined, () => saveTagChanges(removed, []));
     });
   }
@@ -2907,7 +2962,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
             allTags={allTags}
             tagColors={tagColors}
             lab={lab}
-            onToggle={({ tag, action }) => (action === "add" ? tagPeople([tag], target) : removeTags([tag], target))}
+            onToggle={({ tag, action }) => (action === "add" ? tagPeople([tag], target, true) : removeTags([tag], target, true))}
+            onClose={flushBulkTags}
           >
             <BarTagsButton />
           </BulkTagsPopover>

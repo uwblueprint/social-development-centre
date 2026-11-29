@@ -117,7 +117,7 @@ export type TagToggle = { tag: string; action: "add" | "remove" };
 /**
  * One popover for adding and removing tags on the selected people. Each tag shows whether all, some or none of
  * them have it; clicking a row adds it to everyone (none, some) or removes it from everyone (all). Typing a new
- * name offers "Create “name”". Every change applies at once, and the parent shows the Undo toast.
+ * name offers "Create “name”". Every change applies at once; the parent shows one Undo toast when the popover closes.
  */
 export function BulkTagsPopover({
   people,
@@ -125,6 +125,7 @@ export function BulkTagsPopover({
   tagColors,
   lab,
   onToggle,
+  onClose,
   children,
 }: {
   people: Member[];
@@ -132,6 +133,8 @@ export function BulkTagsPopover({
   tagColors: Record<string, TagColor | undefined>;
   lab: Parameters<typeof useSubmit>[0] & Pick<StateLab<never>, "slowLoading">;
   onToggle: (change: TagToggle) => void;
+  /** When the popover closes: the parent shows one toast for everything changed while it was open. */
+  onClose?: () => void;
   /** The bar's button. It becomes the popover's trigger. */
   children: React.ReactNode;
 }) {
@@ -144,6 +147,14 @@ export function BulkTagsPopover({
   const searchRef = React.useRef<HTMLInputElement>(null);
   const listRef = React.useRef<HTMLDivElement>(null);
   const popRef = React.useRef<HTMLDivElement>(null);
+  /* Removed while open (the selection cleared, say): still hand back the changes so their toast shows. */
+  const closeRef = React.useRef(onClose);
+  const openRef = React.useRef(open);
+  React.useEffect(() => {
+    closeRef.current = onClose;
+    openRef.current = open;
+  });
+  React.useEffect(() => () => void (openRef.current && closeRef.current?.()), []);
 
   const name = query.trim();
   const needle = name.toLowerCase();
@@ -197,7 +208,9 @@ export function BulkTagsPopover({
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (!next) setQuery("");
+        if (next) return;
+        setQuery("");
+        onClose?.();
       }}
     >
       <PopoverTrigger asChild>{children}</PopoverTrigger>
