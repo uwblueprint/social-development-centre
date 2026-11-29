@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import type { PlanId } from "./plans";
 
 /*
  * Demo hand-off between the join form, the PayPal stand-in and the thank-you page. The real flow: the
@@ -15,7 +14,8 @@ export interface JoinDetails {
   firstName: string;
   lastName: string;
   email: string;
-  planId: PlanId | "";
+  /** The chosen tier's id, or "" before one is chosen. */
+  planId: string;
 }
 
 const KEY = "sdc-join-demo";

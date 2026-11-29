@@ -21,6 +21,19 @@ export const PLANS: Plan[] = [
   { id: "sustainer", name: "Sustainer", summary: ["Placeholder line", "Placeholder line"], price: 60, badge: "Most support" },
 ];
 
+/** A tier the join page offers: published on /admin/join-page (get_join_page). */
+export interface JoinTier {
+  id: string;
+  name: string;
+  /** Whole dollars a year. */
+  price: number;
+}
+
+/** The published tiers, or these placeholder plans when there are none (nothing set up, or the read failed). */
+export function offeredTiers(tiers: JoinTier[]): JoinTier[] {
+  return tiers.length > 0 ? tiers : PLANS.map(({ id, name, price }) => ({ id, name, price }));
+}
+
 /** A cell is either included (check), not included, or a short value. */
 export type FeatureValue = boolean | string;
 

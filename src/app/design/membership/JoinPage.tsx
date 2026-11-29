@@ -15,7 +15,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { saveDetails, useSavedDetails, withChannel, type JoinDetails } from "./checkout";
-import { PLANS, WELCOME, type Channel, type PlanId } from "./plans";
+import { offeredTiers, WELCOME, type Channel, type JoinTier } from "./plans";
 
 /** The price sentence after the subheading. `{range}` is the price range, drawn in bold. */
 const RANGE_SENTENCE = "Join for {range}, whatever you can afford.";
@@ -170,7 +170,7 @@ const PayPalMark = styled(Image)`
   flex: none;
 `;
 
-const TIER_OPTIONS = PLANS.map((p) => ({ value: p.id, label: `${p.name}: $${p.price} a year` }));
+const tierOptions = (tiers: JoinTier[]) => tiers.map((p) => ({ value: p.id, label: `${p.name}: $${p.price} a year` }));
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -380,6 +380,8 @@ export interface JoinPageProps {
    * greeting, and social uses the subheading.
    */
   content: { heading: string; subheading: string; benefits: ShownItem[] };
+  /** The published tiers, in order; the placeholder plans when there are none. */
+  tiers: JoinTier[];
   channel: Channel;
   /** The referral code from the link, carried through PayPal so the referrer is credited. */
   referralCode?: string;
@@ -387,7 +389,9 @@ export interface JoinPageProps {
   cancelled?: boolean;
 }
 
-export function JoinPage({ content, channel, referralCode, cancelled = false }: JoinPageProps) {
+export function JoinPage({ content, tiers: published, channel, referralCode, cancelled = false }: JoinPageProps) {
+  const tiers = offeredTiers(published);
+  const prices = tiers.map((t) => t.price);
   const welcome = welcomeFor(channel, content);
   const saved = useSavedDetails();
   const [screen, setScreen] = React.useState<Screen>(cancelled ? "details" : "why");
@@ -398,7 +402,7 @@ export function JoinPage({ content, channel, referralCode, cancelled = false }: 
   // form starts empty, even from a referral link: they type their own details.
   const start: JoinDetails = { firstName: "", lastName: "", email: "", planId: "" };
   const values = details ?? (cancelled ? saved : start);
-  const plan = PLANS.find((p) => p.id === values.planId);
+  const plan = tiers.find((p) => p.id === values.planId);
   const via = channel === "website" ? undefined : channel;
 
   const headingRef = React.useRef<HTMLHeadingElement>(null);
@@ -444,7 +448,9 @@ export function JoinPage({ content, channel, referralCode, cancelled = false }: 
           <VisualLede>
             {welcome.lede.split("{range}")[0]}
             <strong>
-              ${PLANS[0].price} to ${PLANS[PLANS.length - 1].price} a year
+              {Math.min(...prices) === Math.max(...prices)
+                ? `$${Math.min(...prices)} a year`
+                : `$${Math.min(...prices)} to $${Math.max(...prices)} a year`}
             </strong>
             {welcome.lede.split("{range}")[1]}
           </VisualLede>
@@ -540,12 +546,12 @@ export function JoinPage({ content, channel, referralCode, cancelled = false }: 
                 required
                 id="join-planId"
                 name="planId"
-                options={TIER_OPTIONS}
+                options={tierOptions(tiers)}
                 placeholder="Choose a tier"
                 value={values.planId}
                 onValueChange={(v) => {
                   // Radix reports "" when the value arrives after hydration; that isn't a choice.
-                  if (v) set("planId", v as PlanId);
+                  if (v) set("planId", v);
                 }}
               />
             )}

@@ -13,10 +13,11 @@ export const metadata: Metadata = { title: "Join SDC" };
  */
 export default async function MembershipDesign({ searchParams }: PageProps<"/design/membership">) {
   const { via, ref, paypal } = await searchParams;
-  const { content } = await getJoinPage();
+  const { content, tiers } = await getJoinPage();
   return (
     <JoinPage
       content={{ heading: content.heading, subheading: content.subheading, benefits: withIcons(content.benefits) }}
+      tiers={tiers}
       channel={channelFrom(via)}
       referralCode={typeof ref === "string" ? ref : undefined}
       cancelled={paypal === "cancelled"}

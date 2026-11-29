@@ -15,7 +15,7 @@ import { celebrate } from "@/lib/celebrate";
 import { Lanyard } from "./Lanyard";
 import { MemberCard } from "./MemberCard";
 import { useSavedDetails } from "../checkout";
-import { PLANS } from "../plans";
+import { offeredTiers, type JoinTier } from "../plans";
 
 /*
  * The thank-you page PayPal returns them to once they've paid: welcome, what they paid, what happens
@@ -178,18 +178,21 @@ const SHARE_LINK = "sdcwr.org/join?ref=placeholder";
 /** Today's first step, which names the email they gave; an edited step shows as written. */
 const EMAIL_STEP = DEFAULT_JOIN_PAGE.steps[0].description;
 
-export function Welcome({ planId, steps }: { planId?: string; steps: ShownItem[] }) {
+type WelcomeProps = { planId?: string; steps: ShownItem[]; /** The published tiers (get_join_page). */ tiers: JoinTier[] };
+
+export function Welcome(props: WelcomeProps) {
   return (
     <AppToastProvider>
-      <WelcomeBody planId={planId} steps={steps} />
+      <WelcomeBody {...props} />
     </AppToastProvider>
   );
 }
 
-function WelcomeBody({ planId, steps }: { planId?: string; steps: ShownItem[] }) {
+function WelcomeBody({ planId, steps, tiers: published }: WelcomeProps) {
   const { toast } = useToast();
   const person = useSavedDetails();
-  const plan = PLANS.find((p) => p.id === planId) ?? PLANS[0];
+  const tiers = offeredTiers(published);
+  const plan = tiers.find((p) => p.id === planId) ?? tiers[0];
 
   // They've just paid and become a member: one burst of confetti as the page opens (the app's shared
   // celebration, in token colours; skipped for people who ask for reduced motion).

@@ -15,12 +15,12 @@ import { useRouter } from "next/navigation";
 import { SAVING_FOR, useLabLoad, useStateLab } from "@/app/design/_state-lab/useStateLab";
 import { publishJoinPage } from "@/features/join-page/actions";
 import { JoinPageEditor, JoinPageEditorFailed, JoinPageEditorLoading } from "@/features/join-page/JoinPageEditor";
-import { LIMITS, type JoinPageContent, type JoinPageItem } from "@/features/join-page/model";
+import { LIMITS, type JoinPageContent, type JoinPageItem, type OfferedTier, type TierDraft } from "@/features/join-page/model";
 
 const JOIN_PAGE_LAB = {
   data: [
-    { id: "at-limits", label: "At the limits", description: "5 benefits and 3 steps, every field full: no Add buttons, the counters show." },
-    { id: "fewest", label: "Fewest allowed", description: "3 benefits (no Remove) and no steps: the thank-you page leaves What happens next out." },
+    { id: "at-limits", label: "At the limits", description: "5 benefits, 3 steps and 6 tiers, every field full: no Add buttons, the counters show." },
+    { id: "fewest", label: "Fewest allowed", description: "3 benefits and 1 tier (no Remove) and no steps: the thank-you page leaves What happens next out." },
   ],
   actions: [
     { id: "publish-failed", label: "Couldn't publish", description: "Publish fails. The edits stay, with a message and Try again under the title." },
@@ -71,7 +71,7 @@ function atLimits(c: JoinPageContent, long: boolean): JoinPageContent {
 
 const RETRY_FOR = 800;
 
-export function JoinPageDemo({ published }: { published: JoinPageContent }) {
+export function JoinPageDemo({ published, tiers }: { published: JoinPageContent; tiers: OfferedTier[] }) {
   const router = useRouter();
   const lab = useStateLab(JOIN_PAGE_LAB);
   const load = useLabLoad(lab);
@@ -89,13 +89,23 @@ export function JoinPageDemo({ published }: { published: JoinPageContent }) {
   if (lab.is("at-limits") || lab.longText) content = atLimits(published, lab.longText);
   if (lab.is("fewest")) content = { ...content, benefits: content.benefits.slice(0, LIMITS.minBenefits), steps: [] };
 
-  async function publish(next: JoinPageContent) {
+  // At the limits: six tiers, names at 60 characters.
+  let offered = tiers;
+  if (lab.is("at-limits") || lab.longText)
+    offered = Array.from({ length: LIMITS.maxTiers }, (_, i) => {
+      const t = tiers[i] ?? { id: `extra-${i}`, name: `Tier ${i + 1}`, price: (i + 1) * 10 };
+      return { ...t, name: lab.longText ? longWord(LIMITS.tierName) : fill(t.name, LIMITS.tierName), price: LIMITS.maxPrice };
+    });
+  if (lab.is("fewest")) offered = tiers.slice(0, LIMITS.minTiers);
+
+  async function publish(next: JoinPageContent, nextTiers: TierDraft[]) {
     if (lab.saving) await new Promise((r) => window.setTimeout(r, SAVING_FOR));
     if (lab.is("publish-failed")) return { status: "error" as const, message: "Couldn't publish. Your changes are still here" };
-    return publishJoinPage(next);
+    return publishJoinPage(next, nextTiers);
   }
 
-  // A new key when a lab state changes the starting content, so the editor starts again from it.
-  const key = `${lab.is("at-limits")}-${lab.longText}-${lab.is("fewest")}`;
-  return <JoinPageEditor key={key} published={content} publish={publish} onPublished={() => router.refresh()} />;
+  // A new key when a lab state changes the starting content, so the editor starts again from it. So do new
+  // tier ids after a publish, so tiers added then aren't added twice.
+  const key = `${lab.is("at-limits")}-${lab.longText}-${lab.is("fewest")}-${offered.map((t) => t.id).join()}`;
+  return <JoinPageEditor key={key} published={content} tiers={offered} publish={publish} onPublished={() => router.refresh()} />;
 }

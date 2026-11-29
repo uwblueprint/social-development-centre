@@ -7,20 +7,39 @@ import { ListPageHeader } from "@/components/patterns/ListPage";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Field } from "@/components/ui/Field";
+import { Input } from "@/components/ui/Input";
+import { MOVE_SHORTCUTS, SortableList } from "@/components/ui/SortableList";
 import { Icon } from "@/components/ui/Icon";
 import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { CountedInput } from "./CountedInput";
 import { IconPicker } from "./IconPicker";
-import { LIMITS, sameContent, toPublish, validate, type ActionResult, type FieldKey, type JoinPageContent, type JoinPageItem } from "./model";
+import {
+  LIMITS,
+  sameContent,
+  sameTiers,
+  tierDrafts,
+  toPublish,
+  validate,
+  validateTiers,
+  type ActionResult,
+  type FieldKey,
+  type JoinPageContent,
+  type JoinPageDraft,
+  type JoinPageItem,
+  type OfferedTier,
+  type TierDraft,
+} from "./model";
 
 /*
- * The Join page section (/admin/join-page): the join page's heading, subheading, benefits and "What happens
- * next" steps. Laid out like Settings: one centred column, a line between sections and none between rows,
+ * The Join page section (/admin/join-page): the join page's heading, subheading, benefits, "What happens
+ * next" steps and the tiers people choose from. Laid out like Settings: one centred column, a line between sections and none between rows,
  * hints on hover instead of under fields. Like the Community survey's questions, nothing is saved until
  * Publish, and leaving the page drops unpublished changes. Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z) undo and redo.
- * One version for everyone: no tiers, no channels.
+ * One version for everyone: no channels. Tier changes are part of the draft too: Publish applies them with the
+ * content in one go (publish_join_page), with Payments' rules: a removed tier is archived and the people on it
+ * keep it; a new name or amount applies to new members only.
  */
 
 /** The PM's words (27 Nov), as given. To confirm: "and memberships" may have meant "and what happens next". */
@@ -204,10 +223,60 @@ const RowLabel = styled.span`
   }
 `;
 
-const Items = styled.ul`
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/*
+ * The kit's SortableList, restyled so each row is just our grid: no position numbers, padding or dividers.
+ * Its drag handle hangs in the left gutter level with the row's first line, showing on hover or focus (always
+ * on touch). Under 768px there's no gutter, so it sits at the right, beside the description, which leaves room
+ * for it. Alt+Up and Alt+Down move a row from its name field.
+ */
+const Sortable = styled.div`
+  &&& > ul > li {
+    display: block;
+    padding: 0;
+    border-bottom: 0;
+    background: transparent;
+  }
+  &&& > ul > li > span[aria-hidden="true"] {
+    display: none;
+  }
+  &&& > ul > li > button:first-child {
+    position: absolute;
+    top: var(--space-2);
+    left: calc((var(--control-height) + var(--space-1)) * -1);
+  }
+  @media (hover: hover) {
+    &&& > ul > li > button:first-child {
+      opacity: 0;
+    }
+    &&& > ul > li:is(:hover, :focus-within, [data-dragging="true"]) > button:first-child {
+      opacity: 1;
+    }
+  }
+  @media (max-width: 767px) {
+    &&& > ul > li > button:first-child {
+      left: auto;
+      top: calc(var(--space-2) * 2 + var(--control-height));
+      /* The glyph, not the 40px box, ends on the right edge. */
+      right: calc(var(--space-3) * -1);
+      opacity: 1;
+    }
+    &&& [data-item] > :nth-child(2),
+    &&& [data-tier] > :nth-child(2) {
+      margin-right: calc(var(--space-6) + var(--space-3));
+    }
+  }
+`;
+
+/* A tier's name fills the lead, from the left edge (tiers have no icon). */
+const TierLead = styled(Cell)`
+  grid-area: lead;
+`;
+
+/* A tier's amount: a short number, so a short field at the start of the field column. */
+const AmountCell = styled(Cell)`
+  justify-self: start;
+  width: calc(var(--space-8) * 2);
+  max-width: 100%;
 `;
 
 const RowError = styled.p`
@@ -359,6 +428,12 @@ function Hinted({ hint, hintId, children }: { hint: string; hintId: string; chil
 
 /* ---------- The editor ---------- */
 
+const TIERS = {
+  title: "Tiers",
+  hint: "Yearly amounts in dollars. A new cost applies to new members only. People on a removed tier keep it",
+  add: "Add tier",
+};
+
 const PUBLISH_ID = "join-page-publish";
 const RETRY_ID = "join-page-retry";
 const fieldId = (key: FieldKey) => `join-page-${key.replace(/\./g, "-")}`;
@@ -406,22 +481,25 @@ async function attempt(run: () => Promise<ActionResult>): Promise<ActionResult> 
 export interface JoinPageEditorProps {
   /** What's live now: the published content, or today's copy before the first publish. */
   published: JoinPageContent;
-  publish: (content: JoinPageContent) => Promise<ActionResult>;
+  /** The tiers offered now, in order. */
+  tiers: OfferedTier[];
+  publish: (content: JoinPageContent, tiers: TierDraft[]) => Promise<ActionResult>;
   /** Called after a publish works, e.g. to load the new content into the page. */
   onPublished?: () => void;
 }
 
-export function JoinPageEditor({ published: initial, publish, onPublished }: JoinPageEditorProps) {
+export function JoinPageEditor({ published: initialContent, tiers: initialTiers, publish, onPublished }: JoinPageEditorProps) {
   const { toast } = useToast();
-  const [published, setPublished] = React.useState(initial);
-  const [content, setContent] = React.useState<JoinPageContent>(() => structuredClone(initial));
+  const [published, setPublished] = React.useState<JoinPageDraft>(() => ({ content: initialContent, tiers: tierDrafts(initialTiers) }));
+  const [draft, setDraft] = React.useState<JoinPageDraft>(() => structuredClone(published));
   const [tried, setTried] = React.useState(false);
   const [publishing, setPublishing] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const { content, tiers } = draft;
 
-  const changed = !sameContent(content, published);
+  const changed = !sameContent(content, published.content) || !sameTiers(tiers, published.tiers);
 
-  const issues = React.useMemo(() => (tried ? validate(content) : []), [tried, content]);
+  const issues = React.useMemo(() => (tried ? [...validate(content), ...validateTiers(tiers)] : []), [tried, content, tiers]);
   const issueFor = (key: FieldKey) => issues.find((i) => i.field === key)?.message;
 
   /* Focus moves after a render (a row added or removed, Publish going away). */
@@ -437,7 +515,7 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
 
   /* ---------- Undo and redo ---------- */
 
-  const history = React.useRef<{ past: JoinPageContent[]; future: JoinPageContent[]; key: string | null; at: number }>({
+  const history = React.useRef<{ past: JoinPageDraft[]; future: JoinPageDraft[]; key: string | null; at: number }>({
     past: [],
     future: [],
     key: null,
@@ -445,18 +523,20 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
   });
 
   /** Every edit goes through here. `key` names the field being typed in, so a burst of typing is one step. */
-  function update(next: JoinPageContent, key: string | null = null) {
+  function update(next: JoinPageDraft, key: string | null = null) {
     const h = history.current;
     const now = clock();
     if (!(key && h.key === key && now - h.at < TYPING_MERGE_MS)) {
-      h.past.push(content);
+      h.past.push(draft);
       if (h.past.length > HISTORY_LIMIT) h.past.shift();
     }
     h.future = [];
     h.key = key;
     h.at = now;
-    setContent(next);
+    setDraft(next);
   }
+  const updateContent = (next: JoinPageContent, key: string | null = null) => update({ ...draft, content: next }, key);
+  const updateTiers = (next: TierDraft[], key: string | null = null) => update({ ...draft, tiers: next }, key);
 
   function step(direction: "undo" | "redo") {
     const h = history.current;
@@ -464,12 +544,12 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
     const to = direction === "undo" ? h.future : h.past;
     const target = from.pop();
     if (!target) return;
-    to.push(content);
+    to.push(draft);
     h.key = null;
-    setContent(target);
+    setDraft(target);
   }
 
-  // Read at key time, so the listener always acts on the latest content.
+  // Read at key time, so the listener always acts on the latest draft.
   const stepRef = React.useRef(step);
   React.useEffect(() => {
     stepRef.current = step;
@@ -491,15 +571,15 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
 
   /* ---------- Editing ---------- */
 
-  const set = (key: "heading" | "subheading", value: string) => update({ ...content, [key]: value }, key);
+  const set = (key: "heading" | "subheading", value: string) => updateContent({ ...content, [key]: value }, key);
 
   function editItem(list: ListKey, id: string, patch: Partial<JoinPageItem>, key: string | null = null) {
-    update({ ...content, [list]: content[list].map((i) => (i.id === id ? { ...i, ...patch } : i)) }, key);
+    updateContent({ ...content, [list]: content[list].map((i) => (i.id === id ? { ...i, ...patch } : i)) }, key);
   }
 
   function addItem(list: ListKey) {
     const item: JoinPageItem = { id: crypto.randomUUID(), icon: LISTS[list].icon, name: "", description: "" };
-    update({ ...content, [list]: [...content[list], item] });
+    updateContent({ ...content, [list]: [...content[list], item] });
     setFocusTarget(fieldId(`${list}.${item.id}.name`));
   }
 
@@ -507,10 +587,31 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
     const items = content[list];
     const index = items.findIndex((i) => i.id === id);
     const rest = items.filter((i) => i.id !== id);
-    update({ ...content, [list]: rest });
+    updateContent({ ...content, [list]: rest });
     // The cursor goes to the row that takes its place, the one before it, or Add.
     const next = rest[index] ?? rest[index - 1];
     setFocusTarget(next ? fieldId(`${list}.${next.id}.name`) : `join-page-add-${list}`);
+  }
+
+  function editTier(key: string, patch: Partial<TierDraft>, field: string) {
+    updateTiers(
+      tiers.map((t) => (t.key === key ? { ...t, ...patch } : t)),
+      field,
+    );
+  }
+
+  function addTier() {
+    const tier: TierDraft = { key: crypto.randomUUID(), id: null, name: "", price: "" };
+    updateTiers([...tiers, tier]);
+    setFocusTarget(fieldId(`tiers.${tier.key}.name`));
+  }
+
+  function removeTier(key: string) {
+    const index = tiers.findIndex((t) => t.key === key);
+    const rest = tiers.filter((t) => t.key !== key);
+    updateTiers(rest);
+    const next = rest[index] ?? rest[index - 1];
+    setFocusTarget(next ? fieldId(`tiers.${next.key}.name`) : "join-page-add-tiers");
   }
 
   /* ---------- Publishing ---------- */
@@ -522,15 +623,15 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
     if (document.activeElement?.id === RETRY_ID) document.getElementById(PUBLISH_ID)?.focus();
     setTried(true);
     setError(null);
-    const found = validate(content);
+    const found = [...validate(content), ...validateTiers(tiers)];
     if (found.length > 0) {
       document.getElementById(fieldId(found[0].field))?.focus();
       return;
     }
     publishingRef.current = true;
     setPublishing(true);
-    const snapshot = toPublish(content);
-    const result = await attempt(() => publish(snapshot));
+    const snapshot: JoinPageDraft = { content: toPublish(content), tiers: tiers.map((t) => ({ ...t, name: t.name.trim(), price: t.price.trim() })) };
+    const result = await attempt(() => publish(snapshot.content, snapshot.tiers));
     publishingRef.current = false;
     setPublishing(false);
     if (result.status === "error") {
@@ -538,13 +639,22 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
       return;
     }
     setPublished(snapshot);
-    setContent(structuredClone(snapshot));
+    setDraft(structuredClone(snapshot));
     setTried(false);
     // Publish goes away with nothing left to publish: the cursor moves to the page's heading.
     setFocusTarget("join-page-heading");
     toast({ title: "Published the join page", description: "People who join from now see it" });
+    // New tiers get their ids on the server; the page loads them again.
     onPublished?.();
   }
+
+  const removeButton = (label: string, onRemove: () => void) => (
+    <Tooltip content="Remove" pinOnClick={false}>
+      <IconButton type="button" $variant="ghost" $size="sm" aria-label={`Remove ${label}`} onClick={onRemove}>
+        <Icon icon={Trash2} />
+      </IconButton>
+    </Tooltip>
+  );
 
   return (
     <Column>
@@ -644,15 +754,22 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
                 )}
               </SectionHead>
               {items.length > 0 && (
-                <Items aria-labelledby={titleId}>
-                  {items.map((item, index) => {
-                    const label = `${spec.noun} ${index + 1}`;
-                    const nameKey = `${list}.${item.id}.name` as const;
-                    const descriptionKey = `${list}.${item.id}.description` as const;
-                    const nameError = issueFor(nameKey);
-                    const nameErrorId = `${fieldId(nameKey)}-error`;
-                    return (
-                      <li key={item.id}>
+                <Sortable>
+                  <SortableList
+                    items={items}
+                    getId={(i) => i.id}
+                    getLabel={(i) => i.name.trim() || `${spec.noun} ${items.indexOf(i) + 1}`}
+                    onReorder={(next) => updateContent({ ...content, [list]: next })}
+                    aria-label={spec.title}
+                    handleTabbable={false}
+                  >
+                    {(item, row) => {
+                      const label = `${spec.noun} ${row.index + 1}`;
+                      const nameKey = `${list}.${item.id}.name` as const;
+                      const descriptionKey = `${list}.${item.id}.description` as const;
+                      const nameError = issueFor(nameKey);
+                      const nameErrorId = `${fieldId(nameKey)}-error`;
+                      return (
                         <Row data-item="">
                           <ItemLead>
                             <IconPicker value={item.icon} onChange={(icon) => editItem(list, item.id, { icon })} label={`Icon for ${label}`} />
@@ -663,6 +780,8 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
                                 placeholder="Name"
                                 aria-invalid={nameError ? true : undefined}
                                 aria-describedby={nameError ? nameErrorId : undefined}
+                                aria-keyshortcuts={MOVE_SHORTCUTS}
+                                onKeyDown={row.moveKeyDown}
                                 maxLength={LIMITS.name}
                                 value={item.name}
                                 onChange={(e) => editItem(list, item.id, { name: e.target.value }, nameKey)}
@@ -688,24 +807,81 @@ export function JoinPageEditor({ published: initial, publish, onPublished }: Joi
                               )}
                             </Field>
                           </Cell>
-                          <RemoveSlot>
-                            {items.length > spec.min && (
-                              <Tooltip content="Remove" pinOnClick={false}>
-                                <IconButton type="button" $variant="ghost" $size="sm" aria-label={`Remove ${label}`} onClick={() => removeItem(list, item.id)}>
-                                  <Icon icon={Trash2} />
-                                </IconButton>
-                              </Tooltip>
-                            )}
-                          </RemoveSlot>
+                          <RemoveSlot>{items.length > spec.min && removeButton(label, () => removeItem(list, item.id))}</RemoveSlot>
                         </Row>
-                      </li>
-                    );
-                  })}
-                </Items>
+                      );
+                    }}
+                  </SortableList>
+                </Sortable>
               )}
             </Section>
           );
         })}
+
+        <Section aria-labelledby="join-page-tiers-title" aria-describedby="join-page-tiers-hint">
+          <SectionHead>
+            <Hinted hint={TIERS.hint} hintId="join-page-tiers-hint">
+              <h2 id="join-page-tiers-title">{TIERS.title}</h2>
+            </Hinted>
+            {tiers.length < LIMITS.maxTiers && (
+              <AddButton id="join-page-add-tiers" type="button" $variant="ghost" $size="sm" onClick={addTier}>
+                <Icon icon={Plus} />
+                {TIERS.add}
+              </AddButton>
+            )}
+          </SectionHead>
+          {tiers.length > 0 && (
+            <Sortable>
+              <SortableList
+                items={tiers}
+                getId={(t) => t.key}
+                getLabel={(t) => t.name.trim() || `tier ${tiers.indexOf(t) + 1}`}
+                onReorder={(next) => updateTiers(next)}
+                aria-label={TIERS.title}
+                handleTabbable={false}
+              >
+                {(tier, row) => {
+                  const label = `tier ${row.index + 1}`;
+                  const nameKey = `tiers.${tier.key}.name` as const;
+                  const priceKey = `tiers.${tier.key}.price` as const;
+                  return (
+                    <Row data-tier="">
+                      <TierLead>
+                        <Field label={`Name of ${label}`} id={fieldId(nameKey)} error={issueFor(nameKey)}>
+                          {(p) => (
+                            <CountedInput
+                              {...p}
+                              placeholder="Name"
+                              aria-keyshortcuts={MOVE_SHORTCUTS}
+                              onKeyDown={row.moveKeyDown}
+                              maxLength={LIMITS.tierName}
+                              value={tier.name}
+                              onChange={(e) => editTier(tier.key, { name: e.target.value }, nameKey)}
+                            />
+                          )}
+                        </Field>
+                      </TierLead>
+                      <AmountCell>
+                          <Field label={`Yearly amount of ${label}`} id={fieldId(priceKey)} error={issueFor(priceKey)}>
+                            {(p) => (
+                              <Input
+                                {...p}
+                                inputMode="numeric"
+                                placeholder="Amount"
+                                value={tier.price}
+                                onChange={(e) => editTier(tier.key, { price: e.target.value.replace(/[^0-9]/g, "") }, priceKey)}
+                              />
+                            )}
+                          </Field>
+                      </AmountCell>
+                      <RemoveSlot>{tiers.length > LIMITS.minTiers && removeButton(label, () => removeTier(tier.key))}</RemoveSlot>
+                    </Row>
+                  );
+                }}
+              </SortableList>
+            </Sortable>
+          )}
+        </Section>
       </Sections>
     </Column>
   );

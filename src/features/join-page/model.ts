@@ -1,3 +1,5 @@
+import type { ActionState } from "@/lib/forms";
+
 /*
  * The join page's content: the welcome heading and subheading, the membership benefits and the "What
  * happens next" steps on the thank-you page. One version for everyone (no tiers, no channels). Admins edit
@@ -38,6 +40,11 @@ export const LIMITS = {
   minBenefits: 3,
   maxBenefits: 5,
   maxSteps: 3,
+  tierName: 60,
+  minTiers: 1,
+  maxTiers: 6,
+  /** Whole dollars a year. */
+  maxPrice: 100000,
 } as const;
 
 /** Today's copy from Justin's design, shown until something is published. */
@@ -57,11 +64,55 @@ export const DEFAULT_JOIN_PAGE: JoinPageContent = {
   ],
 };
 
-export type ActionResult = { status: "success" } | { status: "error"; message: string };
+/** What publishing returns (src/lib/forms.ts). */
+export type ActionResult = ActionState<{ publishedAt?: string }>;
+
+/* ---------- Tiers ---------- */
+
+/** A tier the join page offers, as stored (public.tiers). */
+export interface OfferedTier {
+  id: string;
+  name: string;
+  /** Whole Canadian dollars a year. */
+  price: number;
+}
+
+/** A tier being edited. `id` is null for one added since the last publish; `price` is what's typed. */
+export interface TierDraft {
+  /** Stable within the page, for React and focus, whether or not the tier exists yet. */
+  key: string;
+  id: string | null;
+  name: string;
+  price: string;
+}
+
+export const tierDrafts = (tiers: OfferedTier[]): TierDraft[] =>
+  tiers.map((t) => ({ key: t.id, id: t.id, name: t.name, price: String(t.price) }));
+
+/** What publish_join_page takes: every tier to offer, in order. */
+export const tiersToPublish = (tiers: TierDraft[]) =>
+  tiers.map((t) => ({ id: t.id, name: t.name.trim(), price_cad: Number(t.price.trim()) }));
+
+export const sameTiers = (a: TierDraft[], b: TierDraft[]) => JSON.stringify(tiersToPublish(a)) === JSON.stringify(tiersToPublish(b));
+
+/** Everything the page publishes at once. */
+export interface JoinPageDraft {
+  content: JoinPageContent;
+  tiers: TierDraft[];
+}
+
+/** Payments' words for a tier (src/app/admin/payments/Tiers.tsx). */
+export const TIER_NAME_ERROR = "Enter a name up to 60 characters";
+export const TIER_PRICE_ERROR = "Enter a whole dollar amount above 0";
+export const TIER_TAKEN_ERROR = "Another tier already has this name";
 
 /* ---------- Checking ---------- */
 
-export type FieldKey = "heading" | "subheading" | `${"benefits" | "steps"}.${string}.${"name" | "description"}`;
+export type FieldKey =
+  | "heading"
+  | "subheading"
+  | `${"benefits" | "steps"}.${string}.${"name" | "description"}`
+  | `tiers.${string}.${"name" | "price"}`;
 
 export interface Issue {
   field: FieldKey;
@@ -88,6 +139,21 @@ export function validate(content: JoinPageContent): Issue[] {
     checkText(issues, `steps.${s.id}.name`, s.name, LIMITS.name, "Name the step");
     checkText(issues, `steps.${s.id}.description`, s.description, LIMITS.stepDescription, "Describe the step");
   }
+  return issues;
+}
+
+/** The tier rules publish_join_page applies, in the same order. */
+export function validateTiers(tiers: TierDraft[]): Issue[] {
+  const issues: Issue[] = [];
+  const names = tiers.map((t) => t.name.trim().toLowerCase().replace(/s+/g, " "));
+  tiers.forEach((t, i) => {
+    const name = t.name.trim();
+    if (!name || name.length > LIMITS.tierName) issues.push({ field: `tiers.${t.key}.name`, message: TIER_NAME_ERROR });
+    else if (names.indexOf(names[i]) !== i) issues.push({ field: `tiers.${t.key}.name`, message: TIER_TAKEN_ERROR });
+    const price = t.price.trim();
+    if (!/^[0-9]+$/.test(price) || Number(price) < 1 || Number(price) > LIMITS.maxPrice)
+      issues.push({ field: `tiers.${t.key}.price`, message: TIER_PRICE_ERROR });
+  });
   return issues;
 }
 

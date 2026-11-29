@@ -11,6 +11,6 @@ export const metadata: Metadata = { title: "Welcome to SDC" };
  */
 export default async function WelcomeDesign({ searchParams }: PageProps<"/design/membership/welcome">) {
   const { plan } = await searchParams;
-  const { content } = await getJoinPage();
-  return <Welcome planId={typeof plan === "string" ? plan : undefined} steps={withIcons(content.steps, 16)} />;
+  const { content, tiers } = await getJoinPage();
+  return <Welcome planId={typeof plan === "string" ? plan : undefined} steps={withIcons(content.steps, 16)} tiers={tiers} />;
 }

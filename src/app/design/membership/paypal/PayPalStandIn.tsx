@@ -6,7 +6,7 @@ import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { withChannel } from "../checkout";
-import { PLANS } from "../plans";
+import { offeredTiers, type JoinTier } from "../plans";
 
 /*
  * NOT PayPal: a plain grey stand-in for PayPal's own hosted checkout, which SDC doesn't design or host.
@@ -77,8 +77,20 @@ const Buttons = styled.div`
   gap: var(--space-2);
 `;
 
-export function PayPalStandIn({ planId, via, referralCode }: { planId?: string; via?: string; referralCode?: string }) {
-  const plan = PLANS.find((p) => p.id === planId) ?? PLANS[0];
+export function PayPalStandIn({
+  planId,
+  via,
+  referralCode,
+  tiers: published,
+}: {
+  planId?: string;
+  via?: string;
+  referralCode?: string;
+  /** The published tiers (get_join_page), so the amount is the one chosen on the join page. */
+  tiers: JoinTier[];
+}) {
+  const tiers = offeredTiers(published);
+  const plan = tiers.find((p) => p.id === planId) ?? tiers[0];
   const [paying, setPaying] = React.useState(false);
 
   function pay() {

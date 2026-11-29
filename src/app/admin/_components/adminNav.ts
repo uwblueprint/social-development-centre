@@ -1,5 +1,4 @@
 import { BookOpen, ClipboardList, CreditCard, LayoutTemplate, Link2, Mail, Send, Settings, Tags, UserCog, UsersRound } from "lucide-react";
-import { DEMO_DATA } from "@/lib/demoData";
 import type { SidebarNavItem } from "@/components/patterns/Sidebar";
 import type { AdminSection } from "../_data/types";
 import type { SearchPage } from "@/features/search/SearchPalette";
@@ -18,8 +17,6 @@ const sections: {
   keywords?: string[];
   /** Shown at the bottom of the sidebar, above Documentation, instead of with the main sections. */
   footer?: true;
-  /** Only with demo data: the section has no backend yet, so production leaves it out (docs/backend/launch-gaps/). */
-  demoOnly?: true;
 }[] = [
   {
     key: "members",
@@ -75,8 +72,7 @@ const sections: {
     description: "What people see when they join SDC.",
     icon: LayoutTemplate,
     href: "/admin/join-page",
-    keywords: ["join", "benefits", "membership page"],
-    demoOnly: true,
+    keywords: ["join", "benefits", "membership page", "tiers"],
   },
   {
     key: "community-survey",
@@ -108,7 +104,7 @@ const sections: {
 
 /** `items` are the main sections; `footerItems` sit at the bottom, above Documentation. */
 export function adminNav(): { items: SidebarNavItem[]; footerItems: SidebarNavItem[] } {
-  const links = sections.filter((s) => DEMO_DATA || !s.demoOnly).map((s) => ({
+  const links = sections.map((s) => ({
     footer: s.footer,
     item: { href: s.href, label: s.label, description: s.description, icon: s.icon },
   }));

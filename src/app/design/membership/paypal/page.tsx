@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getJoinPage } from "@/features/join-page/queries";
 import { PayPalStandIn } from "./PayPalStandIn";
 
 export const metadata: Metadata = { title: "Checkout (PayPal stand-in)" };
@@ -7,5 +8,6 @@ export const metadata: Metadata = { title: "Checkout (PayPal stand-in)" };
 export default async function PayPalDesign({ searchParams }: PageProps<"/design/membership/paypal">) {
   const { plan, via, ref } = await searchParams;
   const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
-  return <PayPalStandIn planId={one(plan)} via={one(via)} referralCode={one(ref)} />;
+  const { tiers } = await getJoinPage();
+  return <PayPalStandIn planId={one(plan)} via={one(via)} referralCode={one(ref)} tiers={tiers} />;
 }

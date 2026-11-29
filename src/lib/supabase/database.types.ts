@@ -492,6 +492,35 @@ export type Database = {
           },
         ]
       }
+      join_page: {
+        Row: {
+          content: Json
+          id: boolean
+          published_at: string
+          published_by: string | null
+        }
+        Insert: {
+          content: Json
+          id?: boolean
+          published_at?: string
+          published_by?: string | null
+        }
+        Update: {
+          content?: Json
+          id?: boolean
+          published_at?: string
+          published_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "join_page_published_by_fkey"
+            columns: ["published_by"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       page_visits: {
         Row: {
           active_ms: number
@@ -1843,6 +1872,16 @@ export type Database = {
         }[]
       }
       is_admin: { Args: never; Returns: boolean }
+      get_join_page: { Args: never; Returns: Json }
+      join_page_content_valid: { Args: { p_content: Json }; Returns: boolean }
+      join_page_item_valid: {
+        Args: { p_description_max: number; p_item: Json }
+        Returns: boolean
+      }
+      publish_join_page: {
+        Args: { p_content: Json; p_tiers?: Json }
+        Returns: string
+      }
       recheck_member: { Args: { p_person_id: string }; Returns: undefined }
       record_email_event: {
         Args: { p_detail?: string; p_email: string; p_kind: string }
