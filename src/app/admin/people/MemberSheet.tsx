@@ -638,6 +638,11 @@ const RowButton = styled(Button)`
     cursor: pointer;
     border-radius: var(--radius-sm);
   }
+  /* The kit Button's primary hover fill is more specific than \`all: unset\`: keep the row plain on hover too. */
+  &&:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: none;
+    color: inherit;
+  }
   &&:hover > :first-child,
   &&:focus-visible > :first-child {
     text-decoration: underline;
