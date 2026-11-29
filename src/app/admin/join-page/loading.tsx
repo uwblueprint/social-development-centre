@@ -1,5 +1,10 @@
-import { PageLoading } from "@/components/patterns/PageLoading";
+import { ListPage } from "@/components/patterns/ListPage";
+import { JoinPageEditorLoading } from "@/features/join-page/JoinPageEditor";
 
 export default function Loading() {
-  return <PageLoading title="Join page" />;
+  return (
+    <ListPage>
+      <JoinPageEditorLoading />
+    </ListPage>
+  );
 }

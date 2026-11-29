@@ -360,40 +360,92 @@ const Muted = styled.p`
   color: var(--color-text-muted);
 `;
 
-/** First load: the title for real, placeholder fields where the form will be. */
+/** Placeholder item rows (benefits, steps, tiers): an icon box and a name, then a description, in the real row grid. */
+function LoadingItems({ count, icon = true }: { count: number; icon?: boolean }) {
+  return (
+    <Items>
+      {Array.from({ length: count }, (_, i) => (
+        <li key={i}>
+          <Row data-item="">
+            {icon ? (
+              <ItemLead>
+                <Bar $width="var(--control-height)" />
+                <Bar />
+              </ItemLead>
+            ) : (
+              <Lead>
+                <Bar />
+              </Lead>
+            )}
+            <Cell>
+              <Bar />
+            </Cell>
+          </Row>
+        </li>
+      ))}
+    </Items>
+  );
+}
+
+/* The photo box (CommunityPhotoControls' drop zone) and the subheading's three-row textarea, at their real heights. */
+const PHOTO_BOX = "calc(var(--space-8) * 2 + var(--space-4) + var(--space-1) / 2)";
+const TEXTAREA_3 = "calc(var(--space-8) * 1.5)";
+
+/** First load: the title for real, then every section (welcome, photo, benefits, steps, tiers) in its real rows. */
 export function JoinPageEditorLoading({ takingLonger = false }: { takingLonger?: boolean }) {
   const status = takingLonger ? "Still loading. This is taking longer than usual." : "Loading the join page";
   return (
     <Column aria-busy="true">
-      <ListPageHeader title="Join page" />
+      <ListPageHeader
+        title={
+          <TitleText>
+            Join page
+            <Bar aria-hidden="true" data-text="" $width="var(--space-6)" style={{ visibility: "hidden", height: "var(--space-6)", margin: 0 }} />
+          </TitleText>
+        }
+      />
       <Sections aria-hidden="true">
         <Section>
-          {[0, 1].map((i) => (
-            <Row key={i}>
-              <Lead>
-                <Bar data-text="" $width="30%" />
-              </Lead>
-              <Cell>
-                <Bar />
-              </Cell>
-            </Row>
-          ))}
+          <Row>
+            <Lead>
+              <Bar data-text="" $width="30%" />
+            </Lead>
+            <Cell>
+              <Bar />
+            </Cell>
+          </Row>
+          <Row>
+            <Lead>
+              <Bar data-text="" $width="40%" />
+            </Lead>
+            <Cell>
+              <Bar style={{ height: TEXTAREA_3 }} />
+            </Cell>
+          </Row>
         </Section>
         <Section>
           <SectionHead>
-            <Bar data-text="" $width="25%" />
+            <h2>{PHOTO.title}</h2>
           </SectionHead>
-          {[0, 1, 2].map((i) => (
-            <Row key={i}>
-              <ItemLead>
-                <Bar />
-                <Bar data-text="" $width="70%" />
-              </ItemLead>
-              <Cell>
-                <Bar />
-              </Cell>
-            </Row>
-          ))}
+          <Bar style={{ height: PHOTO_BOX }} />
+        </Section>
+        <Section>
+          <SectionHead>
+            <h2>{LISTS.benefits.title}</h2>
+          </SectionHead>
+          <LoadingItems count={4} />
+        </Section>
+        <Section>
+          <SectionHead>
+            <h2>{LISTS.steps.title}</h2>
+          </SectionHead>
+          <LoadingItems count={3} />
+        </Section>
+        <Section>
+          <SectionHead>
+            <h2>{TIERS.title}</h2>
+          </SectionHead>
+          <LoadingItems count={3} icon={false} />
         </Section>
       </Sections>
       {takingLonger && <Muted aria-hidden="true">Still loading. This is taking longer than usual.</Muted>}
