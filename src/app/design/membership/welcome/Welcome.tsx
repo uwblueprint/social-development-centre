@@ -2,13 +2,14 @@
 
 import * as React from "react";
 import { styled } from "next-yak";
-import { CircleCheck, Copy } from "lucide-react";
+import { Check, CircleCheck, Copy } from "lucide-react";
 import type { ShownItem } from "@/features/join-page/JoinContent";
 import { DEFAULT_JOIN_PAGE } from "@/features/join-page/model";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
+import { VisuallyHidden } from "@/components/ui/internal";
 import { Separator } from "@/components/ui/Separator";
 import { AppToastProvider, useToast } from "@/components/ui/Toast";
 import { celebrate } from "@/lib/celebrate";
@@ -69,12 +70,14 @@ const CardColumn = styled.aside`
 /** The month they joined, e.g. "Nov 2026". */
 const SINCE = new Intl.DateTimeFormat("en-CA", { month: "short", year: "numeric" });
 
+/* More room above the title than below it (PM, 28 Nov): 16px from the check, 8px to the line under it. */
 const Head = styled.div`
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
 
   & > svg {
+    margin-bottom: var(--space-2);
     color: var(--color-success);
   }
 `;
@@ -158,12 +161,57 @@ const NextStep = styled.li`
     background: var(--color-mention-subtle);
     color: var(--color-mention);
   }
+  /* 2px under the title, so it and its description read as two lines (PM, 28 Nov). No 2px token: half of --space-1. */
   & strong {
     display: block;
+    margin-bottom: calc(var(--space-1) / 2);
     font-weight: var(--weight-medium);
     color: var(--color-text);
   }
 `;
+
+/*
+ * Copy link sits beside the link's field, so it matches the field: the field's height (--control-height,
+ * which is for controls that sit beside one) and its border, darkening on hover the way the field does (PM, 28 Nov).
+ */
+const CopyButton = styled(Button)`
+  height: var(--control-height);
+  border-color: var(--color-border-strong);
+
+  &:hover:not(:disabled):not([aria-disabled="true"]) {
+    border-color: var(--color-text-muted);
+  }
+
+  /* Just copied: light green with a check, for COPIED_MS, then back. */
+  &[data-copied],
+  &[data-copied]:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: var(--color-success-subtle);
+    border-color: var(--color-success-border);
+    color: var(--color-success);
+  }
+`;
+
+/*
+ * Both labels share one grid cell and the hidden one keeps its space, so the button is always as wide as
+ * "Copy link" and doesn't jump when it says "Copied".
+ */
+const CopyLabels = styled.span`
+  display: grid;
+
+  & > span {
+    grid-area: 1 / 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+  }
+  & > span[aria-hidden="true"] {
+    visibility: hidden;
+  }
+`;
+
+/** How long the button says "Copied" before it goes back (PM, 28 Nov). */
+const COPIED_MS = 3000;
 
 const ShareRow = styled.div`
   display: grid;
@@ -205,6 +253,19 @@ function WelcomeBody({ planId, gift = false, steps, tiers: published }: WelcomeP
   const person = useSavedDetails();
   const tiers = offeredTiers(published);
   const plan = tiers.find((p) => p.id === planId) ?? tiers[0];
+
+  // Copy link turns into "Copied" (light green, with a check) for COPIED_MS, then goes back.
+  const [copied, setCopied] = React.useState(false);
+  React.useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  // Only says "Copied" once it really is; a blocked clipboard says how to get it instead (as Settings does).
+  const copyLink = () =>
+    Promise.resolve(navigator.clipboard?.writeText(SHARE_LINK) ?? Promise.reject())
+      .then(() => setCopied(true))
+      .catch(() => toast({ title: "Couldn’t copy. Select the link and copy it yourself." }));
 
   // They've just paid and become a member: one burst of confetti as the page opens (the app's shared
   // celebration, in token colours; skipped for people who ask for reduced motion).
@@ -265,10 +326,20 @@ function WelcomeBody({ planId, gift = false, steps, tiers: published }: WelcomeP
             {(p) => (
               <ShareRow>
                 <Input {...p} readOnly value={SHARE_LINK} />
-                <Button type="button" $variant="outline" onClick={() => toast({ title: "Link copied" })}>
-                  <Icon icon={Copy} />
-                  Copy link
-                </Button>
+                <CopyButton type="button" $variant="outline" data-copied={copied ? "" : undefined} onClick={copyLink}>
+                  <CopyLabels>
+                    <span aria-hidden={copied ? "true" : undefined}>
+                      <Icon icon={Copy} />
+                      Copy link
+                    </span>
+                    <span aria-hidden={copied ? undefined : "true"}>
+                      <Icon icon={Check} />
+                      Copied
+                    </span>
+                  </CopyLabels>
+                </CopyButton>
+                {/* Says it out loud too: the button's own label changing isn't always announced. */}
+                <VisuallyHidden role="status">{copied ? "Link copied" : ""}</VisuallyHidden>
               </ShareRow>
             )}
           </Field>
