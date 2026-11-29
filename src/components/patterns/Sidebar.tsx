@@ -33,8 +33,8 @@ export type SidebarNavItem = SidebarNavCount & {
    * keyboard focus. Never pinned on click. It replaces a page description, so keep it supplementary.
    */
   description?: string;
-  /** Starts a new group: a line above it, like the one above the footer. */
-  dividerBefore?: boolean;
+  /** Starts a new group with this heading, under a line like the one above the footer, e.g. "Set up". */
+  groupLabel?: string;
 };
 
 /** Long enough that sweeping the pointer down the nav doesn't flash every description. */
@@ -384,6 +384,15 @@ const NavDivider = styled.hr`
   border-top: 1px solid var(--color-border);
 `;
 
+/* A group's heading ("Set up"): smaller than the items and further left than their icons (PM, 28 Nov). */
+const NavGroupLabel = styled.p`
+  margin: 0 0 var(--space-1);
+  padding: 0 var(--space-1);
+  font-size: var(--text-xs);
+  line-height: var(--leading-ui);
+  color: var(--color-text-subtle);
+`;
+
 const ItemLink = styled(Link)`
 
   display: flex;
@@ -683,9 +692,10 @@ function SidebarContent({
           ) : (
             link
           );
-          return item.dividerBefore ? (
+          return item.groupLabel ? (
             <React.Fragment key={item.href}>
               <NavDivider aria-hidden="true" />
+              <NavGroupLabel>{item.groupLabel}</NavGroupLabel>
               {entry}
             </React.Fragment>
           ) : (
