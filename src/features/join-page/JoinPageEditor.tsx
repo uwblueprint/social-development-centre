@@ -91,7 +91,9 @@ const Section = styled.section`
  * - field: from the field column to the field edge;
  * - slot: a trailing icon button (Remove), its glyph ending on the right edge. Empty on label rows, so every
  *   field ends on the same line.
- * Narrow: lead and slot share the first line, and the field takes the full width under them.
+ * Narrow: lead and slot share the first line, and the field goes under them. A label row's field takes the full
+ * width; an item's (benefit, step, tier) ends where its name ends, beside the Remove column, so both of its
+ * fields share one left edge (the name column) and one right edge.
  */
 const Row = styled.div`
   display: grid;
@@ -108,8 +110,15 @@ const Row = styled.div`
       "field field";
     row-gap: var(--space-2);
 
-    /* An item's description goes under its name, on the name column, not under the icon. */
-    &[data-item] > :nth-child(2) {
+    &[data-item],
+    &[data-tier] {
+      grid-template-areas:
+        "lead slot"
+        "field .";
+    }
+    /* An item's description (or a tier's amount) goes under its name, on the name column, not under the icon. */
+    &[data-item] > :nth-child(2),
+    &[data-tier] > :nth-child(2) {
       margin-left: calc(var(--control-height) + var(--space-3));
     }
   }
@@ -232,9 +241,14 @@ const Items = styled.ul`
 `;
 
 /* A tier's name fills the lead from the left edge (tiers have no icon); its Field's own label is for screen readers. */
+/*
+ * A tier is on the same columns as a benefit or step: its name on the name column (where their names start, past
+ * the icon column; tiers have no icon), its amount in the field column, ending where descriptions end.
+ */
 const TierName = styled.div`
   grid-area: lead;
   min-width: 0;
+  margin-left: calc(var(--control-height) + var(--space-3));
 
   & > div > div:first-child {
     position: absolute;
@@ -245,12 +259,9 @@ const TierName = styled.div`
   }
 `;
 
-/* A tier's amount: a short number, so a short field at the start of the field column. */
 const TierAmount = styled(TierName)`
   grid-area: field;
-  justify-self: start;
-  width: calc(var(--space-8) * 2);
-  max-width: 100%;
+  margin-left: 0;
 `;
 
 const RowError = styled.p`
