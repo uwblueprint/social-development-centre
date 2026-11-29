@@ -15,7 +15,8 @@ import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
-import { EmailInput } from "../referrals/EmailInput";
+import { EmailInput } from "./EmailInput";
+import { capitalizeField } from "./typing";
 import { saveDetails, useSavedDetails, withChannel, type JoinDetails } from "./checkout";
 import { offeredTiers, WELCOME, type Channel, type JoinTier } from "./plans";
 
@@ -672,7 +673,7 @@ export function JoinPage({
                   placeholder="e.g. Alex"
                   autoComplete="given-name"
                   value={values.firstName}
-                  onChange={(e) => set("firstName", e.target.value)}
+                  onChange={(e) => set("firstName", capitalizeField(e.target))}
                 />
               )}
             </Field>
@@ -686,7 +687,7 @@ export function JoinPage({
                   placeholder="e.g. Morgan"
                   autoComplete="family-name"
                   value={values.lastName}
-                  onChange={(e) => set("lastName", e.target.value)}
+                  onChange={(e) => set("lastName", capitalizeField(e.target))}
                 />
               )}
             </Field>
@@ -703,7 +704,7 @@ export function JoinPage({
                 placeholder="e.g. alex@example.com"
                 autoComplete="email"
                 value={values.email}
-                onValue={(v) => set("email", v)}
+                onValue={(email) => set("email", email)}
               />
             )}
           </Field>

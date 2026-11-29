@@ -6,8 +6,8 @@ import { styled } from "next-yak";
 /*
  * The membership card on a lanyard, hanging from the top of the window. Grab the card and pull it anywhere:
  * the strap stretches after it from the top edge and the card tilts to hang off the strap. Let go and it
- * springs back to where it hangs, with a little bounce. When the page opens it drops in from the top the same
- * way, so it's clear it can be moved.
+ * springs back to where it hangs, with a little bounce. On load it drops in and swings to a stop the same
+ * way, a hint that it can be grabbed.
  *
  * The card's offset and the strap are written straight to the DOM each frame (no React state), so it
  * follows the pointer smoothly. The animation only runs while it's held or settling. People who ask for
@@ -21,8 +21,10 @@ const STIFFNESS = 90;
 const DAMPING = 9;
 /** How far the card can be pulled from where it hangs, in px. */
 const REACH = 320;
-/** On load the card starts this far above the top of the window, so it's out of sight before it drops. */
-const DROP_GAP = 40;
+/** The drop on load: how far above and to the side of where it hangs it starts (px), and the wait (ms). */
+const DROP_LIFT = 150;
+const DROP_X = 70;
+const DROP_DELAY = 400;
 
 const Rig = styled.div`
   position: relative;
@@ -113,6 +115,11 @@ export function Lanyard({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  React.useEffect(() => {
+    const s = state.current;
+    return () => cancelAnimationFrame(s.frame);
+  }, []);
+
   /** Springs back to rest, frame by frame, then stops. */
   const settle = React.useCallback(() => {
     const s = state.current;
@@ -137,19 +144,20 @@ export function Lanyard({ children }: { children: React.ReactNode }) {
     s.frame = requestAnimationFrame(tick);
   }, [draw]);
 
-  // On load the card drops from above the window and bounces on its strap, so people see it moves and can
-  // be grabbed (PM, 28 Nov). Set before the first paint, so it never flashes at rest first. Reduced motion:
-  // it just hangs there.
+  // On load the card drops in on its strap and swings to a stop, so it reads as something you can grab.
+  // It starts lifted and off to one side (the strap slack), then the same spring as a release brings it
+  // down. Reduced motion: it just hangs at rest.
   React.useLayoutEffect(() => {
     const s = state.current;
-    if (!reduced() && tagRef.current) {
-      s.y = -(STRAP + tagRef.current.offsetHeight + DROP_GAP);
+    if (reduced()) {
       draw();
-      settle();
-    } else {
-      draw();
+      return;
     }
-    return () => cancelAnimationFrame(s.frame);
+    s.x = DROP_X;
+    s.y = -DROP_LIFT;
+    draw();
+    const wait = window.setTimeout(settle, DROP_DELAY);
+    return () => window.clearTimeout(wait);
   }, [draw, settle]);
 
   function grab(e: React.PointerEvent<HTMLDivElement>) {
