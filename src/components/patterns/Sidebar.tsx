@@ -33,6 +33,8 @@ export type SidebarNavItem = SidebarNavCount & {
    * keyboard focus. Never pinned on click. It replaces a page description, so keep it supplementary.
    */
   description?: string;
+  /** Starts a new group: a line above it, like the one above the footer. */
+  dividerBefore?: boolean;
 };
 
 /** Long enough that sweeping the pointer down the nav doesn't flash every description. */
@@ -375,6 +377,13 @@ const Nav = styled.nav`
   gap: 2px;
 `;
 
+/* Between groups of sections: the footer's line, with the same room above and below. */
+const NavDivider = styled.hr`
+  margin: var(--space-2) 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+`;
+
 const ItemLink = styled(Link)`
 
   display: flex;
@@ -661,7 +670,7 @@ function SidebarContent({
               ) : null}
             </ItemLink>
           );
-          return item.description ? (
+          const entry = item.description ? (
             <Tooltip
               key={item.href}
               content={item.description}
@@ -673,6 +682,14 @@ function SidebarContent({
             </Tooltip>
           ) : (
             link
+          );
+          return item.dividerBefore ? (
+            <React.Fragment key={item.href}>
+              <NavDivider aria-hidden="true" />
+              {entry}
+            </React.Fragment>
+          ) : (
+            entry
           );
         })}
       </Nav>

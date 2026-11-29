@@ -5,7 +5,8 @@ import type { SearchPage } from "@/features/search/SearchPalette";
 
 /**
  * The admin sidebar: every section at /admin/<section>, in order. `description` shows as a delayed tooltip on
- * the sidebar item.
+ * the sidebar item. Ordered by how often SDC staff use them (PM, 28 Nov): day-to-day pages first, then, after a
+ * line, the pages set up once and changed now and then.
  */
 const sections: {
   key: AdminSection;
@@ -15,6 +16,8 @@ const sections: {
   href: string;
   /** Other words that find this section in the search palette. Never shown. */
   keywords?: string[];
+  /** Starts the second group, with a line above it: the pages set up once and changed now and then. */
+  group?: true;
   /** Shown at the bottom of the sidebar, above Documentation, instead of with the main sections. */
   footer?: true;
 }[] = [
@@ -25,14 +28,6 @@ const sections: {
     icon: UsersRound,
     href: "/admin/people",
     keywords: ["members", "community", "directory"],
-  },
-  {
-    key: "tags",
-    label: "Tags",
-    description: "Group people and choose who gets automatic emails.",
-    icon: Tags,
-    href: "/admin/tags",
-    keywords: ["labels", "groups", "categories"],
   },
   {
     key: "outbox",
@@ -51,20 +46,29 @@ const sections: {
     keywords: ["paypal", "money", "membership fees"],
   },
   {
+    key: "community-survey",
+    label: "Community survey",
+    description: "Learn more about your community.",
+    icon: ClipboardList,
+    href: "/admin/community-survey",
+    keywords: ["intake form", "questions", "responses", "answers", "survey", "form"],
+  },
+  {
     key: "automatic-emails",
     label: "Automatic emails",
     description: "Emails that send themselves on a schedule.",
     icon: Mail,
     href: "/admin/automatic-emails",
+    group: true,
     keywords: ["schedule", "templates"],
   },
   {
-    key: "signup-links",
-    label: "Signup links",
-    description: "Links people use to join SDC.",
-    icon: Link2,
-    href: "/admin/signup-links",
-    keywords: ["join", "sign up", "invite"],
+    key: "tags",
+    label: "Tags",
+    description: "Group people and choose who gets automatic emails.",
+    icon: Tags,
+    href: "/admin/tags",
+    keywords: ["labels", "groups", "categories"],
   },
   {
     key: "join-page",
@@ -75,12 +79,12 @@ const sections: {
     keywords: ["join", "benefits", "membership page", "tiers"],
   },
   {
-    key: "community-survey",
-    label: "Community survey",
-    description: "Learn more about your community.",
-    icon: ClipboardList,
-    href: "/admin/community-survey",
-    keywords: ["intake form", "questions", "responses", "answers", "survey", "form"],
+    key: "signup-links",
+    label: "Signup links",
+    description: "Links people use to join SDC.",
+    icon: Link2,
+    href: "/admin/signup-links",
+    keywords: ["join", "sign up", "invite"],
   },
   {
     key: "admins",
@@ -106,7 +110,7 @@ const sections: {
 export function adminNav(): { items: SidebarNavItem[]; footerItems: SidebarNavItem[] } {
   const links = sections.map((s) => ({
     footer: s.footer,
-    item: { href: s.href, label: s.label, description: s.description, icon: s.icon },
+    item: { href: s.href, label: s.label, description: s.description, icon: s.icon, dividerBefore: s.group },
   }));
   return {
     items: links.filter((l) => !l.footer).map((l) => l.item),
