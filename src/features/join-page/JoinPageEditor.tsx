@@ -193,8 +193,20 @@ const IconButton = styled(Button)`
 `;
 
 /* A worded button: a lone + didn't say what it adds. Its box ends on the right edge, like Publish. */
+/*
+ * Add: a text action, not a ghost button (PM, 28 Nov). No padding and no hover fill, so its text ends exactly on
+ * the right edge like every field; hovering underlines the words. The kit Button underneath keeps the focus ring.
+ */
 const AddButton = styled(Button)`
   flex: none;
+  height: auto;
+  padding: 0;
+
+  &&:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: transparent;
+    text-decoration: underline;
+    text-underline-offset: var(--space-1);
+  }
 `;
 
 /* The section's name on the left, Add on the right edge, both centred on one line. */
