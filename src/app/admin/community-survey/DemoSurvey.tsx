@@ -4,6 +4,7 @@ import * as React from "react";
 import { CircleAlert, RotateCw } from "lucide-react";
 import { ListPage, ListPageHeader } from "@/components/patterns/ListPage";
 import { PageLoading } from "@/components/patterns/PageLoading";
+import Loading from "./loading";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
@@ -23,7 +24,7 @@ import { labAnswers, labEditor, labResponses, labSends, labView, useSurveyLab } 
 export function DemoSurvey() {
   return (
     // useSearchParams (the view state in the address) needs a Suspense boundary.
-    <React.Suspense fallback={<PageLoading title="Community survey" />}>
+    <React.Suspense fallback={<Loading />}>
       <Screen />
     </React.Suspense>
   );
