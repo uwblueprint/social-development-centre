@@ -100,8 +100,8 @@ const ActionSlot = styled.div`
 
 /* The columns chart (SeriesChart): the plot, the space above it, and one line of month labels. A card's loading, empty
    and failed states keep this height, so nothing moves when the chart arrives. (The axis titles are gone, so they aren't counted.) */
-const BODY = "calc(var(--space-8) * 3.75 + var(--space-2) + var(--text-xs) * var(--leading-ui))";
-const BODY_PHONE = "calc(var(--space-8) * 3.125 + var(--space-2) + var(--text-xs) * var(--leading-ui))";
+export const BODY = "calc(var(--space-8) * 3.75 + var(--space-2) + var(--text-xs) * var(--leading-ui))";
+export const BODY_PHONE = "calc(var(--space-8) * 3.125 + var(--space-2) + var(--text-xs) * var(--leading-ui))";
 
 const Placeholder = styled.div`
   display: flex;

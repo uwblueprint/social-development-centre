@@ -6,6 +6,7 @@ import { styled } from "next-yak";
 import { ReceiptText } from "lucide-react";
 import { ListPage, ListPageHeader } from "@/components/patterns/ListPage";
 import { PageLoading } from "@/components/patterns/PageLoading";
+import { PaymentsLoading } from "./PaymentsLoading";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { AppToastProvider, useToast } from "@/components/ui/Toast";
@@ -60,7 +61,7 @@ export function PaymentsPage({ data, loadFailed = false }: { data: PaymentsData;
   return (
     <AppToastProvider>
       {/* useSearchParams (the view state in the address) needs a Suspense boundary. */}
-      <React.Suspense fallback={<PageLoading title="Payments" />}>
+      <React.Suspense fallback={<PaymentsLoading />}>
         <LabScreen data={data} loadFailed={loadFailed} />
       </React.Suspense>
     </AppToastProvider>
