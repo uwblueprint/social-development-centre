@@ -138,9 +138,11 @@ const NextSteps = styled.ol`
   list-style: none;
 `;
 
+/* The icon circle centres on the step's text (title and description as one block), however many lines it wraps to. */
 const NextStep = styled.li`
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
   gap: var(--space-3);
   font-size: var(--text-sm);
   line-height: var(--leading-ui);

@@ -6,7 +6,8 @@ import { styled } from "next-yak";
 /*
  * The membership card on a lanyard, hanging from the top of the window. Grab the card and pull it anywhere:
  * the strap stretches after it from the top edge and the card tilts to hang off the strap. Let go and it
- * springs back to where it hangs, with a little bounce.
+ * springs back to where it hangs, with a little bounce. When the page opens it drops in from the top the same
+ * way, so it's clear it can be moved.
  *
  * The card's offset and the strap are written straight to the DOM each frame (no React state), so it
  * follows the pointer smoothly. The animation only runs while it's held or settling. People who ask for
@@ -20,6 +21,8 @@ const STIFFNESS = 90;
 const DAMPING = 9;
 /** How far the card can be pulled from where it hangs, in px. */
 const REACH = 320;
+/** On load the card starts this far above the top of the window, so it's out of sight before it drops. */
+const DROP_GAP = 40;
 
 const Rig = styled.div`
   position: relative;
@@ -110,13 +113,6 @@ export function Lanyard({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  React.useLayoutEffect(draw, [draw]);
-
-  React.useEffect(() => {
-    const s = state.current;
-    return () => cancelAnimationFrame(s.frame);
-  }, []);
-
   /** Springs back to rest, frame by frame, then stops. */
   const settle = React.useCallback(() => {
     const s = state.current;
@@ -140,6 +136,21 @@ export function Lanyard({ children }: { children: React.ReactNode }) {
     s.last = performance.now();
     s.frame = requestAnimationFrame(tick);
   }, [draw]);
+
+  // On load the card drops from above the window and bounces on its strap, so people see it moves and can
+  // be grabbed (PM, 28 Nov). Set before the first paint, so it never flashes at rest first. Reduced motion:
+  // it just hangs there.
+  React.useLayoutEffect(() => {
+    const s = state.current;
+    if (!reduced() && tagRef.current) {
+      s.y = -(STRAP + tagRef.current.offsetHeight + DROP_GAP);
+      draw();
+      settle();
+    } else {
+      draw();
+    }
+    return () => cancelAnimationFrame(s.frame);
+  }, [draw, settle]);
 
   function grab(e: React.PointerEvent<HTMLDivElement>) {
     const s = state.current;

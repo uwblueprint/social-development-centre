@@ -55,7 +55,11 @@ const Page = styled.div`
   gap: var(--space-2) var(--space-8);
   align-content: start;
   flex: 1;
-  padding: var(--space-8) var(--space-6);
+  /* A short bottom: the skyline is fixed behind, so the page only needs to end below the last card. */
+  padding: var(--space-8) var(--space-6) var(--space-5);
+  /* In front of the skyline, which is fixed to the bottom of the window behind it. */
+  position: relative;
+  z-index: 1;
 
   @media (max-width: 799px) {
     grid-template-columns: minmax(0, 440px);
@@ -160,7 +164,8 @@ const Notice = styled.p`
   gap: var(--space-2);
   align-items: flex-start;
   margin: 0;
-  padding: var(--space-3) var(--space-4);
+  /* --space-3 on the left too: the icon starts on the same line as the text inside the fields below. */
+  padding: var(--space-3);
   border-radius: var(--radius-md);
   background: var(--color-secondary);
   font-size: var(--text-sm);
@@ -310,14 +315,6 @@ const SkylineLines = styled.div`
   }
 `;
 
-/* Room under the form for the fixed skyline, so the last row never sits behind it: its own height. */
-const FloorSpace = styled.div`
-  @media (min-width: 800px) {
-    flex: none;
-    height: calc(min(100vw - 2 * var(--space-4), 1200px) * 182 / 1600);
-  }
-`;
-
 function Skyline({ pinned = false, floor = false }: { pinned?: boolean; floor?: boolean }) {
   return (
     <SkylineLines
@@ -370,9 +367,10 @@ const Benefit = styled.li`
   line-height: var(--leading-ui);
   color: var(--color-text-muted);
 
+  /* Centred on the title's first line, by construction: the 20px icon (withIcons' size) in one line box. */
   & > svg {
     flex: none;
-    margin-top: 1px;
+    margin-top: calc((1lh - 20px) / 2);
     color: var(--color-primary);
   }
   & strong {
@@ -759,7 +757,6 @@ export function JoinPage({
           </AsideStack>
         </Aside>
       </Page>
-      <FloorSpace />
       <Skyline floor />
     </Screen>
   );
