@@ -17,6 +17,7 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTit
 import { Switch } from "@/components/ui/Switch";
 import type { NotificationsSource } from "@/features/notifications/types";
 import { MovablePill } from "@/app/design/_state-lab/MovablePill";
+import { useDeveloperMode } from "@/lib/developerMode";
 import { demoNotifications } from "./demo";
 import { LAB_DATA, LAB_FAULTS, LAB_NOTES, labSource, withFaults, type LabDataId, type LabFaultId } from "./lab";
 
@@ -49,7 +50,10 @@ const isFault = (v: string): v is LabFaultId => LAB_FAULTS.some((f) => f.id === 
 
 /** The source for the bell, and the lab's own controls to render once on the page. */
 export function useNotificationsLab(): { source: NotificationsSource; lab: React.ReactNode } {
-  const search = React.useSyncExternalStore(subscribe, readSearch, serverSearch);
+  const url = React.useSyncExternalStore(subscribe, readSearch, serverSearch);
+  // Developer mode (Settings) off: the usual demo, whatever the URL says, and no lab controls.
+  const developer = useDeveloperMode();
+  const search = developer ? url : "";
   const params = new URLSearchParams(search);
   const fromUrl = params.get(DATA_PARAM);
   // No choice made: the usual demo, so ordinary design screens behave as before.
@@ -80,7 +84,7 @@ export function useNotificationsLab(): { source: NotificationsSource; lab: React
       }
     />
   );
-  return { source, lab };
+  return { source, lab: developer ? lab : null };
 }
 
 const PillText = styled.span`

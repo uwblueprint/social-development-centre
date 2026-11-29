@@ -34,6 +34,8 @@ import { settingTargetId } from "@/features/search/targets";
 import { deleteAccount, updateName } from "@/features/account/actions";
 import { saveEmailFooter } from "@/features/email-footer/actions";
 import { DEMO_DATA } from "@/lib/demoData";
+import { setDeveloperMode, useDeveloperMode } from "@/lib/developerMode";
+import { Switch } from "@/components/ui/Switch";
 
 const SUPPORT_EMAIL = "bsf-support@example.com";
 
@@ -186,6 +188,7 @@ export interface SettingsInitial {
 function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: SettingsInitial }) {
   const router = useRouter();
   const { toast } = useToast();
+  const developer = useDeveloperMode();
   const loginEmail = initial?.email ?? LOGIN_EMAIL;
   const start = React.useMemo<Settings>(() => {
     const base = initial ? { ...SEED, name: initial.name, footer: initial.footer } : SEED;
@@ -427,6 +430,12 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
                   <Field label="Theme">{(props) => <ThemeChoice {...props} />}</Field>
                 </Cell>
               </Row>
+              {/* A preference of this browser, saved at once like Theme (not by Save). Review tool: removed before launch. */}
+              <HintedRow id={settingTargetId("developer-mode")} label="Developer mode" hint="Shows comments and the State lab.">
+                <Field label="Developer mode">
+                  {(props) => <Switch {...props} checked={developer} onCheckedChange={setDeveloperMode} />}
+                </Field>
+              </HintedRow>
               {/* The support address is a placeholder with no source of truth yet: demo data only. */}
               {DEMO_DATA && <Row id={settingTargetId("support")}>
                 <RowLabel>Support</RowLabel>

@@ -37,6 +37,7 @@ import {
 import { Textarea } from "@/components/ui/Textarea";
 import { Tooltip } from "@/components/ui/Tooltip";
 
+import { useDeveloperMode } from "@/lib/developerMode";
 import { BUG_BASH_ATTR, captureArea, prepareTabCapture, type Area } from "./capture";
 import { downloadZip } from "./export";
 import { clearComments, deleteComment, loadComments, saveComment, type BugBashComment } from "./store";
@@ -55,7 +56,12 @@ function isTyping(target: EventTarget | null) {
 
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
+/** Only with developer mode on (Settings); off by default. */
 export function BugBash() {
+  return useDeveloperMode() ? <BugBashTool /> : null;
+}
+
+function BugBashTool() {
   const pathname = usePathname();
   const [comments, setComments] = React.useState<BugBashComment[]>([]);
   const [mode, setMode] = React.useState<Mode>("idle");

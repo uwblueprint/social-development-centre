@@ -17,6 +17,7 @@ import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, SheetTrigger }
 import { Switch } from "@/components/ui/Switch";
 import { Context, GENERAL, type LabState, type PageStates } from "./context";
 import { MovablePill } from "./MovablePill";
+import { useDeveloperMode } from "@/lib/developerMode";
 
 const PARAM = "lab";
 /** Names shown on the button before "+N". */
@@ -82,7 +83,9 @@ function Lab({ children }: { children: React.ReactNode }) {
   const searchParams = useSearchParams();
   const [pages, setPages] = React.useState<Map<symbol, PageStates>>(new Map());
 
-  const fromUrl = searchParams.get(PARAM);
+  // Developer mode (Settings) off: no panel, and every state is off whatever ?lab= says.
+  const developer = useDeveloperMode();
+  const fromUrl = developer ? searchParams.get(PARAM) : null;
   const active = React.useMemo(() => new Set(parse(fromUrl)), [fromUrl]);
   // The latest choice, so two quick toggles before the URL catches up both count.
   const latest = React.useRef(active);
@@ -138,7 +141,7 @@ function Lab({ children }: { children: React.ReactNode }) {
   return (
     <Context.Provider value={value}>
       {children}
-      {process.env.NEXT_PUBLIC_DEMO !== "1" && (
+      {developer && process.env.NEXT_PUBLIC_DEMO !== "1" && (
       <Sheet>
           {/* A pill that names the states that are on, so one is never forgotten. Warning tokens only while any is on. */}
           <MovablePill label="State lab" slot={0} storageKey="state-lab-pill" on={names.length > 0}>
