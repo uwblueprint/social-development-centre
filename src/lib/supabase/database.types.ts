@@ -63,6 +63,7 @@ export type Database = {
           mode: string
           name: string
           published_at: string | null
+          send_on: string | null
           send_to_unsubscribed: boolean
           state: string
           subject: string
@@ -86,6 +87,7 @@ export type Database = {
           mode?: string
           name?: string
           published_at?: string | null
+          send_on?: string | null
           send_to_unsubscribed?: boolean
           state?: string
           subject?: string
@@ -109,6 +111,7 @@ export type Database = {
           mode?: string
           name?: string
           published_at?: string | null
+          send_on?: string | null
           send_to_unsubscribed?: boolean
           state?: string
           subject?: string
@@ -1439,6 +1442,10 @@ export type Database = {
       person_tags: { Args: { p_person_id: string }; Returns: Json }
       prepare_due_sends: { Args: { p_today?: string }; Returns: number }
       publish_automatic_email: { Args: { p_id: string }; Returns: string[] }
+      queue_date_occurrences: {
+        Args: { p_email_id: string; p_person_id: string }
+        Returns: undefined
+      }
       queue_occurrences: {
         Args: {
           p_context: Json

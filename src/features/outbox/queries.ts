@@ -119,7 +119,9 @@ export async function loadOutbox(): Promise<OutboxInitial> {
           ? { kind: "refers" }
           : e.trigger === "referral_joins"
             ? { kind: "referral_joins" }
-            : { kind: "joins", referral: e.trigger === "join_referral" ? "with" : e.trigger === "join_no_referral" ? "without" : "any" };
+            : e.trigger === "on_date"
+              ? { kind: "date" }
+              : { kind: "joins", referral: e.trigger === "join_referral" ? "with" : e.trigger === "join_no_referral" ? "without" : "any" };
     const rule: Rule = {
       trigger,
       delay: e.delay_amount > 0 ? { n: e.delay_amount, unit: e.delay_unit as DelayUnit } : null,

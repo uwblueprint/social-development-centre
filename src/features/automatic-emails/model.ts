@@ -7,7 +7,7 @@
 import type { JSONContent } from "@tiptap/react";
 import { VARIABLES, isAvailable, variableById, type EmailMoment } from "@/features/email-editor/variables";
 
-export type Trigger = "join_any" | "join_no_referral" | "join_referral" | "refers" | "referral_joins" | "tag_added";
+export type Trigger = "join_any" | "join_no_referral" | "join_referral" | "refers" | "referral_joins" | "tag_added" | "on_date";
 export type Delay = "same" | "days";
 export type Unit = "days" | "weeks" | "months" | "years";
 export type JoinedOp = "any" | "before" | "after" | "between";
@@ -49,6 +49,8 @@ export interface AutomaticEmail {
   tag: string | null;
   delay: Delay;
   days: string;
+  /** The day an on_date email sends ("2026-12-15"), or "" until one is picked. */
+  sendOn: string;
   unit: Unit;
   /** True once the admin has typed in the delay number; after that, changing the unit keeps their number. */
   daysEdited?: boolean;
@@ -79,6 +81,7 @@ export function blankEmail(): AutomaticEmail {
     delay: "same",
     days: "30",
     unit: "days",
+    sendOn: "",
     audience: EVERYONE,
     mode: "auto",
     state: "draft",
@@ -107,6 +110,7 @@ export const TRIGGER_OPTIONS: { value: Trigger; label: string; group: string }[]
   { value: "refers", label: "a member refers someone", group: "Referrals" },
   { value: "referral_joins", label: "a member's referral joins", group: "Referrals" },
   { value: "tag_added", label: "a tag is added to a member", group: "Tags" },
+  { value: "on_date", label: "a set date", group: "Date" },
 ];
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -228,18 +232,28 @@ export function summarize(e: AutomaticEmail, names: TagNames) {
   const jt = joinedText(a.joined);
   const only = a.only.map((t) => tagName(names, t));
   const require = a.require.map((t) => tagName(names, t));
-  let s = delayPhrase(e, true) + triggerPhrase(e, names);
   const conds = [
     only.length ? `have the tag ${orList(only)}` : "",
     require.length ? `${only.length ? "also have" : "have"} ${requireTags(require)}` : "",
     jt,
   ].filter(Boolean);
-  if (conds.length) s += `, if they ${conds.join(" and ")}`;
+  let s: string;
+  if (e.trigger === "on_date") {
+    s = `On ${sendOnText(e)}, ${conds.length ? `to members who ${conds.join(" and ")}` : "to every member"}`;
+  } else {
+    s = delayPhrase(e, true) + triggerPhrase(e, names);
+    if (conds.length) s += `, if they ${conds.join(" and ")}`;
+  }
   if (a.never.length) s += `, except members with the tag ${orList(a.never.map((t) => tagName(names, t)))}`;
   return `${s}.`;
 }
 
 const withYear = (value: string) => `${prettyIso(value)}, ${new Date(`${value}T12:00:00`).getFullYear()}`;
+
+/** An on_date email's day with its year, "Dec 15, 2026", or "[date]" until one is picked. */
+function sendOnText(e: AutomaticEmail) {
+  return e.sendOn ? withYear(e.sendOn) : "[date]";
+}
 
 /** The Joined rule in words with years, as the Joined pill shows it: "between Nov 1 and Nov 30, 2026". */
 export function joinedPhrase({ op, from, to }: JoinedRule) {
@@ -268,6 +282,7 @@ export function audienceSentence(a: Audience, names: TagNames) {
 
 /** "30 days after a member joins" for the publish confirmation. */
 export function timingPhrase(e: AutomaticEmail, names: TagNames) {
+  if (e.trigger === "on_date") return `on ${sendOnText(e)}`;
   return delayPhrase(e, false) + triggerPhrase(e, names).replace(/ \(sent to the referrer\)/, "");
 }
 
@@ -283,6 +298,8 @@ export function checkEmail(e: AutomaticEmail) {
   const blockers: string[] = [];
   if (!e.name.trim()) blockers.push("add a name");
   if (e.trigger === "tag_added" && !e.tag) blockers.push("pick a tag");
+  if (e.trigger === "on_date" && !e.sendOn) blockers.push("pick a date");
+  if (e.trigger === "on_date" && e.sendOn && e.sendOn < todayIso()) blockers.push("pick a date that hasn't passed");
   if (!e.subject.trim()) blockers.push("add a subject");
   if (!docToText(e.body).trim() && !hasImage(e.body)) blockers.push("write the message");
   // Switching the trigger can strand personalized text, e.g. a referrer's name on a plain join email.
@@ -291,6 +308,11 @@ export function checkEmail(e: AutomaticEmail) {
     blockers.push("remove the personalized text this email can't fill");
   }
   return { blockers };
+}
+
+/** Today in Waterloo Region as "2026-11-28", the day publish_automatic_email checks a send date against. */
+export function todayIso() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto" }).format(new Date());
 }
 
 function hasImage(doc: JSONContent | undefined): boolean {
