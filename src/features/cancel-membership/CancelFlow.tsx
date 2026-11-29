@@ -35,7 +35,8 @@ export function CancelFlow(props: CancelFlowProps) {
 
 function Flow({ lookup, onCancel }: CancelFlowProps) {
   const { toast } = useToast();
-  const membership = lookup.status === "found" ? lookup.membership : null;
+  // As the page opened: cancelling reloads `lookup` with no membership, and the last page still names its dates.
+  const [membership] = useState(lookup.status === "found" ? lookup.membership : null);
   const [step, setStep] = useState<Step>(
     lookup.status === "unknown" ? "broken" : lookup.status === "found" && !membership ? "cancelled" : "reasons",
   );
