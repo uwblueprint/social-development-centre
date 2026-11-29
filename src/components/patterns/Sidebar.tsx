@@ -55,6 +55,8 @@ export interface SidebarConfig {
   docsHref: string;
   /** Links shown in the footer, right above Sign out (e.g. the partner portal's Organization). */
   footerItems?: { href: string; label: string; icon: LucideIcon }[];
+  /** Icon buttons in the header, beside the product name (e.g. notifications). Always visible. */
+  headerActions?: React.ReactNode;
   /** Owner decision: no My account concept (logins can be shared); the footer is just Documentation and a red Sign out. */
   onSignOut: () => void;
 }
@@ -151,6 +153,12 @@ const Header = styled.div`
   padding: 0 var(--space-1) 0 var(--space-2);
   margin-bottom: var(--space-3);
 
+`;
+
+const HeaderActions = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 2px;
 `;
 
 const Brand = styled.span`
@@ -429,9 +437,12 @@ function SidebarContent({
         <Brand id={brandId}>
           {config.product.name}
         </Brand>
-        <CloseButton ref={closeRef} type="button" aria-label="Close menu" onClick={onClose}>
-          <Icon icon={X} size={20} />
-        </CloseButton>
+        <HeaderActions>
+          {config.headerActions}
+          <CloseButton ref={closeRef} type="button" aria-label="Close menu" onClick={onClose}>
+            <Icon icon={X} size={20} />
+          </CloseButton>
+        </HeaderActions>
       </Header>
 
       <Nav aria-label={config.navLabel}>
@@ -630,6 +641,8 @@ export function SidebarLayout({
       <Aside
         ref={asideRef}
         id={asideId}
+        // Panels that open from the sidebar (notifications) find it by this to sit beside it.
+        data-sidebar-panel=""
         $mobileOpen={mobileOpen}
         onKeyDown={onAsideKeyDown}
         {...(mobileOpen ? { role: "dialog", "aria-modal": true, "aria-labelledby": brandId } : {})}

@@ -3,7 +3,7 @@
 `/admin/settings` (the product) and `/design/settings` (the full design on demo data). Decisions: [../decisions/account.md](../decisions/account.md).
 
 ## Connected today
-Three things on the page work against the database. Everything else in the design has no backend yet.
+Four things on the page work against the database. Everything else in the design has no backend yet.
 
 ### Your name
 - Table `people`: `first_name`, `last_name` (`full_name` is generated from them).
@@ -27,7 +27,10 @@ Three things on the page work against the database. Everything else in the desig
 - **Sends read the current footer when they go out.** Every email sent after a change ends with the new footer, including emails already scheduled or waiting in the Outbox: the daily run reads `email_footer` and `render.ts` renders it, with the unsubscribe link and the member's refer link (`/refer/<people.unsubscribe_token>`) filled in. The refer link goes only to current members (`email_deliveries.can_refer`), so nobody lands on "This link doesn't work". Cancel membership has no page yet, so it's left out of sent emails (`SENT_LINKS`).
 - The previews show the same saved footer: the automatic email editor, its preview dialog and the Outbox's email view (`FooterContent`).
 
+### Email alerts
+- One per kind of admin notification (the bell), each a list of admins; an empty list is off. Saved together with **Save alerts for all admins** (`saveAlerts` → `set_admin_alerts`). Each admin on any alert gets one email a day, after the 10:30 daily run, listing what's new for theirs. Everything else: [Notifications, "Email alerts"](./notifications.md#email-alerts).
+
 ## Design only, no backend yet
 These are on `/design/settings` and need storage and server actions before they can ship:
-- **Reply-to address** and the six **email alerts** (each is a list of admin emails; an empty list means off). Alerts need a sender per event: the member triggers in `member_events`, the Outbox timers in the emails engine, and `add_admin` for a new admin.
-- Save button label: **Save** when only your name or the footer changed, **Save for all admins** when a reply-to or an alert changed.
+- **Reply-to address.**
+- Save button label: **Save** when only your name or the footer changed, **Save for all admins** when a reply-to changed.
