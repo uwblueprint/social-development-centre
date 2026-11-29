@@ -175,6 +175,12 @@ export interface CastPerson {
   /** The signup link they joined through. */
   source?: string;
   referredBy?: string;
+  /** Referred: the day the person who referred them sent the invite (they joined on `joinedAt`). */
+  referredOn?: string;
+  /** Friends they referred who haven't joined yet. */
+  invited?: { name: string; on: string }[];
+  /** A payment that came in not linked to anyone (another PayPal email) and an admin matched to them later. */
+  matched?: { of: string; payerEmail: string; by: string; on: string };
   /** Their tier over time, from the day each applies; none at all for people without a tier. */
   tiers?: { on: string; tierId: string; pays: number }[];
   /** Pays a yearly amount but was recorded without a tier (cash at an event). */
@@ -221,7 +227,8 @@ const tier = (on: string, tierId: string, pays = demoPriceOn(tierId, on)) => ({ 
  * - gifts a membership: Helen · tier changed: Dan (up), Hana (down)
  * - unsubscribed: Farid, Xavier · cancelled: Leo, Kira · rejoined: Ines
  * - signup links: Amara, Kofi (l1), Lakshmi, Hana (l2), Wei (l3), Fatima, Samira (l4), Priya (l5); nobody has joined
- *   through l6 yet: Noor started there and is still approving in PayPal (PENDING_PAYER) · referred by Dan: Tara, Sam
+ *   through l6 yet: Noor started there and is still approving in PayPal (PENDING_PAYER) · referred by Dan: Tara, Sam;
+ *   Dan's invite to Maya Chen hasn't been taken up · matched later: Ben's 2026 payment came from another PayPal email
  * - cash: Noah · e-transfer: Rosa · declined then paid: Margaret · declined, retrying: Grace · payments stopped: Diego
  * - chargeback: Owen (his bank took back his first payment)
  * - bounced address: Samira · long name and email: Maria-Alexandra · admin who is a member: Sarah Ranco
@@ -237,6 +244,7 @@ export const CAST: CastPerson[] = [
     survey: [
       { via: "intake", on: "2026-09-14", answers: { topics: ["homelessness", "housing"], ways: ["expertise"], location: "kitchener", time: "ongoing", hopes: "Hearing from people with lived experience, and not only from the experts." } },
     ],
+    invited: [{ name: "Maya Chen", on: "2026-11-19" }],
     personal: 4, cap: 60,
   },
   {
@@ -323,12 +331,12 @@ export const CAST: CastPerson[] = [
     note: { text: "Pays by e-transfer each year. Send her receipt by hand.", updatedAt: "2026-09-14", by: "Sarah" },
   },
   {
-    id: "m17", first: "Tara", last: "Novak", email: "tara.novak@example.org", joinedAt: "2026-11-23", howJoined: "Referral", referredBy: "m1",
+    id: "m17", first: "Tara", last: "Novak", email: "tara.novak@example.org", joinedAt: "2026-11-23", howJoined: "Referral", referredBy: "m1", referredOn: "2026-11-16",
     tiers: [tier("2026-11-23", "supporter")],
     survey: [{ via: "intake", on: "2026-11-23", answers: { topics: ["housing"], ways: ["events"], location: "kitchener", time: "few-hours", hopes: "I'm a renter and I've seen how fast rents are climbing. I'd like to learn what can be done about it." } }],
   },
   {
-    id: "m18", first: "Sam", last: "Whitby", email: "sam.whitby@example.org", joinedAt: "2026-10-28", howJoined: "Referral", referredBy: "m1",
+    id: "m18", first: "Sam", last: "Whitby", email: "sam.whitby@example.org", joinedAt: "2026-10-28", howJoined: "Referral", referredBy: "m1", referredOn: "2026-10-21",
     tiers: [tier("2026-10-28", "sustainer")],
     tags: { Volunteer: "2026-11-10" },
     survey: [{ via: "intake", on: "2026-10-29", answers: { topics: ["grassroots", "neighbourhood", "housing"], ways: ["events", "campaigns"], location: "waterloo", time: "ongoing" } }],
@@ -414,6 +422,7 @@ export const CAST: CastPerson[] = [
   {
     id: "m31", first: "Ben", last: "Tran", email: "ben.tran@example.org", joinedAt: "2025-06-01", howJoined: "Website",
     tiers: [tier("2025-06-01", "sustainer")],
+    matched: { of: "2026-06-01", payerEmail: "b.tran.family@example.net", by: "Sarah", on: "2026-06-03" },
     tags: { "Leadership donor": DEMO_TODAY },
     cap: 30,
   },
@@ -489,6 +498,8 @@ export interface WorldPayment {
   date: string;
   method: PayMethod;
   payerEmail: string;
+  /** Came in not linked to anyone; an admin matched it to this person later. */
+  matched?: { by: string; on: string };
 }
 
 /** PayPal's rate for the demo: 2.9% + $0.30. */
@@ -552,6 +563,10 @@ export function paymentsOf(p: CastPerson): WorldPayment[] {
     const amount = taken.reduce((t, x) => t + x.amount, 0);
     const id = `reversal-${p.id}-${cb.on}`;
     if (amount) out.push({ id, chargeId: id, kind: "reversal", personId: p.id, tierId: taken[0].tierId, amount: -amount, fee: 0, date: cb.on, method, payerEmail: p.email });
+  }
+  if (p.matched) {
+    const m = p.matched;
+    for (const x of out) if (x.date === m.of && x.kind !== "declined") Object.assign(x, { payerEmail: m.payerEmail, matched: { by: m.by, on: m.on } });
   }
   return out;
 }

@@ -21,6 +21,7 @@ import {
   Banknote,
   ChevronDown,
   CircleCheck,
+  ClipboardList,
   Clock,
   Copy,
   LoaderCircle,
@@ -53,6 +54,7 @@ import {
   formatMoney,
   fullName,
   giftsGiven,
+  paymentKind,
   methodLabel,
   plural,
   tierLabel,
@@ -65,6 +67,7 @@ import {
 } from "./data";
 import { inOwnWidget, isTyping, plain } from "./listKeys";
 import { DEMO_DATA } from "@/lib/demoData";
+import { PAYPAL_LOCK, editRule } from "@/features/payments/editRules";
 import { sortTagNames } from "@/lib/sortTags";
 import {
   SLOW_SEARCH_FOR,
@@ -627,6 +630,24 @@ const EmailTrigger = styled(CollapsibleTrigger)`
   }
 `;
 
+/* A line that opens something else in the panel (a survey line opens the Community survey tab). Looks like a row, acts like a link. */
+const RowButton = styled(Button)`
+  && {
+    all: unset;
+    display: block;
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+  }
+  &&:hover > :first-child,
+  &&:focus-visible > :first-child {
+    text-decoration: underline;
+    text-underline-offset: var(--space-1);
+  }
+  &&:focus-visible {
+    box-shadow: var(--focus-ring);
+  }
+`;
+
 const EmailPreview = styled.div`
   margin-top: var(--space-3);
   padding: var(--space-3);
@@ -671,12 +692,17 @@ const Stack = styled.div`
 /** One line on the activity timeline: a stored activity item, or one of the member's payments. */
 interface Row {
   id: string;
-  kind: ActivityKind | "payment";
+  kind: ActivityKind;
   title: string;
   at: string;
   detail?: string;
   body?: string;
+  /** A payment row: what the edit pencil opens. Absent for a declined card or payments stopped. */
   payment?: Payment;
+  /** Paid together with a gifted membership in one PayPal charge: shown as one line. */
+  merged?: boolean;
+  /** Overrides the kind's colour: money that didn't come in, or went back. */
+  tone?: Tone;
 }
 
 const ICONS: Record<Row["kind"], LucideIcon> = {
@@ -684,9 +710,10 @@ const ICONS: Record<Row["kind"], LucideIcon> = {
   referral: UserPlus,
   joined: User,
   tag: TagIcon,
+  payment: Banknote,
+  survey: ClipboardList,
   cancelled: Clock,
   status: CircleCheck,
-  payment: Banknote,
 };
 
 const TONES: Partial<Record<Row["kind"], Tone>> = { email: "email", referral: "referral", cancelled: "danger", payment: "payment" };
@@ -1522,25 +1549,55 @@ const RECENT_MONTHS = 12;
 const joined = (r: Row) => (r.kind === "joined" ? 1 : 0);
 const newestFirst = (a: Row, b: Row) => (a.at < b.at ? 1 : a.at > b.at ? -1 : joined(a) - joined(b));
 
-/** The member's payments as timeline rows, newest first: amount, then method, its tier, whether it was a gifted membership, and its note. */
+const dot = (parts: (string | undefined | false)[]) => parts.filter(Boolean).join(" · ");
+
+/** "Matched to them by Sarah on Jun 3": it came in not linked to anyone. */
+const matchedText = (p: Payment) => p.matched && `Came in not linked, matched to them by ${p.matched.by} on ${formatDate(p.matched.on)}`;
+
+/**
+ * The member's payments as timeline rows, newest first. A paid row: amount, then method, tier, note. A PayPal charge
+ * that also paid for a gifted membership is one line, with the gift's part in the detail. A chargeback is money their
+ * bank took back (never a refund: SDC doesn't refund).
+ */
 function paymentRows(m: Member): Row[] {
-  return m.payments
-    .map(
-      (p): Row => ({
+  const gifts = new Map(m.payments.filter((p) => p.gift && p.chargeId).map((p) => [p.chargeId, p]));
+  const merged = new Set<string>();
+  const rows: Row[] = [];
+  for (const p of m.payments) {
+    if (p.chargeback) {
+      rows.push({ id: p.id, kind: "payment", title: `Chargeback of ${formatMoney(Math.abs(p.amount))}`, at: p.date, detail: "Their bank took this money back", payment: p, tone: "danger" });
+      continue;
+    }
+    const gift = !p.gift && p.chargeId ? gifts.get(p.chargeId) : undefined;
+    if (gift) {
+      merged.add(gift.id);
+      rows.push({
         id: p.id,
         kind: "payment",
-        title: `Paid ${formatMoney(p.amount)}`,
+        title: `Paid ${formatMoney(p.amount + gift.amount)}`,
         at: p.date,
-        detail: [methodLabel[p.method], p.tier?.name ?? "", p.gift ? "Gifted membership" : "", p.note ?? ""].filter(Boolean).join(" · "),
+        detail: dot([methodLabel[p.method], p.tier?.name, `${formatMoney(gift.amount)} of it for a gifted membership`, matchedText(p)]),
         payment: p,
-      }),
-    )
-    .sort(newestFirst);
+        merged: true,
+      });
+      continue;
+    }
+    rows.push({
+      id: p.id,
+      kind: "payment",
+      title: `Paid ${formatMoney(p.amount)}`,
+      at: p.date,
+      detail: dot([methodLabel[p.method], p.gift ? "Gifted membership" : p.tier?.name, p.note, matchedText(p)]),
+      payment: p,
+    });
+  }
+  return rows.filter((r) => !merged.has(r.id)).sort(newestFirst);
 }
 
-/** Payments join the stored activity as their own rows. */
+/** Payments join the stored activity as their own rows. A declined card and payments stopped are money that didn't come in. */
 function activityRows(m: Member): Row[] {
-  return [...m.activity, ...paymentRows(m)].sort(newestFirst);
+  const stored = m.activity.map((a): Row => (a.kind === "payment" ? { ...a, tone: "danger" } : a));
+  return [...stored, ...paymentRows(m)].sort(newestFirst);
 }
 
 /** The rows under one month or year header. Every row is its own line: emails are never bundled. */
@@ -1763,7 +1820,9 @@ function MemberTabs({
   const shownGroups = [...recent, ...older.slice(0, revealed)];
   const nextYear = searching ? undefined : older[revealed];
 
-  const rowProps = { onEditPayment, lab, loadedEmails, onEmailLoaded: markLoaded };
+  /* A survey line opens the Community survey tab, where the answers are (demo data only for now). */
+  const onOpenSurvey = DEMO_DATA ? () => setTab("survey") : undefined;
+  const rowProps = { onEditPayment, onOpenSurvey, lab, loadedEmails, onEmailLoaded: markLoaded };
   const searchLabel = view === "email" ? "Search emails" : "Search activity";
   const gifts = giftsGiven(m);
   const giftTotal = gifts.reduce((sum, p) => sum + p.amount, 0);
@@ -1786,7 +1845,7 @@ function MemberTabs({
       <DetailTabs aria-label="Details" loading={refreshing && (tab === "activity" || tab === "email")}>
         <TabsTrigger value="activity">Activity ({counts.activity})</TabsTrigger>
         <TabsTrigger value="email">Emails ({counts.email})</TabsTrigger>
-        <TabsTrigger value="payments">Payments ({m.payments.length})</TabsTrigger>
+        <TabsTrigger value="payments">Payments ({payments.length})</TabsTrigger>
         {/* Survey answers on real data: launch-gaps/people.md (listPersonResponses exists; not loaded here yet). */}
         {DEMO_DATA && <TabsTrigger value="survey">Community survey</TabsTrigger>}
       </DetailTabs>
@@ -1945,20 +2004,25 @@ function titleLast(t: string) {
 function ActivityRow({
   item: a,
   onEditPayment,
+  onOpenSurvey,
   lab,
   loadedEmails,
   onEmailLoaded,
 }: {
   item: Row;
   onEditPayment?: (payment: Payment) => void;
+  onOpenSurvey?: () => void;
   lab: SheetLab;
   loadedEmails: ReadonlySet<string>;
   onEmailLoaded: (id: string) => void;
 }) {
   const date = <TimelineDate dateTime={a.at}>{formatDate(a.at)}</TimelineDate>;
+  /* One rule with Payments: only what an admin recorded can be edited; PayPal's shows the pencil off, with why. */
+  const p = a.payment;
+  const rule = p && onEditPayment ? (a.merged ? "locked" : editRule(paymentKind(p), p.method)) : "none";
   return (
-    <TimelineItem data-reveal={a.payment ? "" : undefined}>
-      <TimelineDot $tone={TONES[a.kind]}>
+    <TimelineItem data-reveal={rule !== "none" ? "" : undefined}>
+      <TimelineDot $tone={a.tone ?? TONES[a.kind]}>
         <Icon icon={ICONS[a.kind]} />
       </TimelineDot>
       {/* Real data has no sent body to show yet: the email is a plain row (launch-gaps/people.md). */}
@@ -1978,19 +2042,32 @@ function ActivityRow({
             <EmailBody item={a} lab={lab} loaded={loadedEmails.has(a.id)} onLoaded={onEmailLoaded} />
           </CollapsibleContent>
         </EmailCollapsible>
+      ) : a.kind === "survey" && onOpenSurvey ? (
+        <RowButton type="button" onClick={onOpenSurvey}>
+          <TimelineTitle>{a.title}</TimelineTitle>
+          {a.detail && <TimelineSub>{a.detail}</TimelineSub>}
+        </RowButton>
       ) : (
         <div>
           <TimelineTitle>{a.title}</TimelineTitle>
           {a.detail && <TimelineSub>{a.detail}</TimelineSub>}
         </div>
       )}
-      {a.payment && onEditPayment ? (
+      {p && onEditPayment && rule !== "none" ? (
         <DateCell>
           {date}
           <RevealOverlay>
-            <IconButton type="button" $variant="ghost" $size="sm" aria-label="Edit payment" onClick={() => onEditPayment(a.payment!)}>
-              <Icon icon={Pencil} />
-            </IconButton>
+            {rule === "edit" ? (
+              <IconButton type="button" $variant="ghost" $size="sm" aria-label="Edit payment" onClick={() => onEditPayment(p)}>
+                <Icon icon={Pencil} />
+              </IconButton>
+            ) : (
+              <Tooltip content={PAYPAL_LOCK}>
+                <IconButton type="button" $variant="ghost" $size="sm" aria-disabled aria-label={`Edit payment. ${PAYPAL_LOCK}`} onClick={(e) => e.preventDefault()}>
+                  <Icon icon={Pencil} />
+                </IconButton>
+              </Tooltip>
+            )}
           </RevealOverlay>
         </DateCell>
       ) : (

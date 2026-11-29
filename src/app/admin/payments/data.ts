@@ -7,6 +7,7 @@
 import type { MonthRange } from "@/components/ui/MonthRangePicker";
 import { CAST, DEMO_PAYMENTS, DEMO_TIERS, DEMO_TODAY, PENDING_PAYER, currentTier, isCancelled, latestJoin, nameOf, paymentsOf, type PayMethod } from "@/lib/demo/world";
 import { demoSignupLinks } from "./demoSignupLinks";
+import { isRecordedByAdmin } from "@/features/payments/editRules";
 
 export type Status = "active" | "payment_problem" | "suspended" | "pending" | "cancelled";
 /** The page's one date range, in whole months (null = all time). It drives the number, the chart and the transactions. */
@@ -135,8 +136,8 @@ export function chargeAmounts(person: Pick<Person, "pays" | "giftsMembership">, 
   return gifts ? [person.pays, person.pays] : [charged];
 }
 
-/** Recorded by an admin (cash or e-transfer), so its tier and amount can be edited. PayPal's can't. */
-export const isManual = (p: Pick<Payment, "method">) => p.method === "cash" || p.method === "etransfer";
+/** Recorded by an admin (cash or e-transfer), so its tier and amount can be edited. PayPal's can't. One rule with People. */
+export const isManual = (p: Pick<Payment, "method">) => isRecordedByAdmin(p.method);
 
 /** Money actually received: every row except a declined payment. */
 export const received = (items: Payment[]) => items.filter((p) => p.kind !== "declined");

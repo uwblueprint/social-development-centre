@@ -38,6 +38,7 @@ import {
   fullName,
   joinedTitle,
   plural,
+  tagLine,
   tierLabel,
   totalPaid,
   type ActivityItem,
@@ -1440,12 +1441,9 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     const title = `Updated ${nameOf(before)}'s tags`;
     const restored = `Restored ${nameOf(before)}'s tags`;
     if (!real) {
-      /* Demo: the saved change, logged the way the backend logs tag events. */
-      const log: ActivityItem[] = [
-        ...added.map(([t]): ActivityItem => ({ id: newId("a"), kind: "tag", title: `Tagged ${t}`, at: today, detail: "By Suhanya" })),
-        ...removed.map(([t]): ActivityItem => ({ id: newId("a"), kind: "tag", title: `Removed tag ${t}`, at: today, detail: "By Suhanya" })),
-      ];
-      update(id, (m) => ({ ...m, activity: [...log, ...m.activity] }));
+      /* Demo: the saved change, one Activity line for the whole save. */
+      const line: ActivityItem = { id: newId("a"), kind: "tag", title: tagLine(added.map(([t]) => t), removed.map(([t]) => t)), at: today, detail: "By Suhanya" };
+      update(id, (m) => ({ ...m, activity: [line, ...m.activity] }));
       return undoable(title, snap, restored);
     }
     /* Real data: the server writes the activity rows; the panel reads them again once it has saved. */
@@ -1708,12 +1706,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
       const added = tags.filter((t) => !m.tags.includes(t));
       const removed = m.tags.filter((t) => !tags.includes(t));
       /* Real data: the activity comes from the server (read again after the save). */
-      const lines = real || !log
-        ? []
-        : [
-            ...added.map((t) => ({ id: newId("a"), kind: "tag" as const, title: `Tagged ${t}`, at: today })),
-            ...removed.map((t) => ({ id: newId("a"), kind: "tag" as const, title: `Removed tag ${t}`, at: today })),
-          ];
+      const lines = real || !log || (!added.length && !removed.length) ? [] : [{ id: newId("a"), kind: "tag" as const, title: tagLine(added, removed), at: today, detail: "By Suhanya" }];
       return { ...m, tags, activity: [...lines, ...m.activity] };
     });
   }
@@ -1757,7 +1750,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
       /* Real data stores no tier yet (launch-gaps/people.md), and the dialog is given none then. */
       tier: real ? undefined : d.tier,
       payments: [],
-      activity: [{ id: newId("a"), kind: "joined", title: joinedTitle(d.howJoined), at: real ? today : d.joinedAt }],
+      activity: [{ id: newId("a"), kind: "joined", title: joinedTitle({ howJoined: "Imported" }), at: real ? today : d.joinedAt }],
       howJoined: d.howJoined,
       referrals: [],
     }));
@@ -1775,8 +1768,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
         if (!add) return m;
         const fresh = add.filter((t) => !m.tags.some((x) => x.toLowerCase() === t.toLowerCase()));
         if (!fresh.length) return m;
-        const log = fresh.map((t) => ({ id: newId("a"), kind: "tag" as const, title: `Tagged ${t}`, at: today }));
-        return { ...m, tags: [...m.tags, ...fresh], activity: [...log, ...m.activity] };
+        const line = { id: newId("a"), kind: "tag" as const, title: tagLine(fresh, []), at: today, detail: "By Suhanya" };
+        return { ...m, tags: [...m.tags, ...fresh], activity: [line, ...m.activity] };
       }),
     ]);
     close();
@@ -3081,8 +3074,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
               tagAddedAt: d.tags.length ? Object.fromEntries(d.tags.map((t) => [t, d.joinedAt])) : undefined,
               payments: payment ? [payment] : [],
               activity: [
-                ...d.tags.map((t): ActivityItem => ({ id: newId("a"), kind: "tag", title: `Tagged ${t}`, at: d.joinedAt, detail: "By Suhanya" })),
-                { id: newId("a"), kind: "joined", title: joinedTitle("Added by an admin"), at: d.joinedAt },
+                ...(d.tags.length ? [{ id: newId("a"), kind: "tag" as const, title: tagLine(d.tags, []), at: d.joinedAt, detail: "By Suhanya" }] : []),
+                { id: newId("a"), kind: "joined", title: joinedTitle({ howJoined: "Added by an admin" }), at: d.joinedAt },
               ],
               howJoined: "Added by an admin",
               referrals: [],
@@ -3136,9 +3129,12 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
             const snap = snapshotOf(members, [open.id]);
             if (editing) {
               update(open.id, (m) => {
-                const payments = m.payments.map((p) => (p.id === editing.id ? { ...p, amount: d.amount, date: d.date, method: d.method, note: d.note || undefined, tier: d.tier } : p));
-                /* Only their latest payment sets their tier: correcting an older one leaves the current tier alone. */
-                const latest = payments.reduce<Payment | undefined>((a, p) => (!a || p.date > a.date ? p : a), undefined);
+                /* A gift has no tier. The row in Activity simply updates: no separate "edited" line. */
+                const payments = m.payments.map((p) =>
+                  p.id === editing.id ? { ...p, amount: d.amount, date: d.date, method: d.method, note: d.note || undefined, tier: editing.gift ? undefined : d.tier } : p,
+                );
+                /* Only their latest payment for their own membership sets their tier (Payments does the same). */
+                const latest = payments.filter((p) => !p.gift && !p.chargeback).reduce<Payment | undefined>((a, p) => (!a || p.date > a.date ? p : a), undefined);
                 return { ...m, tier: latest?.id === editing.id ? (d.tier ?? m.tier) : m.tier, payments };
               });
               undoable(`Updated ${nameOf(open)}'s payment`, snap, `Restored the ${cad(editing.amount)} payment`);

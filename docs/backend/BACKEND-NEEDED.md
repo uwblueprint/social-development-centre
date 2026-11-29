@@ -120,11 +120,18 @@ This is the one list of every backend piece the admin portal and the member-faci
 13. **Who last edited the note.** LATER, S. No migration: select `member_notes.updated_by` in `getMember` and map `by: note.updatedBy ?? note.createdBy` in `real.ts`.
 14. **Gifted memberships line** ("Includes $X for gifted memberships"). LATER, comes with `payments.gift`.
 15. **Scale.** LATER, M. `listDirectory` reads every membership, payment and referral per load and the browser filters. Add `person_contribution` (sum of CAD payments per person) or a paged `directory_page(…)` past ~5,000 people.
+16. **Activity, the PM's list (28 Nov).** NEEDED soon, M. Activity shows only: emails, payments in every state, how they joined, referrals, one line per tag save, community survey answers (cancel and unsubscribe lines stay until the PM decides). Edit rules per payment state: `docs/product/payment-edit-states.md`, one rule in `src/features/payments/editRules.ts` for People and Payments. Real data already shows emails, PayPal payments and chargebacks, referrals, tag saves and the plain join line. Missing, hidden with real data:
+    - Declined card, retrying, payments stopped: `loadPerson` reads the person's `subscriptions` (`status`, `failed_attempts`, `last_failed_at`), or the declined `payments` rows (section 6, item 10).
+    - Gift portion of a PayPal payment: `payments.kind = 'gift'` (section 6, item 11).
+    - "Came in not linked, matched to them by …": `payments.matched_by`, `matched_at` (section 6, item 6).
+    - Join source: item 7.
+    - Survey lines: item 5.
+    - Tag saves are grouped in the browser (same admin, within two minutes). Exact: `set_member_tags(p_person_id uuid, p_add uuid[], p_remove uuid[]) returns text`, one call per save, writing `tag_events.save_id uuid` on each row and returning it in `member_timeline`.
 
 **Bugs or mismatches**
 
 - `src/features/members/queries.ts:239-250` (`listPayments`): sums every currency as dollars; Payments counts CAD only. Add `.eq("currency", "CAD")`.
-- Same function ignores chargebacks (`kind = 'reversal'`), so Lifetime contribution overstates what SDC kept. Subtract them, or show them as "Chargeback" rows (never "refund").
+- Fixed 28 Nov: `listPayments` now reads `kind` and includes chargebacks (negative), shown as "Chargeback of $N" rows, never "refund".
 - `actions.ts:329` (`addPerson`) and `:~447` (`importPeople`): `add_member` splits one name at the first space ("Mary Ann" "Smith" → "Mary" "Ann Smith"). Add `p_first_name`, `p_last_name`.
 - `add_member` keeps the old name on conflict, so a corrected name is silently ignored. Update names when given.
 - `MemberDirectory.tsx:~2975`: after adding, the row shows `subscribed: true` even when `apply_suppression` marked them unsubscribed. Return the state from `add_member`.

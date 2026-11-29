@@ -7,7 +7,7 @@
 
 import type { TagColor as KitTagColor } from "@/components/ui/Tag";
 import type { DirectoryPerson, DirectoryTag, PersonDetail, PersonPayment, SendStatus, TimelineEntry } from "@/features/members/types";
-import type { ActivityItem, Member, Payment, TagColor } from "./data";
+import { joinedTitle, tagLine, type ActivityItem, type Member, type Payment, type TagColor } from "./data";
 
 /** What the server hands the People page. A part that failed to load is null; the screen shows that part's error. */
 export interface PeopleInitial {
@@ -32,7 +32,7 @@ export function tagColorOf(color: string | null): TagColor {
 export const dbTagColor = (color: TagColor): string => color ?? "stone";
 
 function toPayment(p: PersonPayment): Payment {
-  return { id: p.id, amount: p.amountCents / 100, date: localDay(p.paidAt), method: "online" };
+  return { id: p.id, amount: p.amountCents / 100, date: localDay(p.paidAt), method: "online", ...(p.kind !== "payment" ? { chargeback: true } : {}) };
 }
 
 const byNewestDate = (a: Payment, b: Payment) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
@@ -80,28 +80,19 @@ const unsubscribeHow: Record<string, string> = {
 function toActivity(t: TimelineEntry, i: number, d: PersonDetail["member"]): ActivityItem | null {
   const id = `${t.kind}-${t.sendId ?? t.referralId ?? t.noteId ?? ""}-${t.at}-${i}`;
   const at = localDay(t.at);
-  const by = t.by ? `By ${t.by}` : undefined;
   const referral = d.referrals.find((r) => r.id === t.referralId);
   const friend = referral ? (referral.name ?? referral.email) : "someone";
   switch (t.kind) {
+    /* How they joined (signup link, added, imported) isn't stored yet: launch-gaps/people.md. */
     case "joined":
-      return {
-        id,
-        kind: "joined",
-        title: "Joined",
-        at,
-        detail: d.referredBy ? `Referred by ${d.referredBy.name ?? d.referredBy.email}` : undefined,
-      };
+      return { id, kind: "joined", title: joinedTitle({ howJoined: "", referredBy: d.referredBy ? (d.referredBy.name ?? d.referredBy.email) : undefined }), at };
     case "referred_someone":
       return { id, kind: "referral", title: `Referred ${friend}`, at };
     case "referral_joined":
       return { id, kind: "referral", title: `${friend} joined from their invite`, at };
-    case "tag_added":
-      return { id, kind: "tag", title: `Tagged ${t.tagName ?? ""}`, at, detail: by };
-    case "tag_removed":
-      return { id, kind: "tag", title: `Removed tag ${t.tagName ?? ""}`, at, detail: by };
+    /* Not in Activity (PM, 28 Nov): the tier shows on each payment and in the header. */
     case "tier_chosen":
-      return { id, kind: "status", title: t.body ? `Chose ${t.body}` : "Chose a tier", at };
+      return null;
     case "email":
       return {
         id,
@@ -123,6 +114,38 @@ function toActivity(t: TimelineEntry, i: number, d: PersonDetail["member"]): Act
   }
 }
 
+/*
+ * A tag save is one Activity line. The backend writes one row per tag (`tag_added`, `tag_removed`), so rows next to
+ * each other by the same admin within TAG_SAVE_MS are read as one save. A save id on the rows would make this exact
+ * (launch-gaps/people.md).
+ */
+const TAG_SAVE_MS = 2 * 60 * 1000;
+const isTag = (t: TimelineEntry) => t.kind === "tag_added" || t.kind === "tag_removed";
+
+/** The timeline (newest first) in Activity's words. Notes have their own section. */
+function activityOf(d: PersonDetail["member"]): ActivityItem[] {
+  const out: ActivityItem[] = [];
+  const rows = d.timeline.filter((t) => t.kind !== "note");
+  for (let i = 0; i < rows.length; i++) {
+    const t = rows[i];
+    if (!isTag(t)) {
+      const a = toActivity(t, i, d);
+      if (a) out.push(a);
+      continue;
+    }
+    const added: string[] = [];
+    const removed: string[] = [];
+    let j = i;
+    while (j < rows.length && isTag(rows[j]) && rows[j].by === t.by && Date.parse(t.at) - Date.parse(rows[j].at) <= TAG_SAVE_MS) {
+      (rows[j].kind === "tag_added" ? added : removed).push(rows[j].tagName ?? "");
+      j++;
+    }
+    out.push({ id: `tags-${t.at}-${i}`, kind: "tag", title: tagLine(added.reverse(), removed.reverse()), at: localDay(t.at), detail: t.by ? `By ${t.by}` : undefined });
+    i = j - 1;
+  }
+  return out;
+}
+
 /** The list row with its panel's details: activity, the latest note, payments and referrals. */
 export function withDetail(m: Member, detail: PersonDetail): Member {
   const d = detail.member;
@@ -131,10 +154,7 @@ export function withDetail(m: Member, detail: PersonDetail): Member {
     ...m,
     note: note ? { id: note.id, text: note.body, updatedAt: localDay(note.editedAt ?? note.createdAt), by: note.createdBy ?? "" } : undefined,
     payments: detail.payments.map(toPayment).sort(byNewestDate),
-    activity: d.timeline
-      .filter((t) => t.kind !== "note")
-      .map((t, i) => toActivity(t, i, d))
-      .filter((a): a is ActivityItem => a !== null),
+    activity: activityOf(d),
     referredBy: d.referredBy ? (d.referredBy.name ?? d.referredBy.email) : undefined,
     referrals: d.referrals.map((r) => r.name ?? r.email),
   };

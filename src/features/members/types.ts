@@ -144,6 +144,8 @@ export interface DirectoryPerson {
 export interface PersonPayment {
   id: string;
   personId: string;
+  /** Negative for money taken back: "reversal" is a chargeback; "refund" is shown the same way (SDC never refunds). */
+  kind: "payment" | "refund" | "reversal";
   amountCents: number;
   currency: string;
   paidAt: string;

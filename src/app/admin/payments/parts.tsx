@@ -58,6 +58,7 @@ import {
 } from "./data";
 import { CheckFilter, DateFilter, FilterArea, FilterToolbar } from "./filters";
 import { DisabledReason } from "@/components/ui/DisabledReason";
+import { PAYPAL_LOCK } from "@/features/payments/editRules";
 import { peopleHref } from "@/lib/links";
 import { methodLabel, parseAmount } from "../people/data";
 import {
@@ -1056,8 +1057,6 @@ const EditActions = styled.div`
   gap: var(--space-2);
 `;
 
-/** Why a PayPal payment's tier and amount are read-only. */
-const PAYPAL_LOCK = "Paid through PayPal, so it can't be edited here.";
 /** The Tier select's value for no tier (Radix can't use an empty value). */
 const NONE = "none";
 

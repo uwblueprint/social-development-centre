@@ -21,8 +21,10 @@ its own error with Try again and the other still works):
 - `listDirectoryTags()`: `tags` (id, name, colour). Falls back to no colours where `tags.color` doesn't exist
   (sdc-dev today).
 - Person panel, on open: `loadPerson(id)` action → `getMember(id)` (member_timeline, member_email_history,
-  member_notes, referrals) + `listPayments(id)`. Activity rows: joins, referrals, tags added/removed (with who),
-  tier chosen, emails (name and status), unsubscribes, bounces. Payments tab: their PayPal payments.
+  member_notes, referrals) + `listPayments(id)`. Activity rows: joins ("Joined through a referral from X" or plain
+  "Joined"), referrals, one line per tag save (with who), emails (name and status), unsubscribes, bounces, PayPal
+  payments and chargebacks (`listPayments` now reads `kind`; refunds show as chargebacks, never "refund"). Payments
+  tab: the same payments. `tier_chosen` rows are no longer shown (PM's Activity list, 28 Nov).
 
 **Writes** (`src/features/members/actions.ts`, all `ActionState`; the screen updates at once and puts the change
 back with an error toast if the save fails):
@@ -157,6 +159,25 @@ Hidden when `DEMO_DATA` is off. The UI is ready in the files named.
 - **Who changed the note.** The note tooltip shows who wrote it first, not who last edited it.
 - **Gifted memberships** ("Includes $X for gifted memberships", a dollar amount, never a count). Not stored:
   `payments.gift` above.
+- **Activity, the PM's list (28 Nov)**: emails, payments in every state, how they joined, referrals, one line per
+  tag save, community survey answers. Edit rules per payment state: `docs/product/payment-edit-states.md`. Shown with
+  demo data, hidden with real data until these exist:
+  - Declined card, PayPal retrying, payments stopped: `loadPerson` reads the person's `subscriptions` (`status`,
+    `failed_attempts`, `last_failed_at`) for "Card declined" (`payment_problem`) and "Payments stopped"
+    (`suspended`), or the declined `payments` rows once they exist (BACKEND-NEEDED, Payments item 10). UI: stored
+    `ActivityItem`s of kind `payment` (`data.ts`).
+  - Gift portion ("$25 of it for a gifted membership"): `payments.kind = 'gift'` with the charge's
+    `paypal_transaction_id`, mapped to `Payment.gift` and `Payment.chargeId`.
+  - "Came in not linked, matched to them by Sarah on Jun 3": `payments.matched_by`, `matched_at`, set by
+    `assign_payment` (BACKEND-NEEDED, Payments item 6), mapped to `Payment.matched`.
+  - "Joined through <signup link>", "Added by an admin", "Imported": `memberships.source`, `source_detail`
+    (item 7 above); `real.ts` passes them to `joinedTitle`.
+  - Survey lines ("Filled in the community survey", "Answered part of the community survey", with the version) and
+    the link to the Community survey tab: `listPersonResponses` in `loadPerson` (item 5 above).
+  - One line per tag save: `tag_members` / `untag_members` write one row per tag, so `real.ts` (`activityOf`) reads
+    neighbouring tag rows by the same admin within two minutes as one save. Exact: a `tag_events.save_id uuid`
+    passed by one `set_member_tags(p_person_id, p_add text[], p_remove text[])` call per save.
+  - Who wrote a tag line: `member_events.by_person_id` (BACKEND-NEEDED, People item 11).
 
 ## Wiring to check
 
@@ -168,8 +189,7 @@ Hidden when `DEMO_DATA` is off. The UI is ready in the files named.
   Ann" "Smith" becomes "Mary" "Ann Smith". Needs `p_first_name` / `p_last_name`.
 - Several notes per person (from the old screen): only the latest shows and is edited.
 - Bounced addresses count as subscribed (the design has no bounced state).
-- Refunds and reversals are left out of Lifetime contribution and the Payments tab; non-CAD payments are summed as
-  dollars.
+- Non-CAD payments are summed as dollars. (Chargebacks now count against Lifetime contribution, as on Payments.)
 - `src/features/members/actions.ts` `refresh()` revalidates `/admin/people/<id>`, a route that doesn't exist (harmless).
 - `tests/command-k.spec.ts:130` still expects `/admin/members#person-demo-zoe`; it should expect
   `/admin/people?person=<id>`, and the demo people now come from `src/app/admin/people/data.ts`.
@@ -189,10 +209,17 @@ Hidden when `DEMO_DATA` is off. The UI is ready in the files named.
 - Tier: "No tier" for people without one (column, filter, panel header, spreadsheet); "Tier" as the column, filter
   and field label. Add person's payment field: "First payment", with "Paid by" (the label the old gift dialog used).
 
-- Activity lines for things the design didn't word, taken from the old built screen: "Joined" (with "Referred by
-  X"), "Referred X", "Resubscribed", "An email bounced", "Email address fixed", unsubscribe detail ("From an
-  email’s unsubscribe link", "By an admin", "Marked an email as spam", "Imported from another tool"), and email
-  status ("Scheduled", "Waiting for review", "Not sent"). New: "Chose <tier>" for a chosen tier.
+- Activity lines for things the design didn't word, taken from the old built screen: "Referred X", "Resubscribed",
+  "An email bounced", "Email address fixed", unsubscribe detail ("From an email’s unsubscribe link", "By an admin",
+  "Marked an email as spam", "Imported from another tool"), and email status ("Scheduled", "Waiting for review",
+  "Not sent").
+- New Activity copy (28 Nov): "Joined through <link>", "Joined through a referral from <person>", "Added by an
+  admin", "Imported", "Joined"; "Tagged A and B", "Removed tag A", "Tagged A, removed tag B"; "Paid $50" with
+  "$25 of it for a gifted membership" or "Came in not linked, matched to them by <admin> on <date>"; "Card declined"
+  with "No money received · PayPal will try again"; "Payments stopped" with "PayPal won't try again after 2
+  declined cards"; "Chargeback of $25" with "Their bank took this money back"; "Filled in the community survey" /
+  "Answered part of the community survey" with "Version N"; the locked pencil's "Paid through PayPal, so it can't
+  be edited here" (the Payments sheet's wording).
 - Failed save toast: "Couldn't save. Try again in a moment." (shortened from the dialogs' save-failed message).
 - Import where the people were added but some tags weren't: today it shows "Added X" then the failed-save toast.
   Proposed: "Added X, but some tags weren't added. Add them from the list." (one toast instead of two).

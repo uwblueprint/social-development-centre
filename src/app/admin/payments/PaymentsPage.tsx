@@ -141,19 +141,30 @@ function Screen({ data, pl }: { data: PaymentsData; pl: PaymentsLab }) {
    * Demo data: a manual payment's new tier and amount show at once (the row, the totals, Earned by tier), then roll
    * back with a toast if the save fails. Real data has no update_payment RPC yet, so the sheet stays read-only there.
    */
+  /*
+   * One rule with People (docs/product/payment-edit-states.md): a manual payment's tier and amount can change. The
+   * new tier becomes the person's only when this is their latest payment for their own membership.
+   */
   function edit(payment: Payment, tierId: string | null, amount: number) {
-    const set = (next: { tierId: string | null; amount: number }) =>
-      view.setData((d) => ({ ...d, payments: d.payments.map((p) => (p.id === payment.id ? { ...p, ...next } : p)) }));
+    const own = view.data.payments.filter((p) => p.personId === payment.personId && p.kind === "payment");
+    const latest = own.reduce<Payment | undefined>((a, p) => (!a || p.paidAt > a.paidAt ? p : a), undefined)?.id === payment.id;
+    const personTier = view.data.people.find((p) => p.id === payment.personId)?.tierId ?? "";
+    const set = (next: { tierId: string | null; amount: number }, person: string) =>
+      view.setData((d) => ({
+        ...d,
+        payments: d.payments.map((p) => (p.id === payment.id ? { ...p, ...next } : p)),
+        people: latest ? d.people.map((p) => (p.id === payment.personId ? { ...p, tierId: person } : p)) : d.people,
+      }));
     const before = { tierId: payment.tierId, amount: payment.amount };
-    set({ tierId, amount });
+    set({ tierId, amount }, tierId ?? "");
     const label = (t: string | null, a: number) => `${view.data.tiers.find((x) => x.id === t)?.name ?? NO_TIER}, ${formatMoney(a)}`;
     window.setTimeout(() => {
       if (pl.lab.saveFailed) {
-        set(before);
+        set(before, personTier);
         toast({ title: "Couldn't save the payment. Try again" });
         return;
       }
-      record(`Changed payment to ${label(tierId, amount)}`, `Changed payment back to ${label(before.tierId, before.amount)}`, () => set(before));
+      record(`Changed payment to ${label(tierId, amount)}`, `Changed payment back to ${label(before.tierId, before.amount)}`, () => set(before, personTier));
     }, 300);
   }
 

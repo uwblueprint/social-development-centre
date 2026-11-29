@@ -92,7 +92,8 @@ function PlainRadio({ value, label }: { value: string; label: string }) {
 }
 
 /* Keeps a dialog the same size while its toggle switches: hidden fields keep their space. */
-const methodOptions = (Object.keys(methodLabel) as PaymentMethod[]).map((k) => ({ value: k, label: methodLabel[k] }));
+/* An admin records cash and e-transfer only: online payments come from PayPal (docs/product/payment-edit-states.md). */
+const methodOptions = (["etransfer", "cash"] as const).map((k) => ({ value: k, label: methodLabel[k] }));
 
 /** The Tier select's choices: "No tier" first (prospects, people added by hand), then the tiers in their order. */
 const NONE = "none";
@@ -264,7 +265,8 @@ export function PaymentDialog({
               {(props) => <DatePicker {...props} value={date} max={TODAY} onValueChange={setDate} />}
             </Field>
           </Row>
-          {tiers && (
+          {/* A gifted membership goes into the pot, not a tier. */}
+          {tiers && !initial?.gift && (
             <Field label="Tier" {...tierLock(paypal)}>
               {(props) => (
                 <Select

@@ -255,19 +255,28 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
   };
 }
 
-/** Payments matched to a person (refunds and reversals left out), oldest first; one person's when `personId` is given. */
+/**
+ * Payments matched to a person, chargebacks included (negative, so a sum is what SDC kept, as on Payments); one
+ * person's when `personId` is given.
+ */
 export async function listPayments(personId?: string): Promise<PersonPayment[]> {
   const supabase = await createClient();
   const rows = await everyRow((from, to) => {
     let query = supabase
       .from("payments")
-      .select("id, person_id, amount_cents, currency, paid_at")
-      .eq("kind", "payment")
+      .select("id, person_id, kind, amount_cents, currency, paid_at")
       .not("person_id", "is", null);
     if (personId) query = query.eq("person_id", personId);
     return query.order("id").range(from, to);
   });
-  return rows.map((p) => ({ id: p.id, personId: p.person_id!, amountCents: p.amount_cents, currency: p.currency, paidAt: p.paid_at }));
+  return rows.map((p) => ({
+    id: p.id,
+    personId: p.person_id!,
+    kind: p.kind as PersonPayment["kind"],
+    amountCents: p.amount_cents,
+    currency: p.currency,
+    paidAt: p.paid_at,
+  }));
 }
 
 /** Every tag with its colour, A–Z. Falls back to no colours where the tag colours migration hasn't run yet. */

@@ -11,6 +11,7 @@ import { locationChoices, timeChoices, topicChoices, wayChoices } from "@/featur
 import {
   AUTOMATIC_EMAILS_SINCE,
   CAST,
+  DEMO_LINKS,
   DEMO_SENDS,
   DEMO_TAGS,
   DEMO_TIERS,
@@ -98,10 +99,27 @@ export interface Payment {
   gift?: boolean;
   /** The tier a recorded payment was for, so Payments counts it under that tier. */
   tier?: TierRef;
+  /**
+   * A chargeback: their bank took a payment back. Negative, as in Payments, so the lifetime contribution matches its
+   * total. Never a refund: SDC doesn't refund.
+   */
+  chargeback?: boolean;
+  /** The PayPal charge it belongs to: a gifter's charge is two rows (their own membership and the gift), shown as one line. */
+  chargeId?: string;
+  /** Came in not linked to anyone (another PayPal email); an admin matched it to them later. */
+  matched?: { by: string; on: string };
 }
 
-/** Only what SDC's records hold: joins, emails, referrals, tags, unsubscribes and cancels. Payments, notes and survey answers have their own rows. */
-export type ActivityKind = "email" | "referral" | "joined" | "tag" | "cancelled" | "status";
+/** The payment rows in a person's history: paid, a gifted membership, a chargeback. */
+export const paymentKind = (p: Payment) => (p.chargeback ? "chargeback" : p.gift ? "gift" : "payment");
+
+/**
+ * What a person's Activity shows, and nothing else (PM, 28 Nov): emails sent to them, payments (rows of their own,
+ * from `Member.payments`; "payment" items here are the attempts that moved no money: a declined card, payments
+ * stopped), how they joined, referrals, one line per saved tag change, and community survey answers. "cancelled" and
+ * "status" (unsubscribed, resubscribed, bounced) stay until the PM decides.
+ */
+export type ActivityKind = "email" | "referral" | "joined" | "tag" | "payment" | "survey" | "cancelled" | "status";
 
 export interface ActivityItem {
   id: string;
@@ -113,6 +131,23 @@ export interface ActivityItem {
   body?: string;
   /** Emails only: which email SDC sends this is (e.g. "monthly-update"), so repeats can be folded together. */
   template?: string;
+}
+
+/** "A", "A and B", "A, B and C". */
+export function listWords(items: string[]): string {
+  if (items.length < 2) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/**
+ * One saved tag change as one Activity line: "Tagged Volunteer and Board", "Removed tag Board", or both on one line.
+ * Written only when the editing session commits (Save tags), never while editing.
+ */
+export function tagLine(added: string[], removed: string[]): string {
+  const off = removed.length === 1 ? `tag ${removed[0]}` : `tags ${listWords(removed)}`;
+  if (added.length && removed.length) return `Tagged ${listWords(added)}, removed ${off}`;
+  if (added.length) return `Tagged ${listWords(added)}`;
+  return `Removed ${off}`;
 }
 
 export interface Member {
@@ -221,10 +256,16 @@ export const totalPaid = (m: Pick<Member, "payments">) => m.payments.reduce((sum
 /** The payments for gifted memberships. */
 export const giftsGiven = (m: Pick<Member, "payments">) => m.payments.filter((p) => p.gift);
 
-/** The "Joined" activity title, from how they joined: "Joined via Website", "Added by an admin". */
-export function joinedTitle(howJoined: string): string {
-  if (howJoined === "Added by an admin") return "Added by an admin";
-  return `Joined via ${howJoined}`;
+/**
+ * The join line, with its source when known: "Joined through <signup link>", "Joined through a referral from
+ * <person>", "Added by an admin", "Imported" (a spreadsheet or the old list), or plain "Joined".
+ */
+export function joinedTitle(o: { howJoined: string; link?: string; referredBy?: string }): string {
+  if (o.referredBy) return `Joined through a referral from ${o.referredBy}`;
+  if (o.link) return `Joined through ${o.link}`;
+  if (o.howJoined === "Added by an admin") return "Added by an admin";
+  if (o.howJoined === "Imported" || o.howJoined === "Existing list") return "Imported";
+  return "Joined";
 }
 
 
@@ -296,11 +337,12 @@ function build(p: CastPerson): Member {
   periods.forEach((period, pi) => {
     const wEnd = minD(period.end ?? TODAY, TODAY);
     if (pi === 0) {
-      add("joined", joinedTitle(p.howJoined), period.start);
+      const referrer = castById(p.referredBy);
+      add("joined", joinedTitle({ howJoined: p.howJoined, link: DEMO_LINKS.find((l) => l.id === p.source)?.name, referredBy: referrer && `${referrer.first} ${referrer.last}` }), period.start);
       if (oldSystem(period.start)) mail(welcomeMail(first, int(0, 2)), period.start);
     } else {
       /* Rejoining is joining again: the backend records another join, not a separate kind of event. */
-      add("joined", joinedTitle("Website"), period.start);
+      add("joined", joinedTitle({ howJoined: "Website" }), period.start);
       mail(welcomeBackMail(first), period.start);
     }
 
@@ -336,9 +378,21 @@ function build(p: CastPerson): Member {
     }
   });
 
-  /* Payments: the world's, the same rows Payments shows. A declined card brought no money, so it isn't one. */
+  /* Payments: the world's, the same rows Payments shows. A declined card brought no money, so it isn't a payment: it's
+     an Activity line, and so is PayPal giving up (payments stopped). */
   const payments: Payment[] = [];
-  const own = paymentsOf(p).filter((x) => x.kind !== "declined");
+  const all = paymentsOf(p);
+  const declined = all.filter((x) => x.kind === "declined");
+  const stopped = p.renewal?.then === "stopped";
+  if (stopped && declined.length) {
+    /* Pushed first so it sits above the last declined card on the same day. */
+    add("payment", "Payments stopped", declined[declined.length - 1].date, { detail: `PayPal won't try again after ${plural(declined.length, "declined card")}` });
+  }
+  declined.forEach((x, i) => {
+    const last = stopped && i === declined.length - 1;
+    add("payment", "Card declined", x.date, { detail: last ? "No money received" : "No money received · PayPal will try again" });
+  });
+  const own = all.filter((x) => x.kind !== "declined");
   own.forEach((x) => {
     const t = tierById(x.tierId);
     payments.push({
@@ -346,9 +400,11 @@ function build(p: CastPerson): Member {
       amount: x.amount,
       date: x.date,
       method: x.method,
+      chargeId: x.chargeId,
       ...(x.kind === "gift" ? { gift: true } : {}),
       // A chargeback is a negative row, as in Payments, so the lifetime contribution matches its total.
-      ...(x.kind === "reversal" ? { note: "Chargeback: their bank took this payment back" } : {}),
+      ...(x.kind === "reversal" ? { chargeback: true } : {}),
+      ...(x.matched ? { matched: x.matched } : {}),
       ...(t ? { tier: { id: t.id, name: t.name } } : {}),
     });
   });
@@ -378,10 +434,19 @@ function build(p: CastPerson): Member {
     add("email", fillText(text.subject, p, referred), s.date, { body: fillText(text.body, p, referred), template: s.emailId });
   }
 
+  /* One line per saved tag change: tags added on the same day were one save. */
   const tagAddedAt: Record<string, string> = {};
+  const byDay = new Map<string, string[]>();
   for (const [name, date] of Object.entries(p.tags ?? {})) {
     tagAddedAt[name] = date;
-    add("tag", `Tagged ${name}`, date);
+    byDay.set(date, [...(byDay.get(date) ?? []), name]);
+  }
+  for (const [date, names] of byDay) add("tag", tagLine(names, []), date);
+  for (const x of p.invited ?? []) add("referral", `Referred ${x.name}`, x.on);
+  /* Community survey answers: one line per response; the answers are on the Community survey tab. */
+  for (const r of demoSurveyForMember(p.id)) {
+    const at = (r.completedAt ?? r.lastActivityAt).slice(0, 10);
+    add("survey", r.completedAt ? "Filled in the community survey" : "Answered part of the community survey", at, { detail: `Version ${r.versionNumber}` });
   }
   if (p.unsubscribedAt) add("status", "Unsubscribed from emails", p.unsubscribedAt);
 
@@ -434,6 +499,7 @@ for (const p of CAST) {
   if (!referrer || !referred) continue;
   referred.referredBy = fullName(referrer);
   referrer.referrals.push(fullName(referred));
+  if (p.referredOn) referrer.activity.push({ id: aid(), kind: "referral", title: `Referred ${fullName(referred)}`, at: p.referredOn });
   referrer.activity.push({ id: aid(), kind: "referral", title: `${fullName(referred)} joined from their invite`, at: referred.joinedAt });
 }
 
