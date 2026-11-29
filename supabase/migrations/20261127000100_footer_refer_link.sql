@@ -41,7 +41,7 @@ begin
   if v_label is not null and (
        v_label <> btrim(v_label)
        or char_length(v_label) not between 1 and 40
-       or v_label ~ '[<>@[:cntrl:]\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]'
+       or v_label ~ '[<>@[:cntrl:]­​-‏‪-‮⁠-⁩﻿]'
        or v_label ~* '(://|www\.)'
        or v_label ~ '\s{2,}'
      ) then
@@ -57,8 +57,7 @@ $$;
 
 -- ---------- sending ----------
 
--- As in 20261126000000_community_survey.sql (which last recreated it, adding `community_survey_link` and the
--- survey_invites join; both kept here), plus `can_refer`: the recipient is a current member, so
+-- As in 20261112000000_automatic_emails_editor.sql, plus `can_refer`: the recipient is a current member, so
 -- their refer link works. Emails that still reach someone whose membership ended leave the link out rather
 -- than send them to "This link doesn't work". (From #95.)
 drop function public.email_deliveries();
@@ -90,9 +89,7 @@ as $$
            'referred_first_name', coalesce(rd.first_name, ref.referred_first_name),
            'referred_last_name', coalesce(rd.last_name, ref.referred_last_name),
            'referred_full_name', coalesce(rd.full_name,
-             nullif(concat_ws(' ', ref.referred_first_name, ref.referred_last_name), '')),
-           -- Kept from 20261126000000_community_survey.sql: without it every survey email is held.
-           'community_survey_link', si.token::text
+             nullif(concat_ws(' ', ref.referred_first_name, ref.referred_last_name), ''))
          )),
          p.unsubscribe_token,
          -- The refer page's own test (referrer_by_token): a membership row.
@@ -106,7 +103,6 @@ as $$
   left join public.people rr on rr.id = joined_by.referrer_id
   left join public.referrals ref on ref.id = (o.context ->> 'referral_id')::uuid
   left join public.people rd on rd.id = ref.referred_id
-  left join public.survey_invites si on si.send_id = s.id
   where s.status = 'sending' and e.state = 'published'
   order by s.due_on, s.created_at
 $$;

@@ -156,7 +156,7 @@ Each is hidden in production and still works on demo data.
 
 ## Migrations this section needs
 
-- `20261124000000_payments.sql` (`subscriptions`, `payments`, `paypal_events`, `assign_payment`).
+- `20261124000100_payments.sql` (`subscriptions`, `payments`, `paypal_events`, `assign_payment`).
 - `20261117000000_membership_tiers.sql` (`tiers`, `memberships.tier_id`, tier RPCs).
 - None of the migrations missing from sdc-dev (tag colors, split automatic email, admin notifications, referral
   names) are used here.

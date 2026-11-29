@@ -28,7 +28,7 @@ Product decisions from the 27 Nov client meeting (annual membership, no pause, c
    - Automatic emails
    - the bell
    - tag colours
-2. **Two migrations share one version number.** `20261124000000_email_footer.sql` and `20261124000000_payments.sql` both use `20261124000000`, so `supabase db push` records only one of them. Rename one, for example the payments migration to `20261124000100_payments.sql`, before pushing to a fresh database.
+2. **Two migrations shared one version number (fixed in #100).** Payments was renamed to `20261124000100_payments.sql`. On production, where it already ran as `20261124000000`, record the new version as applied instead of running it again (see #100).
 3. **Delete doesn't delete.** People's Delete calls `remove_member`, which only removes the membership. The dialog promises that notes, tags and activity are deleted, and payments are kept as "from a deleted person". Build `delete_people`: the spec is in [people.md](./people.md), and Payments already shows "Deleted person".
 4. **PayPal keeps billing a deleted person** whose subscription is `pending`. Cancel at PayPal for `pending` too, and treat "already cancelled" as success. See [payments.md](./payments.md), "Backend fixes".
 5. **The PayPal fee is never back-filled**, so Raised shows a dash for that range permanently. See [payments.md](./payments.md).
@@ -54,9 +54,9 @@ These are in `supabase/migrations`, in this order. They add tables, columns and 
 5. `20261123000000_admin_notifications.sql`: the bell
 6. `20261123000100_referral_names.sql`
 7. `20261124000000_email_footer.sql`
-8. `20261124000000_payments.sql`: rename it first (see item 2 above)
+8. `20261124000100_payments.sql` (renamed in #100, see item 2 above)
 9. `20261126000000_community_survey.sql`: the Community survey and the personal survey links
-10. `20261127000100_footer_refer_link.sql` (Carolyn's #99): the refer link in every email footer. A new `set_email_footer` (exactly one refer link, and rules for its words in `attrs.label`) and `email_deliveries` again with `can_refer`. Its copy on this branch keeps the `community_survey_link` field and `survey_invites` join that number 9 added; #99 itself, written against main, drops them, so use this branch's file.
+10. `20261127000100_footer_refer_link.sql` (Carolyn's #99): the refer link in every email footer. A new `set_email_footer` (exactly one refer link, and rules for its words in `attrs.label`) and `email_deliveries` again with `can_refer`. Main's file, unchanged. Written before the survey, it drops the `community_survey_link` field and `survey_invites` join that number 9 added; `20261128000100_email_deliveries_survey_link.sql` puts them back, so apply that one after it.
 11. `20261128000000_join_page.sql`: the Join page and its tiers (`join_page`, `get_join_page`, `publish_join_page`). Until it's applied, `/admin/join-page` shows its load error and the join pages show today's copy.
 
 [../database-changes-to-apply.md](../database-changes-to-apply.md) has the older list and how to apply them. Afterwards run `notify pgrst, 'reload schema';`.

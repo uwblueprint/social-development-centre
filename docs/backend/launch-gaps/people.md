@@ -205,7 +205,7 @@ Hidden when `DEMO_DATA` is off. The UI is ready in the files named.
 
 - `20261121000000_tag_colors` (`tags.color`, `set_tag_color`): not on sdc-dev. Without it the tag list loads without
   colours and changing a colour fails with an error toast.
-- `20261124000000_payments` (`payments`, `subscriptions`): Lifetime contribution, the Payments tab and delete.
+- `20261124000100_payments` (`payments`, `subscriptions`): Lifetime contribution, the Payments tab and delete.
 - `20261123000100_referral_names`: not read directly, but `referrals.referred_first_name/last_name` feed names in
   Activity.
 

@@ -110,7 +110,7 @@ The page filters the way People does: Version, Period, then Tags, Joined, Member
 People without a person record (if any) only count in the default view. Option counts in the filter menus are left out until there's a way to count them.
 
 **Community survey link in emails: Not completed yet.** NEEDED, not BLOCKER: the rest of launch works without it. It becomes a BLOCKER only if the survey is sent at launch.
-- The chip is in the editor's "@" menu in demo and real mode (one shared list, `src/features/email-editor/variables.ts`). On real data it needs `20261126000000_community_survey.sql` applied (`survey_invites`, `create_survey_invites`, `email_deliveries.community_survey_link`), then `20261127000100_footer_refer_link.sql` after it.
+- The chip is in the editor's "@" menu in demo and real mode (one shared list, `src/features/email-editor/variables.ts`). On real data it needs `20261126000000_community_survey.sql` applied (`survey_invites`, `create_survey_invites`, `email_deliveries.community_survey_link`), then `20261127000100_footer_refer_link.sql` and `20261128000100_email_deliveries_survey_link.sql` after it (the last one puts the survey link back after the refer link migration drops it).
 - The daily run must call `create_survey_invites()` after `prepare_due_sends()` and before sending.
 - End-to-end check, not done yet: a sent email holds a working personal `/survey/<token>` link, and a send with the chip but no invite is held, not sent without it.
 

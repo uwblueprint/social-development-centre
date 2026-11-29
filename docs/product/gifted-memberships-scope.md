@@ -37,7 +37,7 @@ That leaves five ways a payment ends up unlinked:
 2. **We have a row, but no person on it.** When `ACTIVATED` arrives for a subscription we don't have, the webhook makes a row. It takes the person from `custom_id` only when that is a **current member** (`webhook.ts:92`, `memberIdFrom` at `webhook.ts:261-266`). A second live subscription for the same person is also saved with no person (`webhook.ts:93-105`). Once a row has no person, every yearly renewal on it lands unlinked too.
 3. **A refund or chargeback can't find its sale.** It looks up the sale only by `sale_id` (`webhook.ts:226-254`). If that's missing, or the refund arrives first, it gets no person.
 4. **Any other PayPal sale on SDC's account.** `saleCompleted` doesn't require a subscription: every `PAYMENT.SALE.COMPLETED` is saved, unlinked when it isn't ours (`webhook.ts:182-199`). If SDC's PayPal account sells anything else (a donate button, event tickets), it shows up here. Plain "Send money" probably isn't a sale event (unknown).
-5. **A hard-deleted person.** `person_id` is `on delete set null` (`supabase/migrations/20261124000000_payments.sql:16,48`). The page labels these "Deleted person", but in the data they look the same as unlinked payments.
+5. **A hard-deleted person.** `person_id` is `on delete set null` (`supabase/migrations/20261124000100_payments.sql:16,48`). The page labels these "Deleted person", but in the data they look the same as unlinked payments.
 
 **What doesn't cause it:** a payer email that differs from ours. Matching doesn't use email, and `payer_email` is never written (`payments.sql:58`). The 27 Nov meeting notes describe this case as "couldn't match by email", which isn't how it works.
 
