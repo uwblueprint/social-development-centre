@@ -48,12 +48,20 @@ const ABOUT = "When a member joins, edit the membership benefits and memberships
 
 /* ---------- Layout (Settings' column, sections and rows: src/app/admin/settings/parts.tsx) ---------- */
 
+/*
+ * One gap between neighbouring boxes, across a row and between rows. Every field, divider, Add button and Publish
+ * ends on the content's right edge; a row's Remove sits past it, in a gutter the column keeps (one gap, then the
+ * 32px button), so it never shortens a field.
+ */
 const Column = styled.div`
+  --gap: var(--space-2);
+  --remove-gutter: calc(var(--gap) + var(--space-6));
   width: 100%;
   max-width: 760px;
   margin-inline: auto;
   container: join-page / inline-size;
   padding-bottom: var(--space-8);
+  padding-right: var(--remove-gutter);
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
@@ -75,6 +83,7 @@ const Sections = styled.div`
 const Section = styled.section`
   display: flex;
   flex-direction: column;
+  gap: var(--gap);
   padding-block: var(--space-6);
 
   &:first-child {
@@ -100,26 +109,19 @@ const Row = styled.div`
   grid-template-columns: 280px minmax(0, 1fr) var(--space-6);
   grid-template-areas: "lead field slot";
   align-items: start;
-  column-gap: var(--space-5);
-  padding: var(--space-2) 0;
+  column-gap: var(--gap);
+  margin-right: calc(var(--remove-gutter) * -1);
 
   @container join-page (max-width: 599px) {
     grid-template-columns: minmax(0, 1fr) var(--space-6);
     grid-template-areas:
       "lead slot"
-      "field field";
-    row-gap: var(--space-2);
+      "field .";
+    row-gap: var(--gap);
 
-    &[data-item],
-    &[data-tier] {
-      grid-template-areas:
-        "lead slot"
-        "field .";
-    }
-    /* An item's description (or a tier's amount) goes under its name, on the name column, not under the icon. */
-    &[data-item] > :nth-child(2),
-    &[data-tier] > :nth-child(2) {
-      margin-left: calc(var(--control-height) + var(--space-3));
+    /* An item's description goes under its name, on the name column, not under the icon. */
+    &[data-item] > :nth-child(2) {
+      margin-left: calc(var(--control-height) + var(--gap));
     }
   }
 `;
@@ -133,7 +135,7 @@ const Lead = styled.div`
 const ItemLead = styled(Lead)`
   display: grid;
   grid-template-columns: var(--control-height) minmax(0, 1fr);
-  column-gap: var(--space-3);
+  column-gap: var(--gap);
   align-items: start;
 `;
 
@@ -225,16 +227,20 @@ const RowLabel = styled.span`
     padding-block: calc(1px + var(--space-3) + (1.5em - 1lh) / 2) 0;
   }
 
+  /* Stacked, the label sits right above its field, one gap away: nothing beside it to be level with. */
   @container join-page (max-width: 599px) {
     &,
     &[data-multiline] {
-      padding-block: calc((var(--control-height) - 1lh) / 2);
+      padding-block: 0;
     }
   }
 `;
 
 /* Rows stay in the order they were added; there's no reordering on this page (PM, 28 Nov). */
 const Items = styled.ul`
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -242,13 +248,12 @@ const Items = styled.ul`
 
 /* A tier's name fills the lead from the left edge (tiers have no icon); its Field's own label is for screen readers. */
 /*
- * A tier is on the same columns as a benefit or step: its name on the name column (where their names start, past
- * the icon column; tiers have no icon), its amount in the field column, ending where descriptions end.
+ * A tier has no icon, so its name fills the lead from the content's left edge (like the Heading and Subheading
+ * labels); its amount is in the field column, ending where descriptions end. Stacked, both start on the left edge.
  */
 const TierName = styled.div`
   grid-area: lead;
   min-width: 0;
-  margin-left: calc(var(--control-height) + var(--space-3));
 
   & > div > div:first-child {
     position: absolute;
