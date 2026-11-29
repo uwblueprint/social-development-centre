@@ -70,10 +70,17 @@ const Column = styled.div`
 `;
 
 /* The title, with the info button beside it. */
+/* A small gap, so the info button's hover square doesn't touch the title; its icon sits 12px from the text. */
 const TitleText = styled.span`
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
+`;
+
+/* The info button: square, the 16px icon centred in 32px. */
+const InfoButton = styled(Button)`
+  width: var(--space-6);
+  padding: 0;
 `;
 
 const Sections = styled.div`
@@ -704,9 +711,9 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
           <TitleText>
             Join page
             <Tooltip content={ABOUT}>
-              <Button type="button" $variant="ghost" $size="sm" aria-label={`About the join page. ${ABOUT}`}>
+              <InfoButton type="button" $variant="ghost" $size="sm" aria-label={`About the join page. ${ABOUT}`}>
                 <Icon icon={Info} />
-              </Button>
+              </InfoButton>
             </Tooltip>
           </TitleText>
         }
