@@ -277,7 +277,8 @@ export async function cancelMyMembership(): Promise<ActionState> {
  */
 export async function cancelByToken(token: string, reason?: string): Promise<"cancelled" | "unknown" | "failed"> {
   if (!UUID.test(token)) return "unknown";
-  const db = secretClient();
+  const db = createSecretClient();
+  if (!db) return "failed";
   const { data: person, error } = await db.from("people").select("id").eq("unsubscribe_token", token).maybeSingle();
   if (error) {
     console.error("cancelByToken lookup failed:", error.message);

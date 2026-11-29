@@ -7,8 +7,7 @@
  */
 
 /** "What's the main reason you're cancelling?" answers. Too many emails and too expensive each have a retention offer. */
-export const membershipReasons = ["emails", "budget", "done"] as const;
-export type MembershipReason = (typeof membershipReasons)[number];
+export { membershipReasons, type MembershipReason } from "@/features/cancel-membership/reasons";
 
 export type MembershipStatus = "active" | "cancelled" | "none";
 
