@@ -1,30 +1,38 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { keyframes, styled } from "next-yak";
-import { Check, CircleAlert, Copy, Heart, Send, Plus, LoaderCircle, Share2, WifiOff } from "lucide-react";
+import { ArrowRight, Check, CircleAlert, Copy, Heart, Info, LoaderCircle, Plus, Send, Share2, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { DisabledReason } from "@/components/ui/DisabledReason";
-import { DropdownMenuShortcut } from "@/components/ui/DropdownMenu";
 import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { AppToastProvider } from "@/components/ui/Toast";
 import { copy } from "./copy";
 import type { Delivery, ReferralResult, ReferralValues } from "@/features/referrals/types";
-import { REFERRER, checkRecipient, completeEmail, demoReferFriend, firstNameOf, previewLinkFor, suggestEmail } from "./data";
+import { EmailInput } from "./EmailInput";
+import {
+  capitalizeName,
+  checkRecipient,
+  completeEmail,
+  demoReferFriend,
+  firstNameOf,
+  previewLinkFor,
+  suggestEmail,
+} from "./data";
 import { SplitLayout, type PanelLayout, type PanelVariant } from "./SplitLayout";
 import { SAVING_FOR, useStateLab } from "../_state-lab/useStateLab";
 import { LONG_VALUES, REFER_LAB } from "./states";
 
 /*
  * The member's "Invite a friend" page (opened from the footer of any SDC email): one card, the photo with
- * the heading on top and the form under it: the recipient's first name and email, then "How should we
- * invite them?" (Email them for me / I'll send it myself), as in the product page
- * (src/features/referrals/ReferPage.tsx, PR #65). "Email them for me" shows Send invite (SDC's standard email); no
- * confirmation page, just "Invitation sent to …" under it. "I'll send it myself" shows the invite link with Copy link
- * instead (only for that choice). A friend invited before gets a note and their own link.
- * Copy: ./copy.ts (proposed wording).
+ * the heading on top and the form under it, in two steps: the recipient's full name and email, then Next;
+ * then Send email invite (SDC's standard email; the form switches to "Thank you! We've emailed … an
+ * invite.") or, under "or", their invite link with Copy link (Share on phones), to send themselves
+ * ("Thanks for sharing SDC with …" shows under it). A friend invited before gets a note and their own link.
+ * The step is in the URL (?step=how), so Back returns to step 1. Every edge case is a State lab switch
+ * (states.ts). Copy: ./copy.ts (proposed wording).
  */
 
 /**
@@ -33,17 +41,9 @@ import { LONG_VALUES, REFER_LAB } from "./states";
  */
 export type View = { result?: ReferralResult; values?: ReferralValues; sentTo?: string };
 
-/*
- * Every button beside a field (Next, Copy link or Share, Send invite): sized to its label, as tall as the field.
- */
-const ActionButton = styled(Button)`
-  /* As wide as its label; as tall as the field beside it. */
-  height: var(--control-height);
-
-  /* Phones: the rows stack (as the link row does), so every button runs full width. */
-  @media (max-width: 399px) {
-    width: 100%;
-  }
+/* Keeps its width when the label switches to "Copied", so nothing beside it shifts. */
+const CopyButton = styled(Button)`
+  min-width: 8em;
 `;
 
 /* Says "Link copied" to screen readers when the button changes. */
@@ -138,13 +138,44 @@ async function answer(values: ReferralValues, lab?: ReferLab): Promise<ReferralR
   return demoReferFriend(values);
 }
 
-/** The form's steps: who it's for, how to invite them, then thank you. */
-type Step = "who" | "how" | "thanks";
+/** The form's two steps: who it's for, then how to invite them. */
+type Step = "who" | "how";
 
+/* Offline: an info-tone bar (nothing is broken), as every screen does it (docs/design/state-lab.md, rule 19). */
+const OfflineNote = styled.p`
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  /* Same box as a field (a 1px edge), so the text inside starts on the fields' text column. */
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--color-info-subtle);
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+  color: var(--color-text);
+
+  /* As tall as one line, so the glyph centres on the first line. */
+  & > svg {
+    flex: none;
+    height: 1lh;
+    color: var(--color-info);
+  }
+`;
+
+function OfflineBar() {
+  return (
+    <OfflineNote role="status">
+      <Icon icon={WifiOff} size={16} />
+      {copy.offline}
+    </OfflineNote>
+  );
+}
 
 /** Where a demo starts: used by the edge-case gallery (/design/referrals/states) to open in a given state. */
 export interface StartState {
-  /** "who": name and email; "how": how to invite them; "thanks": the thank-you screen. */
+  /** "who": name and email; "how": how to invite them. */
   step?: Step;
   view?: View;
   delivery?: Delivery;
@@ -172,9 +203,9 @@ function Refer({
   const [step, setStepState] = useState<Step>(start?.step ?? "who");
 
   /*
-   * The step lives in the URL (?step=how, ?step=thanks; step 1 has none), so the browser's Back and Forward
-   * move between steps. Each step forward adds a history entry. Not in the gallery's cards (`bare`).
-   * A step URL opened fresh (nothing typed yet) shows step 1.
+   * The step lives in the URL (?step=how; step 1 has none), so the browser's Back and Forward move between
+   * steps. Going forward adds a history entry. Not in the gallery's cards (`bare`). A step URL opened fresh
+   * (nothing typed yet) shows step 1.
    */
   function setStep(next: Step, replace = false) {
     setStepState(next);
@@ -187,12 +218,8 @@ function Refer({
   }
   useEffect(() => {
     if (bare) return;
-    const fromUrl = (): Step => {
-      const s = new URL(window.location.href).searchParams.get("step");
-      return s === "how" || s === "thanks" ? s : "who";
-    };
-    const initial = fromUrl();
-    if (initial !== "who") {
+    const fromUrl = (): Step => (new URL(window.location.href).searchParams.get("step") === "how" ? "how" : "who");
+    if (fromUrl() !== "who") {
       const url = new URL(window.location.href);
       url.searchParams.delete("step");
       window.history.replaceState(null, "", url);
@@ -201,8 +228,6 @@ function Refer({
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, [bare]);
-  /** The friend's first name, once step 1 is done: step 2's heading asks how to invite them. */
-  const [friendFirst, setFriendFirst] = useState(start?.view?.values ? firstNameOf(start.view.values.name) : "");
 
   // No confirmation page: the form stays put. Sent or link ready: the result shows under the button.
   // Anything else keeps what was typed and shows why.
@@ -230,7 +255,6 @@ function Refer({
       start={start}
       step={step}
       onStep={setStep}
-      onFriend={setFriendFirst}
       onSubmit={submit}
       onEditing={onEditing}
       onNew={onNew}
@@ -239,17 +263,35 @@ function Refer({
     />
   );
   if (bare) return form;
+  // After Send email invite, the banner itself says thank you (with a heart that draws itself) in place of
+  // "Share SDC referral"; the card under it keeps Invite someone else and Copy link.
+  const emailed = view.result?.status === "emailed" ? view.result : null;
   return (
     <SplitLayout
       variant={panel}
       layout={layout}
-      title={step === "how" ? copy.headingHow(friendFirst) : copy.headingWho(REFERRER.firstName)}
-      photo={step !== "thanks"}
+      title={emailed ? copy.thanksTitle(firstNameOf(emailed.friendName)) : copy.sendTitle}
+      lede={null}
+      icon={
+        emailed ? (
+          <BannerHeart>
+            <Icon icon={Heart} size={40} />
+          </BannerHeart>
+        ) : undefined
+      }
+      plainIcon
     >
       {form}
     </SplitLayout>
   );
 }
+
+/* SubmitButton-style label: text then icon. */
+const WithIcon = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+`;
 
 /* An input with its button beside it, the button stretched to the input's height. */
 const LinkRow = styled.div`
@@ -259,82 +301,32 @@ const LinkRow = styled.div`
   grid-auto-flow: column;
   gap: var(--space-2);
 
+  @media (min-width: 400px) {
+    & > button {
+      height: 100%;
+    }
+  }
+
+  /* Send email invite and Copy link share one width (the wider of the two, set by SharePanel), so the two
+     rows line up. */
+  @media (min-width: 400px) {
+    & > [data-same-width] {
+      min-width: var(--action-width, auto);
+    }
+  }
+
   @media (max-width: 399px) {
     grid-auto-flow: row;
   }
 `;
 
-/*
- * Step 2's rows on one grid: the field column, then a button column as wide as the widest button. Each Field
- * and its control row are subgrids, so Send invite and Copy link share both edges without a fixed width.
- */
-const ActionGrid = styled.div`
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content;
-  column-gap: var(--space-2);
-  row-gap: var(--space-4);
-
-  /* Notes span the row. */
-  & > p {
-    grid-column: 1 / -1;
-  }
-  /* A Field: spans both columns and shares them (its own 6px label gap stays as the row gap). A disabled
-     Field comes wrapped in the kit's DisabledArea (a span), which passes the columns through the same way. */
-  & > div,
-  & > span,
-  & > span > div {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: subgrid;
-    column-gap: var(--space-2);
-  }
-  & > div > *,
-  & > span > div > * {
-    grid-column: 1 / -1;
-  }
-  & > div > ${LinkRow},
-  & > span > div > ${LinkRow} {
-    grid-template-columns: subgrid;
-  }
-
-  /* Phones: one column; the buttons stack under their fields, full width. */
-  @media (max-width: 399px) {
-    grid-template-columns: minmax(0, 1fr);
-  }
+/* The friend's link is shown, not edited: it can't be clicked into or focused (Copy link copies it). */
+const StaticLink = styled(Input)`
+  pointer-events: none;
+  user-select: none;
 `;
 
-/* The friend's link is shown, not edited: clicking it selects the whole link. */
-const StaticLink = styled(Input)``;
-
-
-/* The thank-you screen: a heart, the thanks, one line on what happened, then the next action. */
-const ThanksBlock = styled.div`
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
-
-  & > h1 {
-    margin: var(--space-1) 0 0;
-    /* The same size as the banner heading on the other steps. */
-    font-size: var(--text-xl);
-    font-weight: var(--weight-medium);
-    line-height: var(--leading-heading);
-    color: var(--color-text);
-  }
-  & > p {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-body);
-    color: var(--color-text-muted);
-  }
-`;
-
-/*
- * The thank-you moment (a brand screen, so it may use the brand entrance tokens; see docs/design/motion.md):
- * the heart's outline draws itself, then fills, then the words fade in. No scaling, nothing springs.
- * Reduced motion is handled globally (everything shows at once).
- */
+/* "Invitation sent to …": green check plus text, never colour alone. */
 const draw = keyframes`
   from {
     stroke-dashoffset: 72;
@@ -343,6 +335,7 @@ const draw = keyframes`
     stroke-dashoffset: 0;
   }
 `;
+
 const fillIn = keyframes`
   from {
     fill-opacity: 0;
@@ -351,6 +344,7 @@ const fillIn = keyframes`
     fill-opacity: 1;
   }
 `;
+
 const appear = keyframes`
   from {
     opacity: 0;
@@ -360,9 +354,20 @@ const appear = keyframes`
   }
 `;
 
-const ThanksHeart = styled.span`
+/* After Send email invite: the card keeps Invite someone else and Copy link, fading in. */
+const ThanksBlock = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  animation: ${appear} var(--duration-slow) var(--ease-out);
+`;
+
+/* The banner's thank-you heart (as on Gaurav's page, PR #90): it draws itself, then fills. Pale green, since
+   the banner is always dark. */
+const BannerHeart = styled.span`
   display: inline-flex;
-  color: var(--color-mention);
+  color: var(--sdc-200);
 
   & path {
     fill: currentColor;
@@ -374,17 +379,18 @@ const ThanksHeart = styled.span`
       ${draw} var(--duration-enter) var(--ease-out) forwards,
       ${fillIn} var(--duration-slow) var(--ease-out) var(--duration-enter) forwards;
   }
+`;
 
-  & ~ * {
-    opacity: 0;
-    animation: ${appear} var(--duration-slow) var(--ease-out) var(--duration-enter) forwards;
-  }
+const ThanksActions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 `;
 
 /*
- * "Thanks for sharing SDC with Priya" after copying or sharing: a soft tinted bar with a filled heart (the
- * thank-you heart's colours), fading in so it's noticed. Text stays in the body colour (icon plus words,
- * never colour alone).
+ * "Thanks for sharing SDC with Priya" after copying or sharing (as on Gaurav's page, PR #90): a soft tinted
+ * bar with a filled heart, fading in so it's noticed. Text stays in the body colour (icon plus words, never
+ * colour alone).
  */
 const SharedNote = styled.p`
   display: flex;
@@ -401,20 +407,12 @@ const SharedNote = styled.p`
   color: var(--color-text);
   animation: ${appear} var(--duration-slow) var(--ease-out);
 
-  /* As tall as one line, so the glyph centres on the first line. */
   & > svg {
     flex: none;
     height: 1lh;
     color: var(--color-mention);
     fill: currentColor;
   }
-`;
-
-const ThanksActions = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
 `;
 
 const Panel = styled.form`
@@ -424,32 +422,66 @@ const Panel = styled.form`
 `;
 
 /* The button at the bottom right of the form. */
+/*
+ * Required fields get a red asterisk after the label instead of the kit's "(required)", as on the join page
+ * (src/app/design/membership/JoinPage.tsx). The asterisk is hidden from screen readers; the inputs carry
+ * \`required\`, which they announce. Not the kit's way (Field's \`required\` shows "(required)"): check with the
+ * design-system owner before reusing it elsewhere.
+ */
+const Asterisk = styled.span`
+  margin-left: var(--space-1);
+  color: var(--color-danger);
+`;
+
+function RequiredLabel({ children }: { children: ReactNode }) {
+  return (
+    <>
+      {children}
+      <Asterisk aria-hidden="true">*</Asterisk>
+    </>
+  );
+}
+
 const SubmitRow = styled.div`
   display: flex;
   justify-content: flex-end;
 `;
 
+/* "or" between Send invite and their link, with a line either side. */
+const OrDivider = styled.div`
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+
+  &::before,
+  &::after {
+    content: "";
+    flex: 1;
+    border-top: 1px solid var(--color-border);
+  }
+`;
+
 /* "Did you mean …?" under the email field: a likely typo in a common email domain. */
-/* Reads as one sentence: normal word spacing, the "?" right after the address, a little air above it. */
 const Suggest = styled.span`
-  display: block;
-  margin-top: var(--space-1);
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
 
   & > button {
-    display: inline;
     height: auto;
-    padding: 0;
-    border: 0;
+    padding: 0 var(--space-1);
     font-size: inherit;
-    line-height: inherit;
     text-decoration: underline;
-    text-underline-offset: 2px;
   }
 `;
 
 /**
- * Phones and tablets with a share sheet. Desktop browsers can have navigator.share too (Chrome on Windows),
- * but people there expect Copy link, so it also needs a touch screen as the main pointer.
+ * Phones and tablets with a system share sheet: Share takes Copy link's place there. Desktop browsers get
+ * Copy link even when they have a share sheet (Safari on Mac, Chrome on Windows), so it's checked against a
+ * touch screen as the main pointer too. False on the server.
  */
 function useCanShare() {
   return useSyncExternalStore(
@@ -487,14 +519,36 @@ function Spinner() {
   );
 }
 
-
 /* The link field. */
 const LinkBlock = styled.div`
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  /* Full width, also inside the thank-you block (which lines its items up on the left). */
-  align-self: stretch;
+`;
+
+/* "Send another referral", at the bottom left, set apart by a line. */
+const Another = styled.div`
+  display: flex;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+`;
+
+/*
+ * "Send another referral": a button that reads as a text link (underlined, no box, no icon), in link blue.
+ * The kit has no link colour token yet; --color-info is the system's blue (lighter in dark mode).
+ */
+const TextLink = styled(Button)`
+  height: auto;
+  padding: 0;
+  font-weight: var(--weight-medium);
+  color: var(--color-info);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+
+  &:hover:not(:disabled) {
+    background: transparent;
+    text-decoration-thickness: 2px;
+  }
 `;
 
 /* After a failed copy, the link can be selected and copied by hand. */
@@ -502,164 +556,13 @@ const SelectableLink = styled(Input)`
   user-select: all;
 `;
 
-/* Offline: an info-tone bar (nothing is broken), as every screen does it (docs/design/state-lab.md, rule 19). */
-const OfflineNote = styled.p`
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  margin: 0;
-  padding: var(--space-3);
-  /* Same box as a field (a 1px edge), so the text inside starts on the fields' text column. */
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  background: var(--color-info-subtle);
-  font-size: var(--text-sm);
-  line-height: var(--leading-ui);
-  color: var(--color-text);
-
-  /* As tall as one line, so the glyph centres on the first line. */
-  & > svg {
-    flex: none;
-    height: 1lh;
-    color: var(--color-info);
-  }
-`;
-
-function OfflineBar() {
-  return (
-    <OfflineNote role="status">
-      <Icon icon={WifiOff} size={16} />
-      {copy.offline}
-    </OfflineNote>
-  );
-}
-
-/* The field and its offered ending, stacked: the ending sits exactly where the typed text ends. */
-const Completion = styled.div`
-  position: relative;
-  min-width: 0;
-`;
-
-/* Same box as the input's text (a transparent 1px border and the same inline padding), so they line up. */
-const Ghost = styled.span`
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-3);
-  border: 1px solid transparent;
-  overflow: hidden;
-  pointer-events: none;
-  font-size: var(--text-sm);
-  line-height: var(--leading-none);
-  white-space: pre;
-`;
-
-const Typed = styled.span`
-  color: transparent;
-`;
-
-const Ending = styled.span`
-  color: var(--color-text-muted);
-`;
-
-/*
- * The Tab key hint, right after the offered ending: the kit's shortcut chip as a key outline (border, no
- * fill), a little taller so it reads as a key, in the smallest kit type size.
- */
-const KeyHint = styled(DropdownMenuShortcut)`
-  margin-left: 0;
-  padding: var(--space-1);
-  /* The UI font, not mono, with the kit's tight tracking: smaller and closer-set at the same --text-xs. */
-  font-family: inherit;
-  letter-spacing: var(--tracking-tight);
-  background: transparent;
-  /* Light: a hint, not a control (hidden from screen readers), so it needn't meet the 3:1 border rule. */
-  border-color: var(--color-border);
-  /* Clicking or tapping it completes the address too (the pointer path for Tab, and phones have no Tab key). */
-  pointer-events: auto;
-  cursor: pointer;
-`;
-
 /**
- * An email field that finishes the address: "priya@g" shows "mail.com" after the cursor, faintly, with a Tab
- * key beside it. Tab (or →) accepts it; typing anything else carries on as normal.
- */
-function EmailInput({
-  fieldProps,
-  inputRef,
-  value,
-  onValue,
-  invalid,
-  placeholder,
-}: {
-  fieldProps: React.ComponentProps<typeof Input>;
-  inputRef: React.RefObject<HTMLInputElement | null>;
-  value: string;
-  onValue: (value: string) => void;
-  invalid?: boolean;
-  placeholder?: string;
-}) {
-  const [focused, setFocused] = useState(false);
-  const ending = focused && !invalid ? completeEmail(value) : null;
-
-  function accept() {
-    if (!ending) return;
-    const full = value + ending;
-    if (inputRef.current) inputRef.current.value = full;
-    onValue(full);
-  }
-
-  return (
-    <Completion>
-      <Input
-        {...fieldProps}
-        ref={inputRef}
-        type="email"
-        name="email"
-        aria-required
-        placeholder={placeholder}
-        autoComplete="off"
-        maxLength={254}
-        defaultValue={value}
-        onChange={(e) => onValue(e.target.value)}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        onKeyDown={(e) => {
-          if (!ending || e.shiftKey || (e.key !== "Tab" && e.key !== "ArrowRight")) return;
-          // Email fields don't report the cursor position; the ending only shows while typing at the end.
-          e.preventDefault();
-          accept();
-        }}
-      />
-      {ending && (
-        <Ghost aria-hidden="true">
-          <span>
-            <Typed>{value}</Typed>
-            <Ending>{ending}</Ending>
-          </span>
-          <KeyHint
-            onMouseDown={(e) => {
-              // Keep focus in the field (a blur would hide the ending before the click lands).
-              e.preventDefault();
-              accept();
-            }}
-          >
-            {copy.completeKey}
-          </KeyHint>
-        </Ghost>
-      )}
-    </Completion>
-  );
-}
-
-/**
- * The form: the recipient's first name and email, then how to invite them: SDC emails them (Send invite),
- * or the member copies that friend's own link to send themselves. Submitting never leaves the page.
+ * The form, in two steps. Step 1: the recipient's full name and email, then Next (waits for both, then
+ * checks them). Step 2: who it's for (Back returns to step 1), then Send invite (SDC emails them) or, under "or",
+ * that friend's own invite link with Copy link (the member sends it themselves). Once something has gone
+ * out, "Send another referral" at the bottom starts again. Submitting never leaves the page.
  *
- * Submitted by hand (not a form action): an action resets the form, and resetting a Radix radio group
- * snaps the choice back to its default, which would undo "I'll send it myself" after every error.
+ * Submitted by hand (not a form action), so an error never clears what was typed.
  */
 function SharePanel({
   view,
@@ -669,7 +572,6 @@ function SharePanel({
   onNew,
   step,
   onStep: setStep,
-  onFriend,
   offline = false,
   copyBlocked = false,
 }: {
@@ -679,49 +581,70 @@ function SharePanel({
   onEditing: () => void;
   onNew: () => void;
   step: Step;
-  /** Moves to a step. `replace` for corrections (a failed send), so Back doesn't land on a dead step. */
+  /** Moves to a step. `replace` for corrections (a refused name or email), so Back doesn't land on a dead step. */
   onStep: (step: Step, replace?: boolean) => void;
-  onFriend: (firstName: string) => void;
   /** No connection: actions that need the server wait (with why); typing and Next still work. */
   offline?: boolean;
   /** The browser refuses the copy (State lab). */
   copyBlocked?: boolean;
 }) {
   const canShare = useCanShare();
-  /** Mistakes found on Next (before anything is sent). */
+  /** Mistakes found before anything is sent (Send invite or Copy link). */
   const [stepErrors, setStepErrors] = useState<{ name?: string; email?: string } | null>(null);
-  const recipientRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(view.values?.name ?? "");
   const [email, setEmail] = useState(view.values?.email ?? "");
+  const hasName = name.trim() !== "";
+  const hasEmail = email.trim() !== "";
+  /** Why Send invite / Copy link is unavailable, for its tooltip; null once both fields have something in them. */
+  const missing = !hasName && !hasEmail ? copy.needBoth : !hasName ? copy.needName : !hasEmail ? copy.needEmail : null;
   const [pending, startTransition] = useTransition();
   /** Which action is running, for its progress label ("Sending…", "Getting link…"). */
   const [running, setRunning] = useState<"send" | "link" | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const linkRef = useRef<HTMLInputElement>(null);
+  const sendRef = useRef<HTMLButtonElement>(null);
+  const againRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLFormElement>(null);
 
   /** True for a few seconds after copying: the button shows a check and "Copied". */
   const [copied, setCopied] = useState(start?.copied ?? false);
-  /** Their link has been copied or shared: the thanks line shows under it. */
-  const [linkCopied, setLinkCopied] = useState(start?.copied ?? false);
+  /** Their link has been copied or shared: "Thanks for sharing SDC with …" shows under it. */
+  const [linkShared, setLinkShared] = useState(start?.copied ?? false);
   /** The browser blocked the copy: the link becomes selectable and a note says to copy it by hand. */
   const [copyFailed, setCopyFailed] = useState(start?.copyFailed ?? false);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(copiedTimer.current), []);
 
+  // Send email invite and Copy link share one width: measure each at its natural size (labels change:
+  // "Sending…", "Copied"), then give both the wider one.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    panel.style.removeProperty("--action-width");
+    const buttons = [...panel.querySelectorAll<HTMLElement>("[data-same-width]")];
+    if (buttons.length < 2) return;
+    const widest = Math.max(...buttons.map((b) => b.getBoundingClientRect().width));
+    panel.style.setProperty("--action-width", `${Math.ceil(widest)}px`);
+  });
+
   const { result } = view;
   const fieldErrors = stepErrors ?? (result?.status === "invalid" ? result.fieldErrors : {});
-  // Form-wide errors: a failed connection, or the daily limit (kept, PM Nov 23).
+  // Form-wide errors: a failed connection. The daily limit (kept, PM Nov 23) is a thank-you note instead.
   const formError = result?.status === "failed" ? copy.failed : undefined;
   /** Ten referrals today (the daily limit): a thank-you note, and new invites wait until tomorrow. */
   const limitReached = result?.status === "limit";
   const link = result?.status === "message" ? result : undefined;
   // Always show a link: the recorded one once it exists, else the one their email will get.
   const shownLink = link ? link.link : (previewLinkFor(email) ?? undefined);
-  /** Who the thank-you screen names. */
-  const friend = firstNameOf(name) || (result && "friendName" in result ? result.friendName : "");
+  /** Once something has gone out (sent, or a link made): offer a fresh form for the next person. */
+  const done = result?.status === "emailed" || result?.status === "message";
+  /** The friend's first name, for the thank-yous ("Priya", from "Dr. Priya Sharma"). */
+  const friend = firstNameOf(link?.friendName ?? (result?.status === "emailed" ? result.friendName : name));
+  /** Why Send email invite can't be used right now, or null. */
+  const sendBlocked = limitReached ? copy.limitReason : offline ? copy.offlineSend : null;
   // A likely typo ("gmial.com"), offered before sending so the referral isn't tracked to a dead address.
-  // Only for a finished address with a typo ("gmial.com"); while typing, the field offers the ending instead.
+  // Not while the address is still being finished ("priya@g" offers gmail.com instead).
   const suggestion = fieldErrors.email || completeEmail(email) ? null : suggestEmail(email);
 
   function clearFields() {
@@ -731,39 +654,32 @@ function SharePanel({
     setEmail("");
   }
 
-  /** Step 1 → 2: check the name and email first, so mistakes show before choosing how to invite. */
-  function next() {
+  /** Checks the name and email, showing what to fix under each field; true when both are fine. */
+  function checked() {
     const errors = checkRecipient(name, email);
     setStepErrors(errors);
-    if (errors) return;
-    onFriend(firstNameOf(name));
-    setStep("how");
-    // Focus lands on their email (not a button): the first thing on the step, and what to check.
-    requestAnimationFrame(() => recipientRef.current?.focus());
+    return !errors;
   }
-
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    // Enter on step 1 means Next; on step 2 it sends the invite.
+    // Step 1 (Next, or Enter in either field): check the name and email, then show the ways to invite.
     if (step === "who") {
-      next();
+      if (checked()) {
+        setStep("how");
+        requestAnimationFrame(() => sendRef.current?.focus());
+      }
       return;
     }
-    if (offline) return;
-    // The email can be edited on this step, so check it again first.
-    const errors = checkRecipient(name, email);
-    setStepErrors(errors);
-    if (errors) return;
-    // Straight to the thank-you screen; sending finishes behind it. If it fails, back to this step with why.
-    setStep("thanks");
+    // Step 2: Send invite. SDC emails them.
+    if (sendBlocked) return;
     setRunning("send");
     startTransition(async () => {
+      // Sent: the banner says thank you; focus moves to Invite someone else.
       const r = await onSubmit({ name, email, delivery: "email" });
-      // A problem with the name goes back to step 1; with the email (invalid, or their own), step 2 has the
-      // email field, so it stays there. Anything else that isn't "emailed" comes back to step 2 with why.
-      if (r.status === "invalid") setStep(r.fieldErrors.name ? "who" : "how", true);
-      else if (r.status !== "emailed") setStep("how", true);
+      if (r.status === "emailed") requestAnimationFrame(() => againRef.current?.focus());
+      // The server refused the name or email: both are on step 1, so go back there with why.
+      if (r.status === "invalid") setStep("who", true);
     });
   }
 
@@ -781,7 +697,7 @@ function SharePanel({
     withTheirLink(async (url) => {
       try {
         await navigator.share({ title: copy.shareTitle, text: copy.shareText, url });
-        setLinkCopied(true);
+        setLinkShared(true);
       } catch {
         // Closed the share sheet without sharing: nothing to do.
       }
@@ -790,16 +706,15 @@ function SharePanel({
 
   /** Records the referral first if needed (same checks as Send invite), then hands over their link. */
   function withTheirLink(handOver: (url: string) => Promise<void>) {
-    // Already recorded, or offline with the link on screen: hand it over as it is (copying needs no connection).
-    if ((link || offline) && shownLink) {
+    if (link && shownLink) {
       void handOver(shownLink);
       return;
     }
+    if (!checked()) return;
     setRunning("link");
     startTransition(async () => {
       const r = await onSubmit({ name, email, delivery: "self" });
       if (r.status === "message") await handOver(r.link);
-      if (r.status === "invalid" && r.fieldErrors.name) setStep("who", true);
     });
   }
 
@@ -809,7 +724,7 @@ function SharePanel({
       await navigator.clipboard.writeText(text);
       setCopyFailed(false);
       setCopied(true);
-      setLinkCopied(true);
+      setLinkShared(true);
       clearTimeout(copiedTimer.current);
       copiedTimer.current = setTimeout(() => setCopied(false), 2500);
     } catch {
@@ -825,7 +740,7 @@ function SharePanel({
     clearFields();
     setStep("who");
     setStepErrors(null);
-    setLinkCopied(false);
+    setLinkShared(false);
     setCopied(false);
     setCopyFailed(false);
     onNew();
@@ -838,69 +753,73 @@ function SharePanel({
     onEditing();
   }
 
-
-  /**
-   * Their link with Copy link (Share on phones). On the thank-you screen the referral is already recorded
-   * (the email went out), so Copy link just copies, under a plain label.
-   */
-  const linkField = (forFriend: NonNullable<typeof link> | undefined, afterSend = false) => (
-    <Field label={afterSend ? copy.friendLinkLabel(friend) : copy.linkRowLabel(friend)}>
+  const linkField = (forFriend: NonNullable<typeof link> | undefined) => (
+    <LinkBlock>
+      <Field
+        label={forFriend ? copy.friendLinkLabel(forFriend.friendName) : copy.linkLabel}
+      >
         {(p) => (
           <LinkRow>
-            {copyFailed && forFriend ? (
+            {copyFailed ? (
               <SelectableLink {...p} ref={linkRef} readOnly value={shownLink} onFocus={(e) => e.currentTarget.select()} />
             ) : (
-              // Their link, shown as soon as their email is typed. Clicking it selects it (to copy by hand);
-              // only the button copies.
-              <StaticLink
-                {...p}
-                readOnly
-                value={shownLink ?? ""}
-                placeholder={copy.linkPlaceholder}
-                onFocus={(e) => e.currentTarget.select()}
-                onClick={(e) => e.currentTarget.select()}
-              />
+              // Their link, shown as soon as their email is typed (the field says so until then).
+              <StaticLink {...p} readOnly tabIndex={-1} value={shownLink ?? ""} placeholder={copy.linkPlaceholder} />
             )}
-            {/* Phones (where the browser can share): Share opens the system share sheet. Laptops: Copy link. */}
-            {(offline && !shownLink) || (limitReached && !link) ? (
+            {/* Waits for the name and email, so the referral is tracked against that address; until then a
+                tooltip says what's missing. Offline or at the daily limit, a new link waits too. (Once their
+                link exists it can always be copied again.) */}
+            {/* Phones get Share (the system share sheet) in its place; computers get Copy link. */}
+            {!forFriend && (missing || limitReached || offline) ? (
               <DisabledReason
-                reason={limitReached ? copy.limitReason : canShare ? copy.offlineShare : copy.offlineCopy}
+                reason={
+                  missing ?? (limitReached ? copy.limitReason : canShare ? copy.offlineShare : copy.offlineCopy)
+                }
               >
-                <Button type="button" $variant="outline" style={{ height: "var(--control-height)" }}>
+                <Button data-same-width="" type="button" $variant="outline">
                   {canShare ? copy.share : copy.copyLink}
+                  <Icon icon={canShare ? Share2 : Copy} />
                 </Button>
               </DisabledReason>
             ) : canShare ? (
-              <ActionButton type="button" $variant="outline" disabled={pending} aria-busy={pending || undefined} onClick={shareTheirLink}>
-                {pending && running === "link" ? <Spinner /> : <Icon icon={Share2} />}
-                {pending && running === "link" ? copy.gettingLink : copy.share}
-              </ActionButton>
-            ) : (
-              <ActionButton
+              <Button
+                data-same-width=""
                 type="button"
                 $variant="outline"
-                disabled={pending}
+                disabled={!forFriend && pending}
                 aria-busy={pending || undefined}
-                onClick={afterSend ? () => void copyLink(shownLink ?? "") : copyTheirLink}
+                onClick={shareTheirLink}
               >
-                {pending && running === "link" ? <Spinner /> : <Icon icon={copied ? Check : Copy} />}
+                {pending && running === "link" ? copy.gettingLink : copy.share}
+                {pending && running === "link" ? <Spinner /> : <Icon icon={Share2} />}
+              </Button>
+            ) : (
+              <CopyButton
+                data-same-width=""
+                type="button"
+                $variant="outline"
+                disabled={!forFriend && pending}
+                aria-busy={pending || undefined}
+                onClick={copyTheirLink}
+              >
                 {pending && running === "link" ? copy.gettingLink : copied ? copy.copiedShort : copy.copyLink}
-              </ActionButton>
+                {pending && running === "link" ? <Spinner /> : <Icon icon={copied ? Check : Copy} />}
+              </CopyButton>
             )}
           </LinkRow>
         )}
-    </Field>
+      </Field>
+    </LinkBlock>
   );
 
-  if (step === "thanks") {
+  // After Send invite: the form switches to a thank-you, with Invite someone else and their link to copy.
+  if (result?.status === "emailed") {
     return (
       <Panel aria-label={copy.sendTitle} onSubmit={(e) => e.preventDefault()}>
         {offline && <OfflineBar />}
-        <ThanksBlock role="status">
-          <ThanksHeart>
-            <Icon icon={Heart} size={40} />
-          </ThanksHeart>
-          <h1>{copy.thanksTitle(friend)}</h1>
+        {/* The thank-you itself is in the banner; this announces it to screen readers. */}
+        <LiveNote role="status">{copy.thanksTitle(friend)}</LiveNote>
+        <ThanksBlock>
           {copyFailed && (
             <Note role="alert" data-tone="danger">
               <Icon icon={CircleAlert} size={16} />
@@ -908,171 +827,200 @@ function SharePanel({
             </Note>
           )}
           <ThanksActions>
-            <Button type="button" onClick={startNew}>
-              <Icon icon={Plus} />
-              {copy.again}
+            <Button ref={againRef} type="button" onClick={startNew}>
+              <WithIcon>
+                <Icon icon={Plus} />
+                {copy.again}
+              </WithIcon>
             </Button>
-            {/* Their link too, to send another way (a text, a chat). The email already recorded the invite. */}
-            {/* Works offline too: the link exists (the email recorded it) and copying needs no connection. */}
+            {/* Their link too, to send another way (a text, a chat). */}
             {shownLink && (
               <Button type="button" $variant="outline" onClick={() => void copyLink(shownLink)}>
-                <Icon icon={copied ? Check : Copy} />
-                {copied ? copy.copiedShort : copy.copyLink}
+                <WithIcon>
+                  <Icon icon={copied ? Check : Copy} />
+                  {copied ? copy.copiedShort : copy.copyLink}
+                </WithIcon>
               </Button>
             )}
           </ThanksActions>
           {/* The browser blocked the copy: show the link, selected, to copy by hand. */}
-          {copyFailed && shownLink && <LinkBlock>{linkField(undefined, true)}</LinkBlock>}
+          {copyFailed && shownLink && linkField(undefined)}
         </ThanksBlock>
+        <LiveNote role="status">{copied ? copy.linkCopied : ""}</LiveNote>
       </Panel>
     );
   }
 
   return (
-    <Panel onSubmit={submit} noValidate aria-label={copy.sendTitle}>
+    <Panel ref={panelRef} onSubmit={submit} noValidate aria-label={copy.sendTitle}>
       {/* Not shown: the photo panel already says what this is. Kept for screen readers. */}
       <HiddenTitle>{copy.formTitle}</HiddenTitle>
       {offline && <OfflineBar />}
       {step === "who" ? (
         <>
-      {/* Both fields are required, so neither is marked: Next says what's missing. */}
-      <Field label={copy.nameLabel} error={fieldErrors.name}>
-        {(p) => (
-          <Input
-            {...p}
-            aria-required
-            ref={nameRef}
-            name="name"
-            placeholder={copy.namePlaceholder}
-            autoComplete="off"
-            maxLength={80}
-            defaultValue={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              edited();
-            }}
-          />
-        )}
-      </Field>
-      <Field
-        label={copy.emailLabel}
-        error={fieldErrors.email}
-        hint={
-          suggestion && (
-            <Suggest>
-              {copy.didYouMean}{" "}
-              <Button
-                type="button"
-                $variant="ghost"
-                $size="sm"
-                onClick={() => {
-                  if (emailRef.current) emailRef.current.value = suggestion;
-                  setEmail(suggestion);
-                  edited();
-                }}
-              >
-                {suggestion}
-              </Button>?
-            </Suggest>
-          )
-        }
-      >
-        {(p) => (
-          <EmailInput
-            fieldProps={p}
-            inputRef={emailRef}
-            value={email}
-            invalid={Boolean(fieldErrors.email)}
-            placeholder={copy.emailPlaceholder}
-            onValue={(v) => {
-              setEmail(v);
-              edited();
-            }}
-          />
-        )}
-      </Field>
-      <SubmitRow>
-        {/* Always available: pressing it with something missing or wrong shows why under that field. */}
-        <ActionButton type="submit">{copy.next}</ActionButton>
-      </SubmitRow>
-        </>
-      ) : (
-        <>
-      {/*
-        Step 2: the two ways to invite them, one row each, each with its own label and button (as Gusto does):
-        SDC emails them (their email, editable here, with Send invite beside it), or the member sends the link
-        themselves (with Copy link, or Share on phones). Both rows share one grid (ActionGrid), so the two
-        buttons are one width: the wider label's.
-      */}
-      <ActionGrid>
-      <Field
-        label={copy.emailRowLabel(friend)}
-        error={fieldErrors.email}
-        {...(limitReached ? { disabled: true as const, disabledReason: copy.limitReason } : { disabled: false as const })}
-      >
-        {(p) => (
-          <LinkRow>
-            <EmailInput
-              fieldProps={p}
-              inputRef={recipientRef}
-              value={email}
-              invalid={Boolean(fieldErrors.email)}
-              onValue={(v) => {
-                setEmail(v);
+        <Field label={<RequiredLabel>{copy.nameLabel}</RequiredLabel>} error={fieldErrors.name}>
+          {(p) => (
+            <Input
+              {...p}
+              ref={nameRef}
+              name="name"
+              required
+              placeholder={copy.namePlaceholder}
+              autoComplete="off"
+              autoCapitalize="words"
+              maxLength={80}
+              defaultValue={name}
+              onChange={(e) => {
+                // Names start with a capital, whatever was typed or pasted; the cursor stays where it was.
+                const input = e.target;
+                const capitalized = capitalizeName(input.value);
+                if (capitalized !== input.value) {
+                  const { selectionStart, selectionEnd } = input;
+                  input.value = capitalized;
+                  input.setSelectionRange(selectionStart, selectionEnd);
+                }
+                setName(capitalized);
                 edited();
               }}
             />
-            {offline || limitReached ? (
-              <DisabledReason reason={limitReached ? copy.limitReason : copy.offlineSend}>
-                <Button type="button" style={{ height: "var(--control-height)" }}>
-                  {copy.submitEmail}
+          )}
+        </Field>
+        <Field
+          label={<RequiredLabel>{copy.emailLabel}</RequiredLabel>}
+          error={fieldErrors.email}
+          hint={
+            suggestion && (
+              <Suggest>
+                {copy.didYouMean}
+                <Button
+                  type="button"
+                  $variant="ghost"
+                  $size="sm"
+                  onClick={() => {
+                    if (emailRef.current) emailRef.current.value = suggestion;
+                    setEmail(suggestion);
+                    edited();
+                  }}
+                >
+                  {suggestion}
+                </Button>
+                ?
+              </Suggest>
+            )
+          }
+        >
+          {(p) => (
+            <EmailInput
+              {...p}
+              ref={emailRef}
+              name="email"
+              required
+              placeholder={copy.emailPlaceholder}
+              autoComplete="off"
+              maxLength={254}
+              value={email}
+              onValue={(value) => {
+                setEmail(value);
+                edited();
+              }}
+            />
+          )}
+        </Field>
+          <SubmitRow>
+            {/* Next waits for both fields (a tooltip says what's missing), then checks them. */}
+            {missing ? (
+              <DisabledReason reason={missing}>
+                <Button type="submit">
+                  <WithIcon>
+                    {copy.next}
+                    <Icon icon={ArrowRight} />
+                  </WithIcon>
                 </Button>
               </DisabledReason>
             ) : (
-              <ActionButton type="submit" disabled={pending} aria-busy={pending || undefined}>
-                {pending && running === "send" ? <Spinner /> : <Icon icon={Send} />}
-                {pending && running === "send" ? copy.sending : copy.submitEmail}
-              </ActionButton>
+              <Button type="submit">
+                <WithIcon>
+                  {copy.next}
+                  <Icon icon={ArrowRight} />
+                </WithIcon>
+              </Button>
             )}
-          </LinkRow>
-        )}
-      </Field>
-      {formError && (
-        <Note role="alert" data-tone="danger">
-          <Icon icon={CircleAlert} size={16} />
-          {formError}
-        </Note>
-      )}
-      {limitReached && (
-        <SharedNote role="status">
-          <Icon icon={Heart} size={16} />
-          {copy.limit}
-        </SharedNote>
-      )}
-      {link?.referredOn && (
-        <SharedNote>
-          <Icon icon={Heart} size={16} />
-          {copy.alreadyInvited(friend, link.referredOn)}
-        </SharedNote>
-      )}
-      {linkField(link)}
-      </ActionGrid>
-      {/* After copying or sharing: thanks, right where they acted. The page stays put. */}
-      {linkCopied && !copyFailed && (
-        <SharedNote>
-          <Icon icon={Heart} size={16} />
-          {copy.linkThanks(friend)}
-        </SharedNote>
-      )}
+          </SubmitRow>
+        </>
+      ) : (
+        <>
+          {/* Step 2: who it's for (Change goes back until something has gone out), then the two ways. */}
+          {formError && (
+            <Note role="alert" data-tone="danger">
+              <Icon icon={CircleAlert} size={16} />
+              {formError}
+            </Note>
+          )}
+          {/* The email it goes to, as a field like their link below, with Send email invite beside it. */}
+          <Field label={copy.emailInviteLabel}>
+            {(p) => (
+              <LinkRow>
+                <StaticLink {...p} readOnly tabIndex={-1} value={email.trim()} />
+                {/* Offline or at the daily limit: unavailable, with why in a tooltip. */}
+                {sendBlocked ? (
+                  <DisabledReason reason={sendBlocked}>
+                    <Button ref={sendRef} data-same-width="" type="button">
+                      <WithIcon>
+                        {copy.submitEmail}
+                        <Icon icon={Send} />
+                      </WithIcon>
+                    </Button>
+                  </DisabledReason>
+                ) : (
+                  <Button ref={sendRef} data-same-width="" type="submit" disabled={pending} aria-busy={pending || undefined}>
+                    <WithIcon>
+                      {pending && running === "send" ? copy.sending : copy.submitEmail}
+                      {pending && running === "send" ? <Spinner /> : <Icon icon={Send} />}
+                    </WithIcon>
+                  </Button>
+                )}
+              </LinkRow>
+            )}
+          </Field>
+          {limitReached && (
+            <SharedNote role="status">
+              <Icon icon={Heart} size={16} />
+              {copy.limit}
+            </SharedNote>
+          )}
+          {/* Or send it yourself: their own link. Copy link records the referral first, so whoever joins
+              through it is tracked. */}
+          <OrDivider aria-hidden="true">{copy.or}</OrDivider>
+          {link?.referredOn && (
+            <Note>
+              <Icon icon={Info} size={16} />
+              {copy.alreadyInvited(link.friendName, link.referredOn)}
+            </Note>
+          )}
+          {linkField(link)}
+          {/* After copying or sharing: thanks, right where they acted. */}
+          {linkShared && !copyFailed && (
+            <SharedNote>
+              <Icon icon={Heart} size={16} />
+              {copy.linkThanks(friend)}
+            </SharedNote>
+          )}
         </>
       )}
-
       <LiveNote role="status">{copied ? copy.linkCopied : ""}</LiveNote>
       {copyFailed && (
         <Note role="alert" data-tone="danger">
           <Icon icon={CircleAlert} size={16} />
           {copy.copyFailedLink}
         </Note>
+      )}
+      {/* Only once something has gone out: a blank form for the next person, who gets their own link. */}
+      {done && (
+        <Another>
+          <TextLink type="button" $variant="ghost" onClick={startNew}>
+            {copy.sendAnother}
+          </TextLink>
+        </Another>
       )}
     </Panel>
   );
@@ -1183,18 +1131,18 @@ const CASES: { section: string; cases: GalleryCase[] }[] = [
   {
     section: "Sending by email",
     cases: [
-      { title: "Step 1: who it's for", about: "Neither field is marked required (both are). Next checks them and says what's missing under each." },
+      { title: "Step 1: who it's for", about: "Next waits for both fields (a tooltip says what's missing), then checks them." },
       {
-        title: "Step 2: how to invite them",
-        about: "Who it's for, with Change to go back, then both ways to invite them: copy their link, or Send invite to email it.",
+        title: "Step 2: send invite or copy link",
+        about: "Send email invite emails them; or copy their own link to send yourself (Share on phones). Back returns to step 1.",
         start: { step: "how", view: { values: { name: "Priya", email: "priya@example.org", delivery: "email" } } },
       },
       {
-        title: "Thank you (emailed)",
+        title: "Invitation sent",
         about:
-          "Send invite goes straight here; sending finishes behind it. If it fails, the form comes back with why. \"Invite someone else\" starts a blank form.",
+          "The form switches to a thank-you: \"Thank you! We've emailed Priya an invite.\" Invite someone else starts a blank form; Copy link copies their link to send another way too.",
         start: {
-          step: "thanks",
+          step: "how",
           view: {
             result: { status: "emailed", friendName: "Priya" },
             sentTo: "priya@example.org",
@@ -1205,9 +1153,9 @@ const CASES: { section: string; cases: GalleryCase[] }[] = [
       {
         title: "Already a member, unsubscribed, or invited by someone else",
         about:
-          "Looks exactly like the thank-you screen, so the form can't be used to find out who's a member or who invited whom. SDC doesn't email them (and never emails someone who unsubscribed).",
+          "Looks exactly like \"Invitation sent\" (the same thank-you), so the form can't be used to find out who's a member or who invited whom. SDC doesn't email them (and never emails someone who unsubscribed).",
         start: {
-          step: "thanks", view: { result: { status: "emailed", friendName: "Lee" }, sentTo: "lee@example.org" } },
+          step: "how", view: { result: { status: "emailed", friendName: "Lee" }, sentTo: "lee@example.org" } },
       },
       {
         title: "Already invited by this member",
@@ -1265,23 +1213,23 @@ const CASES: { section: string; cases: GalleryCase[] }[] = [
     ],
   },
   {
-    section: "Copying their link",
+    section: "Sending it yourself",
     cases: [
       {
         title: "Before copying",
         about:
-          "Their link shows straight away. Clicking the link selects it; Copy link copies it. On phones the button is Share instead.",
+          "Their link shows as soon as their email is typed. Copy link waits for the name and email, because the referral is tracked against that address.",
         start: {
           step: "how", delivery: "self", view: { values: { name: "Priya", email: "priya@example.org", delivery: "self" } } },
       },
       {
         title: "Copied",
         about:
-          "Copying stays on the page: the button says Copied for a moment, and a thank-you line appears under the link. Copying again doesn't record it twice.",
+          "Copy link records the referral, then copies that friend's own link. Copying again doesn't record it twice.",
         start: {
           step: "how",
-          copied: true,
           delivery: "self",
+          copied: true,
           view: {
             result: { status: "message", friendName: "Priya", link: newLink },
             values: { name: "Priya", email: "priya@example.org", delivery: "self" },
@@ -1321,7 +1269,8 @@ const CASES: { section: string; cases: GalleryCase[] }[] = [
     cases: [
       {
         title: "Ten referrals today",
-        about: "The daily limit (kept, PM Nov 23). Send invite comes back to this step with the reason; what's typed stays.",
+        about:
+          "The daily limit (kept, PM Nov 23). A thank-you note; Send email invite and a new link wait until tomorrow, with why in a tooltip. What's typed stays.",
         start: {
           step: "how", view: { result: { status: "limit" }, values: { name: "Priya", email: "priya@example.org", delivery: "email" } } },
       },

@@ -16,7 +16,8 @@ const PAGE = 1000;
 const CHUNK = 200;
 /** Every amount on the page is in Canadian dollars. Rows in another currency are left out (see the gaps file). */
 const CURRENCY = "CAD";
-const LIVE_STATUSES = ["pending", "active", "payment_problem", "suspended"];
+/** Subscriptions that still exist in PayPal (as LIVE_STATUSES in src/features/payments/types.ts). */
+const LIVE_STATUSES = ["pending", "active", "payment_problem", "suspended", "cancelling"];
 
 export type LoadResult = { status: "ok"; data: PaymentsData } | { status: "failed" };
 
@@ -111,7 +112,10 @@ async function loadCore(db: Db, tiers: Tier[]) {
       const started = sub ? firstPaidOn.get(sub.id) : undefined;
       // Paying is counted from the subscription's first payment. One that ended before it ever paid never counted,
       // and someone with no subscription isn't paying: both are "pending", which no count includes.
-      const status: Status = !sub || (sub.status === "cancelled" && !started) ? "pending" : (sub.status as Status);
+      // "cancelling" (they cancelled; PayPal is paused until cancel_at and charges nothing) has stopped paying, so it
+      // counts as "cancelled" from cancelled_at, the day they cancelled. If they resubscribe it comes back as active.
+      const subStatus = sub?.status === "cancelling" ? "cancelled" : sub?.status;
+      const status: Status = !sub || (subStatus === "cancelled" && !started) ? "pending" : (subStatus as Status);
       const tierId = tierOf.get(id) ?? "";
       return {
         id,
@@ -125,7 +129,8 @@ async function loadCore(db: Db, tiers: Tier[]) {
         member: memberIds.has(id),
         joinedAt: started ?? (sub ? dayKey(sub.created_at) : ""),
         lastPaidAt: lastPaidOn.get(id) ?? null,
-        nextPaymentAt: sub?.next_billing_at ? dayKey(sub.next_billing_at) : null,
+        // A cancelled or cancelling one has no next payment, whatever PayPal last said.
+        nextPaymentAt: sub?.next_billing_at && subStatus !== "cancelled" ? dayKey(sub.next_billing_at) : null,
         cancelledAt: sub?.cancelled_at ? dayKey(sub.cancelled_at) : null,
       };
     });
