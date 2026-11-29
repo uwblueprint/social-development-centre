@@ -26,7 +26,7 @@ import {
   type WorldEmail,
 } from "@/lib/demo/world";
 
-export type Trigger = "join_any" | "join_noref" | "join_ref" | "refers" | "ref_joins" | "tag";
+export type Trigger = "join_any" | "join_noref" | "join_ref" | "refers" | "ref_joins" | "tag" | "on_date";
 export type Delay = "same" | "days";
 export type Unit = "days" | "weeks" | "months" | "years";
 export type JoinedOp = "any" | "before" | "after" | "between";
@@ -79,6 +79,8 @@ export interface AutomaticEmail {
   delay: Delay;
   days: string;
   unit?: Unit;
+  /** The day an on_date email sends ("2026-12-15"), or empty until one is picked. */
+  sendOn?: string;
   /** True once the admin has typed in the delay number; after that, changing the unit keeps their number. */
   daysEdited?: boolean;
   audience: Audience;
@@ -171,6 +173,7 @@ export const TRIGGER_OPTIONS: { value: Trigger; label: string; group: string }[]
   { value: "refers", label: "a member refers someone", group: "Referrals" },
   { value: "ref_joins", label: "a member's referral joins", group: "Referrals" },
   { value: "tag", label: "a tag is added to a member", group: "Tags" },
+  { value: "on_date", label: "a set date", group: "Date" },
 ];
 
 
@@ -315,7 +318,6 @@ export function summarize(e: AutomaticEmail) {
   const t = e.trigger === "tag" ? `the tag ${e.tag} is added to a member` : TRIG[e.trigger];
   const a = effectiveAudience(e);
   const jt = joinedText(a.joined);
-  let s = d + t;
   const tiers = a.tiers ?? [];
   const notTiers = a.notTiers ?? [];
   const conds = [
@@ -324,13 +326,29 @@ export function summarize(e: AutomaticEmail) {
     a.require.length ? `${a.only.length ? "also have" : "have"} ${requireTags(a.require)}` : "",
     jt,
   ].filter(Boolean);
-  if (conds.length) s += `, if they ${conds.join(" and ")}`;
+  let s: string;
+  if (e.trigger === "on_date") {
+    s = `On ${sendOnText(e)}, ${conds.length ? `to members who ${conds.join(" and ")}` : "to every member"}`;
+  } else {
+    s = d + t;
+    if (conds.length) s += `, if they ${conds.join(" and ")}`;
+  }
   const except = [a.never.length ? `members with the tag ${orList(a.never)}` : "", notTiers.length ? `members on ${tierPhrase(notTiers)}` : ""].filter(Boolean);
   if (except.length) s += `, except ${except.join(" and ")}`;
   return `${s}.`;
 }
 
 const withYear = (value: string) => `${prettyIso(value)}, ${new Date(`${value}T12:00:00`).getFullYear()}`;
+
+/** An on_date email's day with its year, "Dec 15, 2026", or "[date]" until one is picked. */
+function sendOnText(e: AutomaticEmail) {
+  return e.sendOn ? withYear(e.sendOn) : "[date]";
+}
+
+/** Today as "2026-11-28": the demo world's today, or Waterloo Region's, the day publish_automatic_email checks a send date against. */
+export function todayIso() {
+  return DEMO_DATA ? iso(TODAY) : new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto" }).format(new Date());
+}
 
 /** The Joined rule in words with years, as the Joined pill shows it: "between Nov 1 and Nov 30, 2026". */
 export function joinedPhrase({ op, from, to }: JoinedRule) {
@@ -390,6 +408,7 @@ export interface EligibleMember {
  * The send time is the trigger's event time plus the timing; a send that already passed doesn't count.
  */
 export function upcomingRecipients(e: AutomaticEmail, now: Date = TODAY): EligibleMember[] {
+  if (e.trigger === "on_date") return e.sendOn && e.sendOn >= iso(now) ? dateRecipients(e) : [];
   const offset = e.delay === "same" ? 1 : delayDays(e);
   if (offset === null) return [];
   const out: EligibleMember[] = [];
@@ -409,8 +428,16 @@ export function upcomingRecipients(e: AutomaticEmail, now: Date = TODAY): Eligib
   return out;
 }
 
+/** A date email goes once, on its day, to every member who matches then. */
+function dateRecipients(e: AutomaticEmail): EligibleMember[] {
+  const day = e.sendOn ?? "";
+  const send = new Date(`${day}T12:00:00`);
+  return MEMBERS.filter((m) => matches(e, m)).map((m) => ({ name: m.n, email: emailOf(m), joined: iso(daysAgo(m.d)), sendDate: pretty(send), sendIso: day }));
+}
+
 /** "30 days after a member joins" for the publish confirmation. */
 export function timingPhrase(e: AutomaticEmail) {
+  if (e.trigger === "on_date") return `on ${sendOnText(e)}`;
   const t = e.trigger === "tag" ? `the tag ${e.tag} is added to a member` : (TRIG[e.trigger] ?? "").replace(/ \(sent to the referrer\)/, "");
   const n = daysNum(e);
   const unit = unitOf(e);
@@ -428,10 +455,12 @@ export function checkEmail(e: AutomaticEmail) {
   if (!e.name.trim()) blockers.push("add a name");
   // A tag email whose tag was never picked (the server makes the same check).
   if (e.trigger === "tag" && !e.tag) blockers.push("pick a tag");
+  if (e.trigger === "on_date" && !e.sendOn) blockers.push("pick a date");
+  if (e.trigger === "on_date" && e.sendOn && e.sendOn < todayIso()) blockers.push("pick a date that hasn't passed");
   // The database's longest delay per unit (DELAY_MAX). Longer isn't clamped or saved, so it blocks instead.
   const n = daysNum(e);
   const unit = unitOf(e);
-  if (e.delay === "days" && n !== null && n > DELAY_MAX[unit]) blockers.push(`shorten the delay to ${DELAY_MAX[unit]} ${unit} or less`);
+  if (e.trigger !== "on_date" && e.delay === "days" && n !== null && n > DELAY_MAX[unit]) blockers.push(`shorten the delay to ${DELAY_MAX[unit]} ${unit} or less`);
   if (!e.subject.trim()) blockers.push("add a subject");
   if (!docToText(e.body).trim()) blockers.push("write the message");
   // Switching the trigger can strand personalized text, e.g. a referrer's name on a plain join email.
@@ -515,6 +544,7 @@ export function requireTags(tags: string[]) {
 
 /** Who this email already went to: their trigger happened and its send date has passed. Newest first. */
 export function sentRecipients(e: AutomaticEmail, now: Date = TODAY): EligibleMember[] {
+  if (e.trigger === "on_date") return e.state === "published" && e.sendOn && e.sendOn < iso(now) ? dateRecipients(e) : [];
   const offset = e.delay === "same" ? 1 : delayDays(e);
   if (offset === null || e.state !== "published") return [];
   const out: EligibleMember[] = [];
@@ -536,11 +566,14 @@ export function sentRecipients(e: AutomaticEmail, now: Date = TODAY): EligibleMe
 
 /** Days after the trigger that the email arrives; "within 24 hours" is day 0. Orders a journey. */
 export function dayOf(e: AutomaticEmail) {
+  // Date emails sort by their day.
+  if (e.trigger === "on_date") return e.sendOn ? Date.parse(`${e.sendOn}T12:00:00`) / 86400000 : 0;
   return e.delay === "same" ? 0 : (delayDays(e) ?? 0);
 }
 
 /** "Within 24 hours" or "After 3 months": the heading an email sits under in the list. */
 export function timingLabel(e: AutomaticEmail) {
+  if (e.trigger === "on_date") return e.sendOn ? withYear(e.sendOn) : "Timing not set";
   if (e.delay === "same") return "Within 24 hours";
   const n = daysNum(e);
   const unit = unitOf(e);

@@ -4,7 +4,7 @@ import type { JoinPageContent, OfferedTier } from "./model";
 /*
  * Demo data only: what's been published, kept in the dev server's memory so the join pages show it
  * straight away. Gone when the server restarts. The real store is the `join_page` row and `tiers`
- * (supabase/migrations/20261128000000_join_page.sql).
+ * (supabase/migrations/20261128000400_join_page.sql).
  */
 
 /** The demo's tiers before anything is published: the placeholder plans on Justin's join page. */

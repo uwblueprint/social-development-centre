@@ -32,7 +32,9 @@ export type Trigger =
   | { kind: "monthly"; day: number }
   | { kind: "one_off"; by: string }
   | { kind: "refers" }
-  | { kind: "referral_joins" };
+  | { kind: "referral_joins" }
+  /** Sends once, on a set date (the automatic email's `on_date` trigger). */
+  | { kind: "date" };
 export type DelayUnit = "days" | "weeks" | "months" | "years";
 export interface Rule {
   trigger: Trigger;
@@ -376,6 +378,8 @@ export function whyOf(s: Send, m: Member, rule: Rule): Why {
       return { who, rule: `${delayText(rule)} they refer someone`, detail: event("Referred someone") };
     case "referral_joins":
       return { who, rule: `${delayText(rule)} someone they referred joins`, detail: event("Their referral joined") };
+    case "date":
+      return { who, rule: "On a set date", detail: send };
   }
 }
 

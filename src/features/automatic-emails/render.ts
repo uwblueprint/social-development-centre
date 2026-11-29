@@ -38,7 +38,7 @@ type LinkOf = (id: string) => { text: string; url: string | null } | null;
  * Literal colours for the email's inline styles: email clients can't read the kit's CSS variables
  * (the editor's emailHighlight extension does the same). Highlight mirrors HIGHLIGHT_HEX there.
  */
-const EMAIL_COLORS = {
+export const EMAIL_COLORS = {
   text: "#1f1f1f",
   muted: "#6b6b6b",
   quote: "#4a4a4a",

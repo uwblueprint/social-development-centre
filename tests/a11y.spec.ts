@@ -58,6 +58,8 @@ for (const route of pageRoutes()) {
       // A page that can't render here (e.g. it needs Supabase credentials CI doesn't have) is reported
       // as skipped, with its status, rather than scanned as an error page.
       test.skip(!response?.ok(), `${route} returned ${response?.status()}`);
+      // /admin redirects to People on the client, which can land after the network goes idle: wait for it.
+      if (route === "/admin") await page.waitForURL((url) => url.pathname !== "/admin");
       await settle(page);
       await checkA11y(page);
     });

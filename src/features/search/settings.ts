@@ -1,4 +1,5 @@
 import { ALERTS } from "@/app/admin/settings/data";
+import { ALERTS as SENT_ALERTS } from "@/features/notifications/alerts";
 import { settingTargetId } from "./targets";
 import { DEMO_DATA } from "@/lib/demoData";
 
@@ -52,8 +53,11 @@ const SETTINGS: Record<"admin" | "design", SettingEntry[]> = { admin: DESIGN_SET
 
 const SETTINGS_PATH = { admin: "/admin/settings", design: "/admin/settings" } as const;
 
+/** Alerts the backend sends; the others (nothing writes them yet) show on demo data only, on Settings and here. */
+const SENT = new Set(SENT_ALERTS.map((a) => `alert-${a.key}`));
+
 /** Rows with no backend yet; Settings hides them in production, so the palette does too. */
-const NO_BACKEND = (key: string) => key === "reply-to" || key === "support" || key.startsWith("alert-");
+const NO_BACKEND = (key: string) => key === "reply-to" || key === "support" || (key.startsWith("alert-") && !SENT.has(key));
 
 export function settingsFor(from: "admin" | "design") {
   return SETTINGS[from].filter((s) => DEMO_DATA || !NO_BACKEND(s.key)).map((s) => ({ ...s, href: `${SETTINGS_PATH[from]}#${settingTargetId(s.key)}` }));

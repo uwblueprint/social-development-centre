@@ -7,7 +7,7 @@ Admins edit what the member join page says and the tiers it offers: the heading 
 
 ## Status
 
-**Built, not applied.** `supabase/migrations/20261128000000_join_page.sql`. Tests: `supabase/tests/join_page.test.sql` (written in the style of the others; not run here, since this machine has no local Postgres: run `supabase/tests/run.sh supabase/tests/join_page.test.sql`). Apply it after the migrations before it (README, "Migrations to apply"), then `notify pgrst, 'reload schema';`. Until it's applied, `/admin/join-page` shows "Couldn't load the join page" on real data and the join pages show today's copy.
+**Built, not applied.** `supabase/migrations/20261128000400_join_page.sql`. Tests: `supabase/tests/join_page.test.sql` (written in the style of the others; not run here, since this machine has no local Postgres: run `supabase/tests/run.sh supabase/tests/join_page.test.sql`). Apply it after the migrations before it (README, "Migrations to apply"), then `notify pgrst, 'reload schema';`. Until it's applied, `/admin/join-page` shows "Couldn't load the join page" on real data and the join pages show today's copy.
 
 On demo data, Publish keeps everything in the dev server's memory (`store.ts`) and the join pages show it straight away.
 

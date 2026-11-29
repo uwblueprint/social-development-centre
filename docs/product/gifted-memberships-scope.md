@@ -158,7 +158,7 @@ This closes case 1 at the source. For the gift it matters more: it's how a $50 s
 **Today: nothing is connected, and that's a gap rather than a safety feature.**
 - There's one hard-coded PayPal plan (`src/features/payments/config.ts:19`, `PAYPAL_PLAN_ID_INDIVIDUAL`). The old member area reads its price from PayPal (`queries.ts:19-41`).
 - Tiers have no plan id, and subscriptions have no tier (`payments.sql:18`).
-- `update_tier` changes the price in place (`supabase/migrations/20261117000000_membership_tiers.sql:84-95`), and `publish_join_page` calls it (`20261128000000_join_page.sql:118-140`).
+- `update_tier` changes the price in place (`supabase/migrations/20261117000000_membership_tiers.sql:84-95`), and `publish_join_page` calls it (`20261128000400_join_page.sql:118-140`).
 
 So an admin can publish $30 while PayPal would charge $25. Nobody can pay through the join page yet, so no one has been charged wrongly. But the moment `startJoin` is built, every tier edit needs a PayPal step.
 

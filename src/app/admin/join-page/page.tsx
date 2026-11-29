@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Join page" };
 
 /**
  * The join page's heading, subheading, benefits, "What happens next" steps and tiers. Real data reads
- * get_join_page and publishes with publish_join_page (supabase/migrations/20261128000000_join_page.sql).
+ * get_join_page and publishes with publish_join_page (supabase/migrations/20261128000400_join_page.sql).
  * On demo data, publishing is kept in the dev server's memory and the State lab has every state.
  */
 export default async function JoinPageRoute() {

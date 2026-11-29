@@ -466,7 +466,7 @@ function matchesSearch(e: AutomaticEmail, q: string) {
 }
 
 const groupKey = (e: AutomaticEmail) =>
-  e.trigger.startsWith("join") ? "0" : e.trigger === "refers" ? "1" : e.trigger === "ref_joins" ? "2" : `3-${e.tag}`;
+  e.trigger.startsWith("join") ? "0" : e.trigger === "refers" ? "1" : e.trigger === "ref_joins" ? "2" : e.trigger === "on_date" ? "4" : `3-${e.tag}`;
 
 /** The journey order: what starts it, then when. Pages cut this order, so a page continues the journey. */
 function journeyOrder(emails: AutomaticEmail[]) {
@@ -492,6 +492,8 @@ function journeys(ordered: AutomaticEmail[], tagColor: TagList["color"]): Group[
         "When someone refers a friend"
       ) : e.trigger === "ref_joins" ? (
         "When someone's referral joins"
+      ) : e.trigger === "on_date" ? (
+        "On a set date"
       ) : (
         <>
           When

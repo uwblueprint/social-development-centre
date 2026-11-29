@@ -6,6 +6,7 @@ import { ArrowLeft, BadgeCheck, Ban, CalendarDays, Check, ChevronDown, Clock, Ey
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { DisabledReason } from "@/components/ui/DisabledReason";
 import {
   DropdownMenu,
@@ -30,6 +31,7 @@ import { EmailEditor as ProductMessageEditor } from "@/features/email-editor";
 import { REFER_LINK_DEMO_TEXT } from "@/features/email-footer/doc";
 import { DEMO_DATA } from "@/lib/demoData";
 import { peopleHref } from "@/lib/links";
+import { SEND_TIME } from "@/app/admin/outbox/_data";
 import { sortTags } from "@/lib/sortTags";
 import type { Recipient } from "@/features/automatic-emails/model";
 import {
@@ -50,6 +52,7 @@ import {
   docToText,
   momentFor,
   textToDoc,
+  todayIso,
   defaultFor,
   unitOf,
   isDiscardable,
@@ -337,6 +340,15 @@ const SendsLine = styled.div`
     & > :first-child {
       flex-basis: 100%;
     }
+  }
+`;
+
+/* The send date beside the Send on box, as the delay inputs sit beside Then send. */
+const DateInput = styled.div`
+  width: 22ch;
+
+  @media (max-width: 479px) {
+    width: 100%;
   }
 `;
 
@@ -992,6 +1004,20 @@ export function EmailEditor({
     </SendsLine>
   );
 
+  // A date email sends once, on its day; there's no delay to set.
+  const sendOnRow = (
+    <SendsLine>
+      <ToBox>
+        <ToLabel><Icon icon={Clock} size={14} />Send on</ToLabel>
+        <ToDivider aria-hidden />
+        <ToField>Once, at {SEND_TIME}</ToField>
+      </ToBox>
+      <DateInput>
+        <DatePicker aria-label="Send date" value={e.sendOn ?? ""} onValueChange={(v) => onUpdate({ sendOn: v })} min={todayIso()} disabled={ro} />
+      </DateInput>
+    </SendsLine>
+  );
+
   const timing = (
     <ToStack>
       <PickRow
@@ -1012,7 +1038,7 @@ export function EmailEditor({
         )}
       </PickRow>
       <div>
-        {sendsRow}
+        {e.trigger === "on_date" ? sendOnRow : sendsRow}
       </div>
     </ToStack>
   );

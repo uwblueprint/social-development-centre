@@ -33,6 +33,8 @@ import { Cell, Column, Row, RowLabel, Section, SectionTitle, Sections } from "./
 import { settingTargetId } from "@/features/search/targets";
 import { deleteAccount, updateName } from "@/features/account/actions";
 import { saveEmailFooter } from "@/features/email-footer/actions";
+import { saveAlerts } from "@/features/notifications/alertActions";
+import { ALERTS as SENT_ALERTS, type AlertAdmin, type AlertRecipients } from "@/features/notifications/alerts";
 import { DEMO_DATA } from "@/lib/demoData";
 import { setDeveloperMode, useDeveloperMode } from "@/lib/developerMode";
 import { Switch } from "@/components/ui/Switch";
@@ -115,11 +117,24 @@ const COPIED_MS = 3500;
 type Errors = Partial<Record<"name" | "replyTo" | "footer", string>>;
 
 /* Alerts go to people already on the Admins page, so the choices are their emails; nothing else can be typed. */
-const ADMIN_OPTIONS = ADMINS.map((a) => ({
-  value: a.email,
-  label: a.email,
-  hint: a.name,
-}));
+function adminOptions(admins: { name: string | null; email: string }[]) {
+  return admins.map((a) => ({ value: a.email, label: a.email, hint: a.name ?? undefined }));
+}
+
+/*
+ * Real data shows only the alerts the backend sends (src/features/notifications/alerts.ts): nothing writes
+ * cancels or tier changes yet, so those two rows stay on demo data.
+ */
+const SENT_KEYS = new Set(SENT_ALERTS.map((a) => a.key));
+const VISIBLE_ALERTS = DEMO_DATA ? ALERTS : ALERTS.filter((a) => SENT_KEYS.has(a.key));
+
+/** The backend keeps admin ids; the page shows their emails. */
+function alertsByEmail(recipients: AlertRecipients, admins: AlertAdmin[]): Settings["alerts"] {
+  const email = new Map(admins.map((a) => [a.id, a.email]));
+  return Object.fromEntries(
+    ALERTS.map((a) => [a.key, (recipients[a.key] ?? []).flatMap((id) => email.get(id) ?? [])]),
+  ) as Settings["alerts"];
+}
 
 /** A server action that redirects (an expired session, deleting your account) rejects; let Next.js finish it. */
 function keepRedirects(error: unknown): null {
@@ -183,6 +198,8 @@ export interface SettingsInitial {
   email: string;
   footer: Settings["footer"];
   onlyAdmin: boolean;
+  /** Who's emailed for each alert (admin ids), and the admins who can be. */
+  alerts: { recipients: AlertRecipients; admins: AlertAdmin[] };
 }
 
 function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: SettingsInitial }) {
@@ -191,7 +208,14 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
   const developer = useDeveloperMode();
   const loginEmail = initial?.email ?? LOGIN_EMAIL;
   const start = React.useMemo<Settings>(() => {
-    const base = initial ? { ...SEED, name: initial.name, footer: initial.footer } : SEED;
+    const base = initial
+      ? {
+          ...SEED,
+          name: initial.name,
+          footer: initial.footer,
+          alerts: alertsByEmail(initial.alerts.recipients, initial.alerts.admins),
+        }
+      : SEED;
     // The refer link's words written onto it, so a footer that has none yet doesn't count as changed.
     return { ...base, footer: withReferText(base.footer, referText(base.footer)) };
   }, [initial]);
@@ -203,6 +227,7 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
   const [referWords, setReferWords] = React.useState(() => referText(start.footer));
   const current = React.useMemo<Settings>(() => ({ ...draft, footer: withReferText(draft.footer, referWords) }), [draft, referWords]);
   const [saving, setSaving] = React.useState(false);
+  const options = React.useMemo(() => adminOptions(initial?.alerts.admins ?? ADMINS), [initial]);
   const [, startDelete] = React.useTransition();
   const [errors, setErrors] = React.useState<Errors>({});
   // The Copy button shows a check and "Copied" for a few seconds, then goes back.
@@ -270,6 +295,16 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
         if (result?.ok) after = { ...after, footer: current.footer };
         else failed.push(result && !result.ok ? result.message : "We couldn’t save the footer. Try again.");
       }
+      const changedAlerts = VISIBLE_ALERTS.filter((a) => draft.alerts[a.key].join() !== saved.alerts[a.key].join());
+      if (changedAlerts.length && initial) {
+        const id = new Map(initial.alerts.admins.map((a) => [a.email, a.id]));
+        const recipients = Object.fromEntries(
+          changedAlerts.map((a) => [a.key, draft.alerts[a.key].flatMap((email) => id.get(email) ?? [])]),
+        );
+        const result = await saveAlerts(recipients).catch(keepRedirects);
+        if (result?.ok) after = { ...after, alerts: draft.alerts };
+        else failed.push(result && !result.ok ? result.message : "We couldn’t save the alerts. Try again.");
+      }
     } finally {
       setSaving(false);
     }
@@ -320,8 +355,7 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
         <Column>
           <ListPageHeader title="Settings" />
           <Sections>
-            {/* Email alerts have no backend yet (docs/backend/launch-gaps/settings-admins.md): demo data only. */}
-            {DEMO_DATA && ALERT_GROUPS.map((g, i) => {
+            {ALERT_GROUPS.map((g, i) => {
               // The first alerts section keeps the "alerts" anchor, which the notifications panel's settings link opens.
               const id = i === 0 ? "alerts" : `alerts-${g.toLowerCase()}`;
               return (
@@ -331,7 +365,7 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
                       <TitleHint tabIndex={0}>{ALERT_GROUP_TITLES[g]}</TitleHint>
                     </Tooltip>
                   </SectionTitle>
-                  {ALERTS.filter((a) => a.group === g).map((a) => (
+                  {VISIBLE_ALERTS.filter((a) => a.group === g).map((a) => (
                     <Row key={a.key} id={settingTargetId(`alert-${a.key}`)}>
                       <RowLabel>{a.label}</RowLabel>
                       <Cell>
@@ -339,7 +373,7 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
                           {(props) => (
                             <TagCombobox
                               {...props}
-                              options={ADMIN_OPTIONS}
+                              options={options}
                               value={draft.alerts[a.key]}
                               onValueChange={(next) =>
                                 setDraft((d) => ({

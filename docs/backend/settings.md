@@ -3,7 +3,7 @@
 `/admin/settings` (the product) and `/design/settings` (the full design on demo data). Decisions: [../decisions/account.md](../decisions/account.md).
 
 ## Connected today
-Three things on the page work against the database. Everything else in the design has no backend yet.
+Four things on the page work against the database. Everything else in the design has no backend yet.
 
 ### Your name
 - Table `people`: `first_name`, `last_name` (`full_name` is generated from them).
@@ -26,16 +26,16 @@ Three things on the page work against the database. Everything else in the desig
 - Read: `getEmailFooter()` (`src/features/email-footer/queries.ts`). Write: server action `saveEmailFooter` → `set_email_footer(p_doc)`, which checks the caller is an admin and that the document has exactly one of each fixed link (`22023` otherwise), so a bad call can't drop the unsubscribe or refer link.
 - **The refer link's words** are the admins' to choose (#95, as Carolyn's #99): in Settings, click its tag in the footer editor to change them (**Save for all emails** saves just the words, straight away; other unsaved footer edits stay a draft for the page's Save). They're stored on the link (`attrs.label`; none means "Refer a friend"). Rules, checked by `referTextError` and again by `set_email_footer` (`supabase/migrations/20261127000100_footer_refer_link.sql`): 1–40 characters, line breaks and runs of spaces become one space, no control or invisible characters, no `<` or `>`, and nothing that looks like an address (`@`, `://`, `www.`), because spam filters flag link text that doesn't match where it goes. Demo data shows "Invite a friend".
 - **Sends read the current footer when they go out.** Every email sent after a change ends with the new footer, including emails already scheduled or waiting in the Outbox: the daily run reads `email_footer` and `render.ts` renders it, with the unsubscribe link and the member's refer link (`/refer/<people.unsubscribe_token>`) filled in. The refer link goes only to current members (`email_deliveries.can_refer`), so nobody lands on "This link doesn't work". Cancel membership has no page yet, so it's left out of sent emails (`SENT_LINKS`).
-- `20261127000100_footer_refer_link.sql` (main's, from #99) recreates `email_deliveries()` to add `can_refer`. Written before the survey, it drops the `community_survey_link` field and `survey_invites` join from `20261126000000_community_survey.sql`; `20261128000100_email_deliveries_survey_link.sql` recreates it with both, so survey emails still get their link. Apply it after both.
+- `20261127000100_footer_refer_link.sql` (main's, from #99) recreates `email_deliveries()` to add `can_refer`. Written before the survey, it drops the `community_survey_link` field and `survey_invites` join from `20261126000000_community_survey.sql`; `20261128000500_email_deliveries_survey_link.sql` recreates it with both, so survey emails still get their link. Apply it after both.
 - The previews show the same saved footer: the automatic email editor, its preview dialog and the Outbox's email view (`FooterContent`).
+
+### Email alerts
+- One per kind of admin notification (the bell), each a list of admins; an empty list is off. The page shows admins by email and stores their person ids. Read: `getAlertSettings()` (`src/features/notifications/alertQueries.ts`); saved with the page's **Save for all admins**, only the alerts that changed (`saveAlerts` → `set_admin_alerts`). Each admin on any alert gets one email a day, after the 10:30 daily run, listing what's new for theirs. Everything else: [Notifications, "Email alerts"](./notifications.md#email-alerts).
 
 ## Design only, no backend yet
 These are on `/design/settings` and need storage and server actions before they can ship:
-- **Reply-to address** and the 13 **email alerts** (each is a list of admin emails; an empty list means off). Alerts need a sender per event:
-  - Outbox: email waiting for review (48 hours prior), email past due, emails couldn't send (after 3 tries). Sent by the emails engine. The full list and when each is created: [Notifications](./notifications.md).
-  - Payments: card declined (PayPal tries again), payments stopped (after 2 declines), payment not matched to a person, refund or chargeback, payment received. Sent from the payment events.
-  - Members: someone joins, membership cancelled, membership paused or changed (pause or new tier), unsubscribes from emails, referral joins. Sent from `member_events`.
-- Alert emails always go out once a day, with the daily run at 10:30 a.m. (one email listing the alerts since the last one; see notifications.md). It is not a setting.
+- **Reply-to address.**
+- **Two email alerts stay on demo data:** Membership cancelled and Tier changed. The backend stores them (`set_admin_alerts` accepts every notification type), but nothing writes `cancels` or `pausesOrTierChanges` notifications yet, so on real data the page shows only the 11 alerts that can send (`ALERTS` in `src/features/notifications/alerts.ts`). Show them once a writer exists.
 - **Your email** (the address you sign in with) is shown read-only: the signed-in admin's `people.email` (or the auth email). Admins can't change it; another admin removes and re-adds them.
 - The email footer is plain text (a sign-off, a name and SDC's mailing address). The emails engine appends the unsubscribe, cancel and refer links itself.
 - **One footer for all of SDC, not one per admin** (owner, 21 Nov 2026). Store it once, like the reply-to: not on `people` or `admins`, and never looked up by the signed-in or sending admin. Any admin can change it; the write function checks the caller is an admin, not whose footer it is.

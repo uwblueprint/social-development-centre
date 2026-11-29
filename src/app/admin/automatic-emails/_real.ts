@@ -29,6 +29,7 @@ const TO_DESIGN: Record<DbTrigger, Trigger> = {
   refers: "refers",
   referral_joins: "ref_joins",
   tag_added: "tag",
+  on_date: "on_date",
 };
 const TO_DB = Object.fromEntries(Object.entries(TO_DESIGN).map(([db, design]) => [design, db])) as Record<Trigger, DbTrigger>;
 
@@ -79,6 +80,7 @@ export function toDesign(e: DbEmail, tags: TagCatalog): AutomaticEmail {
     delay: e.delay,
     days: e.days,
     unit: e.unit,
+    sendOn: e.sendOn,
     daysEdited: e.daysEdited,
     audience: {
       rows: e.audience.rows,
@@ -115,6 +117,7 @@ export function toPatch(e: AutomaticEmail, tags: TagCatalog): Record<string, Jso
     delay: e.delay,
     days: e.days,
     unit: e.unit ?? "days",
+    sendOn: e.trigger === "on_date" ? (e.sendOn ?? "") : "",
     daysEdited: e.daysEdited,
     // Tier rows are demo only (the database can't read them yet), so they never reach a save.
     audience: {

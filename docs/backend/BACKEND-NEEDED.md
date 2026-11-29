@@ -39,20 +39,19 @@ This is the one list of every backend piece the admin portal and the member-faci
 
 ## 1. Shell
 
-**Works on real data today:** sidebar, the bell (`admin_notifications_page`, `admin_notifications_new_count`, mark done), its filter (browser-only, `localStorage`), Command K for pages, settings, people (`/api/admin-search`, admin-checked) and automatic emails, the admin layout gate (`getCurrentAdmin()`).
+**Works on real data today:** sidebar, the bell (`admin_notifications_page`, `admin_notifications_new_count`, mark done) and its Settings link to the email alerts, its filter (browser-only, `localStorage`), Command K for pages, settings, people (`/api/admin-search`, admin-checked) and automatic emails, the admin layout gate (`getCurrentAdmin()`).
 
 **Missing backend**
 
 1. **Join page is hidden from the sidebar.** `src/app/admin/_components/adminNav.ts:79` (`demoOnly: true`, filtered at :111). Unhide it when section 8, item 1 lands. LATER, S.
-2. **Bell "settings" link points at plain Settings.** `AdminShell.tsx:36` uses `/admin/settings` on real data. Switch to `/admin/settings#alerts` once email alerts exist (section 11, item 1). NEEDED soon, S (frontend once the backend exists).
-3. **Seven notification types have no writer.** See [section 18](#18-notifications). BLOCKER for the payment and cancel types, S–M.
-4. **Command K hides settings that have no backend.** `src/features/search/settings.ts:56-60` (`NO_BACKEND`: `reply-to`, `support`, `alert-*`). Remove each key as section 11's items land. There is no Command K entry for Community photos. S each.
-5. **Documentation page is empty.** `src/app/admin/documentation` renders `docs/user-guide/admin-*.md`, and none exist (the guides are frozen until just before launch). Before launch: write the admin guides, run `pnpm docs:screenshots`, and add to `next.config.ts`: `outputFileTracingIncludes: { "/admin/documentation": ["./docs/user-guide/**"], "/documentation-assets/[...path]": ["./docs/user-guide/img/**"] }`, because the files are read with `fs` at runtime and Vercel won't bundle them otherwise. Check on a preview deploy. BLOCKER (deploy risk), S plus writing.
+2. **Two notification types have no writer:** `cancels` and `pausesOrTierChanges`. See [section 18](#18-notifications). BLOCKER for cancels, S–M.
+3. **Command K hides settings that have no backend.** `src/features/search/settings.ts` (`NO_BACKEND`: `reply-to`, `support`, and the two alerts with no writer, `alert-cancels` and `alert-pausesOrTierChanges`). Remove each key as it lands. There is no Command K entry for Community photos. S each.
+4. **Documentation page is empty.** `src/app/admin/documentation` renders `docs/user-guide/admin-*.md`, and none exist (the guides are frozen until just before launch). Before launch: write the admin guides, run `pnpm docs:screenshots`, and add to `next.config.ts`: `outputFileTracingIncludes: { "/admin/documentation": ["./docs/user-guide/**"], "/documentation-assets/[...path]": ["./docs/user-guide/img/**"] }`, because the files are read with `fs` at runtime and Vercel won't bundle them otherwise. Check on a preview deploy. BLOCKER (deploy risk), S plus writing.
 
 **Bugs or mismatches**
 
 - `src/features/search/queries.ts:41`: the real index selects `automatic_emails (id, name)` with no state filter, so trashed emails show up in Command K. Fix: `.neq("state", "trash")`; show "Untitled automatic email" for a blank name. S.
-- `memberJoins` notifications: the copy reads `data.source` ("From the X signup link"), but `notify_member_event` (`20261123000000_admin_notifications.sql:~114`) only stores `person`. Write the signup link name (from `memberships.source_detail`, section 15) or drop that line of copy. S.
+- `memberJoins` notifications: the copy reads `data.source` ("From the X signup link"), but `notify_member_event` (`20261128000000_admin_notifications.sql:~114`) only stores `person`. Write the signup link name (from `memberships.source_detail`, section 15) or drop that line of copy. S.
 - `unsubscribes` also fires for admin unsubscribes and spam complaints (`notify_subscription_event` skips only `'imported'`). Skip `'admin'` too. S.
 - Expired session on `/api/*`: `proxy.ts` redirects to `/login/admin`, so `fetch` gets a 200 HTML page. `AutomaticEmails.tsx:562` treats that as success, so a trash is silently lost. Fix in `updateSession`: for `pathname.startsWith("/api/")` (except the public ones) return `Response.json({ error: "Unauthorized" }, { status: 401 })`. NEEDED soon, S.
 - Command K loads the whole people list on every open (memberships paged by 1,000). Fine for now; past about 5,000 people, add `search_people(p_q text, p_limit int)` with `ilike`. LATER, M.
@@ -254,11 +253,11 @@ Split by a tag was removed from the product (PM decision, 28 Nov); see item 4 un
 
 ## 8. Join page (`/admin/join-page`) and the public join flow
 
-**Works on real data today, once `20261128000000_join_page.sql` is applied (section 14):** `/admin/join-page` reads `get_join_page()` and publishes with `publish_join_page()` (content and tiers together); `/join`, `/join/thank-you` and the design pages read `get_join_page()` and fall back to today's copy (`DEFAULT_JOIN_PAGE`) when nothing is published or the read fails.
+**Works on real data today, once `20261128000400_join_page.sql` is applied (section 14):** `/admin/join-page` reads `get_join_page()` and publishes with `publish_join_page()` (content and tiers together); `/join`, `/join/thank-you` and the design pages read `get_join_page()` and fall back to today's copy (`DEFAULT_JOIN_PAGE`) when nothing is published or the read fails.
 
 **Missing backend**
 
-1. **Join page content and tiers.** BUILT (28 Nov), not applied. `supabase/migrations/20261128000000_join_page.sql`, tests in `supabase/tests/join_page.test.sql` (written, not run here: no local Postgres). Spec: [launch-gaps/join-page.md](./launch-gaps/join-page.md).
+1. **Join page content and tiers.** BUILT (28 Nov), not applied. `supabase/migrations/20261128000400_join_page.sql`, tests in `supabase/tests/join_page.test.sql` (written, not run here: no local Postgres). Spec: [launch-gaps/join-page.md](./launch-gaps/join-page.md).
    - `public.join_page` (one row: `content`, `published_at`, `published_by` → `people`), RLS on, no policies.
    - `get_join_page() returns jsonb` (`{ content, published_at, tiers: [{ id, name, price_cad }] }`), anon and authenticated.
    - `publish_join_page(p_content jsonb, p_tiers jsonb default null) returns timestamptz`, admins only: checks the content (`join_page_content_valid`), then applies the tier list through `archive_tier`, `update_tier` and `add_tier` in the same transaction (no reordering: tiers keep their stored order, new ones last). `42501` not an admin, `22023` invalid, `23505` a tier name clash.
@@ -281,7 +280,7 @@ Split by a tag was removed from the product (PM decision, 28 Nov); see item 4 un
 
 
 **Community survey link in emails: Not completed yet.** NEEDED, not BLOCKER: the rest of launch works without it. It becomes a BLOCKER only if the survey is sent at launch.
-- The chip is in the editor's "@" menu in demo and real mode (one shared list, `src/features/email-editor/variables.ts`). On real data it needs `20261126000000_community_survey.sql` applied (`survey_invites`, `create_survey_invites`, `email_deliveries.community_survey_link`), then `20261127000100_footer_refer_link.sql` and `20261128000100_email_deliveries_survey_link.sql` after it.
+- The chip is in the editor's "@" menu in demo and real mode (one shared list, `src/features/email-editor/variables.ts`). On real data it needs `20261126000000_community_survey.sql` applied (`survey_invites`, `create_survey_invites`, `email_deliveries.community_survey_link`), then `20261127000100_footer_refer_link.sql` and `20261128000500_email_deliveries_survey_link.sql` after it.
 - The daily run must call `create_survey_invites()` after `prepare_due_sends()` and before sending.
 - End-to-end check, not done yet: a sent email holds a working personal `/survey/<token>` link, and a send with the chip but no invite is held, not sent without it.
 
@@ -315,17 +314,11 @@ Split by a tag was removed from the product (PM decision, 28 Nov); see item 4 un
 
 ## 11. Settings (`/admin/settings`)
 
-**Works on real data today:** your name (`update_own_name`), your email (read-only), the email footer and refer-link words (`set_email_footer`), theme, delete your account (`remove_admin` on yourself).
+**Works on real data today:** your name (`update_own_name`), your email (read-only), the email footer and refer-link words (`set_email_footer`), 11 of the 13 email alerts (`admin_alert_settings`, `set_admin_alerts`, from #102), theme, delete your account (`remove_admin` on yourself).
 
 **Missing backend**
 
-1. **Email alerts** (13 rows in 3 groups). NEEDED soon (SDC saw them in the demo and expects them), L. Gates: `SettingsPage.tsx:334` (rows), `:134` (validation), `:255`, `:298`, `:311` (save), `AdminShell.tsx:36`, `search/settings.ts:59`.
-   - `alert_recipients (person_id uuid references admins(person_id) on delete cascade, type text check (type in (<the 13 notification types>)), created_at timestamptz default now(), created_by uuid, primary key (person_id, type))`.
-   - `get_alert_recipients() returns table (type text, person_id uuid, email text, full_name text)`, admin only.
-   - `set_alert_recipients(p_type text, p_person_ids uuid[]) returns void`, admin only: replaces the list for that type, `22023` for a non-admin id, starts each new recipient's watermark at now (no back catalogue).
-   - `alert_digest_state (person_id uuid primary key, last_through timestamptz)`, `alert_digests (person_id, sent_at, through_at, count)`.
-   - `due_alert_digests() returns table (person_id uuid, email text, notifications jsonb)` and `mark_alert_digest_sent(p_person_id uuid, p_through timestamptz) returns void`, service role only.
-   - The digest rule is in [section 18](#18-notifications).
+1. **Email alerts: two rows stay on demo data.** Built in #102 (`20261128000200_admin_alerts.sql`, `getAlertSettings`, `saveAlerts`, the daily digest; see [notifications.md, "Email alerts"](./notifications.md#email-alerts)). On real data Settings shows the 11 alerts in `ALERTS` (`src/features/notifications/alerts.ts`); **Membership cancelled** and **Tier changed** show on demo data only, because nothing writes `cancels` or `pausesOrTierChanges` yet (section 18). The backend already stores and sends both: once a writer exists, add them to `ALERTS`. S.
 2. **Reply-to address.** NEEDED soon, S. Gates: `SettingsPage.tsx:134`, `:373`. Today `REPLY_TO` is hard-coded (`src/features/automatic-emails/footer.ts:7`). `app_settings (id boolean primary key default true check (id), reply_to text check (reply_to ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'), updated_by uuid, updated_at timestamptz)`, `get_reply_to() returns text` (admin), `set_reply_to(p_email text) returns void` (admin). The run reads it with the secret client and falls back to the constant.
 3. **Community photo** (for the refer page; moved from Settings to the Join page on 28 Nov). LATER, L. Gate: `src/app/admin/join-page/JoinPageDemo.tsx` passes the editor's `photo` prop; `JoinPageLive.tsx` passes none, so it's hidden in production. Spec: [launch-gaps/join-page.md](./launch-gaps/join-page.md), "Community photo". Storage bucket `community-photos` (public read, admin write), `community_photo (id boolean primary key default true check (id), path text, file_name text, alt text check (length(alt) <= 250), updated_by uuid, updated_at timestamptz)`, actions `uploadCommunityPhoto(file)`, `saveCommunityPhoto({ path, alt } | null)`, `getCommunityPhoto()`, a server-side type and size check (JPEG, PNG, WebP, 5 MB), cleanup of unused uploads, and the Supabase host in `images.remotePatterns`. The refer page still uses the static `referral-photo.jpg`.
 4. **Support row.** S, no backend. Gate: `SettingsPage.tsx:446`. `SUPPORT_EMAIL = "bsf-support@example.com"` (`:39`) is a placeholder; use the contract address (`BSF_SUPPORT_EMAIL` in `@/lib/contact`) and show the row.
@@ -379,14 +372,18 @@ Split by a tag was removed from the product (PM decision, 28 Nov); see item 4 un
    2. `20261121000100_automatic_email_description.sql`: `automatic_emails.description`
    3. `20261121000200_send_to_unsubscribed.sql`: the per-email "also send to unsubscribed" flag
    4. `20261121000300_split_automatic_email.sql`: not needed any more. Split by a tag was removed from the product (PM decision, 28 Nov) and nothing reads it. Skipping it and dropping the file is cleaner; applying it is harmless.
-   5. `20261123000000_admin_notifications.sql`: the bell
+   5. (Was `20261123000000_admin_notifications.sql`, the bell. Dropped: it's the same file as main's `20261128000000_admin_notifications.sql`, number 11, so only main's version stays.)
    6. `20261123000100_referral_names.sql`: `split_referred_name`, `refer_friend` with a first-name greeting
    7. `20261124000000_email_footer.sql`: `email_footer`, `set_email_footer`
    8. `20261124000100_payments.sql` (renamed): `subscriptions`, `payments`, `paypal_events`, `end_paid_membership`, `assign_payment`
    9. `20261126000000_community_survey.sql`: the survey, personal survey links, the intake backfill and trigger, `email_field_available` with `community_survey_link`, and a new `email_deliveries` with the survey link
-   10. `20261127000100_footer_refer_link.sql`: the refer link in every footer (`set_email_footer` needs exactly one refer link; label rules) and `email_deliveries` again with `can_refer`. This is main's file from Carolyn's #99, unchanged (it may already be applied on production). Written before the survey, it drops `community_survey_link`; number 12 puts it back.
-   11. `20261128000000_join_page.sql`: `join_page`, `get_join_page`, `publish_join_page` (the Join page and its tiers). Needs `tiers` (`20261117000000_membership_tiers.sql`).
-   12. `20261128000100_email_deliveries_survey_link.sql`: `email_deliveries` with both `can_refer` and `community_survey_link` (the `survey_invites` join). Without it every survey email is held. If 10 is already applied on production and 9 isn't, `supabase db push --include-all` applies 9; 12 runs after both.
+   10. `20261127000100_footer_refer_link.sql`: the refer link in every footer (`set_email_footer` needs exactly one refer link; label rules) and `email_deliveries` again with `can_refer`. This is main's file from Carolyn's #99, unchanged (it may already be applied on production). Written before the survey, it drops `community_survey_link`; number 16 puts it back.
+   11. `20261128000000_admin_notifications.sql` (main's, #102): the bell, `admin_notifications` and the triggers that write them. Main's files 11–14 are unchanged and may already be applied on production.
+   12. `20261128000100_payment_notifications.sql` (main's, #102): the payment notifications, from triggers on `payments` and `subscriptions`
+   13. `20261128000200_admin_alerts.sql` (main's, #102): email alerts (`admin_alert_settings`, `set_admin_alerts`) and the digest functions
+   14. `20261128000300_automatic_email_date_trigger.sql` (main's, #103): `automatic_emails.send_on` and the `on_date` trigger (send once on a set date)
+   15. `20261128000400_join_page.sql`: `join_page`, `get_join_page`, `publish_join_page` (the Join page and its tiers). Needs `tiers` (`20261117000000_membership_tiers.sql`).
+   16. `20261128000500_email_deliveries_survey_link.sql`: `email_deliveries` with both `can_refer` and `community_survey_link` (the `survey_invites` join). Without it every survey email is held. If 10 is already applied on production and 9 isn't, `supabase db push --include-all` applies 9; 16 runs after both.
    - Then run `notify pgrst, 'reload schema';`.
 3. **sdc-dev** is missing at least `tag_colors`, `split_automatic_email` (no longer needed) and `admin_notifications` (so Automatic emails and the bell show their error states there until `tag_colors` and `admin_notifications` are applied). Nothing records whether `email_footer`, `payments`, `community_survey` or `footer_refer_link` are on sdc-dev or production. Check with `supabase migration list` against each project before pushing.
 4. `docs/backend/database-changes-to-apply.md` row 1 names `20261112000000_referrals.sql`; the file is `20261120000000_referrals.sql`.
@@ -441,7 +438,7 @@ Do these as a small number of reviewed migrations. Each line names who reads it.
 The daily run (`src/app/api/automatic-emails/run/route.ts`) renders and sends everything: automatic emails, Outbox edits, survey links, the refer link and the footer. Fix these before launch, in this order:
 
 1. **Production without SMTP settings marks every email "sent".** BLOCKER, S. `createSender()` (`src/features/automatic-emails/sender.ts:29-30`) falls back to the log-only sender when `SMTP_*` is missing, and that sender returns `ok: true` (`:84`), so `record_send_result` writes `sent`. In production (`VERCEL_ENV === "production"`), return 500 before `prepare_due_sends` when SMTP isn't configured.
-2. **A retried send ignores a new unsubscribe or bounce.** BLOCKER (CASL), S. A failed send stays `sending` and is retried the next day; `email_deliveries()` (last recreated in `20261128000100_email_deliveries_survey_link.sql`) selects `status = 'sending' and state = 'published'` without checking the person. Add `and (e.send_to_unsubscribed or public.can_email(s.person_id))`, and mark the excluded ones `not_sent` with reason `unsubscribed` or `bounced`.
+2. **A retried send ignores a new unsubscribe or bounce.** BLOCKER (CASL), S. A failed send stays `sending` and is retried the next day; `email_deliveries()` (last recreated in `20261128000500_email_deliveries_survey_link.sql`) selects `status = 'sending' and state = 'published'` without checking the person. Add `and (e.send_to_unsubscribed or public.can_email(s.person_id))`, and mark the excluded ones `not_sent` with reason `unsubscribed` or `bounced`.
 3. **Double sends and throughput.** BLOCKER, M.
    - No claim step: two overlapping runs (cron plus `?force=1`, or a retried invocation) send the same rows. Add `claim_sends(p_limit integer) returns <email_deliveries' columns>`: `update email_sends set attempts = attempts + 1, claimed_at = now() where status = 'sending' and (claimed_at is null or claimed_at < now() - interval '15 minutes') … for update skip locked returning …` (new columns `attempts integer not null default 0`, `claimed_at timestamptz`).
    - If SMTP succeeds and `record_send_result` fails (`route.ts:86-93`, only logged), the email goes again tomorrow. Retry `record_send_result` and reuse the Message-ID.
@@ -486,7 +483,7 @@ Code: `src/features/payments/` (`paypal.ts`, `webhook.ts`, `actions.ts`, `config
 
 ## 18. Notifications
 
-`notifyAdmins(type, groupKey, data)` (`src/features/notifications/notify.ts`, server only, never throws, calls `notify_admins`, service role) **has no caller anywhere**. The 13 types are in `src/features/notifications/types.ts` and the `admin_notifications` check constraint.
+`notifyAdmins(type, groupKey, data)` (`src/features/notifications/notify.ts`, server only, never throws, calls `notify_admins`, service role) **has no caller yet**: every type built so far is written by a database trigger or the daily run. The 13 types are in `src/features/notifications/types.ts` and the `admin_notifications` check constraint.
 
 | Type | Created today by | What to add |
 |---|---|---|
@@ -494,24 +491,14 @@ Code: `src/features/payments/` (`paypal.ts`, `webhook.ts`, `actions.ts`, `config
 | `memberJoins` | trigger `notify_member_event` on `member_events.joined` | Write `source` (the signup link name) or drop that copy |
 | `referralJoins` | the same trigger, when `referral_id` is set | – |
 | `unsubscribes` | trigger `notify_subscription_event` (skips `imported`) | Also skip `admin` unsubscribes |
-| `paymentDeclined` | nothing | `paymentFailed` (`webhook.ts:107`): key `paymentDeclined:<event id>`, `{ person }` |
-| `paymentsStopped` | nothing | when `paymentFailed` suspends or a decline-caused `SUSPENDED` arrives: key `paymentsStopped:<event id>`, `{ person }` |
-| `paymentUnmatched` | nothing | `saleCompleted` with no person: select the new row's id back, key `paymentUnmatched:<payment id>`, `{ amount, paymentId }` |
-| `refunds` | nothing | `moneyBack`: key `refunds:<payment id>`, `{ person, amount, kind }` (`kind` is `refund` or `reversal`; also on a dispute opening) |
-| `paymentReceived` | nothing | `saleCompleted` with a person: key `paymentReceived:<payment id>`, `{ person, amount }` |
-| `cancels` | nothing | `cancelByToken`, `cancelMyMembership`, `cancelMemberSubscription` (if admins want their own cancels), and `subscriptionEnded` on `CANCELLED` (not `EXPIRED`): one key `cancels:<subscription id>` so our cancel and PayPal's echo make one notification; `{ person, reason? }` |
+| `paymentDeclined`, `paymentsStopped` | triggers on `subscriptions` (`20261128000100_payment_notifications.sql`, #102) | – |
+| `paymentUnmatched`, `refunds`, `paymentReceived` | triggers on `payments` (the same migration) | – |
+| `cancels` | nothing | `cancelByToken`, `cancelMyMembership`, `cancelMemberSubscription` (if admins want their own cancels), and `subscriptionEnded` on `CANCELLED` (not `EXPIRED`): one key `cancels:<subscription id>` so our cancel and PayPal's echo make one notification; `{ person, reason? }`. Then add its alert to `ALERTS` (section 11, item 1) |
 | `pausesOrTierChanges` | nothing | There is no pause: rename to `tierChanges` in `types.ts:21,63`, the check constraint and Settings. Create it from `set_member_tier` and tier changes, `{ person, tier }`. LATER |
 
-For a deleted person, build the `PersonRef` from the row at the time. Priority: the payment types and `cancels` are BLOCKER (SDC expects them), S–M all together.
+For a deleted person, build the `PersonRef` from the row at the time. Priority: `cancels` is BLOCKER (SDC expects it), S–M.
 
-**Email alerts digest** (with section 11, item 1; nothing of this exists):
-- One email per admin, sent by the daily 10:30 run after `refresh_outbox_notifications()`, in its own try/catch with time reserved. Vercel Hobby allows two cron entries and both are this route, so don't add a route.
-- Only the types that admin opted into (`alert_recipients`).
-- Window: `occurred_at > alert_digest_state.last_through` (`occurred_at`, so a grown Outbox row comes back). Leave out rows the system closed (`done_at is not null and done_by is null`).
-- No empty email: nothing new, nothing sent, watermark unchanged.
-- Move the watermark only after the send succeeds, per admin; one admin failing doesn't block the others. Log each digest in `alert_digests`.
-- Wording: no "today" (rows can be a day old); "since your last email" or dated lines, grouped by People, Payments and Outbox, reusing `describe()` from `copy.ts`, absolute links via `APP_ORIGIN`, a link to Settings to change alerts.
-- The sender needs a variant without a member unsubscribe token (`OutgoingEmail` requires `unsubscribeUrl` today).
+**Email alerts digest:** built in #102. `sendAlertEmails()` in the daily run (`src/app/api/automatic-emails/run/route.ts`) sends each admin on any alert one email listing what's new for their types since their last one (`admin_alert_digests`, `record_admin_alert_sent`, `src/features/notifications/digest.ts`); nothing new, no email. Details: [notifications.md, "Email alerts"](./notifications.md#email-alerts).
 
 ---
 
@@ -540,7 +527,6 @@ For a deleted person, build the `PersonRef` from the row at the time. Priority: 
 
 **Cron needed** (fold into the daily run, since Hobby allows two entries, or move to Pro):
 - referral invites (section 12, item 3)
-- the alerts digest (section 18)
 - PayPal fee back-fill and missed sales (section 17, item 4)
 - ending memberships past `ends_at` plus grace (section 15)
 - cleanup of unused image and photo uploads (sections 5 and 11)
@@ -564,15 +550,15 @@ For a deleted person, build the `PersonRef` from the row at the time. Priority: 
 
 ## 21. Order of work
 
-1. **Database safety.** Fix the two version clashes, apply migrations 1–10 to production in order (section 14), regenerate types.
+1. **Database safety.** Fix the two version clashes, apply migrations 1–16 to production in order (section 14), regenerate types.
 2. **Email safety.** SMTP missing fails the run; `can_email` on retries; `claim_sends`; mailing address in the footer; `APP_ORIGIN`; one-click headers (section 16, items 1–6).
 3. **PayPal safety.** Cancel pending subscriptions and cancelled-before-approval; 404/422 as success; guard `end_paid_membership` against stale events; fee back-fill (section 17, items 2–5).
 4. **Delete that deletes.** `people.deleted_at`, `delete_people`, FKs to `restrict`, tombstone skips in Payments and Command K, the Add-person Undo fix (section 2, item 1).
 5. **Tiers and money.** `tier_plans`, `subscriptions.tier_id` and `price_cad`, `payments.tier_id` / `method` / nullable transaction id and the new checks, back-fill; `ends_at` moved by renewals and manual payments; `record_manual_payment`, `update_payment`, `delete_payment`, `set_member_tier`; Payments counts manual payers (sections 2, 6, 15, 17).
 6. **Joining and leaving without signing in.** The real join flow with server-side signup-link and referral credit; `/cancel/[token]` with `membership_cancellations`; the expiry job (sections 7, 8, 12).
-7. **Notifications.** `notifyAdmins` from the webhook and cancels (section 18).
+7. **Notifications.** `cancels` (section 18). The payment notifications and email alerts are built (#102).
 8. **Before go-live:** Documentation guides and file tracing; the Command K trash fix; the admin invite false success; the sign-in scanner interstitial; referral invites (or hide "Email them for me").
-9. **Soon after:** email alerts digest and reply-to; admin cancel in People; edit person; survey tab and survey filters; tier audience rows and send test; `tag_people_counts` and the `delete_tag` fix; payer email and Match suggestions; unassign and unarchive; bounce detection and Resend. (Join page storage: built, section 8.)
+9. **Soon after:** reply-to; admin cancel in People; edit person; survey tab and survey filters; tier audience rows and send test; `tag_people_counts` and the `delete_tag` fix; payer email and Match suggestions; unassign and unarchive; bounce detection and Resend. (Join page storage: built, section 8.)
 10. **Later:** everything else marked LATER above.
 
 ---

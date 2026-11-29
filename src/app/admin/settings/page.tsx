@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getAccount } from "@/features/account/queries";
 import { requireAdmin } from "@/features/auth/session";
 import { getEmailFooter } from "@/features/email-footer/queries";
+import { getAlertSettings } from "@/features/notifications/alertQueries";
 import { DEMO_DATA } from "@/lib/demoData";
 import { SettingsPage } from "./SettingsPage";
 
@@ -16,7 +17,7 @@ export default async function SettingsDesign({ searchParams }: PageProps<"/admin
 
   const me = await requireAdmin();
   // A failure throws to the admin error screen (Try again). Saving the footer from a default it couldn't load would overwrite the real one.
-  const [account, footer] = await Promise.all([getAccount(), getEmailFooter()]);
+  const [account, footer, alerts] = await Promise.all([getAccount(), getEmailFooter(), getAlertSettings()]);
   return (
     <SettingsPage
       initial={{
@@ -24,6 +25,7 @@ export default async function SettingsDesign({ searchParams }: PageProps<"/admin
         email: me.email,
         footer,
         onlyAdmin: account.onlyAdmin,
+        alerts,
       }}
     />
   );

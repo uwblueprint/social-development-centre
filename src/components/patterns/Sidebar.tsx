@@ -1063,6 +1063,7 @@ export function SidebarLayout({
       <Aside
         ref={asideRef}
         id={asideId}
+        // Panels that open from the sidebar (notifications) find it by this to sit beside it.
         data-sidebar-panel=""
         $mobileOpen={mobileOpen}
         $overlay={pinned ? "open" : peek === "hint" ? "hint" : "closed"}

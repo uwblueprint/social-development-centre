@@ -111,6 +111,7 @@ export type Database = {
           mode: string
           name: string
           published_at: string | null
+          send_on: string | null
           send_to_unsubscribed: boolean
           split_from_id: string | null
           split_tag_id: string | null
@@ -136,6 +137,7 @@ export type Database = {
           mode?: string
           name?: string
           published_at?: string | null
+          send_on?: string | null
           send_to_unsubscribed?: boolean
           split_from_id?: string | null
           split_tag_id?: string | null
@@ -161,6 +163,7 @@ export type Database = {
           mode?: string
           name?: string
           published_at?: string | null
+          send_on?: string | null
           send_to_unsubscribed?: boolean
           split_from_id?: string | null
           split_tag_id?: string | null
@@ -1753,6 +1756,22 @@ export type Database = {
       }
     }
     Functions: {
+      admin_alert_digests: {
+        Args: never
+        Returns: {
+          email: string
+          first_name: string | null
+          notifications: Json
+          person_id: string
+          through: string
+        }[]
+      }
+      admin_alert_settings: { Args: never; Returns: Json }
+      record_admin_alert_sent: {
+        Args: { p_person_id: string; p_through: string }
+        Returns: undefined
+      }
+      set_admin_alerts: { Args: { p_alerts: Json }; Returns: undefined }
       admin_notifications_new_count: { Args: never; Returns: number }
       admin_notifications_page: {
         Args: { p_before_at?: string; p_before_id?: string; p_limit?: number }
@@ -2124,6 +2143,10 @@ export type Database = {
       person_tags: { Args: { p_person_id: string }; Returns: Json }
       prepare_due_sends: { Args: { p_today?: string }; Returns: number }
       publish_automatic_email: { Args: { p_id: string }; Returns: string[] }
+      queue_date_occurrences: {
+        Args: { p_email_id: string; p_person_id: string }
+        Returns: undefined
+      }
       queue_occurrences: {
         Args: {
           p_context: Json

@@ -706,7 +706,7 @@ test.describe("email_deliveries and rendering", () => {
 
   test("returns the token only for sends with an invite; everything else matches the previous definition", async () => {
     await db.asOwner();
-    // The definition without the survey link, from 20261127000100_footer_refer_link.sql (the latest before 20261128000100_email_deliveries_survey_link.sql).
+    // The definition without the survey link, from 20261127000100_footer_refer_link.sql (the latest before 20261128000500_email_deliveries_survey_link.sql).
     const source = readFileSync(path.join(MIGRATIONS, "20261127000100_footer_refer_link.sql"), "utf8");
     const start = source.indexOf("create function public.email_deliveries()");
     const old = source.slice(start, source.indexOf("$$;", source.indexOf("as $$", start)) + 3).replace("public.email_deliveries()", "public.email_deliveries_before()");
