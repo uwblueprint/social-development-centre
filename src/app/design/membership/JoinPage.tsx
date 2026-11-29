@@ -350,6 +350,93 @@ const BoxedList = styled(Benefits)`
   background: none;
 `;
 
+/*
+ * What they're about to pay, at the top of the right column, the way checkout pages show it (Squarespace,
+ * Flodesk, Etsy on Mobbin): the item with its price on the right, a line, then the total, larger.
+ */
+const SummaryBox = styled.section`
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+`;
+
+const SummaryLine = styled.div`
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+
+  & strong {
+    display: block;
+    font-weight: var(--weight-medium);
+  }
+  & small {
+    display: block;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+  }
+
+  /* The total: under a line, larger. */
+  &[data-total] {
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-border);
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
+  }
+  &[data-total] > :last-child {
+    font-size: var(--text-lg);
+  }
+`;
+
+/* The currency before a total, quieter than the number. */
+const Currency = styled.span`
+  margin-right: var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  color: var(--color-text-muted);
+`;
+
+/** The chosen tier and what it costs; a dash before one is chosen. Updates as they choose. */
+function OrderSummary({ plan }: { plan: JoinTier | undefined }) {
+  const none = <span aria-label="Not chosen yet">—</span>;
+  return (
+    <SummaryBox aria-label="Total" aria-live="polite">
+      <SummaryLine>
+        <span>
+          <strong>{plan ? `${plan.name} membership` : "Choose a tier"}</strong>
+          {plan && <small>1 year</small>}
+        </span>
+        {plan ? <span>${plan.price}</span> : none}
+      </SummaryLine>
+      <SummaryLine data-total="">
+        <span>Total</span>
+        {plan ? (
+          <span>
+            <Currency>CAD</Currency>${plan.price}
+          </span>
+        ) : (
+          none
+        )}
+      </SummaryLine>
+    </SummaryBox>
+  );
+}
+
+/* The total above the benefits in the right column. */
+const AsideStack = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+`;
+
 /**
  * The benefits (3 to 5) in one card, "Membership benefits" inside it: on the welcome screen and beside the
  * form. They're the join page's content, edited on Signup links › Join page.
@@ -565,7 +652,10 @@ export function JoinPage({ content, tiers: published, channel, referralCode, can
           </Pay>
         </DetailsForm>
         <Aside>
-          <MembershipBenefits benefits={content.benefits} />
+          <AsideStack>
+            <OrderSummary plan={plan} />
+            <MembershipBenefits benefits={content.benefits} />
+          </AsideStack>
         </Aside>
       </Page>
       <Skyline />

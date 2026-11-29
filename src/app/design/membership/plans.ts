@@ -29,7 +29,10 @@ export interface JoinTier {
   price: number;
 }
 
-/** The published tiers, or these placeholder plans when there are none (nothing set up, or the read failed). */
+/**
+ * The published tiers, or these placeholder plans when there are none (nothing set up, or the read failed).
+ * Used by the join form (choices, price range, the total), the PayPal stand-in and the thank-you page.
+ */
 export function offeredTiers(tiers: JoinTier[]): JoinTier[] {
   return tiers.length > 0 ? tiers : PLANS.map(({ id, name, price }) => ({ id, name, price }));
 }
