@@ -1,8 +1,8 @@
 # Automatic Emails: backend
 
 Emails that send themselves when something happens to a member: a thank-you after joining, a
-check-in a month later. Every email starts from an event plus a delay, or sends once on a set
-date; there are no recurring emails (PM, 9 Nov 2026). Design references: the "Automatic Emails
+check-in a month later. Every email starts from an event plus a delay; there are no recurring
+emails (PM, 9 Nov 2026). Design references: the "Automatic Emails
 Prototype" and the conditions prototype (Oct 2026).
 
 **Built:** storage, the draft / published / trash lifecycle, conditions, the Outbox, and the database
@@ -91,8 +91,7 @@ Stored on `automatic_emails.conditions` and validated on save (`22023` if malfor
 | `name`, `subject` | Blank allowed while a draft is set up; publishing requires both. |
 | `description` | One line (≤ 80 characters) saying what the email is, shown under its name on the list. Blank by default; publishing doesn't require it. Duplicates keep it (`20261121000100_automatic_email_description.sql`). |
 | `state` | `draft`, `published`, `trash`. Only drafts can be edited. |
-| `trigger` | Events: `join_any`, `join_no_referral`, `join_referral`, `refers`, `referral_joins` (both referral triggers send to the referrer), `tag_added` (with `trigger_tag_id`). `on_date`: once, on `send_on`, to every member who matches then (Gaurav, 27 Nov 2026). |
-| `send_on` | The `on_date` email's day. Publishing needs one that hasn't passed; it queues an occurrence (`date:<person>`) for every member, and `queue_join_occurrences` queues anyone who joins before the date, join emails on or off. Delay is ignored (`20261128000300_automatic_email_date_trigger.sql`). |
+| `trigger` | Events: `join_any`, `join_no_referral`, `join_referral`, `refers`, `referral_joins` (both referral triggers send to the referrer), `tag_added` (with `trigger_tag_id`). |
 | `delay_amount`, `delay_unit` | `days` ≤ 365, `weeks` ≤ 52, `months` ≤ 24, `years` ≤ 5. Calendar months and years: 31 Jan + 1 month = 28 Feb. |
 | `conditions` | See above. |
 | `mode` | `auto`, or `review` (each send waits in the Outbox for approval). |
@@ -138,14 +137,13 @@ All admin functions raise `42501` for non-admins and `55000` when the email is i
 | `create_automatic_email()` → `uuid` | A blank draft. |
 | `save_automatic_email(id, patch jsonb)` | Autosave: applies only the fields present in `patch`. Drafts only. An unknown field or bad conditions raise `22023`. |
 | `duplicate_automatic_email(id)` → `uuid` | A draft named "Copy of …". History stays with the original. |
-| `publish_automatic_email(id)` → `text[]` | Returns what's still missing, in the editor's words (`add a name`, `pick a tag`, `pick a date`, `pick a date that hasn't passed`, `add a subject`, `fix the alert email`). Empty = published. No backfill: only events after publishing count. |
+| `publish_automatic_email(id)` → `text[]` | Returns what's still missing, in the editor's words (`add a name`, `pick a tag`, `add a subject`, `fix the alert email`). Empty = published. No backfill: only events after publishing count. |
 | `unpublish_automatic_email(id)` | Back to draft, and no longer live: nothing sends and new events aren't recorded until it's published again. What was already queued waits, paused. Outbox edits and approvals are deleted. |
 | `trash_automatic_email(id)` | Everyone in its Outbox, and anything in flight, is recorded Not sent (`trashed`). Occurrences are cancelled; history is kept. |
 | `restore_automatic_email(id)` | Back to Drafts. Nothing from while it was in trash comes back. |
 
 **Publishing again after an unpublish:**
 - Paused occurrences from a different trigger or tag are cancelled.
-- Date occurrences take the current `send_on`; members who joined while it was unpublished are queued.
 - Event occurrences queued before the unpublish get due dates from the current delay. Any whose
   date has passed are due today with `missed = true`, so they wait for review whatever the mode.
   Events from while it was unpublished were never recorded, so they don't come back.

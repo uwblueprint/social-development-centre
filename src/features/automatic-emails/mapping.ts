@@ -12,7 +12,6 @@ export interface AutomaticEmailRow {
   trigger_tag_id: string | null;
   delay_amount: number;
   delay_unit: string;
-  send_on: string | null;
   conditions: Json;
   mode: string;
   send_to_unsubscribed: boolean;
@@ -23,7 +22,7 @@ export interface AutomaticEmailRow {
 }
 
 export const AUTOMATIC_EMAIL_COLUMNS =
-  "id, name, description, state, trigger, trigger_tag_id, delay_amount, delay_unit, send_on, conditions, mode, send_to_unsubscribed, subject, subject_doc, body, published_at";
+  "id, name, description, state, trigger, trigger_tag_id, delay_amount, delay_unit, conditions, mode, send_to_unsubscribed, subject, subject_doc, body, published_at";
 
 type Counts = Pick<AutomaticEmail, "edited" | "approved" | "waiting">;
 const NO_COUNTS: Counts = { edited: 0, approved: 0, waiting: 0 };
@@ -58,7 +57,6 @@ export function emailFromRow(row: AutomaticEmailRow, counts: Counts = NO_COUNTS)
     delay: same ? "same" : "days",
     days: same ? "30" : String(row.delay_amount),
     unit,
-    sendOn: row.send_on ?? "",
     daysEdited: !same,
     audience: row.conditions ? audienceFrom(row.conditions) : EVERYONE,
     mode: row.mode === "review" ? "review" : "auto",
@@ -83,7 +81,6 @@ export function patchFromEmail(e: AutomaticEmail): Record<string, Json> {
     trigger: e.trigger,
     trigger_tag_id: e.trigger === "tag_added" ? e.tag : null,
     ...(amount !== null && { delay_amount: amount, delay_unit: e.unit satisfies Unit }),
-    send_on: e.sendOn || null,
     conditions: {
       version: 2,
       rows: e.audience.rows,
