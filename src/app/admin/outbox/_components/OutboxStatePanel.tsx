@@ -49,8 +49,11 @@ const Rows = styled.ul`
   padding: 0;
 `;
 
-/* The shape of a recipient row: a checkbox, then a name line and a "when" line. */
+/* The shape of a recipient row (RecipientRow): a checkbox, then the name and "when" on a 24px line, then the template on a
+   body-text line, with the same padding and divider, so each placeholder is exactly as tall as the row that replaces it. */
 const Row = styled.li`
+  --check-size: 20px;
+  --line-1: var(--space-5);
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
@@ -58,15 +61,34 @@ const Row = styled.li`
   border-bottom: 1px solid var(--color-border);
 `;
 
+/* RecipientRow's CheckCell: the box's top edge level with the top of the name's text. */
+const Check = styled(SkeletonBlock)`
+  margin-top: calc((var(--line-1) - var(--text-sm)) / 2);
+`;
 
 const Lines = styled.span`
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
   min-width: 0;
 `;
 
+/* The name on the left, when it sends on the right. */
+const HeadLine = styled.span`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  height: var(--line-1);
+`;
+
+/* One line of body text (--text-sm at --leading-body). */
+const TextLine = styled.span`
+  display: flex;
+  align-items: center;
+  height: calc(var(--text-sm) * var(--leading-body));
+`;
 
 const VisuallyHidden = styled.span`
   position: absolute;
@@ -85,13 +107,13 @@ const LongerNote = styled.p`
 `;
 
 const WIDTHS: [string, string][] = [
-  ["55%", "35%"],
-  ["70%", "30%"],
+  ["35%", "50%"],
   ["45%", "40%"],
-  ["62%", "28%"],
-  ["58%", "36%"],
-  ["50%", "32%"],
-  ["66%", "30%"],
+  ["30%", "55%"],
+  ["40%", "45%"],
+  ["38%", "60%"],
+  ["32%", "42%"],
+  ["42%", "50%"],
 ];
 
 /** Placeholder rows in the shape of recipient rows. Hidden from assistive tech: the caller announces the loading. */
@@ -100,10 +122,15 @@ export function SkeletonRows() {
     <Rows aria-hidden="true">
       {WIDTHS.map(([name, when], i) => (
         <Row key={i}>
-          <SkeletonBlock $width="20px" $height="20px" />
+          <Check $width="var(--check-size)" $height="var(--check-size)" />
           <Lines>
-            <SkeletonBlock $width={name} />
-            <SkeletonBlock $width={when} />
+            <HeadLine>
+              <SkeletonBlock $width={name} />
+              <SkeletonBlock $width="calc(var(--space-8) + var(--space-2))" />
+            </HeadLine>
+            <TextLine>
+              <SkeletonBlock $width={when} />
+            </TextLine>
           </Lines>
         </Row>
       ))}
