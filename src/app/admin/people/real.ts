@@ -107,8 +107,9 @@ function toActivity(t: TimelineEntry, i: number, d: PersonDetail["member"]): Act
       return { id, kind: "status", title: "Resubscribed", at };
     case "bounced":
       return { id, kind: "status", title: "An email bounced", at, detail: t.body ?? undefined };
+    /* Not in Activity (PM, 28 Nov): an admin editing the email shows as "Email edited" instead. */
     case "bounce_cleared":
-      return { id, kind: "status", title: "Email address fixed", at };
+      return null;
     default:
       return null;
   }

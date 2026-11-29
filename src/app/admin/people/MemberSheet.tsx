@@ -1564,7 +1564,9 @@ const matchedText = (p: Payment) => p.matched && `Came in not linked, matched to
  * that also paid for a gifted membership is one line, with the gift's part in the detail. A chargeback is money their
  * bank took back (never a refund: SDC doesn't refund).
  */
-function paymentRows(m: Member): Row[] {
+function paymentRows(m: Member, where: "activity" | "payments" = "payments"): Row[] {
+  /* Matching is about the payment, not the person (PM, 28 Nov): the Payments tab says so, Activity doesn't. */
+  const matched = (p: Payment) => where === "payments" && matchedText(p);
   const gifts = new Map(m.payments.filter((p) => p.gift && p.chargeId).map((p) => [p.chargeId, p]));
   const merged = new Set<string>();
   const rows: Row[] = [];
@@ -1581,7 +1583,7 @@ function paymentRows(m: Member): Row[] {
         kind: "payment",
         title: `Paid ${formatMoney(p.amount + gift.amount)}`,
         at: p.date,
-        detail: dot([methodLabel[p.method], p.tier?.name, `${formatMoney(gift.amount)} of it for a gifted membership`, matchedText(p)]),
+        detail: dot([methodLabel[p.method], p.tier?.name, `${formatMoney(gift.amount)} of it for a gifted membership`, matched(p)]),
         payment: p,
         merged: true,
       });
@@ -1592,7 +1594,7 @@ function paymentRows(m: Member): Row[] {
       kind: "payment",
       title: `Paid ${formatMoney(p.amount)}`,
       at: p.date,
-      detail: dot([methodLabel[p.method], p.gift ? "Gifted membership" : p.tier?.name, p.note, matchedText(p)]),
+      detail: dot([methodLabel[p.method], p.gift ? "Gifted membership" : p.tier?.name, p.note, matched(p)]),
       payment: p,
     });
   }
@@ -1602,7 +1604,7 @@ function paymentRows(m: Member): Row[] {
 /** Payments join the stored activity as their own rows. A declined card and payments stopped are money that didn't come in. */
 function activityRows(m: Member): Row[] {
   const stored = m.activity.map((a): Row => (a.kind === "payment" ? { ...a, tone: "danger" } : a));
-  return [...stored, ...paymentRows(m)].sort(newestFirst);
+  return [...stored, ...paymentRows(m, "activity")].sort(newestFirst);
 }
 
 /** The rows under one month or year header. Every row is its own line: emails are never bundled. */

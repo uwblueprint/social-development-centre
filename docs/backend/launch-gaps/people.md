@@ -168,8 +168,13 @@ Hidden when `DEMO_DATA` is off. The UI is ready in the files named.
     `ActivityItem`s of kind `payment` (`data.ts`).
   - Gift portion ("$25 of it for a gifted membership"): `payments.kind = 'gift'` with the charge's
     `paypal_transaction_id`, mapped to `Payment.gift` and `Payment.chargeId`.
-  - "Came in not linked, matched to them by Sarah on Jun 3": `payments.matched_by`, `matched_at`, set by
-    `assign_payment` (BACKEND-NEEDED, Payments item 6), mapped to `Payment.matched`.
+  - "Came in not linked, matched to them by Sarah on Jun 3" (the panel's Payments tab only, not Activity: PM, 28
+    Nov): `payments.matched_by`, `matched_at`, set by `assign_payment` (BACKEND-NEEDED, Payments item 6), mapped to
+    `Payment.matched`.
+  - "Name edited" and "Email edited" ("Was <old> · By <admin>"): `update_person` writes `member_events` rows of
+    new kinds `name_edited` / `email_edited` with the old value in `body` and the admin in `by_person_id`, returned
+    by `member_timeline`. Kept (PM, 28 Nov): cancelled, unsubscribed, resubscribed, an email bounced. Dropped:
+    "Email address fixed" (`bounce_cleared`).
   - "Joined through <signup link>", "Added by an admin", "Imported": `memberships.source`, `source_detail`
     (item 7 above); `real.ts` passes them to `joinedTitle`.
   - Survey lines ("Filled in the community survey", "Answered part of the community survey", with the version) and
@@ -210,12 +215,13 @@ Hidden when `DEMO_DATA` is off. The UI is ready in the files named.
   and field label. Add person's payment field: "First payment", with "Paid by" (the label the old gift dialog used).
 
 - Activity lines for things the design didn't word, taken from the old built screen: "Referred X", "Resubscribed",
-  "An email bounced", "Email address fixed", unsubscribe detail ("From an email’s unsubscribe link", "By an admin",
+  "An email bounced", unsubscribe detail ("From an email’s unsubscribe link", "By an admin",
   "Marked an email as spam", "Imported from another tool"), and email status ("Scheduled", "Waiting for review",
   "Not sent").
 - New Activity copy (28 Nov): "Joined through <link>", "Joined through a referral from <person>", "Added by an
   admin", "Imported", "Joined"; "Tagged A and B", "Removed tag A", "Tagged A, removed tag B"; "Paid $50" with
-  "$25 of it for a gifted membership" or "Came in not linked, matched to them by <admin> on <date>"; "Card declined"
+  "$25 of it for a gifted membership", and on the Payments tab only "Came in not linked, matched to them by <admin>
+  on <date>"; "Name edited" / "Email edited" with "Was <old> · By <admin>"; "Card declined"
   with "No money received · PayPal will try again"; "Payments stopped" with "PayPal won't try again after 2
   declined cards"; "Chargeback of $25" with "Their bank took this money back"; "Filled in the community survey" /
   "Answered part of the community survey" with "Version N"; the locked pencil's "Paid through PayPal, so it can't

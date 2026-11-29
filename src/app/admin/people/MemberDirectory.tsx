@@ -3108,7 +3108,18 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
           tiers={real ? undefined : demoTiers}
           onSave={(d) => {
             const snap = snapshotOf(members, [open.id]);
-            update(open.id, (m) => ({ ...m, ...d }));
+            update(open.id, (m) => {
+              /* Activity keeps a line for a changed name or email (PM, 28 Nov), with what it was. */
+              const oldName = [m.firstName, m.lastName].filter(Boolean).join(" ");
+              const newName = [d.firstName, d.lastName].filter(Boolean).join(" ");
+              const lines: ActivityItem[] = [
+                ...(newName !== oldName ? [{ id: newId("a"), kind: "status" as const, title: "Name edited", at: today, detail: `Was ${oldName || "blank"} · By Suhanya` }] : []),
+                ...(d.email.trim().toLowerCase() !== m.email.trim().toLowerCase()
+                  ? [{ id: newId("a"), kind: "status" as const, title: "Email edited", at: today, detail: `Was ${m.email} · By Suhanya` }]
+                  : []),
+              ];
+              return { ...m, ...d, activity: [...lines, ...m.activity] };
+            });
             close();
             undoable(`Updated ${nameOf(open)}'s details`, snap, `Restored ${nameOf(open)}'s previous details`);
           }}

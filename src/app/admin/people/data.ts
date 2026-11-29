@@ -116,8 +116,8 @@ export const paymentKind = (p: Payment) => (p.chargeback ? "chargeback" : p.gift
 /**
  * What a person's Activity shows, and nothing else (PM, 28 Nov): emails sent to them, payments (rows of their own,
  * from `Member.payments`; "payment" items here are the attempts that moved no money: a declined card, payments
- * stopped), how they joined, referrals, one line per saved tag change, and community survey answers. "cancelled" and
- * "status" (unsubscribed, resubscribed, bounced) stay until the PM decides.
+ * stopped), how they joined, referrals, one line per saved tag change, and community survey answers. Also (PM, 28 Nov):
+ * "cancelled", and "status" for unsubscribed, resubscribed, an email bounced, name edited and email edited.
  */
 export type ActivityKind = "email" | "referral" | "joined" | "tag" | "payment" | "survey" | "cancelled" | "status";
 
@@ -449,6 +449,8 @@ function build(p: CastPerson): Member {
     add("survey", r.completedAt ? "Filled in the community survey" : "Answered part of the community survey", at, { detail: `Version ${r.versionNumber}` });
   }
   if (p.unsubscribedAt) add("status", "Unsubscribed from emails", p.unsubscribedAt);
+  if (p.bouncedAt) add("status", "An email bounced", p.bouncedAt);
+  for (const e of p.edited ?? []) add("status", e.what === "name" ? "Name edited" : "Email edited", e.on, { detail: `Was ${e.was} · By ${e.by}` });
 
   const t = currentTier(p);
   const tierRef = tierById(t?.tierId);

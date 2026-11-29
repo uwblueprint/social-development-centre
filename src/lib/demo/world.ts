@@ -200,6 +200,8 @@ export interface CastPerson {
   unsubscribedAt?: string;
   /** Their address bounces: the first email to it failed and nothing goes to it since. */
   bouncedAt?: string;
+  /** An admin corrected their name or email: what it was, when and by whom. People's Activity only. */
+  edited?: { what: "name" | "email"; was: string; on: string; by: string }[];
   address?: string;
   survey?: WorldResponse[];
   /** Opened a survey invite and didn't start it. Everyone with an email response opened theirs too. */
@@ -290,6 +292,7 @@ export const CAST: CastPerson[] = [
   },
   {
     id: "m8", first: "Fay", last: "Underhill", email: "fay.underhill@example.org", joinedAt: "2026-10-18", howJoined: "Ride for Refuge",
+    edited: [{ what: "name", was: "Fay Underhil", on: "2026-10-22", by: "Sarah" }],
     tags: { "Ride for Refuge": "2026-10-18" },
     survey: [{ via: "intake", on: "2026-10-19", answers: { topics: ["housing", "neighbourhood"], topicOther: "Food security", ways: ["events", "expertise"], location: "waterloo", time: "few-hours", hopes: "I'd like to meet neighbours who care about housing, and help out at events where I can." } }],
   },
@@ -327,6 +330,7 @@ export const CAST: CastPerson[] = [
   },
   {
     id: "m16", first: "Rosa", last: "Martin", email: "rosa.martin@example.org", joinedAt: "2026-09-12", howJoined: "Website",
+    edited: [{ what: "email", was: "rosa.martin@exmaple.org", on: "2026-09-14", by: "Suhanya" }],
     tiers: [tier("2026-09-12", "supporter")], method: "etransfer",
     note: { text: "Pays by e-transfer each year. Send her receipt by hand.", updatedAt: "2026-09-14", by: "Sarah" },
   },
