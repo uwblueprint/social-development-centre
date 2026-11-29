@@ -17,7 +17,7 @@ const EXAMPLES = [
 const LETTERS = ["A", "B", "C", "D", "E", "F", "G"];
 /** Rows under the header, examples included. */
 const BODY_ROWS = 10;
-/** Only the first rows stagger in; the rest arrive with them, so the whole entrance stays under 600ms. */
+/** Only the first rows stagger in; the rest arrive with them, so the whole entrance stays under 700ms. */
 const MAX_STAGGER = 6;
 
 const rowIn = keyframes`
@@ -102,14 +102,14 @@ const FormulaValue = styled.div`
   color: var(--color-text);
 `;
 
-/* --i is the row's position, capped. Rows arrive 50ms apart. */
+/* --i is the row's position, capped. Each row fades in over 240ms, 75ms after the one above: gentle, not slow (PM, 28 Nov). */
 const Row = styled.div`
   display: grid;
   grid-template-columns:
     var(--space-6) calc(var(--space-8) * 2) repeat(2, calc(var(--space-8) * 1.5)) calc(var(--space-8) * 2)
     repeat(3, calc(var(--space-8) * 1.5));
-  animation: ${rowIn} var(--duration) var(--ease-out) backwards;
-  animation-delay: calc(var(--i) * var(--duration-fast) / 2);
+  animation: ${rowIn} var(--duration-slow) var(--ease-out) backwards;
+  animation-delay: calc(var(--i) * var(--duration-fast) * 0.75);
 `;
 
 const Cell = styled.div`

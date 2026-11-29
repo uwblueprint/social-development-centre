@@ -1158,6 +1158,13 @@ const Row = styled.tr<{ $clickable?: boolean }>`
     outline: none;
   }
 
+  /* The row's divider and hover box paint over the cells' inset ring, so a focused row hides them: the ring is its edge. */
+  &:focus-visible > td::before,
+  &:focus-visible + tr > td::before {
+    background: transparent;
+    border-color: transparent;
+  }
+
   &:focus-visible > td {
     box-shadow:
       inset 0 2px 0 var(--color-focus),
