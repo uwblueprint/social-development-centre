@@ -13,7 +13,7 @@ This is the backend handoff for the admin portal at `/admin`. Every screen is th
 | How payments and tiers connect to everything else | [payments-connections.md](./payments-connections.md) | Payments, People, Automatic emails, Join, Cancel |
 | Automatic emails | [automatic-emails.md](./automatic-emails.md) | `/admin/automatic-emails` |
 | Signup links | [signup-links.md](./signup-links.md) | `/admin/signup-links` |
-| Join page (hidden in production; join pages show today's copy) | [join-page.md](./join-page.md) | `/admin/join-page`, public `/join` |
+| Join page and tiers (built; apply migration 11) | [join-page.md](./join-page.md) | `/admin/join-page`, public `/join` |
 | Admins and Settings | [settings-admins.md](./settings-admins.md) | `/admin/admins`, `/admin/settings` |
 | Notifications (the bell) | [notifications.md](./notifications.md) | every admin page |
 | Community survey | [../community-survey.md](../community-survey.md) | `/admin/community-survey`, public `/survey/<token>` |
@@ -56,6 +56,7 @@ These are in `supabase/migrations`, in this order. They add tables, columns and 
 8. `20261124000000_payments.sql`: rename it first (see item 2 above)
 9. `20261126000000_community_survey.sql`: the Community survey and the personal survey links
 10. `20261127000100_footer_refer_link.sql` (Carolyn's #99): the refer link in every email footer. A new `set_email_footer` (exactly one refer link, and rules for its words in `attrs.label`) and `email_deliveries` again with `can_refer`. Its copy on this branch keeps the `community_survey_link` field and `survey_invites` join that number 9 added; #99 itself, written against main, drops them, so use this branch's file.
+11. `20261128000000_join_page.sql`: the Join page and its tiers (`join_page`, `get_join_page`, `publish_join_page`). Until it's applied, `/admin/join-page` shows its load error and the join pages show today's copy.
 
 [../database-changes-to-apply.md](../database-changes-to-apply.md) has the older list and how to apply them. Afterwards run `notify pgrst, 'reload schema';`.
 

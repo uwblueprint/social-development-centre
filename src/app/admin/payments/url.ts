@@ -2,7 +2,8 @@
  * The Payments page's view state as search params, so any view can be bookmarked, shared or reopened.
  *
  *   range    2026-01..2026-03 | 2026-11 (one month) | all        (default: the last 12 months, left out)
- *   tab      transactions | tiers                                  (default: overview, left out)
+ *   tab      transactions                                          (default: overview, left out). Old
+ *            tab=tiers links redirect to /admin/join-page, where tiers are now (page.tsx).
  *   on       2026-11-08 (a week) | 2026-03 (a month or quarter) | 2025   the chart column opened in Transactions
  *   q        search text (Transactions)
  *   tier     friend,supporter (Transactions)
@@ -19,7 +20,7 @@ import { writePaymentsParams } from "@/lib/links";
 import type { Period, PaymentsData } from "./data";
 import { defaultPeriod, periodBuckets } from "./data";
 
-export type Tab = "overview" | "transactions" | "tiers";
+export type Tab = "overview" | "transactions";
 
 export interface PaymentsUrl {
   period: Period;
@@ -58,7 +59,7 @@ function parsePeriod(text: string | null, data: PaymentsData): Period {
 export function parseUrl(params: URLSearchParams, data: PaymentsData): PaymentsUrl {
   const period = parsePeriod(params.get("range"), data);
   const tabText = params.get("tab");
-  const tab: Tab = tabText === "transactions" || tabText === "tiers" ? tabText : "overview";
+  const tab: Tab = tabText === "transactions" ? tabText : "overview";
 
   const onText = params.get("on");
   const on =

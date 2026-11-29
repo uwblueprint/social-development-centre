@@ -25,7 +25,6 @@ import {
   useUndo,
   type PaymentsView,
 } from "./parts";
-import { TiersTab } from "./Tiers";
 import { BlockFailed, labData, PageNotices, useRefreshing, useRetry, usePaymentsLab, type PaymentsLab } from "./states";
 
 /*
@@ -187,8 +186,7 @@ function Screen({ data, pl }: { data: PaymentsData; pl: PaymentsLab }) {
     />
   );
   const notices = <PageNotices lab={pl.lab} today={view.data.today} />;
-  // No payments yet (as at launch): Overview and Transactions say so, and Tiers still works, since admins set
-  // up the tiers before anyone pays.
+  // No payments yet (as at launch): Overview and Transactions say so. Tiers are set up on the Join page.
   const noPayments = <EmptyState icon={ReceiptText} title="No payments yet" description="Payments show here once someone pays through a signup link" />;
 
   return (
@@ -199,7 +197,6 @@ function Screen({ data, pl }: { data: PaymentsData; pl: PaymentsLab }) {
         <TabsList aria-label="Payments">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="transactions">Transactions</TabsTrigger>
-          <TabsTrigger value="tiers">Tiers</TabsTrigger>
         </TabsList>
         <Panel value="overview">
           {empty ? noPayments : <Overview view={view} pl={pl} refreshing={refreshing} onPick={pick} />}
@@ -216,9 +213,6 @@ function Screen({ data, pl }: { data: PaymentsData; pl: PaymentsLab }) {
               onOpen={(p) => (p.personId ? view.openPayment(p.id) : setMatching(p.id))}
             />
           )}
-        </Panel>
-        <Panel value="tiers">
-          <TiersTab view={view} record={record} pl={pl} refreshing={refreshing} />
         </Panel>
       </Tabs>
       <MatchDialog key={matching ?? "none"} view={view} pl={pl} paymentId={matching} onClose={() => setMatching(null)} onMatched={match} onSave={view.data.live ? save : undefined} />

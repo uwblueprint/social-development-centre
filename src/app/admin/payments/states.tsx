@@ -48,8 +48,6 @@ export const PAYMENTS_LAB = {
   ],
   actions: [
     { id: "match-not-member", label: "Person is no longer a member", description: "assign_payment: \"That person is not a member\"." },
-    { id: "tier-deleted", label: "Tier deleted while editing", description: "update_tier returns \"deleted\": someone deleted it first." },
-    { id: "delete-failed", label: "Couldn't delete a tier", description: "archive_tier fails (Delete or Restore in a tier's menu)." },
     { id: "download-failed", label: "Couldn't make the spreadsheet", description: "The server can't build the file." },
   ],
   notApplicable: [
