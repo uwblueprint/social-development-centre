@@ -27,6 +27,7 @@ import { addAdmin, removeAdmin } from "@/features/admins/actions";
 import { resendSignInLink } from "@/features/people/actions";
 import { DEMO_DATA } from "@/lib/demoData";
 import { isEmail, ME, SEED_ADMINS, type Admin } from "./data";
+import { SkeletonBlock } from "../outbox/_components/Skeleton";
 
 /** What the server page loads when demo data is off. */
 export interface AdminsInitial {
@@ -411,6 +412,54 @@ function InviteDialog({
 }
 
 /** Toasts come from the design shell's provider. */
+const LoadingHidden = styled.span`
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+`;
+
+/* One line of text at its real height, for a placeholder. */
+const LoadingLine = styled.span<{ $height: string }>`
+  display: flex;
+  align-items: center;
+  height: ${({ $height }) => $height};
+`;
+
+/** Admins while they load (loading.tsx): the title, Invite admin, and placeholder cards in the real grid. */
+export function AdminsLoading() {
+  return (
+    <ListPage aria-busy="true">
+      <LoadingHidden role="status">Loading admins</LoadingHidden>
+      <ListPageHeader
+        title="Admins"
+        actions={<SkeletonBlock aria-hidden="true" $width="calc(var(--space-8) * 2)" $height="calc(var(--space-6) + var(--space-1))" $radius="var(--radius-md)" />}
+      />
+      <Grid aria-hidden="true">
+        {["55%", "45%", "50%"].map((w) => (
+          <Item key={w}>
+            <AdminCard>
+              <CardBody>
+                <LoadingLine $height="calc(var(--text-md) * var(--leading-heading))">
+                  <SkeletonBlock $width={w} />
+                </LoadingLine>
+                <LoadingLine $height="calc(var(--text-sm) * var(--leading-body))">
+                  <SkeletonBlock $width="70%" />
+                </LoadingLine>
+              </CardBody>
+              <Actions>
+                <SkeletonBlock $width="calc(var(--space-8) + var(--space-4))" $height="var(--space-6)" $radius="var(--radius-md)" />
+              </Actions>
+            </AdminCard>
+          </Item>
+        ))}
+      </Grid>
+    </ListPage>
+  );
+}
+
 export function AdminsPage({ initial }: { initial?: AdminsInitial }) {
   return <AdminsScreen initial={initial} />;
 }
