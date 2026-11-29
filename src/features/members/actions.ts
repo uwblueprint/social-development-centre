@@ -383,9 +383,11 @@ export async function unsubscribeMembers(personIds: string[]): Promise<ActionSta
 }
 
 /**
- * Delete from People: anyone with a live PayPal subscription has it cancelled first (cancelMemberSubscription, which
- * also ends their membership); everyone else is removed with remove_member. They stay in the database (payments,
- * history), just not on the list. Returns the ids that were removed.
+ * Delete from People: anyone paying through PayPal has their payments stopped first (cancelMemberSubscription), then
+ * everyone is removed with remove_member. They stay in the database (payments, history), just not on the list.
+ * cancelMemberSubscription only takes a paying subscription (active, payment problem, suspended): a pending or an
+ * already cancelling one is left as it is in PayPal (docs/backend/BACKEND-NEEDED.md, section 17, item 2).
+ * Returns the ids that were removed.
  */
 export async function deletePeople(personIds: string[]): Promise<ActionState<{ removed: string[] }>> {
   await requireAdmin();
@@ -397,7 +399,7 @@ export async function deletePeople(personIds: string[]): Promise<ActionState<{ r
       .from("subscriptions")
       .select("person_id")
       .in("person_id", ids)
-      .in("status", ["pending", "active", "payment_problem", "suspended"]);
+      .in("status", ["active", "payment_problem", "suspended"]);
     if (error) return failed("deletePeople subscriptions", error);
     for (const s of data) if (s.person_id) paying.add(s.person_id);
   }

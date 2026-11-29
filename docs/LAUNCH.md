@@ -21,7 +21,7 @@ From [backend/BACKEND-NEEDED.md](./backend/BACKEND-NEEDED.md), section "Order of
 - [ ] **Delete.** `delete_people` and `people.deleted_at`, so Delete does what the dialog says.
 - [ ] **Manual payments.** Manual payments with a tier, and membership end dates kept up to date.
 - [ ] **Joining and cancelling** work without signing in (join, cancel by link).
-- [ ] **Cancel rule.** One rule, decided by the PM and the same everywhere: the client said cancel ends membership immediately; main's #91 pauses billing until the period ends.
+- [ ] **Cancel rule.** One rule, decided by the PM and the same everywhere. Undecided: the client meeting (`docs/product/client-meeting-2026-11-27-implications.md`) says cancelling ends membership and voting immediately; main's #91 migration (`20261127000000_payments_cancel_at_period_end.sql`) says "Cancelling stops payment, not membership (decision, 27 Nov 2026)" and pauses billing until `cancel_at` (status `cancelling`). The code does what #91 does until the PM decides; see BACKEND-NEEDED.md, section 6.
 - [ ] **Cron.** The daily email run is scheduled, with `CRON_SECRET` set.
 
 ## Product decisions to close
