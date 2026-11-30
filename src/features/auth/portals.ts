@@ -1,7 +1,8 @@
 export type Portal = "member" | "admin";
 
 export const portals = {
-  member: { signInPath: "/login", homePath: "/" },
+  // Members don't sign in. Anything still sent to the member sign-in lands on the admin one.
+  member: { signInPath: "/login/admin", homePath: "/" },
   // Admins is the admin home until the admin portal lands.
   admin: { signInPath: "/login/admin", homePath: "/admin/people" },
 } satisfies Record<Portal, { signInPath: string; homePath: string }>;

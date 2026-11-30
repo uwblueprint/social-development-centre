@@ -2,12 +2,12 @@ import "server-only";
 import { createSecretClient } from "@/lib/supabase/secret";
 
 export type CancelLookup =
-  /** No person has this token: the "This link doesn't work" page. */
+  /** No person has this token, or they have never been a member: the "This link doesn't work" page. */
   | { status: "unknown" }
   /** The record couldn't be read. The flow still works; the last page just has no dates. */
   | { status: "unread" }
-  /** `membership` is the current one, or the last one they cancelled: null for someone who never joined. */
-  | { status: "found"; member: boolean; membership: { since: string; until: string; months: number } | null };
+  /** `membership` is the current one or, for someone who isn't a member any more, the last one they cancelled. */
+  | { status: "found"; member: boolean; membership: { since: string; until: string; months: number } };
 
 const monthYear = new Intl.DateTimeFormat("en-CA", { month: "long", year: "numeric", timeZone: "America/Toronto" });
 const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "numeric", day: "numeric", timeZone: "America/Toronto" });
@@ -48,7 +48,7 @@ export async function lookUpCancel(token: string | null): Promise<CancelLookup> 
   const member = person.memberships !== null;
   const cancelled = person.membership_cancellations.sort((a, b) => b.cancelled_at.localeCompare(a.cancelled_at))[0];
   const joinedAt = person.memberships?.joined_at ?? cancelled?.joined_at;
-  if (!joinedAt) return { status: "found", member, membership: null };
+  if (!joinedAt) return { status: "unknown" };
 
   const joined = new Date(joinedAt);
   const ended = new Date((!member && cancelled?.cancelled_at) || Date.now());

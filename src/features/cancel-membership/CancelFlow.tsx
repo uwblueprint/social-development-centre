@@ -118,7 +118,7 @@ function Flow({ lookup, onCancel }: CancelFlowProps) {
       return (
         <Template screenKey={step} order={ORDER[step]} heading={copy.cancelled.heading}>
           <PhotoCard photo={sdcPhoto} title={copy.cancelled.overlay}>
-            {membership && (
+            {membership && membership.months > 0 && (
               <Lead>
                 {copy.cancelled.membership(
                   membership.since,

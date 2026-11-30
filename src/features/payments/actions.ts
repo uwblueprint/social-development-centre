@@ -349,7 +349,7 @@ export async function cancelMemberSubscription(personId: string): Promise<Action
     .from("subscriptions")
     .select("id, status, paypal_subscription_id, next_billing_at")
     .eq("person_id", personId)
-    .in("status", PAYING)
+    .in("status", LIVE)
     .maybeSingle();
   if (error) return failed("cancelMemberSubscription lookup", error);
   if (!live) return { status: "error", message: adminCopy.errors.generic };

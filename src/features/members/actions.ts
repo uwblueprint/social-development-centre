@@ -6,6 +6,7 @@ import { normalizeEmail } from "@/lib/email";
 import type { ActionState } from "@/lib/forms";
 import { createClient } from "@/lib/supabase/server";
 import { cancelMemberSubscription } from "@/features/payments/actions";
+import { LIVE_STATUSES } from "@/features/payments/types";
 import { getMember, listPayments } from "./queries";
 import type { MemberDetail, PersonDetail } from "./types";
 
@@ -394,7 +395,7 @@ export async function cancelMemberships(personIds: string[]): Promise<ActionStat
     .from("subscriptions")
     .select("person_id")
     .in("person_id", personIds)
-    .in("status", ["active", "payment_problem", "suspended"]);
+    .in("status", LIVE_STATUSES);
   if (error) return failed("cancelMemberships subscriptions", error);
 
   const failedIds: string[] = [];
@@ -415,8 +416,6 @@ export async function cancelMemberships(personIds: string[]): Promise<ActionStat
 /**
  * Delete from People: anyone paying through PayPal has their payments stopped first (cancelMemberSubscription), then
  * everyone is removed with remove_member. They stay in the database (payments, history), just not on the list.
- * cancelMemberSubscription only takes a paying subscription (active, payment problem, suspended): a pending or an
- * already cancelling one is left as it is in PayPal (docs/backend/BACKEND-NEEDED.md, section 17, item 2).
  * Returns the ids that were removed.
  */
 export async function deletePeople(personIds: string[]): Promise<ActionState<{ removed: string[] }>> {
@@ -429,7 +428,7 @@ export async function deletePeople(personIds: string[]): Promise<ActionState<{ r
       .from("subscriptions")
       .select("person_id")
       .in("person_id", ids)
-      .in("status", ["active", "payment_problem", "suspended"]);
+      .in("status", LIVE_STATUSES);
     if (error) return failed("deletePeople subscriptions", error);
     for (const s of data) if (s.person_id) paying.add(s.person_id);
   }
