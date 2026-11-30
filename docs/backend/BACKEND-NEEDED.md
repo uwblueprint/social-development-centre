@@ -452,6 +452,7 @@ The daily run (`src/app/api/automatic-emails/run/route.ts`) renders and sends ev
 8. **Cancel by link.** See section 12, item 1 (`cancelByToken` / `cancel_by_token`, then add `"cancel"` to `SENT_LINKS`).
 9. **Reply-To** from Settings (section 11, item 2). LATER, S.
 10. **Referral invites** are sent by the same run (section 12, item 3).
+11. **Potluck and membership emails.** NEEDED soon, S–M. The admin invite, the redesigned notifications digest, and the two member confirmations (cancelled, tier changed): copy, triggers and changes in [system-emails.md](./system-emails.md). The sign-in template is already updated there; it needs pasting into Supabase.
 
 ---
 
@@ -498,7 +499,7 @@ Code: `src/features/payments/` (`paypal.ts`, `webhook.ts`, `actions.ts`, `config
 
 For a deleted person, build the `PersonRef` from the row at the time. Priority: `cancels` is BLOCKER (SDC expects it), S–M.
 
-**Email alerts digest:** built in #102. `sendAlertEmails()` in the daily run (`src/app/api/automatic-emails/run/route.ts`) sends each admin on any alert one email listing what's new for their types since their last one (`admin_alert_digests`, `record_admin_alert_sent`, `src/features/notifications/digest.ts`); nothing new, no email. Details: [notifications.md, "Email alerts"](./notifications.md#email-alerts).
+**Email alerts digest:** built in #102; the new layout and what goes in are in [system-emails.md](./system-emails.md#3-notifications-digest). `sendAlertEmails()` in the daily run (`src/app/api/automatic-emails/run/route.ts`) sends each admin on any alert one email listing what's new for their types since their last one (`admin_alert_digests`, `record_admin_alert_sent`, `src/features/notifications/digest.ts`); nothing new, no email. Details: [notifications.md, "Email alerts"](./notifications.md#email-alerts).
 
 ---
 

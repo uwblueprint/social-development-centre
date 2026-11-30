@@ -44,6 +44,7 @@ No backend work. When there's no connection, what's on screen stays readable; su
 - [Membership payments](./payments.md) (PayPal subscriptions, webhooks, Admin → Payments; sandbox setup and go-live)
 - [Settings](./settings.md) (your name, the email footer, email alerts and delete account are connected; reply-to has no backend yet)
 - [Notifications](./notifications.md) (the bell: storage, writers, seen and done, paging, payment notifications and the daily email alerts)
+- [Potluck and membership emails](./system-emails.md) (the sign-in link, the admin invite, the notifications digest, and the two member confirmations: copy, triggers and what's left)
 - [Signup links](./signup-links.md)
 - [Payments](./payments.md) and [Payments insights](./payments-insights.md) (design only)
 - [Database changes to apply](./database-changes-to-apply.md) (the open PRs' migrations, in order, and what fails without each)

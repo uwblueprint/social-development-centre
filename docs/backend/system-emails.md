@@ -1,0 +1,177 @@
+# Potluck and membership emails
+
+The emails the platform sends on its own, as opposed to the automatic and one-off emails SDC writes. Admins get three, from Potluck. Members get two, from SDC. The designs are on `/prototypes/emails` (`pnpm dev`), and the thinking behind each is in `src/app/prototypes/emails/jobs.md`. Checked against `gaurav/admin-launch` on 29 Nov 2026.
+
+| Email                                                           | To                  | Status                                            | Work left                         |
+| --------------------------------------------------------------- | ------------------- | ------------------------------------------------- | --------------------------------- |
+| [Sign-in link](#1-sign-in-link)                                 | Admins              | Template updated in this repo                     | Paste it into Supabase            |
+| [You're now a Potluck admin](#2-youre-now-a-potluck-admin)      | A new admin         | Not built: adding an admin sends the sign-in link | S                                 |
+| [Notifications digest](#3-notifications-digest)                 | Admins on any alert | Built (#102) in a different layout                | M                                 |
+| [Your membership is cancelled](#4-your-membership-is-cancelled) | A member            | Not built                                         | S, once cancelling by link exists |
+| [Your membership changed](#5-your-membership-changed)           | A member            | Not built                                         | S, once tier changes exist        |
+
+Members get nothing else from the platform (decided 29 Nov 2026). PayPal already emails them receipts, declined cards and subscription changes, so there's no "you're a member", renewal reminder or "payment failed" email. Members don't sign in, so they never get a sign-in link: turn off `/login` (BACKEND-NEEDED, section 13, item 4).
+
+## Rules for all of them
+
+- **Sender.** Send through `createSender()` (`src/features/automatic-emails/sender.ts`), the same Gmail SMTP account as the daily run. Admin emails go from **Potluck**; member emails from **Social Development Centre**. `FROM_NAME` is fixed today, so it needs to become an argument. Outside production only `EMAIL_TEST_ALLOWLIST` addresses really get mail.
+- **Send straight away**, from the action or webhook that caused it, except the digest, which goes with the 10:30 run. A failed send is logged and never fails the action: the cancel or tier change has already happened.
+- **Layout.** HTML and plain text. Inline styles only. Two text styles: a heading (19px, weight 500, `#064d45`) and body text (16px, `#1d1816`, line height 1.5). Buttons are a link inside a one-cell table, because email clients don't support styled buttons. No SDC logo on admin emails; member emails keep it.
+- **Dates are absolute** ("Thursday 26 November"), because an email can be read days later. Times are Toronto time.
+- **Member confirmations are about their money,** so they go even to people who unsubscribed (like `send_to_unsubscribed`). Never to a bounced address.
+- **Record member confirmations** in the person's email history, so an admin can see what they were sent.
+
+## 1. Sign-in link
+
+Updated in `supabase/templates/sign-in.html`: no logo, no code (there's nowhere to type one), no "Didn't ask for this?" line.
+
+| Part             | Copy                                                                          |
+| ---------------- | ----------------------------------------------------------------------------- |
+| Subject          | Sign in to Potluck                                                            |
+| Heading          | Sign in to Potluck                                                            |
+| Body             | Click the button below to sign in. The link works once and expires in 1 hour. |
+| Button           | Sign in to Potluck                                                            |
+| Under the button | Or copy this link into your browser: {the same link, as text}                 |
+
+**To do:** paste the template into Supabase (**Authentication → Emails → Templates**, both **Magic link** and **Confirm signup**) and set the subject to "Sign in to Potluck" ([../auth.md](../auth.md), setup step 3). The **Open Gmail** button on the sign-in page already searches for the new subject (`src/features/auth/emailHints.ts`), so until the template is pasted, that search finds nothing.
+
+The link scanner problem (BACKEND-NEEDED, section 13, item 1) still applies.
+
+## 2. You're now a Potluck admin
+
+Today `addAdmin` and **Resend invite** (`src/features/admins/actions.ts`) send the plain sign-in email: no name, no context, and a link that's dead after an hour. An invite can sit unread for days, so it shouldn't depend on a one-time link.
+
+**Send** from `addAdmin` instead of `sendSignInLink`, and from Resend invite.
+
+| Part    | Copy                                                                                                  |
+| ------- | ----------------------------------------------------------------------------------------------------- |
+| From    | Potluck                                                                                               |
+| Subject | {Adder's first name} added you to Potluck                                                             |
+| Heading | You're now a Potluck admin                                                                            |
+| Body    | {Adder's full name} added you to Potluck, where SDC manages members, emails and payments.             |
+| Body    | Sign in with this email address. We'll send you a link each time, so there's no password to remember. |
+| Button  | Sign in to Potluck → `{APP_ORIGIN}/login/admin`                                                       |
+
+**Data:** the adder is `requireAdmin()`'s person; the new admin's address is the form's email.
+
+**UI copy to change with it:** the success message "Invite sent to {email}." stays true.
+
+## 3. Notifications digest
+
+Built in #102: `sendAlertEmails()` at the end of the daily run, `admin_alert_digests()`, `renderDigest()` (`src/features/notifications/digest.ts`), logged per admin by `record_admin_alert_sent`. Nothing new, no email. The design changes the layout and what goes in, not the schedule.
+
+### What goes in
+
+| Kind                                             | Section           | Written today?                                             |
+| ------------------------------------------------ | ----------------- | ---------------------------------------------------------- |
+| `outboxWaiting`, `outboxPastDue`, `outboxFailed` | To do             | Yes, by the daily run                                      |
+| `paymentsStopped`                                | To do             | Yes, trigger on `subscriptions`                            |
+| `paymentUnmatched`                               | To do             | Yes, trigger on `payments`; closed when matched            |
+| `paymentDeclined`, `paymentReceived`, `refunds`  | New notifications | Yes, triggers (only reversals in practice)                 |
+| `memberJoins`, `referralJoins`                   | New notifications | Yes, trigger on `member_events`                            |
+| `unsubscribes`                                   | New notifications | Yes, trigger on `subscription_events`                      |
+| `cancels`                                        | New notifications | No (BACKEND-NEEDED, section 18)                            |
+| `pausesOrTierChanges`                            | New notifications | No. There's no pause: rename it `tierChanges` (section 18) |
+
+- **Sends** when at least one notification of the admin's kinds is new since their last digest. Same as today.
+- **To do** lists every to-do notification of their kinds that's still open, new or not. An Outbox notification stays one row while emails keep waiting, so "new since" alone would drop it after one mention.
+- **New notifications** lists only what's new since their last digest.
+- Anything marked done, by an admin or by the run, is left out of both.
+
+### The email
+
+| Part                    | Copy                                                                                                                                          |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| From                    | Potluck                                                                                                                                       |
+| Subject, both sections  | `{n} thing(s) to do · {first new notification}`: "3 things to do · 4 people joined"                                                           |
+| Subject, To do only     | `{n} thing(s) to do`                                                                                                                          |
+| Subject, new only       | The first line; with exactly two, both joined by `·`; with more, ` and {n} more updates`: "2 payments came in, $75 in total"                  |
+| To do heading           | `To do for {Weekday d Month}`: "To do for Thursday 26 November"                                                                               |
+| New heading             | `New notifications since {Weekday d Month} at {h:mm}`, from the admin's last digest: "New notifications since Wednesday 25 November at 10:30" |
+| Footer, small grey text | Change which notifications you get → `/admin/settings#alerts`                                                                                 |
+
+No greeting, no intro, no sentence about which alerts they're on. To do is a list of rows: two lines of body text on the left, a button on the right, 1px lines between rows. New notifications is a bulleted list with no buttons.
+
+### To do rows
+
+| Kind               | Line 1                               | Line 2                                                | Button → link                                  |
+| ------------------ | ------------------------------------ | ----------------------------------------------------- | ---------------------------------------------- |
+| `outboxWaiting`, 1 | 1 email is waiting for review        | It's due within 2 days.                               | Review email → `/admin/outbox`                 |
+| `outboxWaiting`, n | {n} emails are waiting for review    | The first is due within 2 days.                       | Review emails → `/admin/outbox`                |
+| `outboxPastDue`, 1 | 1 email missed its send day          | Once approved, it goes out at 10:30 the next morning. | Review email → `/admin/outbox`                 |
+| `outboxPastDue`, n | {n} emails missed their send day     | Once approved, they go out at 10:30 the next morning. | Review emails → `/admin/outbox`                |
+| `outboxFailed`, 1  | 1 email couldn't send                | It failed 3 times, so it won't be tried again.        | See email → `/admin/outbox?tab=couldnt-send`   |
+| `outboxFailed`, n  | {n} emails couldn't send             | Each failed 3 times, so they won't be tried again.    | See emails → `/admin/outbox?tab=couldnt-send`  |
+| `paymentsStopped`  | {Name}'s membership payments stopped | PayPal stopped them after 2 declined cards.           | Email {first name} → `mailto:` their address   |
+| `paymentUnmatched` | A {$} payment isn't linked to anyone | It came in on {d Month}.                              | Match payment → `/admin/payments?payment={id}` |
+
+Why each line is true:
+
+- "Due within 2 days": `outboxWaiting` is only written when an email is due today or in the next 2 days.
+- "At 10:30 the next morning": the digest goes out after that day's run.
+- "Failed 3 times": `record_send_result` marks a send not sent on its third failure, one try per run.
+- "After 2 declined cards": `FAILED_ATTEMPTS_BEFORE_SUSPEND = 2`.
+- "Came in on": the notification's `occurred_at`, written when the payment is saved.
+
+### New notifications: one bullet per kind
+
+Up to 4 names are listed; past that, two names and a count. In this order:
+
+| Kind                            | 1                                                                                        | 2 to 4                                                                     | 5 or more                                                                          |
+| ------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `memberJoins` + `referralJoins` | Jordan Lee joined / Jordan Lee joined from Amara Okafor's referral                       | 3 people joined: Jordan Lee, Priya Nair and Sam Patel                      | 18 people joined: Aisha Mohamed, Ben Carter and 16 more                            |
+| `paymentReceived`               | Olivia Grant paid $25                                                                    | 2 payments came in, $75 in total                                           | 18 payments came in, $510 in total                                                 |
+| `paymentDeclined`               | Amara Okafor's card was declined. PayPal will try again.                                 | 2 cards were declined: Amara Okafor and Mark Ellis. PayPal will try again. | 6 cards were declined: Amara Okafor, Mark Ellis and 4 more. PayPal will try again. |
+| `refunds` (reversal)            | Amara Okafor's $25 payment was reversed through PayPal or their bank                     | 2 payments were reversed: Amara Okafor and Mark Ellis                      | 5 payments were reversed: Amara Okafor, Mark Ellis and 3 more                      |
+| `unsubscribes`                  | Mark Ellis unsubscribed from emails                                                      | 2 people unsubscribed from emails: Mark Ellis and Leah Thompson            | 7 people unsubscribed from emails: Mark Ellis, Leah Thompson and 5 more            |
+| `cancels`                       | Leah Thompson cancelled. Reason: "Moving to Ottawa" (no reason: Leah Thompson cancelled) | 2 people cancelled: Leah Thompson and Mark Ellis                           | 5 people cancelled: Leah Thompson, Mark Ellis and 3 more                           |
+| `tierChanges`                   | Daniel Roy moved to the Individual tier                                                  | 2 people changed tier: Daniel Roy and Grace Kim                            | 5 people changed tier: Daniel Roy, Grace Kim and 3 more                            |
+
+### Changes, in order of size
+
+1. **`renderDigest`**: the layout and copy above, in HTML and plain text.
+2. **Which kinds are To do**: a constant next to `ALERTS` in `src/features/notifications/alerts.ts`.
+3. **`admin_alert_digests()`**: also return the To do kinds that are still open (`done_at is null`), however old, alongside the kinds newer than `sent_through`. Still return a row for an admin only when something is newer than `sent_through`.
+4. **Email {first name}**: notifications store a person's id and name, not their address. Join `people` in the digest query for it; without it, use Open payments → `/admin/payments?person={id}`.
+5. **One bullet for joins**: merge `memberJoins` and `referralJoins` when an admin is on both.
+6. **Sender name**: Potluck.
+
+No table changes.
+
+## 4. Your membership is cancelled
+
+Cancelling takes effect at once, from a link with no account to check, so the member needs proof it worked.
+
+**Send** wherever a membership is cancelled, once per cancellation: `cancelByToken` (the cancel link, BACKEND-NEEDED section 12, item 1), `cancelMemberSubscription` (an admin cancels), and `subscriptionEnded` on PayPal's `CANCELLED` when the member cancels in PayPal. Use the same key as the `cancels` notification (`cancels:<subscription id>`), so our cancel and PayPal's echo send one email.
+
+| Part    | Copy                                                                                                                                                          |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| From    | Social Development Centre                                                                                                                                     |
+| Subject | Your SDC membership is cancelled                                                                                                                              |
+| Heading | Your membership is cancelled                                                                                                                                  |
+| Body    | Hi {first name}, we've cancelled your membership. You won't be charged again. (No first name: "We've cancelled your membership. You won't be charged again.") |
+| Body    | You'll keep getting SDC emails unless you unsubscribe.                                                                                                        |
+| Button  | Rejoin SDC → the join page (BACKEND-NEEDED, section 8)                                                                                                        |
+| Footer  | The member footer, with Unsubscribe and Refer a friend, without the cancel link                                                                               |
+
+## 5. Your membership changed
+
+**Send** wherever a member's tier changes: an admin's tier change (`set_member_tier`) and, later, "Switch to a lower tier" on the cancel page (`change_tier_by_token`).
+
+| Part    | Copy                                                                                        |
+| ------- | ------------------------------------------------------------------------------------------- |
+| From    | Social Development Centre                                                                   |
+| Subject | Your SDC membership changed                                                                 |
+| Heading | Your membership changed                                                                     |
+| Body    | Hi {first name}, you're now on the {tier} tier. The new amount starts at your next payment. |
+| Facts   | Tier: {tier} · Amount: {$} a year · Next payment: {d Month yyyy}                            |
+| Footer  | The member footer                                                                           |
+
+- **Next payment** is the subscription's `next_billing_at`. Leave the row out when there's no subscription (someone who paid another way).
+- "The new amount starts at your next payment" is only true if the PayPal plan is revised too (BACKEND-NEEDED, section 17, item 1). Don't send this email for a tier change that doesn't reach PayPal.
+
+## Open questions
+
+- **Couldn't send** has no fix in the product: the Outbox offers nothing to press for our own failures, and admins can't edit an address. Does it stay under To do?
+- **Payments stopped**: what should the admin ask the member to do? Updating the card in PayPal may not restart a suspended subscription.
+- **Reversals**: SDC can respond to a dispute in PayPal. Should a reversal be To do?
