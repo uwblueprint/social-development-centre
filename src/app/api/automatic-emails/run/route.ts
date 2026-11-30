@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { missingSurveyLink, renderDelivery, type Delivery, type Fallbacks } from "@/features/automatic-emails/render";
-import { createSender } from "@/features/automatic-emails/sender";
+import { canSend, createSender } from "@/features/automatic-emails/sender";
 import { withReferLink, type FooterDoc } from "@/features/email-footer/doc";
 import { renderDigest, type Digest } from "@/features/notifications/digest";
 import { createSecretClient } from "@/lib/supabase/secret";
@@ -28,6 +28,10 @@ export async function GET(request: NextRequest) {
   const supabase = createSecretClient();
   if (!supabase) {
     console.error("[automatic-emails] SUPABASE_SECRET_KEY is not set");
+    return Response.json({ error: "Not configured" }, { status: 500 });
+  }
+  if (!canSend()) {
+    console.error("[automatic-emails] SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASSWORD are not all set");
     return Response.json({ error: "Not configured" }, { status: 500 });
   }
   // The Outbox reads this to know whether today's emails have gone out. Not being able to record it

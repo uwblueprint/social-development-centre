@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import { FAILED_ATTEMPTS_BEFORE_SUSPEND } from "./config";
-import { getSubscription, PayPalError, suspendSubscription, toCents, type PayPalSubscription } from "./paypal";
+import { cancelSubscription, getSubscription, PayPalError, suspendSubscription, toCents, type PayPalSubscription } from "./paypal";
 
 /**
  * What each PayPal webhook does to our records. The route (src/app/api/webhooks/paypal) has already
@@ -67,7 +67,8 @@ async function findSubscription(db: Db, paypalId: string): Promise<SubscriptionR
 
 /**
  * A member's subscription went live, or came back after a pause (`reactivated`). Only a reactivation
- * brings a cancelling one back: a late first ACTIVATED for one they've since cancelled changes nothing.
+ * brings a cancelling one back. One we've cancelled must not charge, so if it goes live afterwards
+ * (approved in PayPal after our cancel), it is cancelled in PayPal here.
  */
 async function subscriptionActivated(db: Db, resource: PayPalSubscription, reactivated: boolean): Promise<void> {
   const existing = await findSubscription(db, resource.id);
@@ -81,7 +82,14 @@ async function subscriptionActivated(db: Db, resource: PayPalSubscription, react
   };
 
   if (existing) {
-    if (existing.status === "cancelled") return;
+    if (existing.status === "cancelled") {
+      try {
+        await cancelSubscription(resource.id, "Cancelled before it started");
+      } catch (cause) {
+        if (!(cause instanceof PayPalError && (cause.status === 422 || cause.status === 404))) throw cause;
+      }
+      return;
+    }
     if (existing.status === "cancelling" && !reactivated) return;
     const { error } = await db.from("subscriptions").update(fields).eq("id", existing.id);
     if (error) throw error;

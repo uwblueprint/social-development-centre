@@ -60,6 +60,7 @@ import {
   importPeople as importPeopleAction,
   loadPerson,
   tagMembers,
+  cancelMemberships as cancelMembershipsAction,
   unsubscribeMembers,
   untagMembers,
 } from "@/features/members/actions";
@@ -686,8 +687,8 @@ const membershipLabels: Record<Membership, string> = {
   unpaid: "Added without payment",
 };
 
-/** The Membership filter's options. Real data stores no cancellations or how someone joined yet, so only the subscription shows. */
-const membershipOptions: Membership[] = DEMO_DATA ? ["subscribed", "unsubscribed", "cancelled", "unpaid"] : ["subscribed", "unsubscribed"];
+/** The Membership filter's options. Real data doesn't store how someone joined yet, so "Added without payment" is demo only. */
+const membershipOptions: Membership[] = DEMO_DATA ? ["subscribed", "unsubscribed", "cancelled", "unpaid"] : ["subscribed", "unsubscribed", "cancelled"];
 
 const membershipOf = (m: Member): Membership => (m.cancelledAt ? "cancelled" : m.subscribed ? "subscribed" : "unsubscribed");
 
@@ -1137,7 +1138,7 @@ function csvColumns(shown: Set<OptionalColumn>): { label: string; value: (m: Mem
     /* Always in the spreadsheet, shown or not: finance reads it (PM, 27 Nov). */
     { label: "Tier", value: (m) => tierLabel(m) },
     { label: "Subscribed", value: (m) => (m.subscribed ? "Yes" : "No") },
-    ...(DEMO_DATA ? [{ label: "Cancelled", value: (m: Member) => m.cancelledAt ?? "" }] : []),
+    { label: "Cancelled", value: (m) => m.cancelledAt ?? "" },
   ];
 }
 
@@ -2581,13 +2582,24 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     setMembers((list) =>
       list.map((m) =>
         ids.has(m.id)
-          ? { ...m, cancelledAt: today, activity: [{ id: newId("a"), kind: "cancelled" as const, title: "Cancelled membership", at: today, detail: "By Suhanya" }, ...m.activity] }
+          ? real
+            ? { ...m, cancelledAt: today }
+            : { ...m, cancelledAt: today, activity: [{ id: newId("a"), kind: "cancelled" as const, title: "Cancelled membership", at: today, detail: "By Suhanya" }, ...m.activity] }
           : m,
       ),
     );
     setSelected(new Set());
     const one = people.length === 1;
     const title = one ? `Cancelled ${nameOf(people[0])}'s membership` : `Cancelled ${people.length} memberships`;
+    if (real) {
+      /* Real data: no Undo. A cancelled PayPal subscription can't be brought back. */
+      void commitInBatches([...ids], snap, (batch) => cancelMembershipsAction(batch)).then((ok) => {
+        if (!ok) return;
+        toast({ title });
+        if (openId && ids.has(openId)) void fetchDetail(openId);
+      });
+      return;
+    }
     if (people.some(isPaying)) toast({ title });
     else undoable(title, snap, one ? `Restored ${nameOf(people[0])}'s membership` : `Restored ${people.length} memberships`);
   }
@@ -2992,13 +3004,10 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 <Icon icon={MailX} size={16} />
                 Unsubscribe from emails
               </DropdownMenuItem>
-              {/* Real data stores no cancellation yet (launch-gaps/people.md). */}
-              {!real && (
-                <DropdownMenuItem $variant="danger" onSelect={() => askCancel(target)}>
-                  <Icon icon={UserX} size={16} />
-                  Cancel membership
-                </DropdownMenuItem>
-              )}
+              <DropdownMenuItem $variant="danger" onSelect={() => askCancel(target)}>
+                <Icon icon={UserX} size={16} />
+                Cancel membership
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           <Tooltip content="Delete">
@@ -3061,7 +3070,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
           /* Real data: editing details, cancelling and payments have no backend yet (launch-gaps/people.md). */
           onEditDetails: real ? undefined : () => setDialog({ kind: "details" }),
           onUnsubscribe: () => open && askUnsubscribe([open]),
-          onCancelMembership: real ? undefined : () => open && askCancel([open]),
+          onCancelMembership: () => open && askCancel([open]),
           onRecordPayment: real ? undefined : () => setDialog({ kind: "payment" }),
           onEditPayment: real ? undefined : (payment) => setDialog({ kind: "payment", payment }),
           onDelete: () => setDialog({ kind: "deletePerson" }),

@@ -184,11 +184,10 @@ const escape = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
 /**
- * The fixed links that go out today, each with the page it opens. Cancel membership has no page yet, so the
- * sender leaves it out (and so do the previews, so they show what members get). The refer link goes to members
+ * The fixed links that go out today, each with the page it opens. The refer and cancel links go to members
  * only (`email_deliveries.can_refer`).
  */
-export const SENT_LINKS: FooterLinkKind[] = ["unsubscribe", "refer"];
+export const SENT_LINKS: FooterLinkKind[] = ["unsubscribe", "cancel", "refer"];
 
 /**
  * A paragraph's inline nodes, with any link that has no address dropped along with one " · " next to it: the one

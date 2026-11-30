@@ -6,6 +6,7 @@ import { normalizeEmail } from "@/lib/email";
 import type { ActionState } from "@/lib/forms";
 import { createClient } from "@/lib/supabase/server";
 import { cancelMemberSubscription } from "@/features/payments/actions";
+import { LIVE_STATUSES } from "@/features/payments/types";
 import { getMember, listPayments } from "./queries";
 import type { MemberDetail, PersonDetail } from "./types";
 
@@ -383,10 +384,38 @@ export async function unsubscribeMembers(personIds: string[]): Promise<ActionSta
 }
 
 /**
+ * Cancel membership from People: PayPal stops charging anyone who pays that way (cancelMemberSubscription, which
+ * also ends their membership), then cancel_memberships ends the rest. Returns the ids it couldn't cancel.
+ */
+export async function cancelMemberships(personIds: string[]): Promise<ActionState<{ failed: string[] }>> {
+  await requireAdmin();
+  if (personIds.length > MAX_BULK) return { status: "error", message: "Something went wrong. Try again.", data: { failed: personIds } };
+  const supabase = await createClient();
+  const { data: paying, error } = await supabase
+    .from("subscriptions")
+    .select("person_id")
+    .in("person_id", personIds)
+    .in("status", LIVE_STATUSES);
+  if (error) return failed("cancelMemberships subscriptions", error);
+
+  const failedIds: string[] = [];
+  for (const ids of chunks(paying.flatMap((s) => s.person_id ?? []), 5)) {
+    const results = await Promise.all(ids.map((id) => cancelMemberSubscription(id)));
+    results.forEach((r, i) => r.status === "error" && failedIds.push(ids[i]));
+  }
+  const rest = personIds.filter((id) => !failedIds.includes(id));
+  const ended = await supabase.rpc("cancel_memberships", { p_person_ids: rest });
+  refresh();
+  if (ended.error) {
+    console.error("cancel_memberships failed:", ended.error.message);
+    return { status: "error", data: { failed: personIds } };
+  }
+  return failedIds.length ? { status: "error", data: { failed: failedIds } } : { status: "success", data: { failed: [] } };
+}
+
+/**
  * Delete from People: anyone paying through PayPal has their payments stopped first (cancelMemberSubscription), then
  * everyone is removed with remove_member. They stay in the database (payments, history), just not on the list.
- * cancelMemberSubscription only takes a paying subscription (active, payment problem, suspended): a pending or an
- * already cancelling one is left as it is in PayPal (docs/backend/BACKEND-NEEDED.md, section 17, item 2).
  * Returns the ids that were removed.
  */
 export async function deletePeople(personIds: string[]): Promise<ActionState<{ removed: string[] }>> {
@@ -399,7 +428,7 @@ export async function deletePeople(personIds: string[]): Promise<ActionState<{ r
       .from("subscriptions")
       .select("person_id")
       .in("person_id", ids)
-      .in("status", ["active", "payment_problem", "suspended"]);
+      .in("status", LIVE_STATUSES);
     if (error) return failed("deletePeople subscriptions", error);
     for (const s of data) if (s.person_id) paying.add(s.person_id);
   }

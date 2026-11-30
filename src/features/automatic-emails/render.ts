@@ -78,11 +78,16 @@ export function renderDelivery(
       })
     : plain(delivery.subject_doc, fill, linkOf).replace(/\s+/g, " ").trim();
 
-  // The cancel link has no page to go to yet, so it's left out of sent emails until there is one. The refer link is
-  // the same person token the refer page reads (src/app/refer/[token]), for current members only.
+  // The refer and cancel links are for current members only, on the same person token their pages read
+  // (src/app/refer/[token], src/app/cancel/[token]).
   const footerUrls = {
     unsubscribe: unsubscribeUrl,
-    ...(delivery.can_refer ? { refer: new URL(`/refer/${delivery.unsubscribe_token}`, origin).toString() } : {}),
+    ...(delivery.can_refer
+      ? {
+          refer: new URL(`/refer/${delivery.unsubscribe_token}`, origin).toString(),
+          cancel: new URL(`/cancel/${delivery.unsubscribe_token}`, origin).toString(),
+        }
+      : {}),
   };
   return {
     to: delivery.to_email,

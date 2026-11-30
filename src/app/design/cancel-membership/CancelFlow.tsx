@@ -34,7 +34,7 @@ import {
   PhotoCard,
 } from "../unsubscribe/parts";
 import { cancelCopy as copy } from "./copy";
-import sdcPhoto from "./sdc-photo.jpg";
+import sdcPhoto from "@/features/cancel-membership/sdc-photo.jpg";
 
 /*
  * The cancel-membership flow, its own path. Footer link 2 in every SDC email ("Cancel membership") and "Cancel membership" on the unsubscribed page both open "Before you go".

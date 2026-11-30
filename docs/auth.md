@@ -1,10 +1,9 @@
 # Sign-in
 
-Members and admins sign in with a link emailed to them. There are no passwords.
+Admins sign in with a link emailed to them. There are no passwords. Members don't sign in: everything they do is behind a link in an email (unsubscribe, cancel, refer, survey), and `/login` goes to the admin sign-in page.
 
 | Who | Sign-in page | After signing in |
 |---|---|---|
-| Members | `/login` | `/` |
 | Admins | `/login/admin` | the admin page they asked for, or `/admin/admins` |
 
 ## How it works
@@ -24,7 +23,7 @@ Email security scanners (e.g. Outlook Safe Links) can open a link before the per
 
 - `people`: one row per email SDC knows, whether or not they've signed in. `user_id` links to the Supabase login after the first sign-in; `first_signed_in_at` and `last_signed_in_at` record sign-ins.
 - `admins`: everyone here can sign in at `/login/admin` and add or remove admins, themselves included. All admins are equal, and the last one can't be removed.
-- `memberships`: who is a member. Everyone with a membership can sign in at `/login`. There is no paid tier; donors are tagged instead.
+- `memberships`: who is a member. There is no paid tier; donors are tagged instead.
 
 The browser can only read rows (row-level security). Every write goes through a database function: `add_admin`, `remove_admin`, `add_member`, `remove_member`, `record_sign_in`.
 

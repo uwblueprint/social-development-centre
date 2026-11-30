@@ -740,6 +740,61 @@ export type Database = {
           },
         ]
       }
+      membership_cancellations: {
+        Row: {
+          cancelled_at: string
+          cancelled_by: string | null
+          id: string
+          joined_at: string
+          person_id: string
+          reason: string | null
+          source: string
+          tier_id: string | null
+        }
+        Insert: {
+          cancelled_at?: string
+          cancelled_by?: string | null
+          id?: string
+          joined_at: string
+          person_id: string
+          reason?: string | null
+          source: string
+          tier_id?: string | null
+        }
+        Update: {
+          cancelled_at?: string
+          cancelled_by?: string | null
+          id?: string
+          joined_at?: string
+          person_id?: string
+          reason?: string | null
+          source?: string
+          tier_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "membership_cancellations_cancelled_by_fkey"
+            columns: ["cancelled_by"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "membership_cancellations_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "membership_cancellations_tier_id_fkey"
+            columns: ["tier_id"]
+            isOneToOne: false
+            referencedRelation: "tiers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       member_tags: {
         Row: {
           added_at: string
@@ -1995,9 +2050,11 @@ export type Database = {
         Returns: undefined
       }
       end_paid_membership: {
-        Args: { p_cancelled_by?: string; p_subscription_id: string }
+        Args: { p_cancelled_by?: string; p_reason?: string; p_source?: string; p_subscription_id: string }
         Returns: undefined
       }
+      cancel_by_token: { Args: { p_reason?: string; p_token: string }; Returns: string }
+      cancel_memberships: { Args: { p_person_ids: string[] }; Returns: number }
       approve_send: {
         Args: { p_occurrence_id: string; p_person_id: string }
         Returns: undefined

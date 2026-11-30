@@ -42,6 +42,11 @@ export function createSender(): Sender {
   };
 }
 
+/** False in production without SMTP settings: logging instead would record every email as sent. */
+export function canSend(): boolean {
+  return !isProduction() || smtpFromEnv() !== null;
+}
+
 function isProduction() {
   return process.env.VERCEL_ENV === "production";
 }

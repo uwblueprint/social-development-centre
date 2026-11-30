@@ -123,7 +123,7 @@ function adminOptions(admins: { name: string | null; email: string }[]) {
 
 /*
  * Real data shows only the alerts the backend sends (src/features/notifications/alerts.ts): nothing writes
- * cancels or tier changes yet, so those two rows stay on demo data.
+ * tier changes yet, so that row stays on demo data.
  */
 const SENT_KEYS = new Set(SENT_ALERTS.map((a) => a.key));
 const VISIBLE_ALERTS = DEMO_DATA ? ALERTS : ALERTS.filter((a) => SENT_KEYS.has(a.key));

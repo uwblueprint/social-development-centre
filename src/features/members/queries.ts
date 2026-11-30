@@ -62,7 +62,7 @@ export async function getMember(personId: string): Promise<MemberDetail | null> 
     supabase
       .from("people")
       .select(
-        "id, email, first_name, last_name, full_name, first_signed_in_at, unsubscribed_at, unsubscribe_reason, bounced_at, bounce_detail, memberships(joined_at, ends_at, join_emails), member_tags!member_tags_person_id_fkey(tag:tags(id, name))",
+        "id, email, first_name, last_name, full_name, first_signed_in_at, unsubscribed_at, unsubscribe_reason, bounced_at, bounce_detail, memberships(joined_at, ends_at, join_emails), membership_cancellations!membership_cancellations_person_id_fkey(joined_at, cancelled_at), member_tags!member_tags_person_id_fkey(tag:tags(id, name))",
       )
       .eq("id", personId)
       .maybeSingle(),
@@ -89,7 +89,10 @@ export async function getMember(personId: string): Promise<MemberDetail | null> 
     if (result.error) throw result.error;
   }
   const p = person.data;
-  if (!p?.memberships) return null;
+  // Someone who cancelled keeps their panel, with the dates of the membership they ended.
+  const cancelled = p?.membership_cancellations.sort((a, b) => b.cancelled_at.localeCompare(a.cancelled_at))[0];
+  const membership = p?.memberships ?? (cancelled && { joined_at: cancelled.joined_at, ends_at: null, join_emails: false });
+  if (!p || !membership) return null;
 
   // Names for whoever wrote notes or tagged them, in one lookup.
   const authorIds = [
@@ -103,9 +106,9 @@ export async function getMember(personId: string): Promise<MemberDetail | null> 
     firstName: p.first_name,
     lastName: p.last_name,
     fullName: p.full_name,
-    joinedAt: p.memberships.joined_at,
-    endsAt: p.memberships.ends_at,
-    joinEmails: p.memberships.join_emails,
+    joinedAt: membership.joined_at,
+    endsAt: membership.ends_at,
+    joinEmails: membership.join_emails,
     hasSignedIn: p.first_signed_in_at !== null,
     subscription: subscriptionOf(p),
     unsubscribeReason: p.unsubscribe_reason,
@@ -209,14 +212,22 @@ async function everyRow<T>(
 /** Everyone on the People list with what the list shows: tags (in the order they were added), tier, payments, who referred them. */
 export async function listDirectory(): Promise<{ people: DirectoryPerson[]; payments: PersonPayment[] }> {
   const supabase = await createClient();
-  const [members, payments, referrals] = await Promise.all([
+  const personColumns =
+    "id, email, first_name, last_name, unsubscribed_at, member_tags!member_tags_person_id_fkey(added_at, tag:tags(id, name))";
+  const [members, cancellations, payments, referrals] = await Promise.all([
     everyRow((from, to) =>
       supabase
         .from("memberships")
-        .select(
-          "person_id, joined_at, tier:tiers(id, name), person:people!person_id(id, email, first_name, last_name, unsubscribed_at, member_tags!member_tags_person_id_fkey(added_at, tag:tags(id, name)))",
-        )
+        .select(`person_id, joined_at, tier:tiers(id, name), person:people!person_id(${personColumns})`)
         .order("person_id")
+        .range(from, to),
+    ),
+    everyRow((from, to) =>
+      supabase
+        .from("membership_cancellations")
+        .select(`id, joined_at, cancelled_at, tier:tiers(id, name), person:people!membership_cancellations_person_id_fkey(${personColumns})`)
+        .order("cancelled_at", { ascending: false })
+        .order("id")
         .range(from, to),
     ),
     listPayments(),
@@ -237,8 +248,16 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
     }
   }
 
+  // Cancelled people are listed once, by their latest cancellation, unless they've rejoined.
+  const listed = new Set(members.map((m) => m.person_id));
+  const left = cancellations.filter(({ person }) => {
+    if (listed.has(person.id)) return false;
+    listed.add(person.id);
+    return true;
+  });
+
   return {
-    people: members.map(({ joined_at, tier, person }) => ({
+    people: [...members.map((m) => ({ ...m, cancelled_at: null })), ...left].map(({ joined_at, cancelled_at, tier, person }) => ({
       id: person.id,
       firstName: person.first_name,
       lastName: person.last_name,
@@ -250,6 +269,7 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
         .sort((a, b) => a.addedAt.localeCompare(b.addedAt) || a.name.localeCompare(b.name)),
       referredBy: referrerOf.get(person.id) ?? null,
       tier: tier ? { id: tier.id, name: tier.name } : null,
+      cancelledAt: cancelled_at,
     })),
     payments,
   };

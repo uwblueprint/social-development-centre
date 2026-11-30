@@ -78,6 +78,7 @@ export type TimelineKind =
   | "referral_joined"
   | "tag_added"
   | "tier_chosen"
+  | "cancelled"
   | "tag_removed"
   | "note"
   | "email"
@@ -110,8 +111,8 @@ export interface MemberDetail {
   lastName: string | null;
   fullName: string | null;
   joinedAt: string;
-  /** YYYY-MM-DD. */
-  endsAt: string;
+  /** YYYY-MM-DD. Null once they've cancelled. */
+  endsAt: string | null;
   joinEmails: boolean;
   hasSignedIn: boolean;
   subscription: Subscription;
@@ -138,6 +139,8 @@ export interface DirectoryPerson {
   referredBy: string | null;
   /** Their membership tier (`memberships.tier_id`), deleted tiers included; null when they have none. */
   tier: { id: string; name: string } | null;
+  /** When they cancelled, for someone who isn't a member now. */
+  cancelledAt: string | null;
 }
 
 /** A payment matched to a person (PayPal). */

@@ -50,6 +50,7 @@ export function toMembers(people: DirectoryPerson[], payments: PersonPayment[]):
     lastName: p.lastName ?? "",
     email: p.email,
     joinedAt: localDay(p.joinedAt),
+    ...(p.cancelledAt ? { cancelledAt: localDay(p.cancelledAt) } : {}),
     subscribed: !p.unsubscribedAt,
     tags: p.tags.map((t) => t.name),
     tagAddedAt: Object.fromEntries(p.tags.map((t) => [t.name, localDay(t.addedAt)])),
@@ -101,6 +102,8 @@ function toActivity(t: TimelineEntry, i: number, d: PersonDetail["member"]): Act
         at,
         detail: t.emailStatus && t.emailStatus !== "sent" ? sendStatus[t.emailStatus] : undefined,
       };
+    case "cancelled":
+      return { id, kind: "cancelled", title: "Cancelled membership", at };
     case "unsubscribed":
       return { id, kind: "status", title: "Unsubscribed from emails", at, detail: t.body ? unsubscribeHow[t.body] : undefined };
     case "resubscribed":

@@ -1,5 +1,4 @@
 import type { DateRule } from "@/components/ui/DateRulePicker";
-import { DEMO_DATA } from "@/lib/demoData";
 import { readPeopleParams, writePeopleParams, type PeopleSortColumn } from "@/lib/links";
 
 /*
@@ -188,8 +187,7 @@ export interface QuickResult {
   problem: string;
 }
 
-/* Real data has no cancelled memberships yet (launch-gaps/people.md), so only the demo offers it. */
-const MEMBERSHIP_HELP = DEMO_DATA ? "Try subscribed, unsubscribed or cancelled" : "Try subscribed or unsubscribed";
+const MEMBERSHIP_HELP = "Try subscribed, unsubscribed or cancelled";
 
 /** Reads every operator in the text. Plain words and operators that couldn't be read stay in `rest`. */
 export function applyQuick(text: string, vocab: Vocabulary): QuickResult {
