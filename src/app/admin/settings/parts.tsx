@@ -93,3 +93,10 @@ export const Cell = styled.div`
     clip-path: inset(50%);
   }
 `;
+
+/* A control shorter than a text field (a switch) sits centred in a control-height line, level with its row label. */
+export const ControlLine = styled.div`
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+`;
