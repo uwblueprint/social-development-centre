@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { AppToastProvider, useToast } from "@/components/ui/Toast";
 import { unsubscribeCopy as shared } from "@/features/unsubscribe/copy";
-import { Lead, Note, Options, PhotoCard, Template, useFocusHeadingOn } from "@/features/unsubscribe/parts";
+import { InlineLink, Lead, Note, Options, PhotoCard, Template, useFocusHeadingOn } from "@/features/unsubscribe/parts";
 import { cancelCopy as copy } from "./copy";
 import type { CancelLookup } from "./load";
 import { membershipReasons, type MembershipReason } from "./reasons";
@@ -127,7 +127,7 @@ function Flow({ lookup, onCancel }: CancelFlowProps) {
                 )}
               </Lead>
             )}
-            <Lead>{copy.cancelled.thanks(copy.cancelled.rejoinLink)}</Lead>
+            <Lead>{copy.cancelled.thanks(<InlineLink href="/join">{copy.cancelled.rejoinLink}</InlineLink>)}</Lead>
           </PhotoCard>
         </Template>
       );

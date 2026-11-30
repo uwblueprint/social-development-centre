@@ -3,9 +3,8 @@ import { signupLinksCsv } from "@/features/signup-links/csv";
 import { conversion, slugify } from "@/features/signup-links/links";
 
 /**
- * Signup links without a database: the slug and CSV rules, and the join steps carrying the link's
- * source and visit id from the welcome step to the thank-you step. The counts themselves are checked
- * by the database functions (docs/backend/signup-links.md).
+ * Signup links without a database: the slug and CSV rules, and the join page counting a click. Joins
+ * are counted in the database once someone has paid (supabase/tests/join.test.sql).
  */
 
 test("slugs are lowercase, unaccented and hyphenated", () => {
@@ -31,7 +30,7 @@ test("the CSV quotes commas and keeps formulas as text", () => {
   expect(second).toMatch(/^'=1\+1,.+,0,0,$/);
 });
 
-/** Server action calls the join steps make to count a click or a join. */
+/** Server action calls the join page makes to count a click. */
 function countRequests(page: import("@playwright/test").Page) {
   const paths: string[] = [];
   page.on("request", (request) => {
@@ -40,29 +39,17 @@ function countRequests(page: import("@playwright/test").Page) {
   return paths;
 }
 
-test("the join steps keep the link's source and visit to the end, and count the first and last step", async ({
-  page,
-}) => {
+test("opening the join page from a signup link counts one click", async ({ page }) => {
   const counted = countRequests(page);
   await page.goto("/join?source=fall-community-fair");
   await expect(page.getByRole("heading", { name: "Your community, your say" })).toBeVisible();
   await expect.poll(() => counted).toEqual(["/join"]);
-
-  for (const step of ["Add your details", "Pay us", "Thank you!"]) {
-    await page.getByRole("link", { name: "Continue" }).click();
-    await expect(page.getByRole("heading", { name: step })).toBeVisible();
-    const url = new URL(page.url());
-    expect(url.searchParams.get("source")).toBe("fall-community-fair");
-    expect(url.searchParams.get("visit")).toMatch(/^[0-9a-f-]{36}$/);
-  }
-  await expect.poll(() => counted).toEqual(["/join", "/join/thank-you"]);
 });
 
-test("without a source the join steps still work and count nothing", async ({ page }) => {
+test("without a source the join page counts nothing", async ({ page }) => {
   const counted = countRequests(page);
   await page.goto("/join");
-  await page.getByRole("link", { name: "Continue" }).click();
-  await expect(page.getByRole("heading", { name: "Add your details" })).toBeVisible();
-  expect(new URL(page.url()).search).toBe("");
+  await page.getByRole("button", { name: "Become a member" }).click();
+  await expect(page.getByRole("heading", { name: "Become an SDC member" })).toBeVisible();
   expect(counted).toEqual([]);
 });

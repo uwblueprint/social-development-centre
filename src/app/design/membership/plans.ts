@@ -77,16 +77,21 @@ export function channelFrom(via: string | string[] | undefined): Channel {
 export const DEMO_REFERRER = "Dan";
 export const DEMO_EVENT = "Fall community fair";
 
+/** The referral link's welcome, naming the member who sent it. */
+export function referralWelcome(referrer: string) {
+  return {
+    title: `${referrer} invited you to join SDC`,
+    lede: `Members like ${referrer} help decide what SDC works on in Waterloo Region, from housing and poverty to climate. Join for {range}, whatever you can afford.`,
+  };
+}
+
 /** The welcome screen's heading and opening line for each channel. `{range}` is the price range. */
 export const WELCOME: Record<Channel, { title: string; lede: string }> = {
   website: {
     title: "Your community, your say",
     lede: "SDC members shape local work on housing, poverty and climate. Join for {range}, whatever you can afford.",
   },
-  referral: {
-    title: `${DEMO_REFERRER} invited you to join SDC`,
-    lede: `Members like ${DEMO_REFERRER} help decide what SDC works on in Waterloo Region, from housing and poverty to climate. Join for {range}, whatever you can afford.`,
-  },
+  referral: referralWelcome(DEMO_REFERRER),
   event: {
     title: `Welcome to the ${DEMO_EVENT}`,
     lede: "Become an SDC member while you're here. Join for {range}, whatever you can afford.",

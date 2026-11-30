@@ -238,6 +238,10 @@ type WelcomeProps = {
   steps: ShownItem[];
   /** The published tiers (get_join_page). */
   tiers: JoinTier[];
+  /** When PayPal charges next. A placeholder without it. */
+  renews?: string;
+  /** Their link to share. A placeholder without it; null leaves the section out (there's no such link yet). */
+  referLink?: string | null;
 };
 
 export function Welcome(props: WelcomeProps) {
@@ -248,7 +252,7 @@ export function Welcome(props: WelcomeProps) {
   );
 }
 
-function WelcomeBody({ planId, gift = false, steps, tiers: published }: WelcomeProps) {
+function WelcomeBody({ planId, gift = false, steps, tiers: published, renews = "Placeholder date", referLink = SHARE_LINK }: WelcomeProps) {
   const { toast } = useToast();
   const person = useSavedDetails();
   const tiers = offeredTiers(published);
@@ -263,7 +267,7 @@ function WelcomeBody({ planId, gift = false, steps, tiers: published }: WelcomeP
   }, [copied]);
   // Only says "Copied" once it really is; a blocked clipboard says how to get it instead (as Settings does).
   const copyLink = () =>
-    Promise.resolve(navigator.clipboard?.writeText(SHARE_LINK) ?? Promise.reject())
+    Promise.resolve(navigator.clipboard?.writeText(referLink ?? "") ?? Promise.reject())
       .then(() => setCopied(true))
       .catch(() => toast({ title: "Couldn’t copy. Select the link and copy it yourself." }));
 
@@ -294,7 +298,7 @@ function WelcomeBody({ planId, gift = false, steps, tiers: published }: WelcomeP
           <dt>Paid with PayPal</dt>
           <dd>${gift ? plan.price * 2 : plan.price}</dd>
           <dt>Renews</dt>
-          <dd>Placeholder date</dd>
+          <dd>{renews}</dd>
         </Summary>
 
         {/* The join page's steps (Signup links › Join page). With none, the section is left out. */}
@@ -315,17 +319,18 @@ function WelcomeBody({ planId, gift = false, steps, tiers: published }: WelcomeP
               </NextSteps>
             </section>
 
-            <Separator />
+            {referLink !== null && <Separator />}
           </>
         )}
 
+        {referLink !== null && (
         <section aria-labelledby="share">
           <SectionTitle id="share">Know someone who&rsquo;d join?</SectionTitle>
           <SectionLede>Share this invite link to them</SectionLede>
           <Field label="Referral link">
             {(p) => (
               <ShareRow>
-                <Input {...p} readOnly value={SHARE_LINK} />
+                <Input {...p} readOnly value={referLink ?? ""} />
                 <CopyButton type="button" $variant="outline" data-copied={copied ? "" : undefined} onClick={copyLink}>
                   <CopyLabels>
                     <span aria-hidden={copied ? "true" : undefined}>
@@ -344,6 +349,7 @@ function WelcomeBody({ planId, gift = false, steps, tiers: published }: WelcomeP
             )}
           </Field>
         </section>
+        )}
       </Wide>
       <CardColumn aria-label="Your membership card">
         {/* Their membership card on a lanyard: grab it and pull, and it springs back. */}

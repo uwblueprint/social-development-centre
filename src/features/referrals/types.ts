@@ -27,7 +27,7 @@ export function parseUuid(value: unknown): string | undefined {
   return typeof value === "string" && UUID.test(value) ? value.toLowerCase() : undefined;
 }
 
-/** The friend's link: the members' intake form, carrying the referral so joining credits it. */
+/** The friend's link: the join page, carrying the referral so joining through it credits the member. */
 export function friendLinkPath(referralId: string) {
-  return `/intake-form/sdc-members?r=${referralId}`;
+  return `/join?ref=${referralId}`;
 }

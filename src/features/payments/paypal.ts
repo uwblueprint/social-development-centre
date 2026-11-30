@@ -87,6 +87,42 @@ export function getPlan(id: string): Promise<PayPalPlan> {
   return call("GET", `/v1/billing/plans/${encodeURIComponent(id)}`, undefined, undefined, 3600);
 }
 
+const PRODUCT_ID = "SDC-MEMBERSHIP";
+
+/**
+ * Makes a yearly Plan at this price and returns its id. Plans hang off a product, made the first time.
+ * `requestId` makes a retry or a second request at the same moment return the same Plan.
+ */
+export async function createYearlyPlan(input: { name: string; priceCad: number; requestId: string }): Promise<string> {
+  try {
+    await call("GET", `/v1/catalogs/products/${PRODUCT_ID}`);
+  } catch (cause) {
+    if (!(cause instanceof PayPalError && cause.status === 404)) throw cause;
+    await call("POST", "/v1/catalogs/products", { id: PRODUCT_ID, name: "SDC membership", type: "SERVICE" }, PRODUCT_ID);
+  }
+  const plan = await call<{ id: string }>(
+    "POST",
+    "/v1/billing/plans",
+    {
+      product_id: PRODUCT_ID,
+      name: input.name,
+      status: "ACTIVE",
+      billing_cycles: [
+        {
+          frequency: { interval_unit: "YEAR", interval_count: 1 },
+          tenure_type: "REGULAR",
+          sequence: 1,
+          total_cycles: 0,
+          pricing_scheme: { fixed_price: { value: String(input.priceCad), currency_code: "CAD" } },
+        },
+      ],
+      payment_preferences: { auto_bill_outstanding: true, payment_failure_threshold: 1 },
+    },
+    input.requestId,
+  );
+  return plan.id;
+}
+
 // ---------- subscriptions ----------
 
 export type PayPalSubscriptionStatus =
@@ -110,12 +146,13 @@ export interface PayPalSubscription {
 }
 
 /**
- * Starts a subscription for one member and returns PayPal's page where they approve it. `custom_id`
- * is the member's person id, set here on the server, so a payment can never be claimed by someone else.
+ * Starts a subscription and returns PayPal's page where they approve it. `custom_id` is the member's
+ * person id, set here on the server, so a payment can never be claimed by someone else. Someone joining
+ * has no person id yet: our own pending row says who they are.
  */
 export async function createSubscription(input: {
   planId: string;
-  personId: string;
+  personId?: string;
   email: string;
   returnUrl: string;
   cancelUrl: string;
@@ -150,6 +187,15 @@ export function getSubscription(id: string): Promise<PayPalSubscription> {
 /** `reason` is kept on the subscription in PayPal, up to 128 characters. */
 export async function cancelSubscription(id: string, reason: string): Promise<void> {
   await call("POST", `/v1/billing/subscriptions/${encodeURIComponent(id)}/cancel`, { reason: reason.slice(0, 128) });
+}
+
+/** Cancels it, or finds it already can't charge: 422 is cancelled (or can't be), 404 is one PayPal never kept. */
+export async function stopSubscription(id: string, reason: string): Promise<void> {
+  try {
+    await cancelSubscription(id, reason);
+  } catch (cause) {
+    if (!(cause instanceof PayPalError && (cause.status === 422 || cause.status === 404))) throw cause;
+  }
 }
 
 export async function suspendSubscription(id: string, reason: string): Promise<void> {
