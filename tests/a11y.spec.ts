@@ -69,7 +69,7 @@ for (const route of pageRoutes()) {
 test("the 404 page has no WCAG 2.2 AA violations", async ({ page }) => {
   const response = await page.goto("/this-page-does-not-exist");
   // With Supabase credentials set, signed-out visitors are sent to sign in before any 404.
-  test.skip(new URL(page.url()).pathname === "/login", "redirected to sign in");
+  test.skip(new URL(page.url()).pathname === "/login/admin", "redirected to sign in");
   expect(response?.status()).toBe(404);
   await settle(page);
   await checkA11y(page);
@@ -77,6 +77,8 @@ test("the 404 page has no WCAG 2.2 AA violations", async ({ page }) => {
 
 test("the sign-in error state has no WCAG 2.2 AA violations", async ({ page }) => {
   await page.goto("/login");
+  // Without Supabase credentials there is no sign-in: the page goes straight to the admin portal.
+  test.skip(new URL(page.url()).pathname !== "/login/admin", "no sign-in page without credentials");
   await settle(page);
   await page.getByRole("button", { name: "Send me a link" }).click();
   await expect(page.getByText("We’ll need your email to send the link")).toBeVisible();

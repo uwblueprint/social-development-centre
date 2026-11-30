@@ -11,7 +11,7 @@ import { NO_BACKEND } from "@/lib/demoData";
 /**
  * The front door. Admins go to the admin portal, where everything they do lives. Members get the
  * members' area (a placeholder until the member portal exists). The proxy has already sent anyone
- * without a session to `/login`.
+ * without a session to the admin sign-in page.
  *
  * The public intake form at `/intake-form` is reached by its own link, not from here.
  */

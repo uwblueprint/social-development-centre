@@ -1,15 +1,7 @@
-import type { Metadata } from "next";
-import { SignIn } from "@/features/auth/SignIn";
+import { redirect } from "next/navigation";
+import { portals } from "@/features/auth/portals";
 
-export const metadata: Metadata = { title: "Sign in to SDC" };
-
-export default async function MemberSignInPage({ searchParams }: PageProps<"/login">) {
-  const { error, reason } = await searchParams;
-  return (
-    <SignIn
-      portal="member"
-      linkError={typeof error === "string" ? error : undefined}
-      reason={typeof reason === "string" ? reason : undefined}
-    />
-  );
+/** Members don't sign in: everything they do is behind a link in an email. Only admins have a sign-in page. */
+export default function LoginPage() {
+  redirect(portals.admin.signInPath);
 }

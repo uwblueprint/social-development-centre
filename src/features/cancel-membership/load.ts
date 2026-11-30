@@ -6,8 +6,8 @@ export type CancelLookup =
   | { status: "unknown" }
   /** The record couldn't be read. The flow still works; the last page just has no dates. */
   | { status: "unread" }
-  /** `membership` is null for someone who isn't a member (any more). */
-  | { status: "found"; membership: { since: string; until: string; months: number } | null };
+  /** `membership` is the current one, or the last one they cancelled: null for someone who never joined. */
+  | { status: "found"; member: boolean; membership: { since: string; until: string; months: number } | null };
 
 const monthYear = new Intl.DateTimeFormat("en-CA", { month: "long", year: "numeric", timeZone: "America/Toronto" });
 const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "numeric", day: "numeric", timeZone: "America/Toronto" });
@@ -34,18 +34,27 @@ export async function lookUpCancel(token: string | null): Promise<CancelLookup> 
   const db = createSecretClient();
   if (!db) return { status: "unread" };
 
-  const { data: person, error } = await db.from("people").select("memberships(joined_at)").eq("unsubscribe_token", token).maybeSingle();
+  const { data: person, error } = await db
+    .from("people")
+    .select("memberships(joined_at), membership_cancellations!membership_cancellations_person_id_fkey(joined_at, cancelled_at)")
+    .eq("unsubscribe_token", token)
+    .maybeSingle();
   if (error) {
     console.error("cancel page lookup failed:", error.message);
     return { status: "unread" };
   }
   if (!person) return { status: "unknown" };
-  if (!person.memberships) return { status: "found", membership: null };
 
-  const joined = new Date(person.memberships.joined_at);
-  const now = new Date();
+  const member = person.memberships !== null;
+  const cancelled = person.membership_cancellations.sort((a, b) => b.cancelled_at.localeCompare(a.cancelled_at))[0];
+  const joinedAt = person.memberships?.joined_at ?? cancelled?.joined_at;
+  if (!joinedAt) return { status: "found", member, membership: null };
+
+  const joined = new Date(joinedAt);
+  const ended = new Date((!member && cancelled?.cancelled_at) || Date.now());
   return {
     status: "found",
-    membership: { since: monthYear.format(joined), until: monthYear.format(now), months: Math.max(wholeMonths(joined, now), 0) },
+    member,
+    membership: { since: monthYear.format(joined), until: monthYear.format(ended), months: Math.max(wholeMonths(joined, ended), 0) },
   };
 }
