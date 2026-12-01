@@ -4,9 +4,9 @@ How `/admin/signup-links` and the join steps at `/join` store links and count wh
 Decisions and their rationale: [docs/decisions/signup-links.md](../decisions/signup-links.md). PRD:
 Automatic Tags & Signup Links (Notion).
 
-A link is made for one event. People open `<join page>/join?source=<slug>`,
-go through the join steps (Welcome → Add your details → Pay us → Thank you!), and each link counts how
-many opened it (clicks) and how many reached the end (joins).
+A link is made for one event. People open `/join?source=<slug>`, fill in the form, pay through PayPal and
+land on `/join/thank-you` ([join.md](./join.md)). Each link counts how many opened it (clicks) and how many
+paid and became members (joins).
 
 The screens use `SignupLink` from `src/features/signup-links/links.ts`.
 
@@ -30,8 +30,8 @@ The screens use `SignupLink` from `src/features/signup-links/links.ts`.
 | `id` | `bigint` identity | |
 | `link_id` | `uuid not null` → `signup_links` | |
 | `kind` | `text not null` | `click` or `join`. |
-| `visit_id` | `uuid not null` | A random id the welcome step makes on each load and the join steps carry in the URL (`&visit=`) to the thank-you step. Not a person. Unique per `(link_id, kind, visit_id)`, so a retried request or a reloaded thank-you page adds nothing. |
-| `person_id` | `uuid` → `people`, nullable | For joins, once the join steps know who is joining (not yet). A partial unique index then counts one join per person per link. |
+| `visit_id` | `uuid not null` | A random id the join page makes on each load. `startJoin` saves it in `join_requests`, so the join is tied to the same visit. Not a person. Unique per `(link_id, kind, visit_id)`, so a retried request adds nothing. |
+| `person_id` | `uuid` → `people`, nullable | Set on joins by `complete_join`. A partial unique index counts one join per person per link. |
 | `at` | `timestamptz not null` | So a date range can be added later. |
 
 `public.signup_link_counts` (view, security invoker): every link with `clicks` and `joins`. The
@@ -55,20 +55,22 @@ admin-only, takes a lock so two admins can't race, adds `-2`, `-3` and so on whe
 and returns the new row. The dialog then shows the URL and QR code; the QR image is drawn in the
 browser (`qrcode`).
 
-The URL is built from the slug with `signupLinkUrl()`. Its base is `NEXT_PUBLIC_JOIN_URL`; unset, it's the Vercel
-project's production domain, or the page's own origin locally. Set it in production to SDC's join address.
+The URL is built from the slug with `signupLinkUrl()` (`links.ts`). Its base is `NEXT_PUBLIC_JOIN_URL`. Unset, it's
+`https://<NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL>/join`, and with neither (local dev) the page's own origin, or
+`http://localhost:3000` on the server. Set `NEXT_PUBLIC_JOIN_URL` once SDC's own domain points at this app: printed
+QR codes carry the address.
 
 ## Counting
 `/join` is public: no sign-in.
 
-- **Click:** the join page (`/join?source=<slug>`) calls
-  `public.record_signup_link_click(p_source text, p_visit_id uuid)` from the browser after it has shown
-  (`src/features/join/SignupLinkClick.tsx`), so link previews aren't counted and a failed write never
+- **Click:** after the join page (`/join?source=<slug>`) has shown, `SignupLinkClick`
+  (`src/features/join/SignupLinkClick.tsx`) calls the `recordSignupLinkClick` server action, which calls
+  `public.record_signup_link_click(p_source text, p_visit_id uuid)`, so link previews aren't counted and a failed write never
   stops anyone joining. An unknown, missing or malformed `source` records nothing. Each load makes a new
   visit id, so reloads count as clicks.
 - **Join:** counted on the server by `complete_join` once the person has paid, with their `person_id`,
   so it counts once per person per link and the page can't claim one ([join.md](./join.md)).
-  `record_signup_link_join` is no longer callable.
+  `record_signup_link_join` still exists but nobody can call it (`20261130000000_join.sql` revokes it).
 
 **Not protected against:** someone scripting fake clicks with made-up visit ids. The counts are a
 guide for which events to repeat, not an audit; rate limiting can come later if it matters.
