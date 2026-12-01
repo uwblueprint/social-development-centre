@@ -114,6 +114,13 @@ select t.ok('an hour on, there is room for one more', t.rows('limit@example.org'
   and exists (select 1 from public.intake_submissions where submission_id = t.id(161))
   and not exists (select 1 from public.intake_submissions where submission_id = t.id(162)));
 
+-- A retry can't be used to move a stored submission onto an address that is over its limit.
+set role anon;
+select public.submit_intake(t.id(170), 'Else', 'Where', 'elsewhere@example.org', 'sdc-members', :answers);
+select public.submit_intake(t.id(170), 'Lim', 'It', 'limit@example.org', 'sdc-members', :answers);
+reset role;
+select t.ok('a saved submission can''t switch to an address at its limit', t.rows('limit@example.org') = 11 and t.rows('elsewhere@example.org') = 1);
+
 -- ---------- the table is still closed ----------
 set role anon;
 select t.ok('anon: cannot read submissions', (select count(*) = 0 from public.intake_submissions));

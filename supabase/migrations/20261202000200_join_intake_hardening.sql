@@ -75,7 +75,8 @@ $$;
 --   Answers: 16,000 bytes as JSON text. The form's largest submission is under 7,500: nine ranked topics,
 --     five ways, a location and a time (labels, under 2,500 even at 120 characters each), and three typed
 --     answers capped at 120, 80 and 600 characters, counted at 6 bytes each (the most one can take escaped).
---   Ten new submissions an hour per address. A save of a submission already stored (a retry) isn't counted.
+--   Ten new submissions an hour per address. A save of a submission already stored under that address (a
+--     retry) isn't counted.
 -- A call over a size limit raises 22023 like the other checks and stores nothing; the form can't send one.
 -- A new submission over the hourly limit is not stored and doesn't raise: the form's only error message
 -- tells people to check their connection and try again, which would never work.
@@ -149,7 +150,7 @@ begin
   end loop;
 
   perform pg_advisory_xact_lock(hashtextextended('intake ' || v_email, 0));
-  if not exists (select 1 from public.intake_submissions s where s.submission_id = p_submission_id)
+  if not exists (select 1 from public.intake_submissions s where s.submission_id = p_submission_id and s.email = v_email)
     and (select count(*) from public.intake_submissions s where s.email = v_email and s.created_at > now() - interval '1 hour') >= 10 then
     raise warning 'submit_intake: over ten new submissions in an hour for one address, % not saved', p_submission_id;
     return;
