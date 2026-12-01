@@ -21,16 +21,14 @@ import { saveDetails, useSavedDetails, withChannel, type JoinDetails } from "./c
 import { memberCopy } from "@/features/payments/copy";
 import { offeredTiers, referralWelcome, WELCOME, type Channel, type JoinTier } from "./plans";
 
-/** The price sentence after the subheading. `{range}` is the price range, drawn in bold. */
-const RANGE_SENTENCE = "Join for {range}, whatever you can afford.";
-
 /**
  * The welcome's heading and opening line. The website's are the join page's content; social keeps its
- * own heading over the subheading; referral and event links keep their personal greeting.
+ * own heading over the subheading; referral and event links keep their personal greeting. The subheading
+ * is shown exactly as the admin wrote it, price sentence included (PM, 1 Dec): nothing is added after it.
  */
 function welcomeFor(channel: Channel, content: JoinPageProps["content"], referrer?: string) {
   if (channel === "referral" && referrer) return referralWelcome(referrer);
-  const lede = `${content.subheading} ${RANGE_SENTENCE}`;
+  const lede = content.subheading;
   if (channel === "website") return { title: content.heading, lede };
   if (channel === "social") return { title: WELCOME.social.title, lede };
   return WELCOME[channel];
@@ -471,7 +469,8 @@ function OrderSummary({ plan, gift }: { plan: JoinTier; gift: boolean }) {
       <SummaryLine>
         <span>
           <strong>{plan.name} membership</strong>
-          <small>1 year</small>
+          {/* The PayPal subscription renews every year (PM, 1 Dec). */}
+          <small>1 year · Auto-renews</small>
         </span>
         <span>${plan.price}</span>
       </SummaryLine>
@@ -632,13 +631,20 @@ export function JoinPage({
             {welcome.title}
           </VisualTitle>
           <VisualLede>
-            {welcome.lede.split("{range}")[0]}
-            <strong>
-              {Math.min(...prices) === Math.max(...prices)
-                ? `$${Math.min(...prices)} a year`
-                : `$${Math.min(...prices)} to $${Math.max(...prices)} a year`}
-            </strong>
-            {welcome.lede.split("{range}")[1]}
+            {/* Referral and event greetings carry {range}, the tiers' price range in bold; the admin's subheading is plain text. */}
+            {welcome.lede.includes("{range}") ? (
+              <>
+                {welcome.lede.split("{range}")[0]}
+                <strong>
+                  {Math.min(...prices) === Math.max(...prices)
+                    ? `$${Math.min(...prices)} a year`
+                    : `$${Math.min(...prices)} to $${Math.max(...prices)} a year`}
+                </strong>
+                {welcome.lede.split("{range}")[1]}
+              </>
+            ) : (
+              welcome.lede
+            )}
           </VisualLede>
         </PhotoPanel>
         <Side>

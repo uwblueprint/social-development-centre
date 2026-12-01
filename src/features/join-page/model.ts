@@ -28,7 +28,7 @@ export interface JoinPageContent {
 /**
  * Lengths (characters) that fit Justin's layout (src/app/design/membership):
  * - heading: the photo panel's 16ch-wide title, at most about four lines.
- * - subheading: the 44ch lede, about four lines, before the price range sentence that follows it.
+ * - subheading: the 44ch lede, about four lines, shown exactly as written (it carries the price sentence).
  * - benefit and step names: one line in the 440px benefits card.
  * - descriptions: two lines in the card; steps get a little more for the email line.
  */
@@ -51,7 +51,7 @@ export const LIMITS = {
 /** Today's copy from Justin's design, shown until something is published. */
 export const DEFAULT_JOIN_PAGE: JoinPageContent = {
   heading: "Your community, your say",
-  subheading: "SDC members shape local work on housing, poverty and climate.",
+  subheading: "SDC members shape local work on housing, poverty and climate. Join for $10 to $50 a year, whatever you can afford.",
   benefits: [
     { id: "vote", icon: "Vote", name: "Vote for SDC's board", description: "Elect the board, or run for it yourself." },
     { id: "shape", icon: "Megaphone", name: "Shape what SDC works on", description: "Help set SDC's direction on local issues." },

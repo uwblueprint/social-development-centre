@@ -814,16 +814,13 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
           </Row>
           <Row>
             <Lead>
-              <Hinted hint="The price range follows it" hintId="join-page-subheading-hint">
-                <RowLabel data-multiline="">Subheading</RowLabel>
-              </Hinted>
+              <RowLabel data-multiline="">Subheading</RowLabel>
             </Lead>
             <Cell>
               <Field label="Subheading" id={fieldId("subheading")} error={issueFor("subheading")}>
                 {(p) => (
                   <Textarea
                     {...p}
-                    aria-describedby={[p["aria-describedby"], "join-page-subheading-hint"].filter(Boolean).join(" ")}
                     rows={3}
                     maxLength={LIMITS.subheading}
                     value={content.subheading}
