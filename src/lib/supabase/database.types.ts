@@ -1075,6 +1075,24 @@ export type Database = {
           },
         ]
       }
+      sign_in_link_requests: {
+        Row: {
+          created_at: string
+          email: string
+          id: number
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          id?: never
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          id?: never
+        }
+        Relationships: []
+      }
       signup_link_events: {
         Row: {
           at: string
@@ -2061,6 +2079,7 @@ export type Database = {
         Args: { p_ends_at: string; p_person_id: string }
         Returns: undefined
       }
+      sign_in_link_allowed: { Args: { p_email: string }; Returns: boolean }
       split_name: {
         Args: { p_full_name: string }
         Returns: Record<string, unknown>
