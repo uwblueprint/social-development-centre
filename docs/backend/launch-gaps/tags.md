@@ -5,23 +5,20 @@ Every tag in one list, ordered by colour then A to Z (`sortTags`), with how many
 
 ## Wired
 - Tags: `listDirectoryTags()` (`src/features/members/queries.ts`), `tags.id, name, color`.
-- People per tag: `countPeopleByTag()` (`src/features/tags/queries.ts`) reads every `memberships` row with its person's `member_tags.tag_id`, page by page, and counts in the server. Same people People counts, so the two pages agree.
+- People per tag: `countPeopleByTag()` (`src/features/tags/queries.ts`) calls `tag_people_counts()` (admin only; `20261202000300_tag_counts.sql`), which counts current members per tag in the database. A tag nobody has isn't returned and reads as 0. Same people People counts, so the two pages agree.
 - Emails per tag: `listAutomaticEmails()` (name and `description`, shown in the hover card), read in the browser by `emailUsesByTag()` (`src/features/tags/usage.ts`) the way the email editor reads a rule: `trigger_tag_id` of a `tag_added` email is "Starts when added"; `conditions.only/require/never` are "Send to", "Must have", "Exclude", counted only while their row is in `conditions.rows`. Trashed emails don't count.
 - Create, rename, recolour, delete: the existing actions in `src/features/members/actions.ts` (`createTag`, `renameTag`, `setTagColor`, `deleteTag`), unchanged. Create with a colour is `create_tag` then `set_tag_color`.
 - Each of the three reads fails on its own: tags failing shows "Couldn't load tags"; people or emails failing shows a dash in that column on every row and one "Couldn't load …" line with Try again above the list.
 - Links: People filtered by the tag (`/admin/people?tags=<name>`) and each email (`/admin/automatic-emails?email=<id>`).
 
 ## Needs backend
-Nothing is hidden: everything on the page works on today's backend. Two things to do for scale and correctness:
+Nothing is hidden: everything on the page works on today's backend. One case is left:
 
-1. **Count RPC (scale).** `countPeopleByTag` reads one row per member to count. Fine for hundreds, slow for tens of thousands. Add:
-   - `tag_people_counts() returns table (tag_id uuid, people integer)`, `security definer`, `is_admin()` check.
-   - `select mt.tag_id, count(distinct mt.person_id) from member_tags mt join memberships m on m.person_id = mt.person_id group by mt.tag_id`.
-   - Then `countPeopleByTag` becomes one `rpc("tag_people_counts")` call returning `Record<tag_id, people>`.
-2. **`delete_tag` and removed condition rows.** `delete_tag` returns `in_use` when a non-trashed email has the tag in `conditions.only/require/never`, even when that condition's row was removed from `conditions.rows` (the editor ignores it, so the email doesn't really use the tag). The page disables Delete only for the uses it can see, so in that case Delete fails with "An automatic email uses this tag, so it can't be deleted". Fix: check `conditions -> 'rows' ? '<kind>'` alongside each list in `delete_tag`, and strip the tag from those leftover lists.
+1. **`delete_tag` and a published email's removed condition.** `delete_tag` (`20261202000300_tag_counts.sql`) counts a draft's `conditions.only/require/never` list only while its kind is in `conditions.rows`, as this page does, and strips the tag from every list it deletes past (drafts' removed conditions, trash). A published email's lists still always count: `automatic_email_matches()` reads the lists whatever `rows` says, so stripping one would change who a live email goes to. For a published email holding the tag in a list whose kind isn't in `rows`, the page still enables Delete and the click fails with "An automatic email uses this tag, so it can't be deleted". The editor empties a list when its row is removed, so this needs an email saved before `rows` existed. To close it, either make `automatic_email_matches()` ignore lists whose kind isn't in `rows` (then `delete_tag` can drop its `state = 'published'` checks), or count those lists on this page.
 
 ## Migrations this section needs
 `20261121000000_tag_colors.sql` (`tags.color`, `set_tag_color`). Without it the colours read as grey and recolouring fails with "Couldn't save. Try again in a moment".
+`20261202000300_tag_counts.sql` (`tag_people_counts`, the newer `delete_tag`). Without it the people counts fail to load ("Couldn't load people" with Try again).
 
 ## Copy to confirm
 - Role names: "Starts when added", "Send to", "Must have", "Exclude" (the last three are the email editor's).

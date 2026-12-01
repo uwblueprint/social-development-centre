@@ -2081,6 +2081,13 @@ export type Database = {
         Args: { p_person_ids: string[]; p_tag_id: string }
         Returns: number
       }
+      tag_people_counts: {
+        Args: never
+        Returns: {
+          people: number
+          tag_id: string
+        }[]
+      }
       unsubscribe_by_token: { Args: { p_token: string }; Returns: string }
       unsubscribe_member: { Args: { p_person_id: string }; Returns: undefined }
       untag_members: {

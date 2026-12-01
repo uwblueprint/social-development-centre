@@ -80,7 +80,9 @@ Stored on `automatic_emails.conditions` and validated on save (`22023` if malfor
 - An email triggered by a tag ignores that tag in its own lists, but the member must still have it:
   if it's removed before send day, they drop out of the Outbox and are recorded `no_longer_matched`.
 - `delete_tag` returns `'in_use'` while a draft or published email starts from the tag or lists it.
-  Emails in trash just lose it from their conditions.
+  A draft's list only counts while its kind is in `rows`; a published email's lists always count.
+  Every other email (a draft's removed condition, trash) just loses it from its conditions
+  (`20261202000300_tag_counts.sql`).
 - Roles aren't a condition yet. If they become one, they belong in `automatic_email_matches()`.
 
 ## Storage
