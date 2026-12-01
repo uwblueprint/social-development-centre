@@ -141,6 +141,16 @@ select t.ok('twelve cancelled at once: five', (select count(*) = 5 from public.c
 select t.ok('five more', (select count(*) = 5 from public.claim_cancellation_emails()));
 select t.ok('the last two', (select count(*) = 2 from public.claim_cancellation_emails()));
 select t.ok('then none', (select count(*) = 0 from public.claim_cancellation_emails()));
+-- A backlog nobody has got to yet is never dropped; only one that was tried and is still unsent after three days.
+insert into public.people (id, email) select ('10000000-0000-0000-0002-' || lpad(n::text, 12, '0'))::uuid, 'wait' || n || '@example.org' from generate_series(1, 7) n;
+insert into public.memberships (person_id, join_emails) select id, false from public.people where email like 'wait%@example.org';
+select public.end_membership(id, 'admin') from public.people where email like 'wait%@example.org';
+select t.ok('five of seven claimed', (select count(*) = 5 from public.claim_cancellation_emails()));
+update public.membership_cancellations set cancelled_at = now() - interval '4 days', email_claimed_at = email_claimed_at - interval '1 hour'
+  where person_id in (select id from public.people where email like 'wait%@example.org');
+select t.ok('four days on: the two never tried are still sent', (select count(*) = 2 from public.claim_cancellation_emails()));
+select t.ok('the five that were tried and failed are settled', (select count(*) = 5 from public.membership_cancellations c join public.people p on p.id = c.person_id
+  where p.email like 'wait%@example.org' and c.email_settled_at is not null));
 
 set role anon;
 select t.ok('anon: cancel_memberships', t.refused($$select public.cancel_memberships('{}')$$));
