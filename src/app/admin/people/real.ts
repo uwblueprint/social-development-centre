@@ -2,7 +2,7 @@
  * Real data in the design's shapes. The page reads the list on the server (listDirectory) and each person's panel
  * on open (loadPerson); these turn both into the `Member` the screens already read. Anything the backend doesn't
  * store yet (how they joined, intake answers, address, gifted payments) is left empty, and the screen hides it.
- * What's missing: docs/launch/gaps/people.md.
+ * What's missing: docs/launch/backend-needed.md, section 2.
  */
 
 import type { TagColor as KitTagColor } from "@/components/ui/Tag";
@@ -84,7 +84,7 @@ function toActivity(t: TimelineEntry, i: number, d: PersonDetail["member"]): Act
   const referral = d.referrals.find((r) => r.id === t.referralId);
   const friend = referral ? (referral.name ?? referral.email) : "someone";
   switch (t.kind) {
-    /* How they joined (signup link, added, imported) isn't stored yet: docs/launch/gaps/people.md. */
+    /* How they joined (signup link, added, imported) isn't stored yet: docs/launch/backend-needed.md, section 2. */
     case "joined":
       return { id, kind: "joined", title: joinedTitle({ howJoined: "", referredBy: d.referredBy ? (d.referredBy.name ?? d.referredBy.email) : undefined }), at };
     case "referred_someone":
@@ -121,7 +121,7 @@ function toActivity(t: TimelineEntry, i: number, d: PersonDetail["member"]): Act
 /*
  * A tag save is one Activity line. The backend writes one row per tag (`tag_added`, `tag_removed`), so rows next to
  * each other by the same admin within TAG_SAVE_MS are read as one save. A save id on the rows would make this exact
- * (docs/launch/gaps/people.md).
+ * (docs/launch/backend-needed.md, section 2).
  */
 const TAG_SAVE_MS = 2 * 60 * 1000;
 const isTag = (t: TimelineEntry) => t.kind === "tag_added" || t.kind === "tag_removed";

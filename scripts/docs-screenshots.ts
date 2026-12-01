@@ -80,7 +80,7 @@ async function openMoreActions(p: Page) {
 // ---------- hiding demo-only parts ----------
 
 /*
- * Demo data shows a few controls production hides until their backend exists (docs/launch/gaps/). Screenshots hide
+ * Demo data shows a few controls production hides until their backend exists (docs/launch/backend-needed.md). Screenshots hide
  * them too, so the guides only show what SDC staff see.
  */
 async function hideFields(p: Page, labels: string[]) {
@@ -111,7 +111,7 @@ const DEMO_PERSON = "Dan Petrov";
 async function openPerson(p: Page, name = DEMO_PERSON) {
   await p.getByRole("row", { name: new RegExp(name) }).getByRole("cell").nth(1).click();
   await dialog(p).waitFor();
-  // Hidden in production (docs/launch/gaps/people.md).
+  // Hidden in production (docs/launch/backend-needed.md).
   await hide(dialog(p).getByRole("button", { name: "Edit person" }));
   await hide(dialog(p).getByRole("tab", { name: /^Community survey/ }));
 }

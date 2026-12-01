@@ -1,5 +1,5 @@
 -- The join page's content, and the tiers it offers, published together from /admin/join-page.
--- Spec: docs/launch/gaps/join-page.md. Rules match src/features/join-page/model.ts (LIMITS, validate).
+-- Spec: docs/launch/backend-needed.md, section 8. Rules match src/features/join-page/model.ts (LIMITS, validate).
 --
 -- One row: the published heading, subheading, benefits and "What happens next" steps. No row means nothing has
 -- been published yet, and the join pages show today's copy. Tiers stay in public.tiers; publishing applies the

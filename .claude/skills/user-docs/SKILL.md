@@ -12,8 +12,8 @@ This skill is the house style, distilled from help centres people already know (
 ## 1. Before you write
 
 1. Open the page yourself (`NEXT_PUBLIC_DEMO_DATA=1 pnpm dev`, then `/admin/<section>`). Click every button you'll describe. Copy labels exactly as they appear.
-2. Read the real behaviour, not the design: server actions (`src/features/<feature>/actions.ts`), the RPCs they call (`supabase/migrations/*`), `docs/backend/<feature>.md`, `docs/launch/gaps/<feature>.md` (hidden in production) and `docs/launch/qa-test-plan.md` (every flow, edge case and error message).
-3. Read what staff actually asked: client meeting notes (`docs/launch/client-meeting-*.md`, `docs/client-meetings/`) and the team's meeting recordings if you have them. They give the journeys, the words people search with, and the workarounds staff were told. **Never mention meetings in the docs:** write the outcome as plain fact.
+2. Read the real behaviour, not the design: server actions (`src/features/<feature>/actions.ts`), the RPCs they call (`supabase/migrations/*`), `docs/backend/<feature>.md`, `docs/launch/backend-needed.md` (hidden in production) and `docs/launch/qa-test-plan.md` (every flow, edge case and error message).
+3. Read what staff actually asked: client meeting notes (`docs/client-meetings/`, and the client asks folded into `docs/launch/backend-needed.md`) and the team's meeting recordings if you have them. They give the journeys, the words people search with, and the workarounds staff were told. **Never mention meetings in the docs:** write the outcome as plain fact.
 4. Never describe something hidden in production as available. If a part of the page shows on demo data only, say plainly that it isn't available yet and what to do instead.
 
 ## 2. Journeys first

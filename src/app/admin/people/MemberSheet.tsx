@@ -1859,7 +1859,7 @@ function MemberTabs({
         <TabsTrigger value="activity">Activity ({counts.activity})</TabsTrigger>
         <TabsTrigger value="email">Emails ({counts.email})</TabsTrigger>
         <TabsTrigger value="payments">Payments ({payments.length})</TabsTrigger>
-        {/* Survey answers on real data: docs/launch/gaps/people.md (listPersonResponses exists; not loaded here yet). */}
+        {/* Survey answers on real data: docs/launch/backend-needed.md, section 2 (listPersonResponses exists; not loaded here yet). */}
         {DEMO_DATA && <TabsTrigger value="survey">Community survey</TabsTrigger>}
       </DetailTabs>
       <TabPanel value="payments">
@@ -2038,7 +2038,7 @@ function ActivityRow({
       <TimelineDot $tone={a.tone ?? TONES[a.kind]}>
         <Icon icon={ICONS[a.kind]} />
       </TimelineDot>
-      {/* Real data has no sent body to show yet: the email is a plain row (docs/launch/gaps/people.md). */}
+      {/* Real data has no sent body to show yet: the email is a plain row (docs/launch/backend-needed.md, section 2). */}
       {a.kind === "email" && a.body ? (
         <EmailCollapsible>
           <EmailTrigger>
