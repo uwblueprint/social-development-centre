@@ -1,5 +1,7 @@
 # Settings and account: product decisions
 
+Superseded in part on 24 Nov 2026: members don't sign in, so decision 2's members' area is gone, and decision 5's **Save for all admins** now exists for the email footer and alerts, see [../auth.md](../auth.md) and [../backend/settings.md](../backend/settings.md).
+
 Decisions behind `/admin/settings`. Admin access rules are in [admins.md](admins.md).
 
 ## 1. Admins can change their own name and delete their own account

@@ -1,5 +1,7 @@
 # Emails engine: what a real backend must do differently
 
+This is about the prototype at `/prototypes/emails`. The built automatic emails work differently (one daily run, three attempts over three days, no edit locks): see [automatic-emails.md](./automatic-emails.md) and [outbox.md](./outbox.md).
+
 The prototype engine (`src/features/emails/engine.ts`, `store.tsx`) runs in the browser with a one-second timer. A real system differs in these ways.
 
 - **One worker, not a tab timer.** Sending runs server-side on a schedule, independent of any open page.

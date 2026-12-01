@@ -104,7 +104,7 @@ export interface Payment {
    * total. Never a refund: SDC doesn't refund.
    */
   chargeback?: boolean;
-  /** The PayPal charge it belongs to: a gifter's charge is two rows (their own membership and the gift), shown as one line. */
+  /** The PayPal charge it belongs to: a gifter's charge is two rows (their own membership and the gift), shown as two lines, the gift under the payment. */
   chargeId?: string;
   /** Came in not linked to anyone (another PayPal email); an admin matched it to them later. */
   matched?: { by: string; on: string };
@@ -256,6 +256,13 @@ export const totalPaid = (m: Pick<Member, "payments">) => m.payments.reduce((sum
 
 /** The payments for gifted memberships. */
 export const giftsGiven = (m: Pick<Member, "payments">) => m.payments.filter((p) => p.gift);
+
+/**
+ * Pays for a gifted membership: a payment of theirs included one, and it went through. Shown beside their tier and
+ * chosen like one (src/features/tiers/gifted.ts). A pending or declined payment is never in `payments`, so it doesn't
+ * count. Real data records no gifts yet, so on real data this is always false and the screens show nothing.
+ */
+export const hasGiftedMembership = (m: Pick<Member, "payments">) => m.payments.some((p) => p.gift && !p.chargeback && p.amount > 0);
 
 /**
  * The join line, with its source when known: "Joined through <signup link>", "Joined through a referral from

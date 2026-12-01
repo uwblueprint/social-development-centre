@@ -1,5 +1,7 @@
 # Membership survey (Ride for Refuge pilot): decision log
 
+Superseded on 22 Oct 2026: the public intake form replaced `/welcome` (see [intake-form.md](intake-form.md) decision 2), and on 26 Nov its questions became version 1 of the Community survey, sent as a personal link in automatic emails, see [../backend/community-survey.md](../backend/community-survey.md).
+
 Decisions and assumptions behind `/welcome`, the questionnaire Ride for Refuge supporters answer after their first sign-in. **All copy is draft until SDC confirms the complimentary-membership terms and the topic labels.** Each decision can be revisited.
 
 ## 0. Superseded by the first-login gate (6 Oct 2026, later the same day)
@@ -21,7 +23,7 @@ was decided and why. Two of those decisions have since been replaced; the rest s
 - **Still open:** §7's wording items carry over, with "unsubscribed-screen wording" now being the
   "Maybe later" screen.
 
-How it is wired now: [docs/backend/member-survey.md](../backend/member-survey.md).
+How it is wired now: [docs/backend/community-survey.md](../backend/community-survey.md).
 
 ## 1. What it is
 - **Decision (6 Oct 2026, client meeting):** Ride for Refuge supporters are offered a complimentary membership, with an unsubscribe option and no new payment ask. One email carries one link; the page welcomes them, asks a few questions and confirms. It tests whether people will fill it in and where they drop off.

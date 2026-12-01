@@ -2,10 +2,10 @@
 
 The questions SDC asks its people, again and again, by email. Admins edit a draft and publish it as a new version; an automatic email with the **Community survey link** chip gives each person a personal link; answers save one question at a time. The intake form's five questions are version 1 and every intake submission is a version 1 response.
 
-- Database: `supabase/migrations/20261126000000_community_survey.sql`
+- Database: `supabase/migrations/20261126000000_community_survey.sql`, then `20261128000500_email_deliveries_survey_link.sql` (puts the survey link back into `email_deliveries()` after the refer link migration dropped it) and `20261129000100_link_survey_responses.sql` (links an intake response to a person added later with the same email). None of the three is on sdc-dev yet: [migrations](../launch/migrations.md).
 - Shared types: `src/features/community-survey/model.ts`
 - Admin reads: `src/features/community-survey/queries.ts`. Admin writes: `actions.ts`. The public page: `public.ts`
-- Admin page `/admin/community-survey` (Answers, Sends, Questions, Responses). Public page `/survey/<token>`, open without sign-in (`src/features/auth/portals.ts`)
+- Admin page `/admin/community-survey` (Answers, Sends, Questions, Responses). With `NEXT_PUBLIC_DEMO_DATA=1` it shows `DemoSurvey.tsx` on demo data. Public page `/survey/<token>`, open without sign-in (`src/features/auth/portals.ts`)
 
 ## Tables
 | Table | What | Notes |
@@ -23,7 +23,7 @@ The questions SDC asks its people, again and again, by email. Admins edit a draf
 
 Question ids are stored in one form (lowercase, hyphenated), however the editor sends them.
 
-Deleting a person deletes their email invites, responses and events. An intake response stays (it mirrors `intake_submissions`, which isn't deleted) with `person_id` cleared.
+Deleting a person deletes their email invites, responses and events. An intake response stays (it mirrors `intake_submissions`, which isn't deleted) with `person_id` cleared. An intake response with no person is linked when someone with that email is added to People or changes to it (`link_survey_responses`).
 
 ### Answer values
 `AnswerValue` in model.ts. The **Other** choice is the reserved id `"other"`, with its text in `other`: `{kind: "choice", choice: "other", other: "Parks"}`, `{kind: "choices", choices: ["events", "other"], other: "…"}`, `{kind: "rank", ranked: ["housing", "other"], other: "…"}`. No choice may use the id `other`. Checked on every save against the version the person was sent:
@@ -98,7 +98,7 @@ The backfill runs one submission at a time: a row that can't be read is logged a
 `tests/community-survey.db.spec.ts` runs the migrations on an in-memory Postgres (PGlite, `tests/db/harness.ts`) and checks everything above: draft rules, publishing, invites and nth, versions pinned at send time, the public flow and its states, the rate limit, who can read what, every insight and the intake backfill. No browser or Supabase needed: `PW_PORT=3530 pnpm exec playwright test tests/community-survey.db.spec.ts` (point `PW_PORT` at a running dev server so Playwright doesn't start one).
 
 ## Filters the page has that the RPCs don't take yet
-The page filters the way People does: Version, Period, then Tags, Joined, Membership, and under More filters: Not tagged, Interests, Ways to help, Location, Availability. All of them are in the address (`src/features/community-survey/view.ts`) and reach the seams through `insightFilters(view)` / `responseFilters(view)`. Today `queries.ts` passes only `p_period`, `p_version` and `p_tag`, and `p_tag` gets the **first** chosen tag; everything else is ignored by the real page (the design screen applies it to demo data).
+The page filters the way People does: Version, Period, then Tags, Joined, Membership, and under More filters: Not tagged, Interests, Ways to help, Location, Availability. All of them are in the address (`src/features/community-survey/view.ts`) and reach the seams through `insightFilters(view)` / `responseFilters(view)`. Today `queries.ts` passes only `p_period`, `p_version` and `p_tag`, and `p_tag` gets the **first** chosen tag; everything else is ignored by the real page (the demo page applies it to demo data).
 
 `survey_scope` (and so `survey_answers_insights` and `survey_responses_list`) and the per-invite filter in `survey_sends_insights` each need, about the person behind the response or invite:
 - `p_tags uuid[]` and `p_tag_mode text` (`any` | `all`), replacing `p_tag`.
@@ -109,11 +109,9 @@ The page filters the way People does: Version, Period, then Tags, Joined, Member
 
 People without a person record (if any) only count in the default view. Option counts in the filter menus are left out until there's a way to count them.
 
-**Community survey link in emails: Not completed yet.** NEEDED, not BLOCKER: the rest of launch works without it. It becomes a BLOCKER only if the survey is sent at launch.
-- The chip is in the editor's "@" menu in demo and real mode (one shared list, `src/features/email-editor/variables.ts`). On real data it needs `20261126000000_community_survey.sql` applied (`survey_invites`, `create_survey_invites`, `email_deliveries.community_survey_link`), then `20261127000100_footer_refer_link.sql` and `20261128000500_email_deliveries_survey_link.sql` after it (the last one puts the survey link back after the refer link migration drops it).
-- The daily run must call `create_survey_invites()` after `prepare_due_sends()` and before sending.
-- End-to-end check, not done yet: a sent email holds a working personal `/survey/<token>` link, and a send with the chip but no invite is held, not sent without it.
+**Community survey link in emails.** The run route calls `create_survey_invites()` after `prepare_due_sends()` and before sending, and holds any send with the chip but no token. On real data it needs all three migrations above. The end-to-end check (a sent email holds a working `/survey/<token>` link) hasn't been done. It is not a launch blocker unless the survey is sent at launch.
 
+## Not built
 ## Not built
 - **The live `/intake-form` still uses its own form** and `submit_intake`; it isn't the survey page. New intake answers reach the survey only through the trigger.
 - **Email opens aren't tracked** (client decision). "Opened" means the link was opened.
@@ -124,10 +122,9 @@ People without a person record (if any) only count in the default view. Option c
 
 ## Download spreadsheet
 
-The page header has **Download spreadsheet**: it saves the open tab's data, with the filters on, as a spreadsheet. The design route builds it in the browser (`src/features/community-survey/download.ts`). The real page needs:
-
+The page header has **Download spreadsheet**: it saves the open tab's data, with the filters on, as a spreadsheet. Only the demo page has it (`DemoSurvey.tsx`, built in the browser by `src/features/community-survey/download.ts`). The real page passes no `onDownload`, so the button doesn't show. It needs:
 - Answers and Sends: nothing new; the open tab's insights are already on the page (`answersCsv`, `sendsCsv`).
-- Responses: a workbook (`.xlsx`) with one sheet per version ("Version 3"), one row per response, shaped by `responseSheets` in `download.ts` (facts, then one column per question with the answer, then seconds per question). The backend must return **every response matching the current filters, across all versions, as full `ResponseDetail`s** (the summary fields plus the version's `questions` and every `answers` row with `labels` and `answeredAt`), not one page. Either a `survey_responses_export` RPC (the list's filters, no page limit, answers included) or a route handler (e.g. `GET /admin/community-survey/download?tab=responses&...filters`) that builds the file on the server. Until a workbook writer is chosen (no xlsx dependency yet), the design route saves the newest version's sheet as `.csv`.
+- Responses: a workbook (`.xlsx`) with one sheet per version ("Version 3"), one row per response, shaped by `responseSheets` in `download.ts` (facts, then one column per question with the answer, then seconds per question). The backend must return **every response matching the current filters, across all versions, as full `ResponseDetail`s** (the summary fields plus the version's `questions` and every `answers` row with `labels` and `answeredAt`), not one page. Either a `survey_responses_export` RPC (the list's filters, no page limit, answers included) or a route handler (e.g. `GET /admin/community-survey/download?tab=responses&...filters`) that builds the file on the server. Until a workbook writer is chosen (no xlsx dependency yet), the demo page saves the newest version's sheet as `.csv`.
 - `CommunitySurveyPage` takes `onDownload(view)`; the server page can't pass a function, so the real page needs a small client wrapper (or the route handler above, linked from the button).
 
 ## One response shown against everyone (not built yet)
