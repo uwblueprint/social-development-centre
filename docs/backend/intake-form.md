@@ -58,8 +58,7 @@ address.
 Limits, added in `supabase/migrations/20261202000200_join_intake_hardening.sql` because anyone can
 call the function (tests: `supabase/tests/intake_limits.test.sql`):
 
-- Names are at most 100 characters each, the email at most 254 and one plain address (the pattern
-  `refer_friend` uses), and `answers` at most 16,000 bytes as JSON text (the form's largest is under
+- Names are at most 100 characters each, the email at most 254 (its shape is checked as before), and `answers` at most 16,000 bytes as JSON text (the form's largest is under
   7,500). Anything over raises `22023` and stores nothing. The action checks the names and email
   first, so the person is sent to the details step.
 - Ten new submissions an hour per email address. One over the limit is not stored and does not
