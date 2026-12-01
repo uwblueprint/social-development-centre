@@ -15,8 +15,9 @@ alter table public.subscriptions
   add constraint subscriptions_person_id_fkey foreign key (person_id) references public.people (id) on delete restrict;
 
 -- Deletes up to 200 people in one transaction and returns how many. Skipped and not counted: admins (remove them
--- as an admin first), the caller, anyone already deleted, ids that aren't people. The app stops any PayPal
--- subscription first.
+-- as an admin first), the caller, anyone already deleted, ids that aren't people, and anyone PayPal is still
+-- charging (a subscription of theirs that isn't cancelled). The app stops any PayPal subscription first, which
+-- leaves it cancelled (end_paid_membership).
 create function public.delete_people(p_person_ids uuid[])
 returns integer
 language plpgsql security definer set search_path = ''
@@ -40,6 +41,10 @@ begin
       and p.deleted_at is null
       and p.id is distinct from me
       and not exists (select 1 from public.admins a where a.person_id = p.id)
+      and not exists (
+        select 1 from public.subscriptions s
+        where s.person_id = p.id and s.status in ('pending', 'active', 'payment_problem', 'suspended', 'cancelling')
+      )
     order by p.id
     for update of p
   ) x;
@@ -55,9 +60,12 @@ begin
   on conflict (email_hash) do update set reason = 'unsubscribed';
 
   -- What is kept by address rather than by person. Deleting an intake submission also deletes the survey
-  -- response made from it.
+  -- response made from it. A join still waiting on PayPal is kept: if they approve it there they are charged,
+  -- and complete_join needs the request to make them a member (as a new person).
   delete from public.intake_submissions where lower(btrim(email)) = any (emails);
-  delete from public.join_requests where email = any (emails);
+  delete from public.join_requests j
+  where j.email = any (emails)
+    and not exists (select 1 from public.subscriptions s where s.id = j.subscription_id and s.status = 'pending');
   delete from public.page_visits where key_id = any (emails);
 
   -- The referrals they made go. One where they were the friend stays with the member who made it, without them.
@@ -116,86 +124,8 @@ as $$
   from public.people p where p.id = p_person_id
 $$;
 
--- add_member now also says who the person is and whether this call created them, so undoing an add only
--- deletes a person the add made. Otherwise as before (20261021021938_one_membership.sql).
-drop function public.add_member(text, text, timestamptz, boolean);
-create function public.add_member(
-  p_email text,
-  p_full_name text,
-  p_joined_at timestamptz default null,
-  p_join_emails boolean default true
-)
-returns table (result text, person_id uuid, created boolean)
-language plpgsql security definer set search_path = ''
-as $$
-#variable_conflict use_column
-declare
-  member_id uuid;
-  is_new boolean;
-  n record;
-begin
-  if not public.is_admin() then
-    raise exception 'Only admins can add members' using errcode = '42501';
-  end if;
-  n := public.split_name(p_full_name);
-
-  -- xmax is 0 only on a row this statement inserted.
-  insert into public.people (email, first_name, last_name)
-  values (lower(btrim(p_email)), n.first_name, n.last_name)
-  on conflict (email) do update set
-    first_name = case when public.people.full_name is null then excluded.first_name else public.people.first_name end,
-    last_name = case when public.people.full_name is null then excluded.last_name else public.people.last_name end
-  returning id, xmax = 0 into member_id, is_new;
-  person_id := member_id;
-  created := is_new;
-
-  insert into public.memberships (person_id, joined_at, join_emails)
-  values (member_id, coalesce(p_joined_at, now()), p_join_emails)
-  on conflict (person_id) do nothing;
-  if not found then
-    result := 'already_member';
-    return next;
-    return;
-  end if;
-
-  -- An address someone unsubscribed before they were on our list starts out unsubscribed.
-  perform public.apply_suppression(member_id);
-  result := 'added';
-  return next;
-end;
-$$;
-
--- Changed: reads add_member's result from its row.
-create or replace function public.add_members(
-  p_members jsonb,
-  p_joined_at timestamptz default null,
-  p_join_emails boolean default true
-)
-returns table (email text, result text)
-language plpgsql security definer set search_path = ''
-as $$
-declare
-  item jsonb;
-begin
-  if not public.is_admin() then
-    raise exception 'Only admins can add members' using errcode = '42501';
-  end if;
-
-  for item in select value from jsonb_array_elements(p_members) loop
-    email := lower(btrim(coalesce(item ->> 'email', '')));
-    if email !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$' then
-      result := 'invalid_email';
-    else
-      select a.result into result
-      from public.add_member(email, coalesce(item ->> 'full_name', ''), p_joined_at, p_join_emails) a;
-    end if;
-    return next;
-  end loop;
-end;
-$$;
-
--- A screen left open from before a delete can still send the deleted person's id. Changed in the next two:
--- "and deleted_at is null", so a tombstone is never tagged or unsubscribed.
+-- A screen left open from before a delete can still send the deleted person's id. Changed in the next four:
+-- "deleted_at is null", so a tombstone is never tagged, unsubscribed, given a note or made a referrer.
 create or replace function public.tag_members(p_tag_id uuid, p_person_ids uuid[])
 returns integer
 language plpgsql security definer set search_path = ''
@@ -240,7 +170,47 @@ begin
 end;
 $$;
 
+-- Null, and no note, for a deleted person.
+create or replace function public.add_note(p_person_id uuid, p_body text)
+returns uuid
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  note uuid;
+begin
+  if not public.is_admin() then
+    raise exception 'Only admins can add notes' using errcode = '42501';
+  end if;
+  insert into public.member_notes (person_id, body, created_by)
+  select p_person_id, btrim(p_body), public.current_person_id()
+  where not exists (select 1 from public.people p where p.id = p_person_id and p.deleted_at is not null)
+  returning id into note;
+  return note;
+end;
+$$;
+
+-- Null, and no referral, for a deleted referrer.
+create or replace function public.add_referral(p_referrer_id uuid, p_email text, p_full_name text default null)
+returns uuid
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  n record;
+  referral uuid;
+begin
+  if not public.is_admin() then
+    raise exception 'Only admins can record referrals' using errcode = '42501';
+  end if;
+  n := public.split_name(p_full_name);
+
+  insert into public.referrals (referrer_id, referred_email, referred_first_name, referred_last_name)
+  select p_referrer_id, lower(btrim(p_email)), n.first_name, n.last_name
+  where not exists (select 1 from public.people p where p.id = p_referrer_id and p.deleted_at is not null)
+  on conflict (referrer_id, referred_email) do nothing
+  returning id into referral;
+  return referral;
+end;
+$$;
+
 revoke execute on function public.delete_people(uuid[]) from public, anon, authenticated;
-revoke execute on function public.add_member(text, text, timestamptz, boolean) from public, anon, authenticated;
 grant execute on function public.delete_people(uuid[]) to authenticated;
-grant execute on function public.add_member(text, text, timestamptz, boolean) to authenticated;

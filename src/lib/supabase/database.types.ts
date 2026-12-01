@@ -1946,11 +1946,7 @@ export type Database = {
           p_join_emails?: boolean
           p_joined_at?: string
         }
-        Returns: {
-          created: boolean
-          person_id: string
-          result: string
-        }[]
+        Returns: string
       }
       add_members: {
         Args: { p_join_emails?: boolean; p_joined_at?: string; p_members: Json }

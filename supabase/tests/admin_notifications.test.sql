@@ -280,7 +280,7 @@ select tests.check(
 -- ---------- a failing notification never stops a join ----------
 alter table public.admin_notifications add constraint test_block check (type <> 'memberJoins') not valid;
 select tests.as_user('00000000-0000-0000-0000-0000000000a1', 'authenticated');
-select tests.check((select result from public.add_member('blocked@example.org', 'Still Joins')) = 'added', 'the join succeeds even when notifying fails') as check;
+select tests.check(public.add_member('blocked@example.org', 'Still Joins') = 'added', 'the join succeeds even when notifying fails') as check;
 reset role;
 alter table public.admin_notifications drop constraint test_block;
 

@@ -136,11 +136,9 @@ grant select on t.before to public;
 -- ---------- who may ----------
 set role anon;
 select t.ok('anon: delete_people', t.refused($$select public.delete_people(array['10000000-0000-0000-0000-0000000000d1']::uuid[])$$));
-select t.ok('anon: add_member', t.refused($$select * from public.add_member('x@example.org', 'X')$$));
 reset role;
 select t.sign_in('00000000-0000-0000-0000-0000000000e1');
 select t.ok('signed-in non-admin: delete_people', t.refused($$select public.delete_people(array['10000000-0000-0000-0000-0000000000d1']::uuid[])$$));
-select t.ok('signed-in non-admin: add_member', t.refused($$select * from public.add_member('x@example.org', 'X')$$));
 reset role;
 select t.ok('nothing was deleted by the refused calls', (select count(*) = 0 from public.people where deleted_at is not null));
 
@@ -236,7 +234,20 @@ select t.ok('deleting twice deletes nobody', public.delete_people(array[
 select t.ok('a tombstone can''t be tagged', public.tag_members('40000000-0000-0000-0000-000000000001',
   array['10000000-0000-0000-0000-0000000000d1']::uuid[]) = 0);
 select public.unsubscribe_member('10000000-0000-0000-0000-0000000000d1');
+select t.ok('a tombstone can''t be given a note', public.add_note('10000000-0000-0000-0000-0000000000d1', 'Too late') is null);
+select t.ok('a tombstone can''t be made a referrer', public.add_referral('10000000-0000-0000-0000-0000000000d1', 'gus@example.org', 'Gus Guest') is null);
+select t.ok('a note for someone who isn''t a person is still an error', t.raises(
+  $$select public.add_note('10000000-0000-0000-0000-00000000dead', 'Nobody')$$, '23503'));
+select t.ok('a referral by someone who isn''t a person is still an error', t.raises(
+  $$select public.add_referral('10000000-0000-0000-0000-00000000dead', 'gus@example.org')$$, '23503'));
+select t.ok('notes and referrals still work for everyone else',
+  public.add_note('10000000-0000-0000-0000-0000000000b1', 'Bob''s second note') is not null
+  and public.add_referral('10000000-0000-0000-0000-0000000000b1', 'gus@example.org', 'Gus Guest') is not null
+  and public.add_referral('10000000-0000-0000-0000-0000000000b1', 'gus@example.org', 'Gus Guest') is null);
 reset role;
+select t.ok('no note or referral was written for the tombstone', (select
+  (select count(*) from public.member_notes where body = 'Too late') +
+  (select count(*) from public.referrals where referrer_id = '10000000-0000-0000-0000-0000000000d1') = 0));
 select t.ok('the second delete changed nothing', (select p.deleted_at = a.dana_deleted_at and p.unsubscribe_token = a.dana_token
   and (select count(*) from public.people where deleted_at is not null) = a.deleted
   from public.people p, t.after a where p.id = '10000000-0000-0000-0000-0000000000d1'));
@@ -251,9 +262,9 @@ select t.ok('notifies without the placeholder address', (select count(*) = 1 fro
 
 -- ---------- the address again: a new person ----------
 select t.as_admin();
-create temp table readded as select * from public.add_member('dana@example.org', 'Dana Again');
+select t.ok('add_member: added', public.add_member('dana@example.org', 'Dana Again') = 'added');
 reset role;
-select t.ok('add_member: added, created', (select result = 'added' and created from readded));
+create temp table readded as select id as person_id from public.people where email = 'dana@example.org';
 select t.ok('a fresh person, not the tombstone', (select r.person_id <> '10000000-0000-0000-0000-0000000000d1'
     and p.email = 'dana@example.org' and p.full_name = 'Dana Again' and p.deleted_at is null
   from readded r join public.people p on p.id = r.person_id));
@@ -275,23 +286,102 @@ select t.ok('join completes', public.complete_join('I-CAL') = 'joined');
 select t.ok('as a new person, subscribed', (select count(*) = 1 from public.people p join public.memberships m on m.person_id = p.id
   where p.email = 'cal@example.org' and p.id <> '10000000-0000-0000-0000-0000000000d2' and p.deleted_at is null and p.unsubscribed_at is null));
 
--- ---------- add_member says whether it made the person ----------
+-- ---------- Undo of Add person is remove_member: only the membership the add made comes off ----------
+-- Olu was here already, with a note, a tag and intake answers. Ines only ever filled in the intake form.
 select t.as_admin();
-select t.ok('someone already here, not a member: added, not created', (select result = 'added' and not created
-  and person_id = '10000000-0000-0000-0000-0000000000c1' from public.add_member('old@example.org', 'Someone Else')));
-select t.ok('their name is kept', (select full_name = 'Olu Old' from public.people where id = '10000000-0000-0000-0000-0000000000c1'));
-select t.ok('already a member: says so, not created', (select result = 'already_member' and not created
-  and person_id = '10000000-0000-0000-0000-0000000000b1' from public.add_member(' Bob@Example.org ', 'Bob')));
-select t.ok('a new address: created', (select result = 'added' and created and person_id is not null
-  from public.add_member('new@example.org', 'Nia New', '2026-01-05 00:00 America/Toronto', false)));
-select t.ok('add_members still answers per row', (select array_agg(result order by email) = array['already_member', 'invalid_email', 'added']
-  from public.add_members('[{"email": "zed@example.org", "full_name": "Zed Z"}, {"email": "new@example.org"}, {"email": "nope"}]'::jsonb)));
--- Undo of an add: remove_member for someone who was already here, delete_people for someone the add made.
-select public.remove_member('10000000-0000-0000-0000-0000000000c1');
-select t.ok('undoing an add of someone already here keeps them', (select deleted_at is null and full_name = 'Olu Old'
-  from public.people where id = '10000000-0000-0000-0000-0000000000c1'));
-select t.ok('undoing an add of someone new deletes them', public.delete_people(array(select id from public.people where email = 'new@example.org')) = 1);
+select public.add_note('10000000-0000-0000-0000-0000000000c1', 'Olu''s note');
+select public.tag_members('40000000-0000-0000-0000-000000000001', array['10000000-0000-0000-0000-0000000000c1']::uuid[]);
 reset role;
-select t.ok('and their address is free again', (select count(*) = 0 from public.people where email = 'new@example.org'));
+insert into public.intake_submissions (submission_id, first_name, last_name, email, form_source, answers) values
+  ('55000000-0000-0000-0000-0000000000c1', 'Olu', 'Old', 'old@example.org', 'sdc-members', '{"hopes": "To garden"}'),
+  ('55000000-0000-0000-0000-0000000000c2', 'Ines', 'Intake', 'ines@example.org', 'sdc-members', '{"hopes": "To learn"}');
+select t.ok('setup: nobody is Ines yet', (select count(*) = 0 from public.people where email = 'ines@example.org'));
+create function t.kept(p_email text) returns integer language sql as $$
+  select ((select count(*) from public.intake_submissions where email = p_email)
+    + (select count(*) from public.survey_responses where email = p_email and source = 'intake_form'))::integer
+$$;
+select t.ok('setup: each has intake answers and the survey response made from them', t.kept('old@example.org') = 2 and t.kept('ines@example.org') = 2);
+
+select t.as_admin();
+select t.ok('someone already here, not a member: added', public.add_member('old@example.org', 'Someone Else') = 'added');
+select t.ok('someone only the intake form knew: added', public.add_member('ines@example.org', 'Ines Intake') = 'added');
+select t.ok('already a member: says so', public.add_member(' Bob@Example.org ', 'Bob') = 'already_member');
+select t.ok('add_members still answers per row', (select array_agg(result order by email) = array['already_member', 'invalid_email', 'added']
+  from public.add_members('[{"email": "zed@example.org", "full_name": "Zed Z"}, {"email": "ines@example.org"}, {"email": "nope"}]'::jsonb)));
+select public.remove_member('10000000-0000-0000-0000-0000000000c1');
+select public.remove_member((select id from public.people where email = 'ines@example.org'));
+reset role;
+select t.ok('undoing an add takes the membership off', (select count(*) = 0 from public.memberships m join public.people p on p.id = m.person_id
+  where p.email in ('old@example.org', 'ines@example.org')));
+select t.ok('someone already here keeps their name, note and tag', (select deleted_at is null and full_name = 'Olu Old'
+    and (select count(*) from public.member_notes n where n.person_id = p.id and n.body = 'Olu''s note') = 1
+    and (select count(*) from public.member_tags mt where mt.person_id = p.id) = 1
+  from public.people p where id = '10000000-0000-0000-0000-0000000000c1'));
+select t.ok('and their intake answers and survey response', t.kept('old@example.org') = 2);
+select t.ok('someone only the intake form knew keeps theirs too', t.kept('ines@example.org') = 2
+  and (select deleted_at is null from public.people where email = 'ines@example.org'));
+
+-- ---------- a join waiting on PayPal survives the delete ----------
+insert into public.people (id, email, first_name, last_name) values
+  ('10000000-0000-0000-0000-0000000000f2', 'kit@example.org', 'Kit', 'Comeback');
+insert into public.memberships (person_id, join_emails) values ('10000000-0000-0000-0000-0000000000f2', false);
+select public.end_membership('10000000-0000-0000-0000-0000000000f2', 'member');
+select t.ok('setup: a cancelled member starts a join', public.begin_join('I-KIT', 'P-1', (select id from public.tiers order by position limit 1),
+  'Kit', 'Comeback', 'kit@example.org'));
+select t.ok('setup: it waits on PayPal, with no person', (select status = 'pending' and person_id is null
+  from public.subscriptions where paypal_subscription_id = 'I-KIT'));
+select t.as_admin();
+select t.ok('they are deleted', public.delete_people(array['10000000-0000-0000-0000-0000000000f2']::uuid[]) = 1);
+reset role;
+create table t.kit as select * from public.people where id = '10000000-0000-0000-0000-0000000000f2';
+select t.ok('the join waiting on PayPal is kept', (select count(*) = 1 from public.join_requests j
+  join public.subscriptions s on s.id = j.subscription_id where s.paypal_subscription_id = 'I-KIT' and j.email = 'kit@example.org'));
+select t.ok('they approve in PayPal: joined', public.complete_join('I-KIT') = 'joined');
+select t.ok('as a new person with a membership, who the subscription belongs to', (select count(*) = 1
+  from public.people p join public.memberships m on m.person_id = p.id
+  join public.subscriptions s on s.person_id = p.id and s.paypal_subscription_id = 'I-KIT' and s.status = 'active'
+  where p.email = 'kit@example.org' and p.id <> '10000000-0000-0000-0000-0000000000f2' and p.deleted_at is null and p.full_name = 'Kit Comeback'));
+select t.ok('the tombstone is unchanged', (select p is not distinct from k from public.people p, t.kit k
+  where p.id = '10000000-0000-0000-0000-0000000000f2') and t.left_behind('10000000-0000-0000-0000-0000000000f2') = 0);
+
+-- ---------- nobody PayPal is still charging is deleted ----------
+insert into public.people (id, email, first_name, last_name) values
+  ('10000000-0000-0000-0000-000000000071', 'pia@example.org', 'Pia', 'Paid'),
+  ('10000000-0000-0000-0000-000000000072', 'quin@example.org', 'Quin', 'Paying');
+insert into public.memberships (person_id, join_emails) values
+  ('10000000-0000-0000-0000-000000000071', false), ('10000000-0000-0000-0000-000000000072', false);
+insert into public.subscriptions (id, person_id, paypal_subscription_id, paypal_plan_id, status) values
+  ('20000000-0000-0000-0000-000000000071', '10000000-0000-0000-0000-000000000071', 'I-PIA', 'P-1', 'active'),
+  ('20000000-0000-0000-0000-000000000072', '10000000-0000-0000-0000-000000000072', 'I-QUIN', 'P-1', 'active');
+create function t.quin_status(p_status text) returns void language sql security definer as $$
+  update public.subscriptions set status = p_status where id = '20000000-0000-0000-0000-000000000072'
+$$;
+grant execute on function t.quin_status(text) to public;
+select t.as_admin();
+select t.ok('paying: skipped, both', public.delete_people(array[
+  '10000000-0000-0000-0000-000000000071', '10000000-0000-0000-0000-000000000072']::uuid[]) = 0);
+reset role;
+-- What the app does first: stops PayPal, then end_paid_membership.
+select public.end_paid_membership('20000000-0000-0000-0000-000000000071', '10000000-0000-0000-0000-0000000000a1', 'admin');
+select t.ok('setup: stopping payments leaves the subscription cancelled', (select status = 'cancelled'
+  from public.subscriptions where id = '20000000-0000-0000-0000-000000000071'));
+select t.as_admin();
+select t.ok('payments stopped: deleted; still paying: skipped and not counted', public.delete_people(array[
+  '10000000-0000-0000-0000-000000000071', '10000000-0000-0000-0000-000000000072']::uuid[]) = 1);
+select t.quin_status('pending');
+select t.ok('pending: skipped', public.delete_people(array['10000000-0000-0000-0000-000000000072']::uuid[]) = 0);
+select t.quin_status('payment_problem');
+select t.ok('payment problem: skipped', public.delete_people(array['10000000-0000-0000-0000-000000000072']::uuid[]) = 0);
+select t.quin_status('suspended');
+select t.ok('suspended: skipped', public.delete_people(array['10000000-0000-0000-0000-000000000072']::uuid[]) = 0);
+select t.quin_status('cancelling');
+select t.ok('cancelling: skipped', public.delete_people(array['10000000-0000-0000-0000-000000000072']::uuid[]) = 0);
+reset role;
+select t.ok('the one whose payments stopped is a tombstone', (select deleted_at is not null and full_name is null
+  from public.people where id = '10000000-0000-0000-0000-000000000071'));
+select t.ok('the one still paying is untouched', (select p.deleted_at is null and p.full_name = 'Quin Paying' and p.email = 'quin@example.org'
+    and (select count(*) from public.memberships m where m.person_id = p.id) = 1
+    and (select count(*) from public.member_events e where e.person_id = p.id) >= 1
+  from public.people p where p.id = '10000000-0000-0000-0000-000000000072'));
 
 select 'ALL DELETE PEOPLE TESTS PASSED';

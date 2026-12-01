@@ -30,7 +30,7 @@ export async function addMember(_prev: ActionState<NewMember>, formData: FormDat
   }
 
   const supabase = await createClient();
-  const { data: added, error } = await supabase.rpc("add_member", {
+  const { data: result, error } = await supabase.rpc("add_member", {
     p_email: email,
     p_full_name: values.fullName,
     p_joined_at: joinedAtFrom(formData),
@@ -40,7 +40,7 @@ export async function addMember(_prev: ActionState<NewMember>, formData: FormDat
     console.error("add_member failed:", error.message);
     return { status: "error", message: "We couldn’t add this member. Try again.", data: values };
   }
-  if (added[0]?.result === "already_member") {
+  if (result === "already_member") {
     return { status: "error", fieldErrors: { email: "This person is already a member." }, data: values };
   }
   revalidatePath("/admin/people");
@@ -325,32 +325,28 @@ export async function loadPerson(personId: string): Promise<ActionState<PersonDe
   }
 }
 
-/**
- * Add person (first name, last name, email). Returns their id so the panel can open on them, and whether this add
- * created them (false for someone SDC already knew, e.g. a past member): Undo only deletes a person it created.
- * Join emails go out.
- */
+/** Add person (first name, last name, email). Returns their id so the panel can open on them. Join emails go out. */
 export async function addPerson(
   firstName: string,
   lastName: string,
   email: string,
-): Promise<ActionState<{ personId: string; created: boolean }>> {
+): Promise<ActionState<{ personId: string }>> {
   await requireAdmin();
   const normalized = normalizeEmail(email);
   if (!normalized) return { status: "error", fieldErrors: { email: "Enter an email like name@example.com" } };
   const supabase = await createClient();
   // add_member takes one name and splits it at the first space (split_name).
-  const { data, error } = await supabase.rpc("add_member", {
+  const { data: result, error } = await supabase.rpc("add_member", {
     p_email: normalized,
     p_full_name: [firstName.trim(), lastName.trim()].filter(Boolean).join(" "),
     p_join_emails: true,
   });
   if (error) return failed("add_member", error);
-  const added = data[0];
-  if (!added) return failed("add_member", { message: "no result" });
-  if (added.result === "already_member") return { status: "error", fieldErrors: { email: "This person is already added" } };
+  if (result === "already_member") return { status: "error", fieldErrors: { email: "This person is already added" } };
+  const { data: person, error: lookup } = await supabase.from("people").select("id").eq("email", normalized).maybeSingle();
+  if (lookup || !person) return failed("add_member lookup", lookup ?? { message: "not found" });
   refresh();
-  return { status: "success", data: { personId: added.person_id, created: added.created } };
+  return { status: "success", data: { personId: person.id } };
 }
 
 /** Colour is one of the kit's tag colours (`stone` is the grey). */
@@ -421,7 +417,8 @@ export async function cancelMemberships(personIds: string[]): Promise<ActionStat
 /**
  * Delete from People: anyone paying through PayPal has their payments stopped first (cancelMemberSubscription), then
  * delete_people deletes everyone whose payments stopped or who never paid: their tags, notes, activity and membership
- * go, and their payments stay in Payments, from a deleted person. delete_people skips admins and the signed-in admin.
+ * go, and their payments stay in Payments, from a deleted person. delete_people skips admins, the signed-in admin
+ * and anyone PayPal is still charging.
  * Returns the ids that were deleted.
  */
 export async function deletePeople(personIds: string[]): Promise<ActionState<{ removed: string[] }>> {
@@ -452,7 +449,7 @@ export async function deletePeople(personIds: string[]): Promise<ActionState<{ r
       removed.push(...ids);
       continue;
     }
-    // Some were skipped (an admin, or the signed-in admin): read back which ones are deleted.
+    // Some were skipped (an admin, the signed-in admin, or someone PayPal is still charging): read back which ones are deleted.
     const { data: gone, error: readError } = await supabase.from("people").select("id").in("id", ids).not("deleted_at", "is", null);
     if (readError) console.error("deletePeople read back failed:", readError.message);
     else removed.push(...gone.map((p) => p.id));

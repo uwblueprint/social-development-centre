@@ -3186,7 +3186,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                   dropNewTags();
                   return toast({ title: result?.fieldErrors?.email ?? SAVE_FAILED, tone: "danger" });
                 }
-                const { personId: id, created } = result.data;
+                const id = result.data.personId;
                 const m: Member = {
                   id,
                   firstName: d.firstName,
@@ -3202,8 +3202,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 };
                 setMembers((list) => (list.some((x) => x.id === id) ? list : [m, ...list]));
                 setOpenId(id);
-                /* Someone SDC already knew (a past member, say) keeps their history: only the membership comes off. */
-                const undo = () => (created ? deletePeopleAction([id]) : removeMember(id));
+                /* Not a delete: the address may be someone SDC already knew (a past member, or intake answers), and a delete would take their history too. Only the membership the add made comes off. */
+                const undo = () => removeMember(id);
                 const opened = () => setOpenId((o) => (o === id ? null : o));
                 if (!d.tags.length) return undoable(`Added ${nameOf(m)}`, { before: [], created: [id] }, `Removed ${nameOf(m)}`, opened, undo);
                 /* The person is added; their tags are a second save. If it fails, the toast says so and the tags come off. */
