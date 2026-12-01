@@ -31,12 +31,13 @@ const words = (referrer: string, first: string) => ({
   reason: `You're getting this because ${first} invited you, and it's the only email we'll send unless you join. `,
 });
 
-/** A few at a time, so a call always finishes inside its request: an invite cut off mid-send would never go. */
+/** A few at a time, so a call finishes inside its request. */
 const BATCH = 5;
 
 /**
  * Sends the invites members asked for with "Email them for me": right after the request, and again in the
- * daily run for any that failed. Each is claimed in the database first, so two runs never send one twice.
+ * daily run for any that failed. Each is claimed in the database first, so two runs don't send the same one,
+ * and recorded as sent only once it has gone: a failed or interrupted one is claimed again later.
  */
 export async function sendReferralInvites(
   origin: string,
@@ -58,42 +59,57 @@ export async function sendReferralInvites(
   const footer = (saved.data?.doc as unknown as FooterDoc | undefined) ?? defaultFooterDoc();
 
   for (const invite of claimed.data) {
-    const sent = await sender.send(renderInvite(invite, origin, footer));
-    if (sent.ok) {
-      result.sent++;
+    let error: string | null;
+    try {
+      const sent = await sender.send(renderInvite(invite, origin, footer));
+      error = sent.ok ? null : sent.error;
+    } catch (thrown) {
+      error = thrown instanceof Error ? thrown.message : String(thrown);
+    }
+    if (error !== null) {
+      result.failed++;
+      console.error("[referral-invites] couldn't send", invite.referral_id, error);
       continue;
     }
-    result.failed++;
-    console.error("[referral-invites] couldn't send", invite.referral_id, sent.error);
-    const released = await db.rpc("release_referral_invite", { p_referral_id: invite.referral_id });
-    if (released.error) console.error("[referral-invites] release_referral_invite failed:", released.error.message);
+    result.sent++;
+    const marked = await db.rpc("mark_referral_invite_sent", { p_referral_id: invite.referral_id });
+    if (marked.error) console.error("[referral-invites] mark_referral_invite_sent failed:", invite.referral_id, marked.error.message);
   }
   return result;
 }
 
 /**
- * The invite, laid out like every SDC email. The footer is the one from Settings without its member line
- * (the paragraph holding the member links), then why the friend got this and their own unsubscribe link.
+ * The Settings footer for someone who isn't a member: every line holding a member link (and the "you're a
+ * member" words beside it) goes, then why the friend got this and their own unsubscribe link.
  */
+function inviteFooter(footer: FooterDoc, reason: string): FooterDoc {
+  const paragraphs = (footer.content ?? []).flatMap((p) => {
+    const lines: FooterDoc[][] = [[]];
+    for (const node of p.content ?? []) {
+      if (node.type === "hardBreak") lines.push([]);
+      else lines.at(-1)!.push(node);
+    }
+    const kept = lines.filter((line) => !line.some((n) => n.type === "footerLink"));
+    if (kept.length === lines.length) return [p];
+    const content = kept.flatMap((line, i) => (i ? [{ type: "hardBreak" }, ...line] : line));
+    return content.length ? [{ ...p, content }] : [];
+  });
+  return {
+    type: "doc",
+    content: [
+      ...paragraphs,
+      { type: "paragraph", content: [{ type: "text", text: reason }, { type: "footerLink", attrs: { kind: "unsubscribe" } }] },
+    ],
+  };
+}
+
+/** The invite, laid out like every SDC email. A referrer with no usable name is "An SDC member". */
 export function renderInvite(invite: Invite, origin: string, footer: FooterDoc): OutgoingEmail {
   const first = invite.referrer_first_name || invite.referrer_name || "An SDC member";
   const w = words(invite.referrer_name || first, first);
   const joinUrl = new URL(friendLinkPath(invite.referral_id), origin).toString();
   const unsubscribeUrl = new URL(`/unsubscribe/${invite.invite_token}`, origin).toString();
-  const hasLink = (node: FooterDoc): boolean => node.type === "footerLink" || (node.content ?? []).some(hasLink);
-  const inviteFooter: FooterDoc = {
-    type: "doc",
-    content: [
-      ...(footer.content ?? []).filter((p) => !hasLink(p)),
-      {
-        type: "paragraph",
-        content: [
-          { type: "text", text: w.reason },
-          { type: "footerLink", attrs: { kind: "unsubscribe" } },
-        ],
-      },
-    ],
-  };
+  const footerDoc = inviteFooter(footer, w.reason);
   const urls = { unsubscribe: unsubscribeUrl };
   const p = (inner: string) => `<p style="margin:0 0 12px">${inner}</p>`;
 
@@ -103,7 +119,7 @@ export function renderInvite(invite: Invite, origin: string, footer: FooterDoc):
     unsubscribeUrl,
     text:
       [w.greeting, w.intro, w.about, `${w.ctaLead}${w.cta}${w.ctaTail}\n${joinUrl}`, `${w.signOff}\n${w.signature}`].join("\n\n") +
-      `\n\n--\n${footerText(inviteFooter, urls)}\n`,
+      `\n\n--\n${footerText(footerDoc, urls)}\n`,
     html:
       `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:${EMAIL_COLORS.text};max-width:600px">` +
       `<div style="display:none;max-height:0;overflow:hidden">${escape(w.preheader)}</div>` +
@@ -113,7 +129,7 @@ export function renderInvite(invite: Invite, origin: string, footer: FooterDoc):
       p(`${escape(w.ctaLead)}<a href="${escape(joinUrl)}" style="color:${EMAIL_COLORS.link}">${escape(w.cta)}</a>${escape(w.ctaTail)}`) +
       p(`${escape(w.signOff)}<br>${escape(w.signature)}`) +
       `<hr style="border:0;border-top:1px solid ${EMAIL_COLORS.rule};margin:24px 0 12px">` +
-      footerHtml(inviteFooter, urls) +
+      footerHtml(footerDoc, urls) +
       `</div>`,
   };
 }

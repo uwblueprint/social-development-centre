@@ -1026,6 +1026,7 @@ export type Database = {
           created_at: string
           id: string
           invite_requested_at: string | null
+          invite_claimed_at: string | null
           invite_sent_at: string | null
           invite_token: string
           joined_at: string | null
@@ -1039,6 +1040,7 @@ export type Database = {
           created_at?: string
           id?: string
           invite_requested_at?: string | null
+          invite_claimed_at?: string | null
           invite_sent_at?: string | null
           invite_token?: string
           joined_at?: string | null
@@ -1052,6 +1054,7 @@ export type Database = {
           created_at?: string
           id?: string
           invite_requested_at?: string | null
+          invite_claimed_at?: string | null
           invite_sent_at?: string | null
           invite_token?: string
           joined_at?: string | null
@@ -2039,7 +2042,7 @@ export type Database = {
           referrer_name: string
         }[]
       }
-      release_referral_invite: { Args: { p_referral_id: string }; Returns: undefined }
+      mark_referral_invite_sent: { Args: { p_referral_id: string }; Returns: undefined }
       refer_friend: {
         Args: {
           p_email: string

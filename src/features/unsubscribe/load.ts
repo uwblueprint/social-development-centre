@@ -78,15 +78,27 @@ export async function lookUpUnsubscribe(token: string | null): Promise<Unsubscri
   };
 }
 
-/** A referral invite's own unsubscribe link: the friend isn't in people, so their address is on the suppression list or not. */
+/**
+ * A referral invite's own unsubscribe link. The friend is unsubscribed when their address is on the
+ * suppression list, or when they've joined since and unsubscribed as a person.
+ */
 async function lookUpInvite(db: NonNullable<ReturnType<typeof createSecretClient>>, token: string): Promise<UnsubscribeLookup> {
-  const { data: invite, error } = await db.from("referrals").select("referred_email").eq("invite_token", token).maybeSingle();
+  const invite = await db.from("referrals").select("referred_email").eq("invite_token", token).maybeSingle();
+  if (invite.error) {
+    console.error("unsubscribe page invite lookup failed:", invite.error.message);
+    return { status: "unread" };
+  }
+  if (!invite.data) return { status: "unknown" };
+  const email = invite.data.referred_email;
+  const [suppressed, person] = await Promise.all([
+    db.from("suppressed_emails").select("email_hash").eq("email_hash", createHash("sha256").update(email).digest("hex")).maybeSingle(),
+    db.from("people").select("unsubscribed_at").eq("email", email).maybeSingle(),
+  ]);
+  const error = suppressed.error ?? person.error;
   if (error) {
     console.error("unsubscribe page invite lookup failed:", error.message);
     return { status: "unread" };
   }
-  if (!invite) return { status: "unknown" };
-  const hash = createHash("sha256").update(invite.referred_email).digest("hex");
-  const { data: suppressed } = await db.from("suppressed_emails").select("email_hash").eq("email_hash", hash).maybeSingle();
-  return { status: "found", person: { unsubscribed: suppressed !== null, membership: null } };
+  const unsubscribed = suppressed.data !== null || (person.data?.unsubscribed_at ?? null) !== null;
+  return { status: "found", person: { unsubscribed, membership: null } };
 }
