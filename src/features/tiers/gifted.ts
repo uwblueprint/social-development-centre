@@ -4,7 +4,7 @@
  * replacing it: a Supporter who gifts is on the Supporter tier and has a gifted membership.
  *
  * It counts only once the payment went through: a pending or declined payment isn't a gift. Real data doesn't
- * record gifts yet (docs/backend/launch-gaps/gifted-memberships.md), so on real data nobody has one and every screen
+ * record gifts yet (docs/launch/gaps/gifted-memberships.md), so on real data nobody has one and every screen
  * hides it.
  */
 
