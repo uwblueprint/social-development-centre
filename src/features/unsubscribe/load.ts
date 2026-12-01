@@ -79,8 +79,8 @@ export async function lookUpUnsubscribe(token: string | null): Promise<Unsubscri
 }
 
 /**
- * A referral invite's own unsubscribe link. The friend is unsubscribed when their address is on the
- * suppression list, or when they've joined since and unsubscribed as a person.
+ * A referral invite's own unsubscribe link. A friend who has joined since is the person they now are;
+ * otherwise they're unsubscribed when their address is on the suppression list.
  */
 async function lookUpInvite(db: NonNullable<ReturnType<typeof createSecretClient>>, token: string): Promise<UnsubscribeLookup> {
   const invite = await db.from("referrals").select("referred_email").eq("invite_token", token).maybeSingle();
@@ -99,6 +99,6 @@ async function lookUpInvite(db: NonNullable<ReturnType<typeof createSecretClient
     console.error("unsubscribe page invite lookup failed:", error.message);
     return { status: "unread" };
   }
-  const unsubscribed = suppressed.data !== null || (person.data?.unsubscribed_at ?? null) !== null;
+  const unsubscribed = person.data ? person.data.unsubscribed_at !== null : suppressed.data !== null;
   return { status: "found", person: { unsubscribed, membership: null } };
 }

@@ -1,7 +1,7 @@
 import "server-only";
 import { EMAIL_COLORS } from "@/features/automatic-emails/render";
 import { canSend, createSender, type OutgoingEmail, type Sender } from "@/features/automatic-emails/sender";
-import { defaultFooterDoc, footerHtml, footerText, type FooterDoc } from "@/features/email-footer/doc";
+import { countLinks, defaultFooterDoc, footerHtml, footerText, type FooterDoc } from "@/features/email-footer/doc";
 import { createSecretClient } from "@/lib/supabase/secret";
 import { friendLinkPath } from "./types";
 
@@ -15,21 +15,28 @@ export type Invite = {
   referrer_name: string;
 };
 
-/** The invite's words, from the design (src/app/design/referrals/email). The friend's typed name is never used. */
-const words = (referrer: string, first: string) => ({
-  subject: `${referrer} invited you to join SDC`,
-  preheader: `${first} thought you'd be a great fit, and we'd love to meet you`,
-  greeting: "Hi there,",
-  intro: `${referrer} thought you'd enjoy getting involved with the Social Development Centre, so they asked us to send you an invite!`,
-  about:
-    "We're neighbours working together on housing, poverty and climate across Waterloo Region, and our members help decide what we take on next.",
-  ctaLead: "Sound like you? You can ",
-  cta: "join SDC here",
-  ctaTail: " for whatever you can afford.",
-  signOff: "Hope to see you soon,",
-  signature: "The SDC team",
-  reason: `You're getting this because ${first} invited you, and it's the only email we'll send unless you join. `,
-});
+/**
+ * The invite's words, from the design (src/app/design/referrals/email). The friend's typed name is never
+ * used. A referrer with no usable name (claim_referral_invites leaves it empty) is "an SDC member".
+ */
+function words(invite: Invite) {
+  const first = invite.referrer_first_name || invite.referrer_name;
+  const referrer = invite.referrer_name || first || "An SDC member";
+  return {
+    subject: `${referrer} invited you to join SDC`,
+    preheader: `${first || "An SDC member"} thought you'd be a great fit, and we'd love to meet you`,
+    greeting: "Hi there,",
+    intro: `${referrer} thought you'd enjoy getting involved with the Social Development Centre, so they asked us to send you an invite!`,
+    about:
+      "We're neighbours working together on housing, poverty and climate across Waterloo Region, and our members help decide what we take on next.",
+    ctaLead: "Sound like you? You can ",
+    cta: "join SDC here",
+    ctaTail: " for whatever you can afford.",
+    signOff: "Hope to see you soon,",
+    signature: "The SDC team",
+    reason: `You're getting this because ${first || "an SDC member"} invited you, and it's the only email we'll send unless you join.`,
+  };
+}
 
 /** A few at a time, so a call finishes inside its request. */
 const BATCH = 5;
@@ -37,7 +44,7 @@ const BATCH = 5;
 /**
  * Sends the invites members asked for with "Email them for me": right after the request, and again in the
  * daily run for any that failed. Each is claimed in the database first, so two runs don't send the same one,
- * and recorded as sent only once it has gone: a failed or interrupted one is claimed again later.
+ * and recorded as sent only once it has gone: a failed or interrupted one is claimed again later, for three days.
  */
 export async function sendReferralInvites(
   origin: string,
@@ -78,35 +85,32 @@ export async function sendReferralInvites(
   return result;
 }
 
+/** The default footer's line for members (defaultFooterDoc in src/features/email-footer/doc.ts). */
+const MEMBER_REASON = /You're getting this because you're an SDC member\.\s*/g;
+
 /**
- * The Settings footer for someone who isn't a member: every line holding a member link (and the "you're a
- * member" words beside it) goes, then why the friend got this and their own unsubscribe link.
+ * The Settings footer for someone who isn't a member. Everything admins wrote stays (SDC's name and mailing
+ * address are in there somewhere), except the default "you're a member" sentence; the refer and cancel links
+ * drop out because they get no address. Then why the friend got this. If admins reworded the member sentence,
+ * their wording stays.
  */
 function inviteFooter(footer: FooterDoc, reason: string): FooterDoc {
-  const paragraphs = (footer.content ?? []).flatMap((p) => {
-    const lines: FooterDoc[][] = [[]];
-    for (const node of p.content ?? []) {
-      if (node.type === "hardBreak") lines.push([]);
-      else lines.at(-1)!.push(node);
-    }
-    const kept = lines.filter((line) => !line.some((n) => n.type === "footerLink"));
-    if (kept.length === lines.length) return [p];
-    const content = kept.flatMap((line, i) => (i ? [{ type: "hardBreak" }, ...line] : line));
-    return content.length ? [{ ...p, content }] : [];
-  });
-  return {
-    type: "doc",
-    content: [
-      ...paragraphs,
-      { type: "paragraph", content: [{ type: "text", text: reason }, { type: "footerLink", attrs: { kind: "unsubscribe" } }] },
-    ],
-  };
+  const strip = (node: FooterDoc): FooterDoc =>
+    node.text !== undefined
+      ? { ...node, text: node.text.replace(MEMBER_REASON, "") }
+      : node.content
+        ? { ...node, content: node.content.map(strip).filter((n) => n.text !== "") }
+        : node;
+  // A paragraph that was only that sentence goes with it.
+  const kept = (footer.content ?? []).map(strip).filter((p, i) => p.content?.length || !footer.content![i].content?.length);
+  const last: FooterDoc[] = [{ type: "text", text: reason }];
+  if (!countLinks(footer).unsubscribe) last.push({ type: "text", text: " " }, { type: "footerLink", attrs: { kind: "unsubscribe" } });
+  return { type: "doc", content: [...kept, { type: "paragraph", content: last }] };
 }
 
-/** The invite, laid out like every SDC email. A referrer with no usable name is "An SDC member". */
+/** The invite, laid out like every SDC email. */
 export function renderInvite(invite: Invite, origin: string, footer: FooterDoc): OutgoingEmail {
-  const first = invite.referrer_first_name || invite.referrer_name || "An SDC member";
-  const w = words(invite.referrer_name || first, first);
+  const w = words(invite);
   const joinUrl = new URL(friendLinkPath(invite.referral_id), origin).toString();
   const unsubscribeUrl = new URL(`/unsubscribe/${invite.invite_token}`, origin).toString();
   const footerDoc = inviteFooter(footer, w.reason);
