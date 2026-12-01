@@ -28,7 +28,8 @@ function joinUrl(): string {
   if (process.env.NEXT_PUBLIC_JOIN_URL) return process.env.NEXT_PUBLIC_JOIN_URL;
   const production = process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL;
   if (production) return `https://${production}/join`;
-  return `${typeof window === "undefined" ? "" : window.location.origin}/join`;
+  // Always a full address (spreadsheets and QR codes carry it): the page's own, or local dev's.
+  return `${typeof window === "undefined" ? "http://localhost:3000" : window.location.origin}/join`;
 }
 
 export function signupLinkUrl(slug: string): string {

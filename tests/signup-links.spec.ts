@@ -26,7 +26,8 @@ test("the CSV quotes commas and keeps formulas as text", () => {
   ]);
   const [header, first, second] = csv.replace(/^﻿/, "").split("\r\n");
   expect(header).toBe("Name,Link,Clicks,Joins,Conversion");
-  expect(first).toMatch(/^"Fair, fall",https:\/\/.+\?source=fair-fall,4,1,25%$/);
+  // A full address: SDC's join page, the Vercel domain, or local dev's (http) when neither is set.
+  expect(first).toMatch(/^"Fair, fall",https?:\/\/.+\/join\?source=fair-fall,4,1,25%$/);
   expect(second).toMatch(/^'=1\+1,.+,0,0,$/);
 });
 
