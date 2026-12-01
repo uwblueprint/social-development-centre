@@ -646,6 +646,79 @@ const More = styled.span`
   white-space: nowrap;
 `;
 
+/* Every tag laid out off-screen, so the cell knows how wide each one is without showing them. */
+const TagsProbe = styled.div`
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  display: flex;
+  gap: var(--space-1);
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+`;
+
+const FittedCell = styled(TagsCell)`
+  position: relative;
+  overflow: hidden;
+`;
+
+/**
+ * As many of the person's tags as fit the column, in the order an admin put them in the panel, then "+N" for the
+ * rest (PM, 1 Dec): widening the column shows more. Always at least one, cut short when even that doesn't fit.
+ */
+function FittedTags({ tags, colors }: { tags: string[]; colors: Record<string, TagColor | undefined> }) {
+  const cellRef = React.useRef<HTMLDivElement>(null);
+  const probeRef = React.useRef<HTMLDivElement>(null);
+  const [shown, setShown] = React.useState(Math.min(2, tags.length));
+  const key = tags.join("\u0000");
+  React.useLayoutEffect(() => {
+    const cell = cellRef.current;
+    const probe = probeRef.current;
+    if (!cell || !probe) return;
+    const fit = () => {
+      const room = cell.clientWidth;
+      const gap = parseFloat(getComputedStyle(cell).columnGap) || 0;
+      const items = Array.from(probe.children) as HTMLElement[];
+      const more = items.pop()?.getBoundingClientRect().width ?? 0;
+      const widths = items.map((el) => el.getBoundingClientRect().width);
+      let used = 0;
+      let fits = 0;
+      for (let i = 0; i < widths.length; i++) {
+        const next = used + (i ? gap : 0) + widths[i];
+        const left = widths.length - i - 1;
+        if (next + (left ? gap + more : 0) > room) break;
+        used = next;
+        fits = i + 1;
+      }
+      setShown(Math.max(1, fits));
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(cell);
+    return () => observer.disconnect();
+  }, [key, colors]);
+  const rest = tags.length - shown;
+  return (
+    <FittedCell ref={cellRef}>
+      {tags.slice(0, shown).map((t) => (
+        <CellTag key={t} color={colors[t]}>
+          {t}
+        </CellTag>
+      ))}
+      {rest > 0 && <More>+{rest}</More>}
+      <TagsProbe ref={probeRef} aria-hidden="true">
+        {tags.map((t) => (
+          <CellTag key={t} color={colors[t]}>
+            {t}
+          </CellTag>
+        ))}
+        <More>+{tags.length}</More>
+      </TagsProbe>
+    </FittedCell>
+  );
+}
+
 /* ---------- filters ---------- */
 
 /** "any": has at least one of the chosen tags. "all": has every one of them. */
@@ -2391,20 +2464,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                   if (tags.length < 2) setFilter("tagMode", "any");
                 },
               },
-              render: (m) => {
-                /* The person's first two tags, in the order an admin put them in the panel. */
-                const rest = m.tags.length - 2;
-                return (
-                  <TagsCell>
-                    {m.tags.slice(0, 2).map((t) => (
-                      <CellTag key={t} color={tagColors[t]}>
-                        {t}
-                      </CellTag>
-                    ))}
-                    {rest > 0 && <More>+{rest}</More>}
-                  </TagsCell>
-                );
-              },
+              render: (m) => (m.tags.length ? <FittedTags tags={m.tags} colors={tagColors} /> : null),
             };
           case "value":
             return { key, width: "calc(var(--space-8) * 2.75)", header: label, sortKey: key, align: "right", defaultSortDirection: "desc", render: (m) => <Ends>{formatMoney(totalPaid(m))}</Ends> };
