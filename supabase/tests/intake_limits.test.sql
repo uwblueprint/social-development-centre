@@ -74,6 +74,8 @@ select t.ok('last name of 200,000', t.invalid(format($$select public.submit_inta
 select t.ok('email of 255', t.invalid(format($$select public.submit_intake(t.id(12), 'A', 'B', %L, 'sdc-members', '{"topics": []}')$$, repeat('a', 243) || '@example.org')));
 select t.ok('two addresses', t.invalid($$select public.submit_intake(t.id(13), 'A', 'B', 'a@example.org,b@example.org', 'sdc-members', '{"topics": []}')$$));
 select t.ok('address in brackets', t.invalid($$select public.submit_intake(t.id(14), 'A', 'B', '<a@example.org>', 'sdc-members', '{"topics": []}')$$));
+select public.submit_intake(t.id(18), 'A', 'B', 'ida@bücher.example', 'sdc-members', '{"topics": []}');
+select t.ok('a non-ASCII domain is still accepted', t.rows('ida@bücher.example') = 1);
 select t.ok('no address', t.invalid($$select public.submit_intake(t.id(15), 'A', 'B', 'nobody', 'sdc-members', '{"topics": []}')$$));
 select t.ok('answers of 16,001 bytes', t.invalid(format($$select public.submit_intake(t.id(16), 'A', 'B', 'long@example.org', 'sdc-members', %L)$$,
   t.sized(16001)::text)));

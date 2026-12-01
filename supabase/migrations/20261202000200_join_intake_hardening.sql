@@ -70,7 +70,8 @@ $$;
 
 -- submit_intake: same as 20261120000000_referrals.sql, plus limits, because anyone can call it with anything.
 --   Names: 100 characters each (the form stops at 60).
---   Email: 254 characters; its shape is checked as before.
+--   Email: 254 characters, and no separators, quotes or brackets (one address, as refer_friend asks),
+--     with any domain the form accepted before.
 --   Answers: 16,000 bytes as JSON text. The form's largest submission is under 7,500: nine ranked topics,
 --     five ways, a location and a time (labels, under 2,500 even at 120 characters each), and three typed
 --     answers capped at 120, 80 and 600 characters, counted at 6 bytes each (the most one can take escaped).
@@ -111,7 +112,7 @@ begin
   if char_length(v_first_name) > 100 or char_length(v_last_name) > 100 then
     raise exception 'A name can be at most 100 characters' using errcode = '22023';
   end if;
-  if char_length(v_email) > 254 or v_email !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$' then
+  if char_length(v_email) > 254 or v_email !~ '^[^\s@,;"<>()\[\]\\]+@[^\s@,;"<>()\[\]\\]+\.[^\s@,;"<>()\[\]\\]+$' then
     raise exception 'A valid email address is required' using errcode = '22023';
   end if;
   if p_form_source is null or p_form_source not in ('ride-for-refuage', 'sdc-members') then
