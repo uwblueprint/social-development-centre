@@ -174,6 +174,47 @@ do $$ begin
 exception when check_violation then raise notice 'ok  can''t mark sent without a request';
 end $$;
 
+-- ---------- sending invites (20261201000000_referral_invites) ----------
+select count(*) from public.claim_referral_invites(1000);
+set role anon;
+select t.eq('invite asked for', (select status from public.refer_friend(:amara, 'Zed Young', 'zed@example.org', true)), 'emailed');
+select t.eq('second invite asked for', (select status from public.refer_friend(:amara, 'Yan', 'yan@example.org', true)), 'emailed');
+select t.eq('old invite asked for', (select status from public.refer_friend(:amara, 'Old', 'old@example.org', true)), 'emailed');
+do $$ begin
+  perform public.claim_referral_invites();
+  raise exception 'FAIL anon claimed invites';
+exception when insufficient_privilege then raise notice 'ok  anon can''t claim invites';
+end $$;
+reset role;
+-- Yan joins before the email goes; Old's has waited too long.
+insert into public.people (id, email) values ('00000000-0000-0000-0000-000000000061', 'yan@example.org');
+insert into public.memberships (person_id) values ('00000000-0000-0000-0000-000000000061');
+update public.referrals set invite_requested_at = now() - interval '4 days' where referred_email = 'old@example.org';
+
+select t.eq('claims the one that can go, naming the referrer', (select string_agg(friend_email || '|' || referrer_first_name || '|' || referrer_name, ',') from public.claim_referral_invites()), 'zed@example.org|Amara|Amara Okafor');
+select t.eq('claimed is marked sent', (select invite_sent_at is not null from public.referrals where referred_email = 'zed@example.org'), true);
+select t.eq('joined since: request withdrawn', (select invite_requested_at from public.referrals where referred_email = 'yan@example.org'), null::timestamptz);
+select t.eq('never claimed twice', (select count(*) from public.claim_referral_invites()), 0::bigint);
+select public.release_referral_invite((select id from public.referrals where referred_email = 'zed@example.org'));
+select t.eq('a failed send is claimed again', (select count(*) from public.claim_referral_invites()), 1::bigint);
+
+-- The friend's own unsubscribe link.
+select invite_token as zed from public.referrals where referred_email = 'zed@example.org' \gset
+set role anon;
+select t.eq('invite token unsubscribes', public.unsubscribe_by_token(:'zed'), '');
+select t.eq('unknown token still unknown', public.unsubscribe_by_token(gen_random_uuid()), null::text);
+select t.eq('member token still unsubscribes the member', public.unsubscribe_by_token('10000000-0000-0000-0000-00000000000d'), 'Lee');
+select t.eq('and resubscribes them', public.resubscribe_by_token('10000000-0000-0000-0000-00000000000d'), 'Lee');
+select t.eq('another member refers them', (select status from public.refer_friend(:bea, 'Zed', 'zed@example.org', true)), 'emailed');
+reset role;
+select t.eq('friend is suppressed', (select reason from public.suppressed_emails where email_hash = public.email_hash('zed@example.org')), 'unsubscribed');
+select t.eq('so nobody else''s invite goes', (select count(*) from public.referrals where referred_email = 'zed@example.org' and invite_requested_at is not null and invite_sent_at is null), 0::bigint);
+set role anon;
+select t.eq('invite token resubscribes', public.resubscribe_by_token(:'zed'), '');
+reset role;
+select t.eq('friend is no longer suppressed', (select count(*) from public.suppressed_emails where email_hash = public.email_hash('zed@example.org')), 0::bigint);
+select t.eq('a deleted address stays suppressed', (select count(*) from public.suppressed_emails where reason = 'deleted'), 1::bigint);
+
 -- ---------- names as typed (20261123000100_referral_names) ----------
 set role anon;
 select t.eq('title dropped', (select friend_name from public.refer_friend('10000000-0000-0000-0000-00000000000d', 'Dr. Priya Patel', 'drpriya@example.org', false)), 'Priya');

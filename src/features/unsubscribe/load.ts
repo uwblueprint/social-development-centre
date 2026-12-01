@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { createSecretClient } from "@/lib/supabase/secret";
 import type { UnsubscribePerson } from "./UnsubscribeFlow";
 
@@ -47,7 +48,7 @@ export async function lookUpUnsubscribe(token: string | null): Promise<Unsubscri
     console.error("unsubscribe page lookup failed:", error.message);
     return { status: "unread" };
   }
-  if (!person) return { status: "unknown" };
+  if (!person) return lookUpInvite(db, token);
 
   const membership = person.memberships;
   const base = { unsubscribed: person.unsubscribed_at !== null };
@@ -75,4 +76,17 @@ export async function lookUpUnsubscribe(token: string | null): Promise<Unsubscri
     status: "found",
     person: { ...base, membership: { tierName: membership.tiers?.name?.trim() || null, renewsOn } },
   };
+}
+
+/** A referral invite's own unsubscribe link: the friend isn't in people, so their address is on the suppression list or not. */
+async function lookUpInvite(db: NonNullable<ReturnType<typeof createSecretClient>>, token: string): Promise<UnsubscribeLookup> {
+  const { data: invite, error } = await db.from("referrals").select("referred_email").eq("invite_token", token).maybeSingle();
+  if (error) {
+    console.error("unsubscribe page invite lookup failed:", error.message);
+    return { status: "unread" };
+  }
+  if (!invite) return { status: "unknown" };
+  const hash = createHash("sha256").update(invite.referred_email).digest("hex");
+  const { data: suppressed } = await db.from("suppressed_emails").select("email_hash").eq("email_hash", hash).maybeSingle();
+  return { status: "found", person: { unsubscribed: suppressed !== null, membership: null } };
 }

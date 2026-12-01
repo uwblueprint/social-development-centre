@@ -27,8 +27,12 @@ A member refers a friend from an email. The page is `/refer/<token>` (`src/app/r
 - **Ten new referrals per referrer per day.** Repeats don't count. Serialized per referrer, so parallel requests can't pass it.
 - **Credit:** the link they used, else the earliest referral of their address. One referral per person, ever (rejoining doesn't credit twice). Two people joining at once through one forwarded link: the first takes it.
 
-## For the sender (#52)
-- **Referral invites:** send rows of `referrals` with `invite_requested_at` set and `invite_sent_at` empty (index `referrals_invites_due`), then set `invite_sent_at`. Before sending, re-check the friend can still be emailed (they may have joined or unsubscribed since). The email greets the friend without the typed name, names the referrer in full (`people.full_name` of `referrer_id`), says it's sent because they referred them, links to `/join?ref=<referrals.id>`, and has an unsubscribe link. One email; no reminders.
+## Invite emails
+- **Sent right away.** When `refer_friend` answers `emailed`, the `referFriend` action sends what's due once the response has gone (`sendReferralInvites`, `src/features/referrals/invites.ts`). The daily run (`/api/automatic-emails/run`) sends any that failed, five at a time, for three days; after that the invite is dropped.
+- **Once each.** `claim_referral_invites(p_limit)` (service role) marks an invite sent as it hands it out, so two runs never send one twice; `release_referral_invite(referral_id)` puts it back when the send fails. A friend who can no longer be emailed (joined, unsubscribed, bounced or suppressed since) has the request withdrawn instead.
+- **The email** (`renderInvite`) uses the design's words (`/design/referrals/email`): it greets with "Hi there," (never the typed name), names the referrer in full, links to `/join?ref=<referrals.id>`, and ends with the Settings footer minus its member line, then why they got it and an unsubscribe link.
+- **The friend's unsubscribe link** is `/unsubscribe/<referrals.invite_token>`, the same page members use. `unsubscribe_by_token` puts the address on the suppression list (no member's referral emails it again, and they start unsubscribed if they join); `resubscribe_by_token` takes it off.
+- Outside production, only `EMAIL_TEST_ALLOWLIST` addresses really get one; the rest are logged.
 - **Footer:** add **Refer a friend** → `/refer/<unsubscribe_token>` next to Unsubscribe.
 - **Don't configure a "Member refers someone" (`refers`) email** for SDC: the decision is to email the referrer only when their friend joins.
 
