@@ -113,13 +113,15 @@ update public.membership_cancellations set cancelled_at = now() - interval '4 da
 
 select t.ok('one email per cancellation, to the unsubscribed too, with their first name and token',
   (select string_agg(to_email || '|' || first_name || '|' || (unsubscribe_token is not null) || '|' || unsubscribed, ',' order by to_email) from public.claim_cancellation_emails())
-  = 'eve@example.org|Eve|true|false,unsub@example.org||true|true');
-select t.ok('a bounced address and one three days old are settled unsent',
-  (select count(*) = 2 from public.membership_cancellations where person_id in ('10000000-0000-0000-0000-0000000000e3', '10000000-0000-0000-0000-0000000000e4') and email_settled_at is not null and email_claimed_at is null));
+  = 'eve@example.org|Eve|true|false,late@example.org|Lee|true|false,unsub@example.org||true|true');
+select t.ok('a bounced address is settled unsent',
+  (select email_settled_at is not null and email_claimed_at is null from public.membership_cancellations where person_id = '10000000-0000-0000-0000-0000000000e3'));
+select t.ok('one that waited four days untried is still claimed',
+  (select email_settled_at is null and email_claimed_at is not null from public.membership_cancellations where person_id = '10000000-0000-0000-0000-0000000000e4'));
 select t.ok('not claimed again while being sent', (select count(*) = 0 from public.claim_cancellation_emails()));
 update public.membership_cancellations set email_claimed_at = now() - interval '16 minutes' where person_id = '10000000-0000-0000-0000-0000000000e1';
 select t.ok('a failed one is claimed again after 15 minutes', (select string_agg(to_email, ',') = 'eve@example.org' from public.claim_cancellation_emails()));
-select public.mark_cancellation_email_sent(id) from public.membership_cancellations where person_id in ('10000000-0000-0000-0000-0000000000e1', '10000000-0000-0000-0000-0000000000e2');
+select public.mark_cancellation_email_sent(id) from public.membership_cancellations where person_id in ('10000000-0000-0000-0000-0000000000e1', '10000000-0000-0000-0000-0000000000e2', '10000000-0000-0000-0000-0000000000e4');
 update public.membership_cancellations set email_claimed_at = now() - interval '1 hour';
 select t.ok('sent is never claimed again', (select count(*) = 0 from public.claim_cancellation_emails()));
 -- Rejoining and cancelling again is a new cancellation, so a new email.
