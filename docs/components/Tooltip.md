@@ -28,6 +28,9 @@ import { Tooltip, TooltipProvider } from "@/components/ui/Tooltip";
 </TooltipProvider>
 ```
 
+## Review tool
+The tooltip uses `keepOpenForBugBashPointer`, a pointer-only guard (Radix's Tooltip takes no other outside handler), so it stays open while the comment tool is used. It is a review-tool helper and goes with the tool before launch.
+
 ## Content rules
 One short sentence or fragment. Never duplicate the control's own accessible name — add information, don't repeat it.
 

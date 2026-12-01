@@ -7,7 +7,7 @@ A member refers a friend from an email. The page is `/refer/<token>` (`src/app/r
 2. The page calls `referral_page(token)`: the referrer's first name, or no row (shown as "This link doesn't work") when the token isn't a current member's.
 3. The member enters the friend's name and email and picks **Email them for me** or **I'll send it myself**. Server action `referFriend` (`src/features/referrals/actions.ts`) → `refer_friend(token, name, email, send_email)`.
 4. The friend's link is `/join?ref=<referral id>`: the join page, which names the member in its heading. Joining through it credits the referral, at whatever address the friend joins with ([join.md](./join.md)).
-5. **Complete when the friend becomes a member.** `membership_started` links the referral whose link they used on the intake form (latest submission with their address), else the earliest open referral of their address, and records `referral_joined`. The automatic emails engine sends the referrer's thank-you from that event (trigger `referral_joins`). Nothing else emails the referrer.
+5. **Complete when the friend becomes a member.** The `membership_started` trigger (last replaced in `20261130000000_join.sql`) links, in order: the referral whose link they joined through (`join_requests.referral_id`, whatever address they paid with), else the one they used on the intake form (latest submission with their address), else the earliest open referral of their address. It records `referral_joined` for the referrer. The automatic emails engine sends the referrer's thank-you from that event (trigger `referral_joins`). Nothing else emails the referrer.
 
 ## `refer_friend` results
 | status | When | Page shows |
@@ -28,7 +28,7 @@ A member refers a friend from an email. The page is `/refer/<token>` (`src/app/r
 - **Credit:** the link they used, else the earliest referral of their address. One referral per person, ever (rejoining doesn't credit twice). Two people joining at once through one forwarded link: the first takes it.
 
 ## Member emails
-- **Footer:** add **Refer a friend** → `/refer/<unsubscribe_token>` next to Unsubscribe.
+- **Footer:** done (#99): **Refer a friend** → `/refer/<unsubscribe_token>`, after Unsubscribe.
 - **Don't configure a "Member refers someone" (`refers`) email** for SDC: the decision is to email the referrer only when their friend joins.
 
 ## Invite emails
@@ -43,7 +43,7 @@ A member refers a friend from an email. The page is `/refer/<token>` (`src/app/r
 - Outside production, only `EMAIL_TEST_ALLOWLIST` addresses really get one; the rest are logged and recorded as sent.
 
 ## Design additions (Justin, Nov 2026)
-From the PM's notes. Design only, on demo data; nothing below is connected yet.
+From the PM's notes. The layout now runs at `/refer/[token]` ([The redesigned page](#the-redesigned-page-nov-2026)). The backend asks below are not built unless a line says so.
 
 ### Member page layout (`/design/referrals`)
 One banner, centred on the page (the join page's doodle pattern under the green gradient): "Share SDC
@@ -78,18 +78,11 @@ The member types the friend's name however they like: "Priya", "Priya Patel", "D
 Store the name as typed too; admins see it in full.
 
 ### Where a referral link goes: the join page
-A referral link opens the **join page** (`/design/membership` in the `justin/membership-design` branch),
-not the intake form. The join page already reads the channel from the link: `/join?via=referral&ref=<code>`
-shows "{member} invited you to join SDC" and keeps the referral code through sign-up and payment, so the
-new member is credited to whoever invited them.
-
-So, for the backend:
-
-- `friendLinkPath()` (in `src/features/referrals/types.ts`) builds `/join?ref=<id>`.
-  Change it to the join page: `/join?via=referral&ref=<code>`.
-- The join page needs a lookup from `ref` to the inviting member's first name (for its heading), and the
-  join must record `ref` so "Member joins via referral" can fire and the referral shows as Joined in the
-  admin view.
+Built (#106). A referral link opens the join page, not the intake form: `friendLinkPath()`
+(`src/features/referrals/types.ts`) builds `/join?ref=<referral id>`. The page looks up the inviting
+member's first name with `join_referrer(p_referral_id)` for its heading, `begin_join` keeps the referral on
+`join_requests.referral_id` through PayPal, and `membership_started` credits it once they pay (step 5 of the
+flow). The `via=referral&ref=<code>` form from the design was dropped: the referral id is the code.
 
 ### How links work (Justin, Nov 23)
 Researched against common referral programs (Dropbox, Uber: one lasting link per person) and invite links
@@ -149,7 +142,7 @@ default; "Invite a friend"; "Share SDC with a friend"). No backend change beyond
 
 ### Invite email (`/design/referrals/email`)
 The email someone gets when they've been referred: sent once, when a member enters their name and email and
-picks **Send invite** (`refer_friend` with email delivery, which sets `invite_requested_at`). Never sent for
+picks **Send invite** (`refer_friend` with email delivery, which sets `invite_requested_at`; nothing sends it yet). Never sent for
 **Copy link**, a repeat referral, or an address SDC can't email (already a member, unsubscribed, or already
 invited by anyone). Shown in their inbox and opened. Copy is a draft for the PM.
 It uses the same layout as every SDC email (`renderDelivery` and the Settings footer, `footerHtml`): plain
@@ -160,7 +153,7 @@ paragraphs, the link as text (no button), a thin line, then the footer. What the
   "{referrer first name} thought you'd be a great fit, and we'd love to meet you".
 - **Greeting** is open: "Hi {first word of the typed name}," (Nov design notes) or "Hi there," (the rule
   above that keeps the typed name out of SDC's emails). The page has a toggle for the PM.
-- **The link** "join SDC here" goes to the friend's join link (`/join?via=referral&ref=<code>`, see "Where a
+- **The link** "join SDC here" goes to the friend's join link (`/join?ref=<referral id>`, see "Where a
   referral link goes").
 - **Footer:** the Settings footer, with two differences because the friend isn't a member: no Refer a friend
   link (already true: `can_refer` is false), and a different reason line. The Settings footer says "You're
@@ -209,7 +202,7 @@ paragraphs, the link as text (no button), a thin line, then the footer. What the
 - Showing the friend's link before anything is recorded would need the backend to hand out a link ahead of the referral. Not worth it yet: the empty field explains itself.
 
 ## Tests
-`supabase/tests/`: replays every migration on a local Postgres and checks every rule above (73 checks, including the name splitting), see its README. Also checked by hand: 15 parallel requests create exactly 10 referrals; 8 parallel requests for one friend create one referral and one invite; 12 members referring one friend at once create 12 referrals and one invite; two people joining at once through one link credit one. An independent review found no security issues; its three email-option findings are fixed.
+`supabase/tests/`: replays every migration on a local Postgres and checks every rule above (72 checks, including the name splitting), see its README. Also checked by hand: 15 parallel requests create exactly 10 referrals; 8 parallel requests for one friend create one referral and one invite; 12 members referring one friend at once create 12 referrals and one invite; two people joining at once through one link credit one. An independent review found no security issues; its three email-option findings are fixed.
 
 ## Open
 - Later (PM, Nov 23): a friend who joins with a different email, or through a link passed on to someone else, and how admins see referrals on a member's profile. Not designed yet.

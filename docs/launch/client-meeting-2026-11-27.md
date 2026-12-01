@@ -139,7 +139,7 @@ Walkthrough with Suhanya, Sarah and Meagan, followed by Suhanya clicking around 
   - Payments: manual payments count in the per-tier views.
 - **Owner.** Design (the field), backend (the RPC and `payments.tier_id`).
 - **Priority.** Before handoff for the design. The backend can follow.
-- **Fit.** Conflicts: Record payment is **hidden in production** today because no RPC exists (`launch-gaps/people.md`). The per-tier views are hidden too, because `payments.tier_id` doesn't exist (`launch-gaps/payments.md`). This makes both higher priority. Without them, cash and e-transfer members, a big share of SDC's members, are invisible on Payments.
+- **Fit.** Conflicts: Record payment is **hidden in production** today because no RPC exists (`gaps/people.md`). The per-tier views are hidden too, because `payments.tier_id` doesn't exist (`gaps/payments.md`). This makes both higher priority. Without them, cash and e-transfer members, a big share of SDC's members, are invisible on Payments.
 
 ### The "$" in the amount field
 - **What was said.** Suhanya typed "$25" and it didn't work until she removed the "$".
@@ -154,7 +154,7 @@ Walkthrough with Suhanya, Sarah and Meagan, followed by Suhanya clicking around 
 - **Open question.** Generate the template on download with the current tag names: a dropdown (data validation) in an .xlsx, or a second sheet listing them. CSV can't hold a dropdown.
 - **What it changes.** The Import dialog's "Download template" builds the file from live tags.
 - **Owner.** PM decides; frontend can build it.
-- **Priority.** After. Import is hidden in production anyway (no backend; `launch-gaps/people.md`).
+- **Priority.** After. Import is hidden in production anyway (no backend; `gaps/people.md`).
 
 ### Flagging returning members
 - **What was said.** Sarah: can we see when someone left and came back? Suhanya: if the history stays, we can see it. Gaurav showed the Cancelled filter and that history is kept.
@@ -207,7 +207,7 @@ Walkthrough with Suhanya, Sarah and Meagan, followed by Suhanya clicking around 
 - **Decision.** Show the gifted total in $.
 - **What it changes.** The Payments Overview "Gifted memberships" card.
 - **Owner.** Design, frontend.
-- **Priority.** Before handoff for the demo. In production it's hidden today anyway (there's no gift data: `launch-gaps/payments.md`).
+- **Priority.** Before handoff for the demo. In production it's hidden today anyway (there's no gift data: `gaps/payments.md`).
 - **Fit.** Built as a count. A change.
 
 ### What finance needs
@@ -273,9 +273,9 @@ Walkthrough with Suhanya, Sarah and Meagan, followed by Suhanya clicking around 
 - **What was said.** Gaurav showed the bell and the email alerts in Settings, with Suhanya listed for Outbox alerts. Suhanya: alerts go to inboxes, which is great for a vacation cover and for board members who want join and leave updates. Sarah: alert addresses can be any email, not only @waterlooregion.org. Gaurav: confirmed; it was never restricted.
 - **Decision.** Alerts can go to any address. Board members don't need to be admins to receive them.
 - **What it changes.**
-  - Email alerts are **hidden in production** today: there's no backend (`launch-gaps/settings-admins.md`, `notifications.md`), but SDC now expects them.
+  - Email alerts are **hidden in production** today: there's no backend (`gaps/settings-admins.md`, `notifications.md`), but SDC now expects them.
   - Settings alerts must accept any email, not only admin picks. The design uses an admin picker (`ADMIN_OPTIONS`), so check it allows free-entry emails for board members.
-  - Only 6 of the 13 notification types have a trigger (`launch-gaps/notifications.md`). Payment ones (declined, stopped, unmatched, received) and cancels have no trigger yet.
+  - Only 6 of the 13 notification types have a trigger (`gaps/notifications.md`). Payment ones (declined, stopped, unmatched, received) and cancels have no trigger yet.
 - **Owner.** Backend (the alert storage and the 10:30 digest sender), design (free-entry emails).
 - **Priority.** Before handoff. The client saw it, expects it and plans around it. If it can't land, say so on Monday, not Wednesday.
 - **Fit.** Conflicts with the current state (hidden).

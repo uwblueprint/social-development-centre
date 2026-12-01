@@ -719,7 +719,7 @@ export function EmailEditor({
       setRowOrder({ id: ek, base, added });
     }
   }
-  // Tiers have no backend yet: only the demo offers them (docs/backend/launch-gaps/automatic-emails.md).
+  // Tiers have no backend yet: only the demo offers them (docs/launch/gaps/automatic-emails.md).
   const tiersOn = DEMO_DATA && !real;
   // Tiers have no rows of their own: "tier" is shown in Send to, "notTier" in the Exclude row.
   const shownRows = [...(["joined", "require", "never", "tier", "notTier"] as CondKind[]).filter((k) => rowOrder.base.includes(k)), ...rowOrder.added]

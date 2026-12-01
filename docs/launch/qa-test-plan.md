@@ -2,7 +2,7 @@
 
 For the handoff to SDC on Wednesday 2 Dec 2026. After that nobody fixes bugs, so this plan tries to cover every use case and every way each one can go wrong.
 
-Sources: `AGENTS.md`, `docs/backend/launch-gaps/` (what's wired, what's hidden in production), `docs/product/client-meeting-2026-11-27-implications.md` (SDC's decisions), `docs/backend/*.md` and the screens on `gaurav/admin-launch` as of 27 Nov.
+Sources: `AGENTS.md`, `docs/launch/gaps/` (what's wired, what's hidden in production), `docs/launch/client-meeting-2026-11-27.md` (SDC's decisions), `docs/backend/*.md` and the screens on `gaurav/admin-launch`.
 
 ## How to use this plan
 
@@ -13,10 +13,10 @@ Each test has:
 - **P**: P0 must pass before handoff. P1 should pass. P2 is nice to have.
 - **Where**:
   - **demo**: https://potluck-admin-demo.vercel.app. No sign-in, fake data, saves don't persist and changes on one page don't show on another.
-  - **real**: signed in against sdc-dev or production. sdc-dev is missing three migrations (tag colours, split automatic email, the bell), so Automatic emails and the bell show their error state there. Test those on a database with every migration applied.
-  - **blocked: …**: the backend gap that stops it, named as in `docs/backend/launch-gaps/`. Run it once the gap is closed. Until then, check the UI is hidden in production and file nothing.
+  - **real**: signed in against sdc-dev or production. sdc-dev is missing the community survey's three migrations ([migrations.md](./migrations.md)), so Community survey shows its error state there. Test it on a database with every migration applied.
+  - **blocked: …**: the backend gap that stops it, named as in `docs/launch/gaps/`. Run it once the gap is closed. Until then, check the UI is hidden in production and file nothing.
 
-Stories marked **New: verify after today's merge** cover work landing on 27 Nov: the tags page, tier on People, notification filters, the refer link in the footer and the survey response panel. Run them after the merge. If the feature isn't there yet, skip them.
+Stories marked **New** cover work that landed from 27 Nov on: the tags page, tier on People, notification filters, the footer links and the survey response panel.
 
 **Test data to set up on real:** at least two admin accounts, two browsers (or a normal and a private window), 20+ people with mixed tags, one person with a very long name (80+ characters, no spaces), one with an accented name (Zoë Ñúñez-Ågård), one unsubscribed person, one with no first name, a PayPal sandbox buyer, and an inbox on `EMAIL_TEST_ALLOWLIST` so sent emails can be checked.
 
@@ -48,19 +48,20 @@ Run this first on every new deploy. All P0. If any fails, stop and file it befor
 | 10 | Automatic emails: create a new email, type a subject, wait for "Saved", reload | Draft is there with the subject | AE-01, AE-02 |
 | 11 | Publish it with a Must have tag | Publish succeeds; "N members will get this" shows | AE-10, AE-30 |
 | 12 | Payments: Overview, Transactions, Tiers load; download spreadsheet | Numbers show (or "No payments yet"); file opens in Excel | PAY-01, PAY-20 |
-| 13 | Payments → Tiers: add a tier, rename it, reorder, delete it | Each change sticks after reload | PAY-40 to PAY-44 |
+| 13 | Join page: add a tier, rename it, delete it, Publish | Each change sticks after reload and shows on `/join` | PAY-40 to PAY-44 |
 | 14 | Signup links: create one; copy link; open it in a private window | Link opens `/join?source=…`; Clicks goes up by 1 | SL-01, SL-10 |
 | 15 | Community survey: edit a question, publish | Version number goes up by one | CS-20, CS-22 |
 | 16 | Open a `/survey/<token>` link, answer, finish | Thanks page; response shows on Responses | SV-01, CS-40 |
 | 17 | Open a `/refer/<token>` link, refer a test address with "Email them for me" | "Thanks for inviting …" | REF-01 |
 | 18 | Admins: invite a second admin; they sign in | They show as Active | ADM-01, ADM-03 |
-| 19 | Settings: change your name, edit the footer, save, reload | Both saved; footer still has its unsubscribe and cancel links | SET-01, SET-10 |
+| 19 | Settings: change your name, edit the footer, save, reload | Both saved; footer still has its unsubscribe, cancel and refer links | SET-01, SET-10 |
 | 20 | Bell: open it after step 3 | "{name} joined" shows; clicking the name opens their panel | NOT-01, NOT-10 |
 | 21 | Ctrl K: search the new person, open them | Their panel opens | CK-01 |
 | 22 | Trigger the daily run (`?force=1`) with an approved email to an allowlisted inbox | Email arrives, footer at the bottom, unsubscribe link present | OUT-60, FTR-01 |
 | 23 | Click the email's unsubscribe link | Unsubscribe page opens without sign-in | FTR-02 |
 | 24 | People at 360 px wide: open a panel, close it, scroll | Nothing cut off; page still scrolls | PPL-90, X-30 |
-| 25 | Delete the test person | Dialog needs "I understand"; they leave the list; payments stay | PPL-50 |
+| 25 | Open the email's Cancel membership link, cancel | Done page; People shows them as Cancelled; the bell says they cancelled | CXL-01, CXL-04 |
+| 26 | Delete the test person | Dialog needs "I understand"; they leave the list; payments stay | PPL-50 |
 
 ---
 
@@ -87,11 +88,11 @@ Run this first on every new deploy. All P0. If any fails, stop and file it befor
 
 | ID | Steps | Expected | Type | P | Where |
 |---|---|---|---|---|---|
-| SHELL-01 | Click each sidebar item: People, Outbox, Payments, Automatic emails, Signup links, Community survey, Admins, Settings, Documentation | Each loads; the current item is marked with more than colour | happy path | P0 | demo + real |
+| SHELL-01 | Click each sidebar item: People, Outbox, Automatic emails, Tags, Join page, Payments, Community survey, Signup links, Admins, Settings, Documentation | Each loads; the current item is marked with more than colour | happy path | P0 | demo + real |
 | SHELL-02 | Open `/admin/nonsense` | Admin not-found page with a way back | edge case | P1 | demo + real |
 | SHELL-03 | Open `/admin` | Goes to the default section (People) | happy path | P1 | demo + real |
 | SHELL-04 | Open Documentation | Guides are listed and open (filled in before handoff) | happy path | P0 | real |
-| SHELL-05 | Break one page's data (e.g. sdc-dev Automatic emails) | That page shows "Couldn't load…" with Try again; the sidebar still works | failure mode | P1 | real |
+| SHELL-05 | Break one page's data (e.g. Community survey on sdc-dev) | That page shows "Couldn't load…" with Try again; the sidebar still works | failure mode | P1 | real |
 | SHELL-06 | 360 px: open and close the sidebar menu on each page | Menu opens over the page, closes on pick and on Escape; page scrolls afterwards | mobile | P0 | demo + real |
 | SHELL-07 | Keyboard: Tab from the top of any page | Skip link or sidebar first, then page content; focus never lost or hidden | accessibility | P1 | demo + real |
 | SHELL-08 | Switch the OS to dark mode, and Settings → Theme | Every page readable; no white flashes; text contrast holds | accessibility | P2 | demo + real |
@@ -126,7 +127,7 @@ Run this first on every new deploy. All P0. If any fails, stop and file it befor
 | PPL-13 | Tags filter with two tags; Not tagged filter | "Any of" behaviour as labelled; Not tagged removes people with that tag | happy path | P1 | demo + real |
 | PPL-14 | Joined filter: before, after, between | Inclusive/exclusive as labelled; reversed dates still work | edge case | P1 | demo + real |
 | PPL-15 | Membership filter: Subscribed, Unsubscribed | Counts add up to the total | happy path | P1 | real |
-| PPL-16 | Membership filter shows Cancelled and Added without payment | Hidden in production | edge case | P1 | blocked: Cancel membership, "Added without payment" (people.md) |
+| PPL-16 | Membership filter | Cancelled is offered and works; Added without payment is hidden in production | edge case | P1 | real; Added without payment blocked (people.md) |
 | PPL-17 | Interests, Ways to help, Location, Availability filters | Hidden in production | edge case | P2 | blocked: Intake form (people.md) |
 | PPL-18 | Quick search help | Real data says "Try subscribed or unsubscribed" (no "cancelled") | edge case | P2 | real |
 | PPL-19 | Brand-new database with no people | "No people yet" empty state with Add person and Import, not the filtered state | edge case | P0 | real |
@@ -174,7 +175,7 @@ Run this first on every new deploy. All P0. If any fails, stop and file it befor
 | PPL-50 | Delete one person from the panel | Dialog says tags, notes and activity will be deleted, payments stay; needs "I understand"; person leaves the list | happy path | P0 | demo + real |
 | PPL-51 | After delete: check notes, tags, activity, email subscription are gone in the database; payments remain under "Deleted person" | All gone except payments | happy path | P0 | blocked: `delete_people` (people.md, launch blocker) |
 | PPL-52 | Delete a person with a live PayPal subscription | PayPal subscription cancelled first; no more charges | happy path | P0 | real (PayPal sandbox) |
-| PPL-53 | Delete a person whose PayPal subscription is still `pending` (they never approved), then approve it in PayPal | PayPal must not start billing | failure mode | P0 | blocked: PayPal cancel for `pending` (payments.md, Backend fixes 1) |
+| PPL-53 | Delete a person whose PayPal subscription is still `pending` (they never approved), then approve it in PayPal | PayPal must not start billing | failure mode | P0 | real (PayPal sandbox) |
 | PPL-54 | Type "i understand" or "I understand " (case, spaces) | Accepted or refused consistently; button explains why it's disabled | edge case | P2 | demo + real |
 | PPL-55 | Bulk delete 250 people | Batches of 200; all removed | edge case | P1 | real (seeded) |
 | PPL-56 | Delete a person, then add the same email again | New person created cleanly | edge case | P1 | real |
@@ -185,9 +186,10 @@ Run this first on every new deploy. All P0. If any fails, stop and file it befor
 
 | ID | Steps | Expected | Type | P | Where |
 |---|---|---|---|---|---|
-| PPL-60 | Panel ⋯ → Cancel membership | Hidden in production | happy path | P0 | blocked: Cancel membership (people.md, member-directory.md) |
-| PPL-61 | Once built: cancel takes effect now, PayPal stops, person stays with "Cancelled" badge, history kept | As described; no refund wording anywhere | happy path | P0 | blocked: Cancel membership |
-| PPL-62 | Demo: cancel a person | Cancelled badge and banner; copy says immediate, no "end of the month", no refund line | happy path | P0 | demo |
+| PPL-60 | Panel ⋯ → Cancel membership | Confirm dialog; the person stays on the list with a Cancelled badge and banner; Activity says "Cancelled membership"; copy says it ends now, with no refund line | happy path | P0 | demo + real |
+| PPL-61 | Cancel someone who pays through PayPal | PayPal subscription cancelled first; no more charges; history and payments kept | happy path | P0 | real (PayPal sandbox) |
+| PPL-62 | Select 3 people → selection bar ⋯ → Cancel membership | All three show Cancelled; the Cancelled filter finds them; no bell item (an admin's own cancel doesn't notify) | happy path | P1 | demo + real |
+| PPL-63 | Cancel someone, then add the same email again | A new membership; Activity shows "Cancelled membership" then the new join | edge case | P1 | real |
 
 ### Story: As an admin, I want to import people from a spreadsheet so that a sign-in sheet becomes members.
 
@@ -209,7 +211,7 @@ Run this first on every new deploy. All P0. If any fails, stop and file it befor
 | PPL-80 | Export with a filter on | Spreadsheet has only the filtered people; opens in Excel with accents intact | happy path | P0 | demo + real |
 | PPL-81 | A name starting with `=`, `+`, `-` or `@` | Exported with a leading apostrophe; no formula runs in Excel | edge case | P1 | real |
 | PPL-82 | Copy emails for 300 selected people | Clipboard has 300 addresses; toast says how many | happy path | P1 | demo + real |
-| PPL-83 | "Cancelled" column in the export | Not present in production | edge case | P2 | real |
+| PPL-83 | "Cancelled" column in the export | The cancel date for cancelled people, blank for others | edge case | P2 | demo + real |
 
 ### Story: As an admin on my phone, I want People to work at 360 px so that I can look someone up at an event.
 
@@ -220,13 +222,13 @@ Run this first on every new deploy. All P0. If any fails, stop and file it befor
 | PPL-92 | 360 px: selection bar with 5 selected | Bar fits; every action reachable | mobile | P1 | demo + real |
 | PPL-93 | Long name and 8 tags at 360 px | Wraps; nothing overlaps | mobile | P2 | demo + real |
 
-### Story (New: verify after today's merge): As an admin, I want to see each person's tier on People so that I know what they pay for.
+### Story (New): As an admin, I want to see each person's tier on People so that I know what they pay for.
 
 | ID | Steps | Expected | Type | P | Where |
 |---|---|---|---|---|---|
 | PPL-95 | Open People; look for the tier on rows and in the panel | Tier name shows for PayPal members; "No tier" (or blank) for others, with a text label not colour alone | happy path | P0 | demo + real |
 | PPL-96 | Filter or sort by tier, if offered; reload | View restored from the URL | happy path | P1 | demo + real |
-| PPL-97 | Rename a tier on Payments, then reopen People | New name shows | edge case | P1 | real |
+| PPL-97 | Rename a tier on the Join page and Publish, then reopen People | New name shows | edge case | P1 | real |
 | PPL-98 | Delete (archive) a tier that people are on | Those people still show the old tier name, marked as no longer offered | edge case | P1 | real |
 | PPL-99 | Manual (cash) member's tier | Blank until Record payment with a tier lands | edge case | P1 | blocked: Record payment with a tier |
 
@@ -256,12 +258,12 @@ Run this first on every new deploy. All P0. If any fails, stop and file it befor
 | TAG-20 | Tag manager: rename a tag | Renamed everywhere; automatic emails using it still work (stored by id) | happy path | P0 | real |
 | TAG-21 | Rename to a name that exists | Field error; nothing changes | edge case | P1 | real |
 | TAG-22 | Change a tag's colour | Colour changes; the chip also has text (never colour alone) | happy path | P1 | real (migration `tag_colors`) |
-| TAG-23 | sdc-dev without the tag colours migration | Tags load without colours; changing colour shows an error toast | failure mode | P2 | real (sdc-dev) |
+| TAG-23 | A database without the tag colours migration | Tags load without colours; changing colour shows an error toast | failure mode | P2 | real |
 | TAG-24 | Delete an unused tag | Removed from everyone; plain toast (no Undo in production) | happy path | P1 | real |
 | TAG-25 | Delete a tag an automatic email starts from or lists | Refused: "An automatic email starts from this tag, so it can't be deleted" | edge case | P0 | real |
 | TAG-26 | Two admins: A renames a tag while B is tagging with it | B's tag still applies (by id); B sees the new name after refresh | edge case | P2 | real |
 
-### Story (New: verify after today's merge): As an admin, I want a tags page so that I can manage all tags in one place.
+### Story (New): As an admin, I want a tags page so that I can manage all tags in one place.
 
 | ID | Steps | Expected | Type | P | Where |
 |---|---|---|---|---|---|
@@ -403,7 +405,7 @@ Who gets an email: **Send to** = has any of these tags ("can have"). **Must have
 | AE-29 | Remove the tag before send day | They drop out; recorded as no longer matched | edge case | P0 | real |
 | AE-30 | "N members will get this" on a published email with 1,500 queued sends | Count is right (not capped at 1,000); each person counted once | edge case | P0 | real (seeded) |
 | AE-31 | A draft email | No count in production (drafts can't be previewed) | edge case | P1 | blocked: `automatic_email_preview` (automatic-emails.md) |
-| AE-32 | Send only to one tier (e.g. Sustainers) | No tier condition exists; the workaround is a tag per tier | edge case | P1 | blocked: tier condition (not specced) |
+| AE-32 | Send only to one tier (e.g. Sustainers) | No tier condition exists; the workaround is a tag per tier | edge case | P1 | blocked: tier condition (backend-needed.md, section 5, item 1) |
 | AE-33 | Renewal reminder: "11 months after joining", two emails (Paid online tag, Paid cash tag) | Works for the first year only (known workaround until a "before renewal" rule) | edge case | P1 | real |
 | AE-34 | View members with this tag | Opens People filtered to that tag | happy path | P2 | demo + real |
 
@@ -415,16 +417,6 @@ Who gets an email: **Send to** = has any of these tags ("can have"). **Must have
 | AE-41 | Same, with a bounced address | Bounced addresses never get it (can't happen today: no bounce detection) | edge case | P2 | real |
 | AE-42 | Untick it | Unsubscribed people drop out of upcoming sends | edge case | P1 | real |
 | AE-43 | Help text says it's only for legally required notices | Visible next to the box | happy path | P1 | demo + real |
-
-### Story: As an admin, I want to split an email by a tag so that one group gets a different version.
-
-| ID | Steps | Expected | Type | P | Where |
-|---|---|---|---|---|---|
-| AE-50 | Split by $1,000+ | A draft copy opens with Must have $1,000+; the original is unchanged until the copy publishes | happy path | P0 | real (migration `split_automatic_email`) |
-| AE-51 | Publish the copy | Toast says the original no longer goes to people with the tag; nobody gets both | happy path | P0 | real |
-| AE-52 | `finish_split` fails after publish (go offline at the right moment) | "Could get both emails" notice with Try again; after a reload the notice is still there | failure mode | P1 | real |
-| AE-53 | Split an email with unsaved edits | Waits for the save first | edge case | P2 | real |
-| AE-54 | Trash the original before publishing the copy | Plain "published" toast; nothing excluded | edge case | P2 | real |
 
 ### Story: As an admin, I want autosave I can trust so that I never lose writing.
 
@@ -449,7 +441,7 @@ Who gets an email: **Send to** = has any of these tags ("can have"). **Must have
 | AE-73 | Trash, then close the tab within 5 s | Still trashed (sent with keepalive) | failure mode | P1 | real |
 | AE-74 | Trash offline | Email comes back with a banner and Try again | failure mode | P1 | real |
 | AE-75 | No automatic emails yet | Empty state with New email | edge case | P1 | real |
-| AE-76 | List fails to load (sdc-dev without migrations) | "Couldn't load automatic emails" with Try again | failure mode | P2 | real (sdc-dev) |
+| AE-76 | List fails to load (a database without its migrations, or offline) | "Couldn't load automatic emails" with Try again | failure mode | P2 | real |
 | AE-77 | Open `/admin/automatic-emails/<id>` | Redirects to `?email=<id>` | edge case | P2 | real |
 | AE-78 | Keyboard only: create, write, set conditions, publish | All doable; editor toolbar reachable; focus visible | accessibility | P1 | demo + real |
 | AE-79 | 360 px: edit and publish | Editor and preview usable; no sideways scroll | mobile | P1 | demo + real |
@@ -465,14 +457,14 @@ Membership is annual: one payment a year, auto-renewing at 12 months, no refunds
 
 | ID | Steps | Expected | Type | P | Where |
 |---|---|---|---|---|---|
-| PAY-01 | Open Payments → Overview | Raised (after PayPal fees), Paying members and the Earned chart for the chosen period, each with its change | happy path | P0 | demo + real |
+| PAY-01 | Open Payments → Overview | Raised (after PayPal fees), Active members and the Earned chart for the chosen period, each with its change | happy path | P0 | demo + real |
 | PAY-02 | Switch period (month, year, custom); reload | Numbers change; period restored from the URL | happy path | P1 | demo + real |
-| PAY-03 | Default period with annual billing | Not misleadingly empty in a month with no renewals (meeting: consider "this year") | edge case | P1 | real |
+| PAY-03 | Default period with annual billing | The last 12 months, so it isn't empty in a month with no renewals | edge case | P1 | real |
 | PAY-04 | A sale whose PayPal fee hasn't arrived | Raised shows a dash: "PayPal hasn't sent the fee for N payments yet"; other periods unaffected | edge case | P1 | real |
-| PAY-05 | PayPal sends the fee later (second webhook) | Dash should clear; today it stays for good | failure mode | P0 | blocked: fee back-fill (payments.md, Backend fixes 2) |
-| PAY-06 | No payments at all | "No payments yet"; period and download hidden; Tiers tab still works | edge case | P0 | real |
+| PAY-05 | PayPal sends the fee later (second webhook) | Dash should clear; today it stays for good | failure mode | P0 | blocked: fee back-fill (payments.md, Backend fix) |
+| PAY-06 | No payments at all | "No payments yet"; period and download hidden | edge case | P0 | real |
 | PAY-07 | Period with no payments | Empty-range state, not "No payments yet" | edge case | P1 | demo + real |
-| PAY-08 | Any "a month", "monthly" or "next payment" copy on Payments (tier cards say "$X a month") | Reads per year (annual model); file each one | edge case | P0 | demo + real |
+| PAY-08 | Any "a month", "monthly" or "next payment" copy on Payments and the Join page | Reads per year (annual model); file each one | edge case | P0 | demo + real |
 | PAY-09 | Earned by tier, Raised by signup link, Gifted memberships cards | Hidden in production | edge case | P1 | blocked: tier on each payment; signup link per person; gifted memberships (payments.md) |
 | PAY-10 | "PayPal is behind" / "isn't set up" notices | Hidden in production | edge case | P2 | blocked: PayPal status (payments.md) |
 | PAY-11 | 25,000 payments | Page still loads (known: totals computed in the browser; slows past ~20,000) | edge case | P2 | real (seeded) |
@@ -485,7 +477,7 @@ Membership is annual: one payment a year, auto-renewing at 12 months, no refunds
 |---|---|---|---|---|---|
 | PAY-20 | Transactions: search a name, filter Type and Status, page; reload | View restored; Download spreadsheet holds the filtered rows with real PayPal IDs and opens in Excel | happy path | P0 | demo + real |
 | PAY-21 | Open a payment | Sheet: paid, PayPal fee, earned, person link (opens People), PayPal ID | happy path | P1 | demo + real |
-| PAY-22 | Payment from an email that isn't on file (unmatched) | Shows as not linked to a person; "No email from PayPal" (payer email not stored yet) | edge case | P0 | real |
+| PAY-22 | A payment for a subscription we don't know (not linked to a person) | Shows as not linked to a person; "No email from PayPal" (payer email not stored yet) | edge case | P0 | real |
 | PAY-23 | Match an unmatched payment to a member | "Matched $25 to {name}"; counted as matched; no Undo in production | happy path | P0 | real |
 | PAY-24 | Two admins match the same payment | Second sees "Couldn't match the payment. Your changes are still here" and the page refreshes | edge case | P1 | real |
 | PAY-25 | Match to someone who stopped being a member meanwhile | "{name} isn't a member any more" | edge case | P1 | real |
@@ -497,28 +489,30 @@ Membership is annual: one payment a year, auto-renewing at 12 months, no refunds
 
 ### Story: As an admin, I want to manage membership tiers so that the join page offers the right options.
 
+Tiers are edited on the Join page and go live with Publish; `/admin/payments?tab=tiers` redirects there.
+
 | ID | Steps | Expected | Type | P | Where |
 |---|---|---|---|---|---|
-| PAY-40 | Tiers tab: add a tier with name and price | Appears in the list and on the join page | happy path | P0 | demo + real |
-| PAY-41 | Add a tier with an existing name | Error on the Name field | edge case | P1 | real |
-| PAY-42 | Price typed as "$25", "25", "25.00", "$25.00", "1,000" | All accepted (meeting decision) | edge case | P0 | demo + real |
-| PAY-43 | Reorder by drag and by keyboard; reload | Order kept; a failed save shows "Couldn't save the changes" and reloads the saved order | happy path | P0 | demo + real |
-| PAY-44 | Delete a tier people are on | Gone from the join page; existing members keep it; no Undo or Restore in production | happy path | P0 | real |
-| PAY-45 | Two admins: A deletes a tier B is editing; B saves | "Someone deleted {tier} while you were editing" | edge case | P1 | real |
-| PAY-46 | "N paying" per tier | Shows only for a range that runs to today | edge case | P2 | real |
-| PAY-47 | Tier name 120 characters | Card wraps; name field error if over the limit | edge case | P2 | demo + real |
-| PAY-48 | Each tier maps to its own yearly PayPal Plan | Paying for tier X creates a subscription on X's Plan, billed every 12 months | happy path | P0 | blocked: one PayPal Plan per tier (meeting, PayPal setup Tuesday) |
+| PAY-40 | Join page: add a tier with name and yearly amount; Publish | Appears on `/join` | happy path | P0 | demo + real |
+| PAY-41 | Two tiers with the same name | Error on the Name field; nothing published | edge case | P1 | demo + real |
+| PAY-42 | Amount typed as "$25", "25", "25.00", "$25.00", "1,000" | All accepted (meeting decision) | edge case | P0 | demo + real |
+| PAY-43 | Swap two tiers' names in one publish | Fails with "Another tier already has this name" (known); publishing twice works | edge case | P2 | real |
+| PAY-44 | Remove a tier people are on; Publish | Gone from `/join`; existing members keep it; no Restore | happy path | P0 | real |
+| PAY-45 | Two admins publish at once | The last publish wins | edge case | P1 | real |
+| PAY-46 | Change a tier's amount; join on it | PayPal charges the new amount; people already paying keep theirs | happy path | P0 | real (PayPal sandbox) |
+| PAY-47 | Tier name 60+ characters | Field error over the limit | edge case | P2 | demo + real |
+| PAY-48 | Join on tier X | A yearly PayPal plan for X at its price is made the first time, then reused | happy path | P0 | real (PayPal sandbox) |
 
 ### Story: As an admin, I want PayPal events to land correctly so that the numbers match PayPal.
 
 | ID | Steps | Expected | Type | P | Where |
 |---|---|---|---|---|---|
-| PAY-60 | Sandbox: subscribe a test buyer | Subscription active; payment shows on Payments and the person's Payments tab; Paying members +1 | happy path | P0 | real (sandbox) |
+| PAY-60 | Sandbox: join as a test buyer on `/join` | They're on People with the tier; payment shows on Payments and their Payments tab; Active members +1 | happy path | P0 | real (sandbox) |
 | PAY-61 | Webhook arrives minutes late, or the sale arrives before the subscription | Payment still lands and links once both have arrived; no duplicate | failure mode | P0 | real (sandbox) |
 | PAY-62 | PayPal resends the same event | Stored once | edge case | P0 | real (sandbox) |
 | PAY-63 | Webhook with a bad signature | Refused; nothing stored | permissions | P0 | real |
-| PAY-64 | Declined card on renewal | Subscription shows a payment problem; known: no row, no bell item yet | failure mode | P1 | blocked: declined rows and payment notifications (notifications.md) |
-| PAY-65 | Buyer cancels in PayPal | Subscription cancelled; Paying members drops | edge case | P1 | real (sandbox) |
+| PAY-64 | Declined card on renewal | Subscription shows a payment problem; the bell says the card was declined; known: no Declined row | failure mode | P1 | real (sandbox) |
+| PAY-65 | Buyer cancels in PayPal | Membership ends at once; People shows Cancelled; Active members drops; the bell says they cancelled | edge case | P1 | real (sandbox) |
 | PAY-66 | Non-CAD payment | Left out of the page and logged | edge case | P2 | real |
 | PAY-67 | Sandbox rows in the production database | Must never happen: no environment column, so they would count as money. Check before go-live | failure mode | P0 | real (prod) |
 | PAY-68 | Membership end date for a PayPal member | `ends_at` = join date + 12 months, moved on at each renewal | happy path | P0 | blocked: annual end dates (meeting "Annual model") |
@@ -541,7 +535,7 @@ Membership is annual: one payment a year, auto-renewing at 12 months, no refunds
 | SL-08 | Scan the QR code with a phone | Opens the join page with the source | happy path | P0 | real |
 | SL-09 | QR fails to draw | "Couldn't draw the QR code." with Try again | failure mode | P2 | demo |
 | SL-10 | Open the link in a private window | Clicks +1; reloading adds another click (by design) | happy path | P0 | real |
-| SL-11 | Finish the join through the link | Joins +1, once per visit | happy path | P0 | blocked: join flow (join.md: steps are placeholders) |
+| SL-11 | Pay through the link | Joins +1 once PayPal confirms, once per person | happy path | P0 | real (PayPal sandbox) |
 | SL-12 | No links yet | Empty state with Create | edge case | P1 | real |
 | SL-13 | Raised column | Hidden in production | edge case | P2 | blocked: Raised column (signup-links.md) |
 | SL-14 | 360 px and keyboard only: create, copy, close | Dialog fits; QR visible; focus returns to Create | mobile | P1 | demo + real |
@@ -586,7 +580,7 @@ Membership is annual: one payment a year, auto-renewing at 12 months, no refunds
 | CS-61 | Publish version 3 after the invite was sent with version 2 | That person still sees version 2 | edge case | P0 | real |
 | CS-62 | Invite creation fails during the run | That send waits for the next run; never goes without its link | failure mode | P1 | real (staging) |
 
-### Story (New: verify after today's merge): As an admin, I want a response panel so that I can read one person's answers in context.
+### Story (New): As an admin, I want a response panel so that I can read one person's answers in context.
 
 | ID | Steps | Expected | Type | P | Where |
 |---|---|---|---|---|---|
@@ -628,42 +622,46 @@ Members never sign in. Each page is opened from a personal link in an email.
 | REF-06 | Eleventh new referral in 24 hours | Limit message | edge case | P2 | real |
 | REF-07 | Two members refer the same friend | Friend gets only one email ever | edge case | P1 | real |
 | REF-08 | Unknown token, or a token of someone no longer a member | "This link doesn't work" | permissions | P0 | real |
-| REF-09 | Friend joins through the link | Referrer credited (Activity "Referred X"); bell "joined from X's referral"; referral thank-you email queued | happy path | P0 | blocked: join flow (join.md) |
+| REF-09 | Friend pays through the link (even with another email address) | Referrer credited (Activity "Referred X"); bell "joined from X's referral" | happy path | P0 | real (PayPal sandbox) |
 | REF-10 | 360 px and keyboard only | Fits; form usable | mobile | P1 | real |
 
-### Story (New: verify after today's merge): As a member, I want unsubscribe, cancel and refer links in every email footer so that I can manage my membership.
+### Story (New): As a member, I want unsubscribe, cancel and refer links in every email footer so that I can manage my membership.
 
 | ID | Steps | Expected | Type | P | Where |
 |---|---|---|---|---|---|
 | FTR-01 | Receive any automatic email | Footer has Unsubscribe, Cancel membership and Refer a friend, each with my personal token | happy path | P0 | real (staging) |
-| FTR-02 | Click Unsubscribe | Unsubscribe page opens without sign-in. Today `/unsubscribe/<token>` has no page on the launch branch, so every sent email's link is broken: a launch blocker if still true | happy path | P0 | real |
+| FTR-02 | Click Unsubscribe | Unsubscribe page opens without sign-in | happy path | P0 | real |
 | FTR-03 | Unsubscribe with a reason | "You're unsubscribed from emails. Your {tier} membership is still active."; Resubscribe is the main button; no "Sounds good" | happy path | P0 | real |
 | FTR-04 | Resubscribe | Subscribed again; People shows it | happy path | P1 | real |
 | FTR-05 | Email scanner opens the link (just open, don't click) | Opening changes nothing | edge case | P0 | real |
 | FTR-06 | Gmail's own Unsubscribe button (List-Unsubscribe header) | Unsubscribes or opens the page | edge case | P1 | real |
-| FTR-07 | Settings: edit the footer and try to delete a link | Can't remove or double the unsubscribe and cancel links (and refer, once merged) | edge case | P0 | demo + real |
+| FTR-07 | Settings: edit the footer and try to delete a link | Can't remove or double the unsubscribe, cancel and refer links | edge case | P0 | demo + real |
 | FTR-08 | Refer link text edited in Settings | Sent emails use the new words | edge case | P2 | real |
 
 ### Story: As a member, I want to cancel my membership from the footer so that I stop paying.
 
 | ID | Steps | Expected | Type | P | Where |
 |---|---|---|---|---|---|
-| CXL-01 | Click Cancel membership in an email | Opens the cancel flow without sign-in | happy path | P0 | blocked: cancel page and `cancel_membership` (unsubscribe.md; footer's `SENT_LINKS` sends unsubscribe only) |
-| CXL-02 | Walk the flow on the design route | Three reasons; no pause option or "Pause instead?"; "too expensive" offers a lower tier, not pause | happy path | P0 | demo (`/design/cancel-membership`) |
-| CXL-03 | Confirm cancellation | Copy says it ends now (no "end of the month", no "until …") and has no refund line | happy path | P0 | demo |
-| CXL-04 | After a real cancel | PayPal stops; no renewal; People shows Cancelled at once; history kept; bell "cancelled their membership" | happy path | P0 | blocked: cancel flow + `cancels` notification |
-| CXL-05 | Cancel twice (double click, two tabs) | One cancellation; second shows it's already cancelled | edge case | P1 | blocked: cancel flow |
+| CXL-01 | Click Cancel membership in an email | `/cancel/<token>` opens without sign-in; opening it changes nothing | happy path | P0 | real |
+| CXL-02 | Walk the flow | Optional reason, confirm, done; no pause option; no retention offers (lower tier, unsubscribe instead) on the real page | happy path | P0 | real |
+| CXL-03 | Confirm cancellation | Copy says it ends now (no "end of the month", no "until …") and has no refund line | happy path | P0 | real |
+| CXL-04 | After a real cancel | PayPal stops; no renewal; People shows Cancelled at once; history kept; bell "cancelled their membership"; the Membership cancelled alert goes out in the next digest | happy path | P0 | real (PayPal sandbox) |
+| CXL-05 | Cancel twice (double click, two tabs) | One cancellation; the second shows the done page | edge case | P1 | real |
+| CXL-06 | Made-up token | "This link doesn't work" | permissions | P0 | real |
+| CXL-07 | The member gets a cancellation email | One email, even if they unsubscribed | happy path | P0 | blocked: the member's cancellation email (checklist.md) |
 
-### Story: As a cash or e-transfer member (or someone who cancelled), I want to join online so that I can pay by card.
+### Story: As someone joining (or a cash member, or someone who cancelled), I want to join and pay online so that I'm a member.
 
 | ID | Steps | Expected | Type | P | Where |
 |---|---|---|---|---|---|
-| JOIN-01 | `/join?source=…` → Details → Payment → Thank you | Today: placeholder steps that only count the click and join. Full flow blocked | happy path | P0 | blocked: join flow (join.md) |
-| JOIN-02 | Join with an email already on file (cash member) | No "already a member" dead end; payment attached to the existing person; no second person | edge case | P0 | blocked: join accepts existing emails (meeting decision 4) |
-| JOIN-03 | Current member renews early online | End date extended, not a second membership | edge case | P1 | blocked: join accepts existing emails |
-| JOIN-04 | Rejoin after cancelling | New 12 months from today; history from before is kept | edge case | P1 | blocked: join flow |
-| JOIN-05 | PayPal payment cancelled or declined | Back to the Payment step with details kept | failure mode | P0 | blocked: join flow |
-| JOIN-06 | Tier copy on the join page | Prices per year; no refund wording | edge case | P0 | blocked: join flow |
+| JOIN-01 | `/join`: details, tier, Pay with PayPal, approve, back to the thank-you page | Waiting state, then the thank-you page; they're on People with the tier | happy path | P0 | real (PayPal sandbox) |
+| JOIN-02 | Join with an email already on file (cash member) | No "already a member" dead end; the same person, with the new tier; no second person | edge case | P0 | real (PayPal sandbox) |
+| JOIN-03 | Someone already paying through PayPal tries again | A neutral error; nothing says the email is known; no second subscription | edge case | P1 | real (PayPal sandbox) |
+| JOIN-04 | Rejoin after cancelling | A new membership; history from before is kept | edge case | P1 | real (PayPal sandbox) |
+| JOIN-05 | Cancel on PayPal's page | Back on `/join` with details kept | failure mode | P0 | real (PayPal sandbox) |
+| JOIN-06 | Tier copy on the join page | Prices per year; "1 year · Auto-renews"; no refund wording; the subheading's price sentence matches the tiers | edge case | P0 | demo + real |
+| JOIN-07 | Six joins from one address within an hour | The sixth is refused | edge case | P2 | real |
+| JOIN-08 | "Support gifted memberships" | Not shown on `/join` (gifts are off) | edge case | P1 | real |
 
 ---
 
@@ -713,15 +711,15 @@ Members never sign in. Each page is opened from a personal link in an email.
 
 | ID | Steps | Expected | Type | P | Where |
 |---|---|---|---|---|---|
-| SET-30 | Email alerts section | Hidden in production; SDC expects it (tell them Monday if it won't land) | happy path | P0 | blocked: email alerts (settings-admins.md, notifications.md) |
-| SET-31 | Add a board member's address (not an admin) to Join alerts | Accepted; they get the 10:30 digest | happy path | P0 | blocked: email alerts |
-| SET-32 | Reply-to address, Community photo, Support row | Hidden in production | edge case | P2 | blocked: reply-to, Community Photos (settings-admins.md) |
+| SET-30 | Email alerts section | Every alert but Tier changed shows; pick admins for one, Save, reload | happy path | P0 | demo + real |
+| SET-31 | An admin picked for Someone joins; a person joins | That admin gets it in the next 10:30 digest; nothing new, no email | happy path | P0 | real (staging) |
+| SET-32 | Reply-to address, Support row (Settings) and Community photo (Join page) | Hidden in production | edge case | P2 | blocked: reply-to, support, community photo (settings-admins.md, join-page.md) |
 
 ---
 
 ## 12. Notifications bell (NOT)
 
-Wired types today: joins, referral joins, unsubscribes, emails waiting for review, missed send day, couldn't send. Payment types, cancels and tier changes have nothing that creates them yet.
+Wired types today: joins, referral joins, unsubscribes, emails waiting for review, missed send day, couldn't send, the five payment types and cancels. Tier changes have nothing that creates them yet.
 
 ### Story: As an admin, I want the bell to tell me what needs me so that I don't have to check every page.
 
@@ -732,18 +730,18 @@ Wired types today: joins, referral joins, unsubscribes, emails waiting for revie
 | NOT-03 | After a daily run with sends waiting | "N emails are waiting for your review"; missed send day and couldn't send also appear when true | happy path | P0 | real (staging) |
 | NOT-04 | Check off an item; Undo | Marked done; Undo brings it back | happy path | P1 | demo + real |
 | NOT-05 | Check off offline | Row goes back with a toast | failure mode | P1 | real |
-| NOT-06 | Bell can't load (sdc-dev) | No badge; panel says it couldn't load; the page is unaffected | failure mode | P1 | real (sdc-dev) |
+| NOT-06 | Bell can't load (a database without the notifications migration, or offline) | No badge; panel says it couldn't load; the page is unaffected | failure mode | P1 | real |
 | NOT-07 | 200 notifications | Panel pages smoothly, newest first | edge case | P2 | real (seeded) |
 | NOT-08 | No notifications | Calm empty state | edge case | P1 | demo + real |
-| NOT-09 | Payment, cancel and tier-change notifications | Never appear in production yet | edge case | P1 | blocked: `notifyAdmins` callers (notifications.md) |
+| NOT-09 | A member cancels by link; a payment comes in; a card is declined | Each shows in the bell; tier-change notifications never appear yet | edge case | P1 | real (PayPal sandbox) |
 | NOT-10 | Click a person's name in a notification | People opens with their panel (`?q=…&person=<id>`) | happy path | P0 | demo + real |
 | NOT-11 | Click "couldn't send" while already on Outbox | Switches to the Couldn't send tab | edge case | P1 | demo + real |
 | NOT-12 | Click an unmatched-payment notification | Payments → Transactions opens that payment | edge case | P1 | demo |
-| NOT-13 | Bell's settings link | Opens Settings (today it points at `#alerts`, which doesn't exist in production, so it opens at the top) | edge case | P2 | real |
+| NOT-13 | Bell's settings link | Opens Settings at the email alerts | edge case | P2 | demo + real |
 | NOT-14 | Keyboard: open the bell, move through items, check one off, Escape | All doable; focus returns to the bell | accessibility | P1 | demo + real |
 | NOT-15 | 360 px: open the bell | Panel fits the screen; close is reachable | mobile | P1 | demo + real |
 
-### Story (New: verify after today's merge): As an admin, I want to filter notifications so that I see only what I care about.
+### Story (New): As an admin, I want to filter notifications so that I see only what I care about.
 
 | ID | Steps | Expected | Type | P | Where |
 |---|---|---|---|---|---|
@@ -797,15 +795,16 @@ Wired types today: joins, referral joins, unsubscribes, emails waiting for revie
 
 ## Known gaps not to file as bugs
 
-These are known, written up in `docs/backend/launch-gaps/`, and hidden in production or listed for the backend engineer. Test that they're hidden; don't file them.
+These are known, written up in `docs/launch/gaps/`, and hidden in production or listed for the backend engineer. Test that they're hidden; don't file them.
 
 **People**
 - Delete only removes the membership today: notes, tags and activity stay until `delete_people` lands (launch blocker, already tracked).
-- No admin Cancel membership, Edit person, Record payment, Intake tab or filters, Last emailed column, email bodies in Activity, tag drag order, gifted memberships.
+- No Edit person, Record payment, Community survey tab, "Added without payment" filter, Last emailed column, email bodies in Activity, tag drag order or gifted memberships.
 - No Undo for delete, unsubscribe, tag delete or import (plain toast).
 - "Mary Ann" saves as first "Mary", last "Ann Smith".
 - Bounced addresses count as subscribed. Only the latest note shows. The note tooltip shows who wrote it first.
 - Lifetime contribution loads every payment; slow past tens of thousands.
+- Ctrl K's "That person isn't on the list anymore" toast never shows.
 
 **Outbox**
 - No Resend; Gmail can't detect bounces, so nothing is ever "bounced" (bounces arrive in the sdcentre inbox).
@@ -817,19 +816,19 @@ These are known, written up in `docs/backend/launch-gaps/`, and hidden in produc
 - Drafts show no "N members will get this"; no missed count on republish; no Send test; no images or attachments; no tier condition (use tags); no "before renewal" rule (use "11 months after joining").
 - Last 0.7 s of typing can be lost on tab close.
 
-**Payments**
-- PayPal fee is never back-filled (dash stays), declined cards aren't rows, no payer email, no tier on payments (Earned by tier, Tier column and filter hidden), no Raised by signup link, no gifted memberships, no Undo after Match or tier delete, no Restore or Edit on deleted tiers, no PayPal status notices.
-- A `pending` PayPal subscription isn't cancelled when its person is deleted (tracked as a backend fix).
+**Payments and the Join page**
+- PayPal fee is never back-filled (dash stays), declined cards aren't rows, no payer email, no tier on payments (Earned by tier, Tier column and filter hidden), no "Paid by" filter, no Raised by signup link, no gifted memberships, no Undo after Match, no Restore for a removed tier, no PayPal status notices.
 - Refund and chargeback fees aren't recorded.
+- A tier rename doesn't rename its PayPal plan.
 
 **Members and email**
-- The join steps are placeholders; existing emails, rejoining and early renewal aren't handled yet.
-- No cancel-membership page; the footer sends only the unsubscribe link until the refer link (#95) and cancel page land.
+- `memberships.ends_at` isn't moved by payments; a cash member who pays online is charged at once.
+- No cancellation email to the member yet (launch blocker, tracked in the checklist).
+- "Email them for me" on the refer page sends nothing yet.
 - Survey filters beyond period, version and first tag are ignored on the real page; "opened" is inflated by email scanners.
 
 **Settings, notifications**
-- Email alerts, reply-to, Community photo and support row are hidden (alerts are client-expected: escalate, don't file).
-- Payment, cancel and tier-change notifications never appear.
-- The bell's settings link opens Settings at the top.
+- The Tier changed alert, reply-to, Community photo and support row are hidden.
+- Tier-change notifications never appear.
 
-**Not a known gap, file it:** anything in the list above that shows in production when it should be hidden, any save that claims success after failing, any `NaN` or fake 0, any page that blanks because one part failed, and the missing `/unsubscribe/<token>` page (FTR-02) if it's still missing after today's merge.
+**Not a known gap, file it:** anything in the list above that shows in production when it should be hidden, any save that claims success after failing, any `NaN` or fake 0, and any page that blanks because one part failed.

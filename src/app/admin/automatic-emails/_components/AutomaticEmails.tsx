@@ -42,7 +42,7 @@ type ModalKind = "publish" | "unpublish" | "leave";
 /** How long "Undo" works after moving an email to trash. The server call is held back this long. */
 const UNDO_MS = 5000;
 
-/** A failed write whose design has no wording of its own (docs/backend/launch-gaps/automatic-emails.md: Copy to confirm). */
+/** A failed write whose design has no wording of its own (docs/launch/gaps/automatic-emails.md: Copy to confirm). */
 const SOMETHING_WRONG = "Something went wrong. Try again.";
 
 /** A dialog's action failed: true shows the design's "Couldn't …" line; a string shows that instead. */

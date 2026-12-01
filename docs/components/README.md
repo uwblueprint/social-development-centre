@@ -27,6 +27,7 @@ Each doc covers when to use it, its API, a working example, content rules, and a
 - [DateRulePicker](./DateRulePicker.md) — a date rule as text that opens Before / After / Between and a range calendar.
 - [MonthRangePicker](./MonthRangePicker.md) — a field that picks one month or a run of months, with an optional "All time".
 - [TagCombobox](./TagCombobox.md) — pick several options from a list as tags in one field.
+- [TagInput](./TagInput.md) — free-text entries (e.g. email addresses) as removable tags in one field.
 - [Tag](./Tag.md) — static, selectable, and removable pill chips.
 
 ## Overlays
@@ -50,6 +51,7 @@ Each doc covers when to use it, its API, a working example, content rules, and a
 - [Collapsible](./Collapsible.md) — a single expandable/collapsible region.
 - [ListRow](./ListRow.md) — a dense, clickable row for lists and simple tables.
 - [Table](./Table.md) — a semantic data table with column headers, row dividers and an optional clickable row.
+- [TruncatedText](./TruncatedText.md) — one line of text that ends in an ellipsis, with the full text on hover when cut off.
 - [EmptyState](./EmptyState.md) — an empty list, section or no-results placeholder.
 - [Pagination](./Pagination.md) — page summary, Previous/Next and page numbers for a paged list.
 
@@ -63,4 +65,10 @@ Each doc covers when to use it, its API, a working example, content rules, and a
 - [SubmitButton](./SubmitButton.md): pending-aware submit for server-action forms. See also [docs/backend](../backend/README.md).
 
 ## Patterns
-- [SidebarLayout](../patterns/SidebarLayout.md): app shell with left navigation (admin portal, partner portal).
+- [SidebarLayout](../patterns/SidebarLayout.md): app shell with left navigation (the admin portal), with grouped sections.
+- [ListPage](../patterns/ListPage.md): header, search, tabs and table for a section that is mostly one list.
+- [PageLoading](../patterns/PageLoading.md): a route's `loading.tsx`.
+- [SkipLinks](../patterns/SkipLinks.md): keyboard links past the sidebar.
+
+## Review tools
+`keepOpenForBugBash` and `keepOpenForBugBashPointer` (`src/components/ui/internal.tsx`) are in every overlay (Dialog, AlertDialog, Sheet, Popover, HoverCard, DropdownMenu, Select, Tooltip, DatePicker, CommandPalette and the comboboxes). They keep an overlay open while someone uses the comment tool on it, and do nothing when the tool isn't on the page. They are for review only: remove them, and their calls, with the tool before launch. Don't use them in feature code.

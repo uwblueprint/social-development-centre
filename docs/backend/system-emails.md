@@ -1,16 +1,16 @@
 # Potluck and membership emails
 
-The emails the platform sends on its own, as opposed to the automatic and one-off emails SDC writes. Admins get three, from Potluck. Members get two, from SDC. The designs are on `/prototypes/emails` (`pnpm dev`), and the thinking behind each is in `src/app/prototypes/emails/jobs.md`. Checked against `gaurav/admin-launch` on 29 Nov 2026.
+The emails the platform sends on its own, as opposed to the automatic and one-off emails SDC writes. Admins get three, from Potluck. Members get two, from SDC. The designs are on `/prototypes/emails` (`pnpm dev`), and the thinking behind each is in `src/app/prototypes/emails/jobs.md`. Checked against `gaurav/admin-launch` on 1 Dec 2026.
 
 | Email                                                           | To                  | Status                                            | Work left                         |
 | --------------------------------------------------------------- | ------------------- | ------------------------------------------------- | --------------------------------- |
 | [Sign-in link](#1-sign-in-link)                                 | Admins              | Template updated in this repo                     | Paste it into Supabase            |
 | [You're now a Potluck admin](#2-youre-now-a-potluck-admin)      | A new admin         | Not built: adding an admin sends the sign-in link | S                                 |
 | [Notifications digest](#3-notifications-digest)                 | Admins on any alert | Built (#102) in a different layout                | M                                 |
-| [Your membership is cancelled](#4-your-membership-is-cancelled) | A member            | Not built                                         | S, once cancelling by link exists |
+| [Your membership is cancelled](#4-your-membership-is-cancelled) | A member            | Not built                                         | S                                 |
 | [Your membership changed](#5-your-membership-changed)           | A member            | Not built                                         | S, once tier changes exist        |
 
-Members get nothing else from the platform (decided 29 Nov 2026). PayPal already emails them receipts, declined cards and subscription changes, so there's no "you're a member", renewal reminder or "payment failed" email. Members don't sign in, so they never get a sign-in link: turn off `/login` (BACKEND-NEEDED, section 13, item 4).
+Members get nothing else from the platform (decided 29 Nov 2026). PayPal already emails them receipts, declined cards and subscription changes, so there's no "you're a member", renewal reminder or "payment failed" email. Members don't sign in, so they never get a sign-in link: turn off `/login` (docs/launch/backend-needed.md, section 13, item 4).
 
 ## Rules for all of them
 
@@ -35,13 +35,13 @@ Updated in `supabase/templates/sign-in.html`: no logo, no code (there's nowhere 
 
 **To do:** paste the template into Supabase (**Authentication → Emails → Templates**, both **Magic link** and **Confirm signup**) and set the subject to "Sign in to Potluck" ([../auth.md](../auth.md), setup step 3). The **Open Gmail** button on the sign-in page already searches for the new subject (`src/features/auth/emailHints.ts`), so until the template is pasted, that search finds nothing.
 
-The link scanner problem (BACKEND-NEEDED, section 13, item 1) still applies.
+The link scanner problem (docs/launch/backend-needed.md, section 13, item 1) still applies.
 
 ## 2. You're now a Potluck admin
 
-Today `addAdmin` and **Resend invite** (`src/features/admins/actions.ts`) send the plain sign-in email: no name, no context, and a link that's dead after an hour. An invite can sit unread for days, so it shouldn't depend on a one-time link.
+Today `addAdmin` (`src/features/admins/actions.ts`, through `sendAdminInvite` in `src/features/auth/links.ts`) and **Resend invite** (`resendSignInLink` in `src/features/people/actions.ts`) send the plain sign-in email: no name, no context, and a link that's dead after an hour. An invite can sit unread for days, so it shouldn't depend on a one-time link.
 
-**Send** from `addAdmin` instead of `sendSignInLink`, and from Resend invite.
+**Send** from `sendAdminInvite` instead of the sign-in link, and from Resend invite.
 
 | Part    | Copy                                                                                                  |
 | ------- | ----------------------------------------------------------------------------------------------------- |
@@ -70,7 +70,7 @@ Built in #102: `sendAlertEmails()` at the end of the daily run, `admin_alert_dig
 | `paymentDeclined`, `paymentReceived`, `refunds`  | New notifications | Yes, triggers (only reversals in practice)                 |
 | `memberJoins`, `referralJoins`                   | New notifications | Yes, trigger on `member_events`                            |
 | `unsubscribes`                                   | New notifications | Yes, trigger on `subscription_events`                      |
-| `cancels`                                        | New notifications | No (BACKEND-NEEDED, section 18)                            |
+| `cancels`                                        | New notifications | Yes, by `end_membership()`, except an admin's own cancels |
 | `pausesOrTierChanges`                            | New notifications | No. There's no pause: rename it `tierChanges` (section 18) |
 
 - **Sends** when at least one notification of the admin's kinds is new since their last digest. Same as today.
@@ -159,12 +159,12 @@ Cancelling takes effect at once, from a link with no account to check, so the me
 | Heading | Your membership is cancelled                                                                                                                                  |
 | Body    | Hi {first name}, we've cancelled your membership. You won't be charged again. (No first name: "We've cancelled your membership. You won't be charged again.") |
 | Body    | You'll keep getting SDC emails unless you unsubscribe.                                                                                                        |
-| Link    | Rejoin SDC → the join page (a text link: SDC's emails have no buttons) (BACKEND-NEEDED, section 8)                                                                                                        |
+| Link    | Rejoin SDC → the join page (a text link: SDC's emails have no buttons)                                                                                                        |
 | Footer  | The Settings footer with Unsubscribe; no refer or cancel link, since they're no longer a member                                                                               |
 
 ## 5. Your membership changed
 
-**Send** wherever a member's tier changes: an admin's tier change (`set_member_tier`) and, later, "Switch to a lower tier" on the cancel page (`change_tier_by_token`).
+**Send** wherever a member's tier changes. Nothing changes a tier today; the planned writers are an admin's tier change (`set_member_tier`) and, later, "Switch to a lower tier" on the cancel page (`change_tier_by_token`). Neither exists yet.
 
 | Part    | Copy                                                                                        |
 | ------- | ------------------------------------------------------------------------------------------- |
@@ -176,7 +176,7 @@ Cancelling takes effect at once, from a link with no account to check, so the me
 | Footer  | The member footer                                                                           |
 
 - **Next payment** is the subscription's `next_billing_at`. Leave the row out when there's no subscription (someone who paid another way).
-- "The new amount starts at your next payment" is only true if the PayPal plan is revised too (BACKEND-NEEDED, section 17, item 1). Don't send this email for a tier change that doesn't reach PayPal.
+- "The new amount starts at your next payment" is only true if the PayPal plan is revised too (docs/launch/backend-needed.md, section 17, item 1). Don't send this email for a tier change that doesn't reach PayPal.
 
 ## Open questions
 
