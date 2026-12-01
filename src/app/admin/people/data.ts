@@ -258,6 +258,13 @@ export const totalPaid = (m: Pick<Member, "payments">) => m.payments.reduce((sum
 export const giftsGiven = (m: Pick<Member, "payments">) => m.payments.filter((p) => p.gift);
 
 /**
+ * Pays for a gifted membership: a payment of theirs included one, and it went through. Shown beside their tier and
+ * chosen like one (src/features/tiers/gifted.ts). A pending or declined payment is never in `payments`, so it doesn't
+ * count. Real data records no gifts yet, so on real data this is always false and the screens show nothing.
+ */
+export const hasGiftedMembership = (m: Pick<Member, "payments">) => m.payments.some((p) => p.gift && !p.chargeback && p.amount > 0);
+
+/**
  * The join line, with its source when known: "Joined through <signup link>", "Joined through a referral from
  * <person>", "Added by an admin", "Imported" (a spreadsheet or the old list), or plain "Joined".
  */

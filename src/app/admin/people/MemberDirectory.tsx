@@ -36,6 +36,7 @@ import {
   lastEmailedAt,
   formatMoney,
   fullName,
+  hasGiftedMembership,
   joinedTitle,
   plural,
   tagLine,
@@ -48,6 +49,7 @@ import {
 } from "./data";
 import { restore, snapshotOf, useUndoableUpdate, type Snapshot } from "./undo";
 import { DEMO_DATA } from "@/lib/demoData";
+import { GIFTED_MEMBERSHIP } from "@/features/tiers/gifted";
 import type { ActionState } from "@/lib/forms";
 import type { PersonDetail } from "@/features/members/types";
 import {
@@ -733,7 +735,7 @@ interface Filters {
   notTags: string[];
   /** Which people show. Subscribed and unsubscribed (everyone but people who cancelled) is the default view, not an applied filter. */
   membership: Membership[];
-  /** Tier names; "No tier" matches people without one. */
+  /** Tier names; "No tier" matches people without one, "Gifted membership" people who pay for one. */
   tier: string[];
 }
 
@@ -801,17 +803,26 @@ const noFilters: Filters = {
 
 type CheckKey = "membership" | "tier";
 
+/**
+ * Their tier as the Tier column and filter read it: the tier (or "No tier"), then "Gifted membership" when they pay for
+ * one. A gifted membership sits beside a tier, like a tag, so a Supporter who gifts matches both.
+ */
+const tiersOf = (m: Member): string[] => [tierLabel(m), ...(hasGiftedMembership(m) ? [GIFTED_MEMBERSHIP] : [])];
+
 /** The values one person has for a checkbox filter. */
 function valuesOf(m: Member, key: CheckKey): string[] {
   if (key === "membership") return membershipsOf(m);
-  return [tierLabel(m)];
+  return tiersOf(m);
 }
 
-/** The Tier filter's values: the tiers in their order (the demo's list; real data has no tier list here), any other tier someone has, then "No tier". */
+/**
+ * The Tier filter's values: the tiers in their order (the demo's list; real data has no tier list here), any other
+ * tier someone has, "Gifted membership" (demo only: real data records no gifts yet), then "No tier".
+ */
 function tierValues(pool: Member[]): string[] {
   const known = DEMO_DATA ? demoTiers.map((t) => t.name) : [];
-  const others = [...new Set(pool.flatMap((m) => (m.tier ? [m.tier.name] : [])))].filter((n) => !known.includes(n)).sort((a, b) => a.localeCompare(b));
-  return [...known, ...others, NO_TIER];
+  const others = [...new Set(pool.flatMap((m) => (m.tier ? [m.tier.name] : [])))].filter((n) => !known.includes(n) && n !== GIFTED_MEMBERSHIP).sort((a, b) => a.localeCompare(b));
+  return [...known, ...others, ...(DEMO_DATA ? [GIFTED_MEMBERSHIP] : []), NO_TIER];
 }
 
 const has = (value: string, query: string) => value.toLowerCase().includes(query.trim().toLowerCase());
@@ -826,7 +837,7 @@ function matches(m: Member, f: Filters, q: string) {
     if (f.tagMode === "any" && !f.tags.some(hasTag)) return false;
   }
   if (f.notTags.length && f.notTags.some((t) => m.tags.some((x) => x.toLowerCase() === t.toLowerCase()))) return false;
-  if (f.tier.length && !f.tier.some((t) => t.toLowerCase() === tierLabel(m).toLowerCase())) return false;
+  if (f.tier.length && !f.tier.some((t) => tiersOf(m).some((v) => v.toLowerCase() === t.toLowerCase()))) return false;
   if (!joinedMatches(f.joined, m.joinedAt)) return false;
   return true;
 }
@@ -2347,7 +2358,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   /** How many people are on each tier, for the Tier column filter. */
   const tierCounts = React.useMemo(() => {
     const out = new Map<string, number>();
-    for (const m of pool) out.set(tierLabel(m), (out.get(tierLabel(m)) ?? 0) + 1);
+    for (const m of pool) for (const t of tiersOf(m)) out.set(t, (out.get(t) ?? 0) + 1);
     return out;
   }, [pool]);
 
@@ -2481,7 +2492,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 selected: filters.tier,
                 onChange: (tiers) => setFilter("tier", tiers),
               },
-              render: (m) => <TruncatedText tooltip>{tierLabel(m)}</TruncatedText>,
+              /* A gifted membership shows with the tier: "Supporter · Gifted membership". */
+              render: (m) => <TruncatedText tooltip>{tiersOf(m).join(" · ")}</TruncatedText>,
             };
           case "joined":
             return { key, width: "calc(var(--space-8) * 2)", header: label, sortKey: key, defaultSortDirection: "desc", render: (m) => <Ends>{formatDate(m.joinedAt)}</Ends> };
