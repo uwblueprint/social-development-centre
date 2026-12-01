@@ -9,6 +9,8 @@
  * (`attrs.label`); the other two always say the same thing.
  */
 
+import { DEMO_DATA } from "@/lib/demoData";
+
 /** TipTap JSON, typed loosely: it comes from the database. */
 export type FooterDoc = {
   type?: string;
@@ -36,6 +38,9 @@ const link = (kind: FooterLinkKind): FooterDoc => ({ type: "footerLink", attrs: 
 
 /** The refer link's words: up to this many characters. The database checks the same (set_email_footer). */
 export const REFER_LINK_MAX = 40;
+
+/** The refer link's words on demo data: SDC's own words for it (27 Nov meeting). */
+export const REFER_LINK_DEMO_TEXT = "Invite a friend";
 
 /** Line breaks, tabs and runs of spaces become one space; then trimmed. What gets stored. */
 export const normalizeReferText = (value: string) => value.replace(/\s+/g, " ").trim();
@@ -108,7 +113,10 @@ export function withReferLink(doc: FooterDoc): FooterDoc {
   return added ? next : { ...doc, content: [...(doc.content ?? []), { type: "paragraph", content: [link("refer")] }] };
 }
 
-/** The footer before anyone edits it: the one Automatic emails shows today (src/features/automatic-emails/footer.ts). */
+/**
+ * The footer before anyone edits it: the one Automatic emails shows today. On demo data the refer link carries the
+ * demo's words; on real data it has none, so it says "Refer a friend" until an admin changes it.
+ */
 export function defaultFooterDoc(): FooterDoc {
   return {
     type: "doc",
@@ -121,7 +129,7 @@ export function defaultFooterDoc(): FooterDoc {
           text("You're getting this because you're an SDC member. "),
           link("unsubscribe"),
           text(" · "),
-          link("refer"),
+          DEMO_DATA ? { type: "footerLink", attrs: { kind: "refer", label: REFER_LINK_DEMO_TEXT } } : link("refer"),
           text(" · "),
           link("cancel"),
         ],
@@ -176,21 +184,43 @@ const escape = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
 /**
- * The fixed links that go out today, each with the page it opens. Cancel membership has no page yet, so the
- * sender leaves it out (and so do the previews, so they show what members get). The refer link goes to members
+ * The fixed links that go out today, each with the page it opens. The refer and cancel links go to members
  * only (`email_deliveries.can_refer`).
  */
-export const SENT_LINKS: FooterLinkKind[] = ["unsubscribe", "refer"];
+export const SENT_LINKS: FooterLinkKind[] = ["unsubscribe", "cancel", "refer"];
 
-/** A paragraph's inline nodes, with any link that has no address dropped along with the " · " before it. */
+/**
+ * A paragraph's inline nodes, with any link that has no address dropped along with one " · " next to it: the one
+ * before it, or the one after it when there's none before (a link first on its line). No double spaces are left.
+ */
 export function inline(nodes: FooterDoc[] = [], urls: FooterUrls): FooterDoc[] {
   const out: FooterDoc[] = [];
+  let afterDrop = false;
+  let stripNextSeparator = false;
   for (const n of nodes) {
     if (n.type === "footerLink" && !urls[n.attrs?.kind as FooterLinkKind]) {
       const prev = out.at(-1);
-      if (prev?.type === "text" && prev.text) out[out.length - 1] = { ...prev, text: prev.text.replace(/\s*·\s*$/, " ") };
+      if (prev?.type === "text" && prev.text && /·\s*$/.test(prev.text)) {
+        const rest = prev.text.replace(/\s*·\s*$/, "");
+        if (rest) out[out.length - 1] = { ...prev, text: rest };
+        else out.pop();
+      } else {
+        stripNextSeparator = true;
+      }
+      afterDrop = true;
       continue;
     }
+    if (afterDrop && n.type === "text" && n.text) {
+      let rest = stripNextSeparator ? n.text.replace(/^\s*·\s*/, "") : n.text;
+      const prev = out.at(-1);
+      // One space where the link was, never two.
+      if (prev?.type === "text" && /\s$/.test(prev.text ?? "")) rest = rest.replace(/^\s+/, "");
+      else if (stripNextSeparator && prev && rest && !/^\s/.test(rest)) rest = ` ${rest}`;
+      afterDrop = stripNextSeparator = false;
+      if (rest) out.push({ ...n, text: rest });
+      continue;
+    }
+    afterDrop = stripNextSeparator = false;
     out.push(n);
   }
   return out;

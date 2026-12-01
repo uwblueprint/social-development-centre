@@ -5,9 +5,8 @@ automatically each period and tells our server about every payment, failure and 
 webhooks. Admins see it all on **Payments** (`/admin/payments`).
 
 Decisions (19 Nov 2026): subscriptions only, no one-time payments. Two failed payment attempts suspend
-the subscription. **Updated 27 Nov 2026:** cancelling stops payment, not membership. They stay a member
-who isn't paying, and can resubscribe without a new sign-up until their next billing date. See also
-[../decisions/members.md](../decisions/members.md) (decision 1, update).
+the subscription. **Updated 29 Nov 2026:** cancelling ends the subscription and the membership at once.
+Rejoining is a new subscription and a new membership.
 
 ## How it works
 
@@ -26,30 +25,17 @@ who isn't paying, and can resubscribe without a new sign-up until their next bil
 | `active` | `BILLING.SUBSCRIPTION.ACTIVATED`, a completed payment, or the thanks page | next payment date, **Cancel membership payments** |
 | `payment_problem` | first `BILLING.SUBSCRIPTION.PAYMENT.FAILED` | warning, link to update payment in PayPal, **Cancel** |
 | `suspended` | second failed attempt (we suspend it in PayPal), or `BILLING.SUBSCRIPTION.SUSPENDED` | link to PayPal, **Resume membership**, **Cancel** |
-| `cancelling` | an `active` member or an admin cancels: paused in PayPal until `cancel_at` | "Resubscribe before {date}", **Resubscribe** |
-| `cancelled` | Pay after `cancel_at`, an immediate cancel, or `BILLING.SUBSCRIPTION.CANCELLED` / `EXPIRED` | Same as `none`. Still a member |
+| `cancelling` | legacy (27 to 29 Nov 2026): paused in PayPal until `cancel_at`. Nothing sets it any more | "Resubscribe before {date}", **Resubscribe** |
+| `cancelled` | any cancel, or `BILLING.SUBSCRIPTION.CANCELLED` / `EXPIRED` | Same as `none`. No longer a member |
 
-### Cancelling and resubscribing
+### Cancelling
 
-Cancelling never ends the membership. What happens to the PayPal subscription depends on its status:
-
-- `active`: we save PayPal's next billing time as `cancel_at`, mark it `cancelling`, and **suspend** it in
-  PayPal, which charges nothing while it's paused. (A PayPal cancel is final; only a suspended
-  subscription can be reactivated.)
-- `payment_problem` or `suspended`: the last payment failed, so there's no paid time left. It's
-  cancelled in PayPal right away.
-
-Pressing **Pay membership** / **Resubscribe** (`startSubscription`):
-
-- `cancelling` and before `cancel_at`: we reactivate the same PayPal subscription. No PayPal page, no
-  new charge; billing carries on from the date they already had.
-- `cancelling` after `cancel_at`, or PayPal refuses to reactivate: we cancel it for good and start a new
-  subscription through PayPal.
-
-After `cancel_at` the screens show them as not paying, but the subscription stays paused in PayPal until
-they press Pay, which cancels it for good first. PayPal never cancels a paused subscription by itself.
-**Not built yet:** a daily job to cancel them once `cancel_at` passes. Until then, don't reactivate a
-paused subscription from PayPal's dashboard: it might charge the skipped time.
+A cancel from the member's email link (`/cancel/<token>`), from an admin (People, Payments) or from PayPal
+itself all end the same way: the subscription is cancelled in PayPal for good, then `end_paid_membership`
+marks it `cancelled` and ends the membership (`end_membership`), which records it in
+`membership_cancellations`, adds "Cancelled membership" to their timeline and, unless an admin did it,
+notifies admins. Only the first call acts, so a late PayPal event can't end a membership they have since
+restarted. If a subscription we cancelled goes live in PayPal afterwards, the webhook cancels it there.
 
 ### Paying twice
 
@@ -80,8 +66,9 @@ if it doesn't, suspension happens at PayPal's own threshold instead.
 | `src/features/payments/actions.ts` | Start, cancel and resume (member); cancel and assign (admin) |
 | `src/features/payments/MembershipCard.tsx` | The card in the members' area (`src/app/page.tsx`) |
 | `src/app/membership/thanks` | Return page from PayPal |
-| `supabase/migrations/20261127000000_payments_cancel_at_period_end.sql` | `cancelling`, `cancel_at`; cancelling keeps the membership |
-| `src/features/payments/PaymentsPage.tsx`, `src/app/admin/payments` | Admin → Payments |
+| `supabase/migrations/20261127000000_payments_cancel_at_period_end.sql` | `cancelling`, `cancel_at`; superseded by the next row |
+| `supabase/migrations/20261129000000_cancel_membership.sql` | Cancelling ends the membership: `end_membership`, `membership_cancellations` |
+| `src/app/admin/payments` | Admin → Payments |
 
 Writes to the payment tables only happen on the server with the secret key, after checking who is
 signed in. Admins read everything; a member reads only their own subscription. `paypal_events` keeps
@@ -110,7 +97,6 @@ our button), member reminder emails on a failed payment, and showing payments on
 | `PAYPAL_CLIENT_ID` | developer.paypal.com → Apps & Credentials → your app |
 | `PAYPAL_CLIENT_SECRET` | Same place. Sensitive: server only, never in the repo |
 | `PAYPAL_WEBHOOK_ID` | The app's webhook → Webhook ID |
-| `PAYPAL_PLAN_ID_INDIVIDUAL` | The Plan id (`P-…`); one variable per plan in `config.ts` |
 
 `SUPABASE_SECRET_KEY` must also be set: the webhook and actions write with it.
 
@@ -119,9 +105,8 @@ our button), member reminder emails on a failed payment, and showing payments on
 1. Sign in at developer.paypal.com with a personal PayPal account. *Sandbox → Accounts* has a sandbox
    Business account (plays SDC) and a sandbox Personal account (plays a member).
 2. *Apps & Credentials* (Sandbox on) → **Create App**. Copy the Client ID and Secret into `.env.local`.
-3. Sign in to www.sandbox.paypal.com as the sandbox Business account and create a Product and a Plan
-   (Subscriptions). Set the Plan's **payment failure threshold** to 1 as a backstop and keep
-   **auto bill outstanding** on. Copy the Plan id into `PAYPAL_PLAN_ID_INDIVIDUAL`.
+3. Nothing to create in PayPal: the join page makes a Product and a yearly Plan per tier the first time
+   someone picks it ([join.md](./join.md)).
 4. Expose your dev server (e.g. `ngrok http 3000`). In the app, **Add Webhook** with
    `https://<your-tunnel>/api/webhooks/paypal` and tick the events in `HANDLED_EVENTS`
    (`src/features/payments/webhook.ts`). Copy the Webhook ID into `PAYPAL_WEBHOOK_ID`.
@@ -129,25 +114,21 @@ our button), member reminder emails on a failed payment, and showing payments on
 
 ## Testing
 
-1. Sign in as a member, click **Pay membership**, approve with the sandbox Personal account. You should
-   land on the thanks page, then see "active" in the members' area and a row on Admin → Payments.
+1. Open `/join`, fill in the form, click **Pay with PayPal** and approve with the sandbox Personal
+   account. You should land on the thank-you page, and see the person in Admin → People on their tier
+   and a row on Admin → Payments.
 2. PayPal's dashboard → *Webhooks events* shows each event PayPal sent and what our route answered.
    `paypal_events` has the same events with any processing error.
-3. Cancel from the members' area: the card should say "Resubscribe before {date}", you should stay on
-   Admin → Members, Admin → Payments should say "Cancelling", and PayPal should show it suspended.
-   **Resubscribe** the next day: check in PayPal that no new payment was taken and that the next
-   billing date didn't move. (This is the one behaviour PayPal's docs don't spell out.)
-4. To test the end of the window, set `cancel_at` in the past: the card should show **Pay membership**,
-   Admin → Payments "Not paying", and pressing Pay should cancel the old one in PayPal and go through
-   PayPal again.
-5. Paying twice: approve on PayPal, then (before the thanks page or webhook confirms) open the members'
+3. Cancel from People or the email link: they should leave Admin → Members' current list and show under
+   Cancelled, Admin → Payments should say "Not paying", and PayPal should show it cancelled.
+4. Paying twice: approve on PayPal, then (before the thanks page or webhook confirms) open the members'
    area and click **Pay membership**: you should see "Your payment went through" and only one
    subscription in PayPal.
-6. Failed payments: in the sandbox, make the buyer's funding fail (e.g. a sandbox card set to decline)
+5. Failed payments: in the sandbox, make the buyer's funding fail (e.g. a sandbox card set to decline)
    and wait for the next billing date, or use PayPal's webhook simulator to send
    `BILLING.SUBSCRIPTION.PAYMENT.FAILED`. Simulator events may fail signature verification; a real
    sandbox subscription is the true end-to-end test.
-7. Refunds: refund a sandbox payment from the Business account; a negative row should appear.
+6. Refunds: refund a sandbox payment from the Business account; a negative row should appear.
 
 Without a tunnel, steps 1, 3 and 5 still work locally (the thanks page asks PayPal directly), but no
 payments are recorded.

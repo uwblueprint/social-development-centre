@@ -3,7 +3,7 @@ import { inline, linkLabel, SENT_LINKS, type FooterDoc, type FooterLinkKind } fr
 /**
  * The saved footer as members will see it, for the previews (the automatic email editor, its preview dialog
  * and the Outbox): one line per paragraph, bold, italic and underline kept, and the fixed links shown
- * underlined. Links that don't go out yet are left out, as the sender does (render.ts).
+ * underlined, the refer link in its saved words. Links that don't go out yet are left out, as the sender does (render.ts).
  */
 export function FooterContent({ doc }: { doc: FooterDoc }) {
   const sent = Object.fromEntries(SENT_LINKS.map((k) => [k, "#"])) as Partial<Record<FooterLinkKind, string>>;

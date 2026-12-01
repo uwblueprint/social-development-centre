@@ -23,11 +23,12 @@ const Wrapper = styled.span`
   width: 100%;
 `;
 
+/* Top to bottom of the field, not a fixed 40px, so the icon stays centred when a page makes the field shorter. */
 const Leading = styled.span`
   position: absolute;
   top: 0;
+  bottom: 0;
   left: var(--space-3);
-  height: 40px;
   display: inline-flex;
   align-items: center;
   color: var(--color-text-muted);
@@ -69,6 +70,11 @@ const StyledInput = styled.input`
     color: var(--color-text-muted);
   }
 
+  /* Empty: no clear button or spinner yet, so the placeholder can use that room instead of clipping. */
+  &:placeholder-shown {
+    padding-right: var(--space-3);
+  }
+
   /* The custom clear button replaces the native affordances. */
   &::-webkit-search-cancel-button,
   &::-webkit-search-decoration {
@@ -83,7 +89,7 @@ const StyledInput = styled.input`
   &:focus {
     outline: none;
     border-color: var(--color-focus);
-    box-shadow: var(--focus-field);
+    box-shadow: var(--focus-ring-text);
   }
 
   &:disabled {
@@ -102,8 +108,8 @@ const StyledInput = styled.input`
 const Actions = styled.span`
   position: absolute;
   top: 0;
+  bottom: 0;
   right: var(--space-1);
-  height: 40px;
   display: inline-flex;
   align-items: center;
 `;

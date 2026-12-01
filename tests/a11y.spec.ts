@@ -19,6 +19,9 @@ function pageRoutes(dir = path.join(process.cwd(), "src", "app"), segments: stri
   return routes;
 }
 
+/** Routes that only redirect elsewhere. */
+const REDIRECTS = new Set(["/admin", "/admin/members"]);
+
 /** Desktop, and the narrowest phone we support (reflow, WCAG 1.4.10). */
 const widths = [1280, 320];
 
@@ -58,6 +61,9 @@ for (const route of pageRoutes()) {
       // A page that can't render here (e.g. it needs Supabase credentials CI doesn't have) is reported
       // as skipped, with its status, rather than scanned as an error page.
       test.skip(!response?.ok(), `${route} returned ${response?.status()}`);
+      // /admin and the old /admin/members redirect to People, which can land after the network goes idle:
+      // wait for it, or the scan runs on a page being torn down.
+      if (REDIRECTS.has(route)) await page.waitForURL((url) => url.pathname !== route);
       await settle(page);
       await checkA11y(page);
     });
@@ -67,7 +73,7 @@ for (const route of pageRoutes()) {
 test("the 404 page has no WCAG 2.2 AA violations", async ({ page }) => {
   const response = await page.goto("/this-page-does-not-exist");
   // With Supabase credentials set, signed-out visitors are sent to sign in before any 404.
-  test.skip(new URL(page.url()).pathname === "/login", "redirected to sign in");
+  test.skip(new URL(page.url()).pathname === "/login/admin", "redirected to sign in");
   expect(response?.status()).toBe(404);
   await settle(page);
   await checkA11y(page);
@@ -75,9 +81,11 @@ test("the 404 page has no WCAG 2.2 AA violations", async ({ page }) => {
 
 test("the sign-in error state has no WCAG 2.2 AA violations", async ({ page }) => {
   await page.goto("/login");
+  // Without Supabase credentials there is no sign-in: the page goes straight to the admin portal.
+  test.skip(new URL(page.url()).pathname !== "/login/admin", "no sign-in page without credentials");
   await settle(page);
-  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
-  await expect(page.getByText("Invalid email address")).toBeVisible();
+  await page.getByRole("button", { name: "Send me a link" }).click();
+  await expect(page.getByText("We’ll need your email to send the link")).toBeVisible();
   await checkA11y(page);
 });
 

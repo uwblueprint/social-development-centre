@@ -9,9 +9,8 @@ and tests (`supabase/tests/admin_notifications.test.sql`, `supabase/tests/admin_
 **Waiting on other features:** cancels, pauses and tier changes (see
 [Requirements from other features](#requirements-from-other-features)).
 
-From Gaurav's #77, brought onto main without the kit and left-nav PRs it was stacked on. Main's sidebar
-doesn't collapse, so #77's `useHoldSidebarOpen()` isn't needed yet; the panel finds the sidebar by
-`data-sidebar-panel` and sits beside it.
+The panel finds the sidebar by `data-sidebar-panel` to sit beside it, and holds a collapsed sidebar open
+while it's showing (`useHoldSidebarOpen()`).
 
 ## The model: stored, written when things happen
 
@@ -137,7 +136,7 @@ save puts the row back and says so in a toast.
 Built with those features, not here:
 - **Cancels.** Since 27 Nov 2026 cancelling stops payment and keeps the membership, so "cancelled their
   membership" no longer says what happened. Once the wording is decided, notify `cancels` from the move to
-  `cancelling` (a trigger like `notify_subscription`). Until then Settings doesn't list its alert.
+  `cancelling` (a trigger like `notify_subscription`). Until then Settings shows its alert on demo data only.
 - **Pause and tier change events.** Write a `member_events` row for each and notify `pausesOrTierChanges`.
 
 ## Email alerts
@@ -167,8 +166,9 @@ event; recipients per type in Settings, not per automatic email, so `automatic_e
 - **Done means dealt with.** A notification checked off in the panel before the run isn't emailed.
 - **Nothing twice.** Each admin is recorded once their email goes. A failed send isn't recorded, so the
   next day's email includes it.
-- **Settings** (`src/features/notifications/AlertSettings.tsx`) lists 11 alerts: `cancels` and
-  `pausesOrTierChanges` are left out until something writes them.
+- **Settings** (`src/app/admin/settings/SettingsPage.tsx`) shows each alert's admins by email and saves
+  their person ids. On real data it lists the 11 alerts in `ALERTS` (`src/features/notifications/alerts.ts`):
+  `cancels` and `pausesOrTierChanges` show on demo data only until something writes them.
 
 ## Next
 

@@ -82,6 +82,8 @@ function EditForm({ link, onDone }: { link: ReferLink; onDone: () => void }) {
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
+    // The popover is a portal, but React still bubbles its submit to a form around the editor (Settings' own).
+    event.stopPropagation();
     if (pending) return;
     const value = normalizeReferText(draft);
     // Unchanged: nothing to save, so nothing is written and every email stays as it is.
@@ -97,7 +99,7 @@ function EditForm({ link, onDone }: { link: ReferLink; onDone: () => void }) {
 
   return (
     <Form onSubmit={submit} noValidate>
-      <Field label="Refer link text" hint="Shown in every member email. You can change the words, not remove the link." error={error}>
+      <Field label="Refer link text" error={error}>
         {(props) => (
           <Input
             {...props}

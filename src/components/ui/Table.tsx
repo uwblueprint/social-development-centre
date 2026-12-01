@@ -80,13 +80,35 @@ export interface TableColumn<T> {
    * uses `table-layout: fixed`.
    */
   width?: string;
+  /** In a `resizable` table, false leaves this column without a resize handle (checkbox and control columns). */
+  resizable?: boolean;
+  /** In a `resizable` table, the narrowest this column can be dragged, in px. Default `tableResize.min`. */
+  minWidth?: number;
 }
+
+/**
+ * Column resizing limits and steps, in px (they mirror --space-8, --space-2 and --space-7). Dragging has no
+ * maximum; double-click or Enter auto-fits up to `autoFitMax`, and End goes there too.
+ */
+export const tableResize = { min: 64, autoFitMax: 480, step: 8, bigStep: 48 } as const;
+
+/** Accessible names for the resize handles. The owner edits them here. */
+export const tableResizeCopy = {
+  handle: (label: string) => `Resize ${label}`,
+  value: (px: number) => `${px} pixels wide`,
+} as const;
+
+/** A resizable column without its own `width` starts this wide. */
+const DEFAULT_RESIZABLE_WIDTH = "calc(var(--space-8) * 3)";
 
 export interface TableColumnFilter {
   /** The column's name in the filter's accessible name and heading, e.g. "Status". */
   label: string;
-  /** `count` is how many records have that value; shown muted after the option label. */
-  options: { value: string; label: string; count?: number }[];
+  /**
+   * `count` is how many records have that value; shown muted after the option label. `display` replaces the label's text
+   * in the list (e.g. a `Tag` in its colour); `label` still names the option for search and assistive tech.
+   */
+  options: { value: string; label: string; count?: number; display?: React.ReactNode }[];
   selected: string[];
   onChange: (values: string[]) => void;
   /**
@@ -157,6 +179,16 @@ export interface TableProps<T> {
    * fill a phone screen.
    */
   stickyColumns?: number;
+  /**
+   * Off by default, and only the People page turns it on. Each column header gets a drag handle on its
+   * right edge (keyboard: a focusable separator). The table switches to fixed layout; the last column takes
+   * the spare room when it isn't resizable itself (put a control column there).
+   */
+  resizable?: boolean;
+  /** Widths people chose, in px by column key, controlled. The page persists them. */
+  columnWidths?: Record<string, number>;
+  /** Called once per finished drag, key step, or auto-fit with every chosen width. */
+  onColumnWidthsChange?: (next: Record<string, number>) => void;
   "aria-label"?: string;
 }
 
@@ -190,7 +222,10 @@ const Wrapper = styled.div`
     z-index: calc(var(--z-sticky) + 1);
   }
 
-  [data-frozen-edge]::after {
+  /* The frozen edge: ::after on body cells (their ::before is the row divider) and ::before on header cells (their
+     ::after is the line under the header, which must stay). */
+  td[data-frozen-edge]::after,
+  th[data-frozen-edge]::before {
     content: "";
     display: none;
     position: absolute;
@@ -203,12 +238,14 @@ const Wrapper = styled.div`
     pointer-events: none;
   }
 
-  &[data-scrolled] [data-frozen-edge]::after {
+  &[data-scrolled] td[data-frozen-edge]::after,
+  &[data-scrolled] th[data-frozen-edge]::before {
     display: block;
   }
 
   @media (min-width: 600px) {
-    &[data-scrolled] [data-frozen-edge="narrow"]::after {
+    &[data-scrolled] td[data-frozen-edge="narrow"]::after,
+    &[data-scrolled] th[data-frozen-edge="narrow"]::before {
       display: none;
     }
   }
@@ -224,7 +261,8 @@ const Wrapper = styled.div`
       z-index: var(--z-sticky);
     }
 
-    &[data-scrolled] [data-frozen-edge="wide"]::after {
+    &[data-scrolled] td[data-frozen-edge="wide"]::after,
+    &[data-scrolled] th[data-frozen-edge="wide"]::before {
       display: none;
     }
   }
@@ -245,6 +283,16 @@ const StyledTable = styled.table`
     table-layout: fixed;
   }
 
+  /* The column widened so the right edge cuts the next one in half (measured in Table). An auto-layout table
+     squeezes cells to their content, so extra header padding widens it there (only left-aligned columns are
+     picked, so no label moves); a fixed-layout table takes the header's width, which beats the inline one. */
+  &:not([data-fixed]) th[data-peek] {
+    padding-right: calc(var(--space-3) + var(--peek-extra));
+  }
+  &[data-fixed] th[data-peek] {
+    width: var(--peek-width) !important;
+  }
+
   /* Frozen cells paint their own background so scrolled cells don't show through. */
   [data-frozen] {
     background: var(--color-bg);
@@ -259,12 +307,12 @@ const StyledTable = styled.table`
    * Row hover is pure CSS on every cell (frozen ones too), with no transition, so the whole row
    * highlights in the same frame.
    */
-  tbody tr:is(:hover, :focus-within) > td {
+  tbody tr:is(:hover, :has(:focus-visible)) > td {
     background: var(--color-bg-hover);
   }
 
   /* The header line sits right above the first row; the first row's box draws that edge instead. */
-  &:has(tbody tr:first-child:is(:hover, :focus-within)) th::after {
+  &:has(tbody tr:first-child:is(:hover, :has(:focus-visible))) th::after {
     background: transparent;
   }
 
@@ -288,7 +336,68 @@ const CellBox = styled.div`
   text-overflow: ellipsis;
 `;
 
+/*
+ * A column's resize handle: a 12px hit area centred on the header's right edge, with a thin line in its middle.
+ * The line shows while the header is hovered (always on touch screens, which have no hover), and turns
+ * --color-focus while dragging or focused by keyboard.
+ */
+const ResizeHandle = styled.div`
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: calc(var(--space-3) / -2);
+  width: var(--space-3);
+  z-index: var(--z-raised);
+  border-radius: var(--radius-sm);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: var(--space-2);
+    bottom: var(--space-2);
+    left: 50%;
+    width: 1px;
+    transform: translateX(-50%);
+    background: var(--color-border-strong);
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-out);
+    pointer-events: none;
+  }
+
+  &:hover::before {
+    opacity: 1;
+    width: 2px;
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring-inset);
+  }
+
+  &:focus-visible::before,
+  &[data-dragging]::before {
+    opacity: 1;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--color-focus);
+  }
+
+  @media (hover: none) {
+    &::before {
+      opacity: 1;
+    }
+  }
+`;
+
 const Th = styled.th<{ $align?: "left" | "right"; $sticky?: boolean }>`
+  &:hover > ${ResizeHandle}::before {
+    opacity: 1;
+  }
+
   height: var(--row-height);
   position: relative;
   padding: 0 var(--space-3);
@@ -372,6 +481,14 @@ const FilterCount = styled.span`
   font-variant-numeric: tabular-nums;
 `;
 
+/* Grows to fit its body (at least the search width) instead of letting it spill past the popover's fixed width. */
+const FilterPopover = styled(PopoverContent)`
+  && {
+    width: auto;
+    max-width: calc(100vw - var(--space-4) * 2);
+  }
+`;
+
 const FilterFieldset = styled.fieldset`
   margin: 0;
   padding: 0;
@@ -380,11 +497,15 @@ const FilterFieldset = styled.fieldset`
 `;
 
 const FilterLegend = styled.legend`
+  position: absolute;
+  width: 1px;
+  height: 1px;
   padding: 0;
-  margin-bottom: var(--space-2);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  color: var(--color-text-muted);
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 `;
 
 /* Fixed width, so long option names truncate instead of stretching the popover. */
@@ -413,6 +534,7 @@ const FilterOptions = styled.ul`
   list-style: none;
   max-height: calc(${OPTION_HEIGHT} * 6.5);
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--color-border-strong) transparent;
 
@@ -515,6 +637,12 @@ function ColumnFilter({ filter }: { filter: TableColumnFilter }) {
   const toggle = (value: string, checked: boolean) =>
     setDraft((prev) => (checked ? [...prev.filter((v) => v !== value), value] : prev.filter((v) => v !== value)));
 
+  /** Commits the draft, in the page's option order whatever order the boxes were checked in, and closes. */
+  const apply = () => {
+    onChange(options.map((o) => o.value).filter((v) => draft.includes(v)));
+    setOpen(false);
+  };
+
   const q = query.trim().toLowerCase();
   const shown = options
     .filter((o) => !q || o.label.toLowerCase().includes(q))
@@ -539,16 +667,15 @@ function ColumnFilter({ filter }: { filter: TableColumnFilter }) {
           {count > 0 && <FilterCount aria-hidden="true">{count}</FilterCount>}
         </FilterButton>
       </PopoverTrigger>
-      <PopoverContent align="start" showClose={false}>
+      <FilterPopover align="start" showClose={false}>
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            // Keep the page's option order, whatever order the boxes were checked in.
-            onChange(options.map((o) => o.value).filter((v) => draft.includes(v)));
-            setOpen(false);
+            apply();
           }}
         >
           <FilterFieldset>
+            {/* Names the checkbox group for screen readers; the popover sits under its column, so no visible heading. */}
             <FilterLegend>{tableFilterCopy.legend(label)}</FilterLegend>
             <FilterBody>
               {searchable && (
@@ -558,8 +685,15 @@ function ColumnFilter({ filter }: { filter: TableColumnFilter }) {
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   onSearch={setQuery}
-                  // Enter searches as you type already; don't let it submit (Apply) the form.
-                  onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
+                  // Enter ticks the first match; Enter again (or with nothing new to tick) applies. Handled here, since the
+                  // search box is its own form and Enter would otherwise submit that one.
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter") return;
+                    event.preventDefault();
+                    const first = q ? shown[0] : undefined;
+                    if (first && !draft.includes(first.value)) toggle(first.value, true);
+                    else apply();
+                  }}
                   autoFocus
                 />
               )}
@@ -574,7 +708,7 @@ function ColumnFilter({ filter }: { filter: TableColumnFilter }) {
                         onCheckedChange={(checked) => toggle(option.value, checked === true)}
                         label={
                           <OptionLabel title={option.label}>
-                            <OptionName>{option.label}</OptionName>
+                            <OptionName>{option.display ?? option.label}</OptionName>
                             {option.count !== undefined && <OptionCount>{option.count}</OptionCount>}
                           </OptionLabel>
                         }
@@ -586,7 +720,7 @@ function ColumnFilter({ filter }: { filter: TableColumnFilter }) {
             </FilterBody>
           </FilterFieldset>
           <PopoverActions>
-            <Button type="button" $variant="ghost" $size="sm" onClick={() => setDraft(options.map((o) => o.value))}>
+            <Button type="button" $variant="secondary" $size="sm" onClick={() => setDraft(options.map((o) => o.value))}>
               {tableFilterCopy.clear}
             </Button>
             <Button type="submit" $variant="primary" $size="sm">
@@ -594,12 +728,20 @@ function ColumnFilter({ filter }: { filter: TableColumnFilter }) {
             </Button>
           </PopoverActions>
         </form>
-      </PopoverContent>
+      </FilterPopover>
     </Popover>
   );
 }
 
 /* Inactive columns: a muted up/down hint, shown only on hover or focus so the header stays quiet. */
+/* Holds a header cell (so its column) at least as wide as the column has needed so far (--col-floor, set in Table). */
+const ColumnFloor = styled.span`
+  display: block;
+  width: var(--col-floor, 0px);
+  height: 0;
+  overflow: hidden;
+`;
+
 const SortHint = styled.span`
   display: inline-flex;
   flex: none;
@@ -615,6 +757,8 @@ const SortHint = styled.span`
  */
 const SortButton = styled.button<{ $align?: "left" | "right"; $active?: boolean }>`
   display: inline-flex;
+  /* The icon follows the label; in a right-aligned column it comes first, so the label's right edge lines up
+     with the numbers below (PM, 24 Nov 2026). */
   flex-direction: ${({ $align }) => ($align === "right" ? "row-reverse" : "row")};
   align-items: center;
   gap: var(--space-1);
@@ -651,6 +795,151 @@ const SortIndicator = styled.span`
   display: inline-flex;
   flex: none;
 `;
+
+/*
+ * A resizable column's header content: clipped to the column, the label ending in an ellipsis. Like CellBox,
+ * the clip reaches 4px past the content (padding cancelled by margin) so the sort button's focus ring shows.
+ */
+const HeaderBox = styled.span<{ $align?: "left" | "right" }>`
+  display: flex;
+  justify-content: ${({ $align }) => ($align === "right" ? "flex-end" : "flex-start")};
+  min-width: 0;
+  margin: calc(var(--space-1) * -1);
+  padding: var(--space-1);
+  overflow: hidden;
+
+  ${HeaderInner}, ${SortButton} {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  ${FilterButton} {
+    flex: none;
+  }
+
+  ${SortButton} > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+`;
+
+const HeaderText = styled.span`
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+`;
+
+function clampWidth(px: number, min: number) {
+  return Math.max(min, Math.round(px));
+}
+
+/**
+ * The drag handle on a resizable column's right edge. Pointer events cover mouse, pen and touch; a press that
+ * doesn't move changes nothing, and the click never reaches the sort button. As a focusable separator, Left and
+ * Right resize by `tableResize.step` (Shift: `bigStep`), Home and End go to the min and the auto-fit cap, and
+ * Enter auto-fits, like a double-click.
+ */
+function ColumnResizer({
+  label,
+  min,
+  onPreview,
+  onCommit,
+  onAutoFit,
+}: {
+  label: string;
+  min: number;
+  onPreview: (px: number | null) => void;
+  onCommit: (px: number) => void;
+  onAutoFit: () => void;
+}) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const drag = React.useRef<{ x: number; width: number; px: number | null } | null>(null);
+  const [dragging, setDragging] = React.useState(false);
+  const [now, setNow] = React.useState(0);
+
+  // aria-valuenow is the header's rendered width, whatever set it.
+  React.useLayoutEffect(() => {
+    const th = ref.current?.parentElement;
+    if (!th) return;
+    const measure = () => setNow(Math.round(th.getBoundingClientRect().width));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(th);
+    return () => observer.disconnect();
+  }, []);
+
+  const end = (commit: boolean) => {
+    const state = drag.current;
+    drag.current = null;
+    setDragging(false);
+    if (commit && state?.px != null) onCommit(state.px);
+    else onPreview(null);
+  };
+
+  const max = Math.max(tableResize.autoFitMax, min);
+
+  return (
+    <ResizeHandle
+      ref={ref}
+      role="separator"
+      tabIndex={0}
+      aria-orientation="vertical"
+      aria-label={tableResizeCopy.handle(label)}
+      aria-valuenow={now}
+      aria-valuemin={min}
+      aria-valuemax={Math.max(max, now)}
+      aria-valuetext={tableResizeCopy.value(now)}
+      data-dragging={dragging ? "" : undefined}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        const th = ref.current?.parentElement;
+        if (!th) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        drag.current = { x: event.clientX, width: th.getBoundingClientRect().width, px: null };
+        setDragging(true);
+      }}
+      onPointerMove={(event) => {
+        const state = drag.current;
+        if (!state) return;
+        const dx = event.clientX - state.x;
+        // A few pixels of wobble on press isn't a drag, so a double-click never nudges the width first.
+        if (state.px === null && Math.abs(dx) < 3) return;
+        state.px = clampWidth(state.width + dx, min);
+        onPreview(state.px);
+      }}
+      onPointerUp={() => end(true)}
+      onPointerCancel={() => end(false)}
+      onLostPointerCapture={() => {
+        if (drag.current) end(true);
+      }}
+      onClick={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => {
+        event.stopPropagation();
+        onAutoFit();
+      }}
+      onKeyDown={(event) => {
+        const step = event.shiftKey ? tableResize.bigStep : tableResize.step;
+        let next: number | null = null;
+        if (event.key === "ArrowLeft") next = clampWidth(now - step, min);
+        else if (event.key === "ArrowRight") next = clampWidth(now + step, min);
+        else if (event.key === "Home") next = min;
+        else if (event.key === "End") next = max;
+        else if (event.key === "Enter") {
+          event.preventDefault();
+          event.stopPropagation();
+          onAutoFit();
+          return;
+        } else return;
+        event.preventDefault();
+        event.stopPropagation();
+        onCommit(next);
+      }}
+    />
+  );
+}
 
 /* Fallback for a non-string `header`: its sort text is read after the label (possibly with a space before it). */
 const VisuallyHidden = styled.span`
@@ -810,12 +1099,12 @@ const Row = styled.tr<{ $clickable?: boolean }>`
   }
 
   /*
-   * Hover and focus-within turn the row into a box: the hover fill, a 1px --color-border outline that
+   * Hover and keyboard focus inside (:focus-visible, so a click on a cell's button doesn't leave the row lit) turn the row into a box: the hover fill, a 1px --color-border outline that
    * runs the full width of the fill (12px past the text), and --radius-sm corners. The outline is the
    * cells' ::before (the divider's slot), so nothing shifts, and the next row's divider is hidden so
    * it doesn't double up against the box's bottom edge.
    */
-  &:is(:hover, :focus-within) > td::before {
+  &:is(:hover, :has(:focus-visible)) > td::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -827,31 +1116,31 @@ const Row = styled.tr<{ $clickable?: boolean }>`
     pointer-events: none;
   }
 
-  &:is(:hover, :focus-within) > td:first-child::before {
+  &:is(:hover, :has(:focus-visible)) > td:first-child::before {
     left: 0;
     border-left-width: 1px;
     border-top-left-radius: var(--radius-sm);
     border-bottom-left-radius: var(--radius-sm);
   }
 
-  &:is(:hover, :focus-within) > td:last-child::before {
+  &:is(:hover, :has(:focus-visible)) > td:last-child::before {
     right: 0;
     border-right-width: 1px;
     border-top-right-radius: var(--radius-sm);
     border-bottom-right-radius: var(--radius-sm);
   }
 
-  &:is(:hover, :focus-within) > td:first-child {
+  &:is(:hover, :has(:focus-visible)) > td:first-child {
     border-top-left-radius: var(--radius-sm);
     border-bottom-left-radius: var(--radius-sm);
   }
 
-  &:is(:hover, :focus-within) > td:last-child {
+  &:is(:hover, :has(:focus-visible)) > td:last-child {
     border-top-right-radius: var(--radius-sm);
     border-bottom-right-radius: var(--radius-sm);
   }
 
-  &:is(:hover, :focus-within) + tr > td::before {
+  &:is(:hover, :has(:focus-visible)) + tr > td::before {
     background: transparent;
   }
 
@@ -867,6 +1156,13 @@ const Row = styled.tr<{ $clickable?: boolean }>`
    */
   &:focus-visible {
     outline: none;
+  }
+
+  /* The row's divider and hover box paint over the cells' inset ring, so a focused row hides them: the ring is its edge. */
+  &:focus-visible > td::before,
+  &:focus-visible + tr > td::before {
+    background: transparent;
+    border-color: transparent;
   }
 
   &:focus-visible > td {
@@ -931,13 +1227,59 @@ export function Table<T>({
   busy = false,
   sortPending = false,
   stickyColumns = 0,
+  resizable = false,
+  columnWidths,
+  onColumnWidthsChange,
   "aria-label": ariaLabel,
 }: TableProps<T>) {
   const visibleColumns = columns.filter(
     (col) => !col.isEmpty || isFilterActive(col.filter) || !rows.every(col.isEmpty),
   );
+
   const frozen = Math.max(0, Math.min(stickyColumns, visibleColumns.length));
   const tableRef = React.useRef<HTMLTableElement>(null);
+
+  // Resizing: the width being dragged (not committed yet), which columns have handles, and the last column,
+  // which takes the spare room when it has no handle itself.
+  const [draft, setDraft] = React.useState<{ key: string; px: number } | null>(null);
+  const hasHandle = (col: TableColumn<T>) => resizable && col.resizable !== false;
+  const lastColumn = visibleColumns[visibleColumns.length - 1];
+  const absorber = resizable && lastColumn && !hasHandle(lastColumn) ? lastColumn.key : undefined;
+  const widthOf = (col: TableColumn<T>): string | undefined => {
+    if (!resizable) return col.width;
+    if (col.key === absorber) return undefined;
+    const px = draft?.key === col.key ? draft.px : columnWidths?.[col.key];
+    if (px !== undefined) return `${px}px`;
+    return col.width ?? (hasHandle(col) ? DEFAULT_RESIZABLE_WIDTH : undefined);
+  };
+  const commitWidth = (key: string, px: number) => {
+    setDraft(null);
+    onColumnWidthsChange?.({ ...columnWidths, [key]: px });
+  };
+  /** Fits a column to its widest header or cell on screen, between its min and the auto-fit cap. */
+  const autoFit = (index: number, col: TableColumn<T>) => {
+    const table = tableRef.current;
+    const th = table?.tHead?.rows[0]?.cells[index];
+    if (!table || !th) return;
+    const style = getComputedStyle(th);
+    const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    let widest = 0;
+    const measure = (box: HTMLElement | null | undefined) => {
+      if (!box) return;
+      const before = box.style.width;
+      box.style.width = "max-content";
+      const boxStyle = getComputedStyle(box);
+      const inset = parseFloat(boxStyle.paddingLeft) + parseFloat(boxStyle.paddingRight);
+      widest = Math.max(widest, box.getBoundingClientRect().width - inset);
+      box.style.width = before;
+    };
+    measure(th.querySelector<HTMLElement>("[data-header-box]"));
+    for (const row of Array.from(table.tBodies[0]?.rows ?? [])) {
+      measure(row.cells[index]?.querySelector<HTMLElement>("[data-cell-box]"));
+    }
+    const min = col.minWidth ?? tableResize.min;
+    commitWidth(col.key, Math.min(Math.max(tableResize.autoFitMax, min), clampWidth(Math.ceil(widest + padding), min)));
+  };
   const [offsets, setOffsets] = React.useState<number[]>([]);
   const columnKeys = visibleColumns.map((col) => col.key).join("|");
 
@@ -985,9 +1327,106 @@ export function Table<T>({
     };
   }, [frozen, hasRows]);
 
+  // Each column's widest-needed width so far, by column key (see the grow-only note in the effect below).
+  const floors = React.useRef(new Map<string, number>());
+  React.useLayoutEffect(() => {
+    floors.current = new Map();
+  }, [columnKeys]);
+
+  // A table wider than its container always cuts a column about in half at the right edge (PM, 24 Nov), so it
+  // reads as "scroll for more" instead of looking finished. When the edge falls near a column boundary, an
+  // earlier column (the widest unfrozen one) is widened just enough to move the next column's middle onto it.
+  // Measured at rest (scrolled fully left) and redone on resize; the widened header carries data-peek.
+  React.useLayoutEffect(() => {
+    const wrapper = wrapperRef.current;
+    const table = tableRef.current;
+    const cells = table?.tHead?.rows[0]?.cells;
+    if (!wrapper || !table || !cells) return;
+    const reset = () => {
+      for (const cell of Array.from(cells)) {
+        if (!cell.hasAttribute("data-peek")) continue;
+        cell.removeAttribute("data-peek");
+        cell.style.removeProperty("--peek-width");
+        cell.style.removeProperty("--peek-extra");
+      }
+    };
+    const update = () => {
+      reset();
+      // A resizable table keeps exactly the widths people chose: no peek widening.
+      if (resizable) return;
+      // Columns only grow (PM, 24 Nov): sorting, paging or filtering brings different rows, and re-fitting each
+      // time made columns jump. Each column remembers the widest it has needed (measured at its natural width,
+      // the table momentarily at width: auto so spare room isn't counted) and keeps at least that. A reload or a
+      // change of columns starts over. Fixed-layout tables already hold their widths.
+      if (!table.hasAttribute("data-fixed")) {
+        table.style.width = "auto";
+        Array.from(cells).forEach((cell, i) => {
+          const style = getComputedStyle(cell);
+          const content = cell.offsetWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          const key = columnKeys.split("|")[i];
+          const floor = Math.max(floors.current.get(key) ?? 0, Math.ceil(content));
+          floors.current.set(key, floor);
+          cell.style.setProperty("--col-floor", `${floor}px`);
+        });
+        table.style.removeProperty("width");
+      }
+      const edge = wrapper.clientWidth;
+      if (table.scrollWidth <= edge + 1) return;
+      const boxes = Array.from(cells, (cell) => ({ left: cell.offsetLeft, width: cell.offsetWidth }));
+      // The column the edge cuts; exactly on a boundary, the next column (none of it shown).
+      const cut = boxes.findIndex((box) => box.left + box.width > edge);
+      if (cut < 0) return;
+      const shown = Math.max(0, edge - boxes[cut].left) / boxes[cut].width;
+      if (shown >= 0.3 && shown <= 0.7) return;
+      // Mostly shown: push this column right until its middle is on the edge. Barely shown: push it out of
+      // view and halve the one before it instead.
+      const target = shown > 0.7 ? cut : cut - 1;
+      const extra = Math.round(edge - (boxes[target].left + boxes[target].width / 2));
+      if (target < 1 || extra <= 0) return;
+      // Shared between the left-aligned text columns before it (not a checkbox or icon column), so the room
+      // reads as even spacing rather than one gap.
+      const widen: number[] = [];
+      for (let i = 0; i < target; i++) {
+        if (boxes[i].width >= 64 && getComputedStyle(cells[i]).textAlign !== "right") widen.push(i);
+      }
+      if (widen.length === 0) return;
+      const each = extra / widen.length;
+      for (const i of widen) {
+        const cell = cells[i];
+        const goal = boxes[i].width + each;
+        cell.setAttribute("data-peek", "");
+        cell.style.setProperty("--peek-width", `${goal}px`);
+        // Header padding only widens the column once the header is wider than the cells below it. Padding the
+        // whole goal makes the header lead (it then grows one for one), so trimming the overshoot lands on the goal.
+        cell.style.setProperty("--peek-extra", `${goal}px`);
+        cell.style.setProperty("--peek-extra", `${Math.max(0, goal - (cell.offsetWidth - goal))}px`);
+      }
+    };
+    update();
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(update);
+    });
+    // The table too: new rows or a sort can change column widths. Re-measuring lands on the same widths, so this settles.
+    observer.observe(wrapper);
+    observer.observe(table);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      reset();
+    };
+    // rows: new rows (a sort, a page, a filter) are re-measured so a column can grow to fit them.
+  }, [frozen, columnKeys, hasRows, rows, resizable]);
+
   if (!hasRows && !emptyBelowHeader) return <>{empty}</>;
 
-  const fixed = visibleColumns.every((col) => col.width);
+  const fixed = resizable || visibleColumns.every((col) => col.width);
+  // Fixed layout spreads spare room over every column, so a resizable table is exactly as wide as its columns
+  // (the last one taking the rest) and at least as wide as its container.
+  const tableWidth = resizable
+    ? `max(100%, calc(${visibleColumns.map((col) => (col.key === absorber ? col.width ?? "0px" : widthOf(col) ?? "0px")).join(" + ")}))`
+    : undefined;
 
   return (
     <>
@@ -997,6 +1436,7 @@ export function Table<T>({
         aria-label={ariaLabel}
         aria-busy={busy || sortPending || undefined}
         data-fixed={fixed ? "" : undefined}
+        style={tableWidth ? { width: tableWidth } : undefined}
       >
         <thead>
           <tr>
@@ -1023,15 +1463,38 @@ export function Table<T>({
                   aria-sort={ariaSort}
                   $align={col.align}
                   $sticky={sticky}
-                  {...frozenProps(index, frozen, offsets, col.width)}
+                  {...frozenProps(index, frozen, offsets, widthOf(col))}
                 >
-                  {col.filter ? (
+                  {hasHandle(col) ? (
+                    <HeaderBox data-header-box="" $align={col.align}>
+                      {col.filter ? (
+                        <HeaderInner $align={col.align}>
+                          {label}
+                          <ColumnFilter filter={col.filter} />
+                        </HeaderInner>
+                      ) : typeof label === "string" ? (
+                        <HeaderText>{label}</HeaderText>
+                      ) : (
+                        label
+                      )}
+                    </HeaderBox>
+                  ) : col.filter ? (
                     <HeaderInner $align={col.align}>
                       {label}
                       <ColumnFilter filter={col.filter} />
                     </HeaderInner>
                   ) : (
                     label
+                  )}
+                  <ColumnFloor aria-hidden="true" />
+                  {hasHandle(col) && col.key !== absorber && (
+                    <ColumnResizer
+                      label={typeof col.header === "string" ? col.header : (col.filter?.label ?? col.key)}
+                      min={col.minWidth ?? tableResize.min}
+                      onPreview={(px) => setDraft(px === null ? null : { key: col.key, px })}
+                      onCommit={(px) => commitWidth(col.key, px)}
+                      onAutoFit={() => autoFit(index, col)}
+                    />
                   )}
                 </Th>
               );
@@ -1068,8 +1531,8 @@ export function Table<T>({
               >
                 {visibleColumns.map((col, index) => (
                   <Td key={col.key} $align={col.align} $busy={busy} {...frozenProps(index, frozen, offsets)}>
-                    {col.width ? (
-                      <CellBox data-cell-box="" style={{ "--column-width": col.width } as React.CSSProperties}>{col.render(row)}</CellBox>
+                    {widthOf(col) ? (
+                      <CellBox data-cell-box="" style={{ "--column-width": widthOf(col) } as React.CSSProperties}>{col.render(row)}</CellBox>
                     ) : (
                       col.render(row)
                     )}

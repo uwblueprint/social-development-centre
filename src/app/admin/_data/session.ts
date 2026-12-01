@@ -1,6 +1,7 @@
 import "server-only";
 import { getSignedInPerson } from "@/features/auth/session";
 import type { AdminUser } from "./types";
+import { NO_BACKEND } from "@/lib/demoData";
 
 /**
  * The signed-in admin, or null if they aren't signed in or aren't an SDC admin (callers then redirect to
@@ -9,7 +10,7 @@ import type { AdminUser } from "./types";
  */
 export async function getCurrentAdmin(): Promise<AdminUser | null> {
   // Lets people work on UI locally without Supabase credentials, like src/lib/supabase/proxy.ts.
-  if (process.env.NODE_ENV !== "production" && !process.env.NEXT_PUBLIC_SUPABASE_URL) {
+  if (NO_BACKEND) {
     return { name: "Admin User", email: "admin@sdc.example" };
   }
   const person = await getSignedInPerson();

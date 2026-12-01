@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import type { Choice } from "../copy";
 import type { IntakeAnswers } from "../types";
+import { useReadOnly } from "./readOnly";
 
 const Rankings = styled.div`
   display: flex;
@@ -46,6 +47,11 @@ const TopicRow = styled.li`
 
   &:focus-within {
     box-shadow: var(--focus-ring);
+  }
+
+  /* Read-only: just the rank and the topic. */
+  &[data-readonly] {
+    grid-template-columns: minmax(0, 1fr);
   }
 `;
 
@@ -104,15 +110,23 @@ export function TopicRanking({
   otherLabel,
   onOrderChange,
   onOtherChange,
+  readOnly: readOnlyProp,
 }: {
   choices: Choice[];
   answers: IntakeAnswers;
   error?: string;
   hint: string;
-  otherLabel: string;
+  /** Without it there is no "Other" field (the community survey sets it per question). */
+  otherLabel?: string;
   onOrderChange: (orderedIds: string[]) => void;
-  onOtherChange: (value: string) => void;
+  onOtherChange?: (value: string) => void;
+  /**
+   * Shows a ranking someone gave rather than asking for one: no hint, drag handle or arrows, nothing moves, and
+   * the "Other" field can't be typed in. Defaults to the ReadOnlyAnswers context (off).
+   */
+  readOnly?: boolean;
 }) {
+  const readOnly = useReadOnly(readOnlyProp);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const orderedChoices = [...choices].sort((a, b) => {
     const rankA = answers.topicRanks[a.id] ?? Number.MAX_SAFE_INTEGER;
@@ -131,70 +145,78 @@ export function TopicRanking({
 
   return (
     <Rankings>
-      <p>{hint}</p>
+      {!readOnly && <p>{hint}</p>}
       <TopicList aria-label="Rank the topics">
-        {orderedChoices.map((choice, index) => (
-          <TopicRow
-            key={choice.id}
-            draggable
-            aria-roledescription="draggable"
-            aria-label={`Rank ${index + 1}: ${choice.label}`}
-            data-dragging={draggedId === choice.id ? "" : undefined}
-            onDragStart={(event) => {
-              setDraggedId(choice.id);
-              event.dataTransfer.effectAllowed = "move";
-              event.dataTransfer.setData("text/plain", choice.id);
-            }}
-            onDragOver={(event) => {
-              event.preventDefault();
-              event.dataTransfer.dropEffect = "move";
-            }}
-            onDrop={(event) => {
-              event.preventDefault();
-              const movedId = event.dataTransfer.getData("text/plain") || draggedId;
-              if (!movedId) return;
-              commitOrder(reorder(orderedChoices, movedId, index));
-              setDraggedId(null);
-            }}
-            onDragEnd={() => {
-              setDraggedId(null);
-            }}
-          >
-            <DragHandle aria-hidden="true">
-              <Icon icon={GripVertical} size={16} />
-            </DragHandle>
-            <TopicLabel>
-              <Rank>{index + 1}.</Rank> {choice.label}
-            </TopicLabel>
-            <ReorderActions>
-              {index > 0 && (
-                <Button
-                  type="button"
-                  $variant="ghost"
-                  $size="sm"
-                  aria-label={`Move ${choice.label} up`}
-                  onClick={() => moveTopic(choice.id, index - 1)}
-                >
-                  <Icon icon={ArrowUp} size={16} />
-                </Button>
-              )}
-              {index < orderedChoices.length - 1 && (
-                <Button
-                  type="button"
-                  $variant="ghost"
-                  $size="sm"
-                  aria-label={`Move ${choice.label} down`}
-                  onClick={() => moveTopic(choice.id, index + 1)}
-                >
-                  <Icon icon={ArrowDown} size={16} />
-                </Button>
-              )}
-            </ReorderActions>
-          </TopicRow>
-        ))}
+        {orderedChoices.map((choice, index) =>
+          readOnly ? (
+            <TopicRow key={choice.id} data-readonly="">
+              <TopicLabel>
+                <Rank>{index + 1}.</Rank> {choice.label}
+              </TopicLabel>
+            </TopicRow>
+          ) : (
+            <TopicRow
+              key={choice.id}
+              draggable
+              aria-roledescription="draggable"
+              aria-label={`Rank ${index + 1}: ${choice.label}`}
+              data-dragging={draggedId === choice.id ? "" : undefined}
+              onDragStart={(event) => {
+                setDraggedId(choice.id);
+                event.dataTransfer.effectAllowed = "move";
+                event.dataTransfer.setData("text/plain", choice.id);
+              }}
+              onDragOver={(event) => {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "move";
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                const movedId = event.dataTransfer.getData("text/plain") || draggedId;
+                if (!movedId) return;
+                commitOrder(reorder(orderedChoices, movedId, index));
+                setDraggedId(null);
+              }}
+              onDragEnd={() => {
+                setDraggedId(null);
+              }}
+            >
+              <DragHandle aria-hidden="true">
+                <Icon icon={GripVertical} size={16} />
+              </DragHandle>
+              <TopicLabel>
+                <Rank>{index + 1}.</Rank> {choice.label}
+              </TopicLabel>
+              <ReorderActions>
+                {index > 0 && (
+                  <Button
+                    type="button"
+                    $variant="ghost"
+                    $size="sm"
+                    aria-label={`Move ${choice.label} up`}
+                    onClick={() => moveTopic(choice.id, index - 1)}
+                  >
+                    <Icon icon={ArrowUp} size={16} />
+                  </Button>
+                )}
+                {index < orderedChoices.length - 1 && (
+                  <Button
+                    type="button"
+                    $variant="ghost"
+                    $size="sm"
+                    aria-label={`Move ${choice.label} down`}
+                    onClick={() => moveTopic(choice.id, index + 1)}
+                  >
+                    <Icon icon={ArrowDown} size={16} />
+                  </Button>
+                )}
+              </ReorderActions>
+            </TopicRow>
+          ),
+        )}
       </TopicList>
       {error && <p role="alert">{error}</p>}
-      {hasRanking && (
+      {hasRanking && otherLabel && (
         <OtherField>
           <Field label={otherLabel}>
             {(props) => (
@@ -204,7 +226,8 @@ export function TopicRanking({
                 value={answers.topicsOther}
                 maxLength={120}
                 autoComplete="off"
-                onChange={(event) => onOtherChange(event.target.value)}
+                readOnly={readOnly}
+                onChange={(event) => onOtherChange?.(event.target.value)}
               />
             )}
           </Field>

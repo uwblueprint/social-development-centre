@@ -54,7 +54,8 @@ select t.eq('takes the new date', (select bool_and(status = 'pending' and due_on
   from public.email_occurrences where automatic_email_id = :email), true);
 
 -- ---------- the copy keeps the date ----------
-select t.eq('duplicate keeps date', (select send_on from public.automatic_emails where id = public.duplicate_automatic_email(:email)),
+create temp table copy as select public.duplicate_automatic_email(:email) as id;
+select t.eq('duplicate keeps date', (select send_on from public.automatic_emails where id = (select id from copy)),
   public.toronto_today() + 7);
 
 -- ---------- nothing goes early; on the day, everyone ----------

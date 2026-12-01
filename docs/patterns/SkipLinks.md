@@ -18,5 +18,8 @@ import { SkipLinks } from "@/components/patterns/SkipLinks";
 ## Behavior
 Hidden visually (still focusable and read aloud) until it has focus; then shows at the top-left with the primary focus ring over the page. Copy is sentence case: "Skip to main content", "Skip to calendar". Nothing happens on mouse hover, and mouse users never see it.
 
+## In the sidebar shell
+`SidebarLayout` already renders "Skip to main content" as the first tab stop on every admin page, targeting `<main id="main-content" tabIndex={-1}>` (no ring on the whole page). Don't render your own "Skip to main content" inside an admin page. To add a target after it, call `useExtraSkipLinks([{ targetId, label }])` (the Outbox adds "Skip to calendar"). Use `<SkipLinks>` directly only on pages outside the shell.
+
 ## Where the main-content target goes
 At the heading that starts the page's main job, not at the first item of a list: the tabs, search and filters are part of the job, so skipping them would cost the user. In the Outbox that is the "Outbox" `h1`: the next Tab reaches the tabs, then search, then the list's single tab stop.

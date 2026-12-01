@@ -1,10 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { requireAdmin, requireMember } from "@/features/auth/session";
 import type { ActionState } from "@/lib/forms";
+import { requestOrigin } from "@/lib/requestOrigin";
 import { createClient } from "@/lib/supabase/server";
 import { createSecretClient } from "@/lib/supabase/secret";
 import { findPlan } from "./config";
@@ -16,7 +16,7 @@ import {
   getSubscription,
   isPayPalConfigured,
   PayPalError,
-  suspendSubscription,
+  stopSubscription,
 } from "./paypal";
 import { LIVE_STATUSES as LIVE } from "./types";
 
@@ -29,9 +29,8 @@ const PAYING = ["active", "payment_problem", "suspended"];
  * webhooks keep the same rows up to date afterwards, so writing here too only makes the screens
  * update sooner.
  *
- * Cancelling stops payment, not membership (decision, 27 Nov 2026): a paying member's subscription is
- * paused in PayPal until their next billing date (cancel_at). Paying again before then reactivates the
- * same subscription; after it, they start a new one through PayPal. docs/backend/payments.md.
+ * Cancelling ends the subscription and the membership at once (client, 27 Nov 2026; confirmed 29 Nov).
+ * Rejoining is a new subscription and a new membership. docs/backend/payments.md.
  */
 
 type Db = ReturnType<typeof secretClient>;
@@ -42,16 +41,9 @@ function secretClient() {
   return db;
 }
 
-async function origin(): Promise<string> {
-  const h = await headers();
-  const fromHeader = h.get("origin");
-  if (fromHeader) return fromHeader;
-  const host = h.get("x-forwarded-host") ?? h.get("host");
-  const protocol = h.get("x-forwarded-proto") ?? "https";
-  return `${protocol}://${host}`;
-}
-
 const now = () => new Date().toISOString();
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // ---------- member ----------
 
@@ -94,7 +86,7 @@ export async function startSubscription(_prev: ActionState, formData: FormData):
     return { status: "error", message: memberCopy.errors.alreadyPaying };
   }
 
-  const base = await origin();
+  const base = await requestOrigin();
   let approveUrl: string;
   try {
     const created = await createSubscription({
@@ -162,24 +154,25 @@ async function reactivate(
   return { status: "success", message: memberCopy.resubscribed };
 }
 
-/** Cancels it in PayPal for good and marks it cancelled. Null on success, or the error to show. */
+/** Cancels it in PayPal for good and ends the membership. Null on success, or the error to show. */
 async function endForGood(
   db: Db,
   live: { id: string; paypal_subscription_id: string },
   reason: string,
   cancelledBy?: string,
+  source: "member" | "admin" | "paypal" = "paypal",
+  memberReason?: string,
 ): Promise<ActionState | null> {
   try {
-    await cancelSubscription(live.paypal_subscription_id, reason);
+    await stopSubscription(live.paypal_subscription_id, reason);
   } catch (cause) {
-    // 422: already cancelled (or can't be) in PayPal. 404: PayPal never kept it. Either way it can't charge.
-    if (!(cause instanceof PayPalError && (cause.status === 422 || cause.status === 404))) {
-      return paypalFailed("endForGood", cause, memberCopy.errors.paypalDown);
-    }
+    return paypalFailed("endForGood", cause, memberCopy.errors.paypalDown);
   }
   const ended = await db.rpc("end_paid_membership", {
     p_subscription_id: live.id,
+    p_source: source,
     ...(cancelledBy ? { p_cancelled_by: cancelledBy } : {}),
+    ...(memberReason ? { p_reason: memberReason } : {}),
   });
   if (ended.error) return failed("end_paid_membership", ended.error);
   return null;
@@ -235,49 +228,18 @@ async function settlePending(
   return null;
 }
 
-/**
- * Stops payment; they stay a member. A paying member's subscription is paused until their next billing
- * date, so resubscribing before then needs no PayPal page. One with a failed payment has no paid time
- * left, so it ends right away. Shared by the member's and an admin's Cancel.
- */
-async function stopPayments(
+/** Shared by the member's and an admin's Cancel. */
+function stopPayments(
   db: Db,
-  live: { id: string; status: string; paypal_subscription_id: string; next_billing_at: string | null },
+  live: { id: string; paypal_subscription_id: string },
   who: "member" | "admin",
   cancelledBy?: string,
 ): Promise<ActionState | null> {
   const reason = who === "member" ? "Cancelled by the member" : "Cancelled by an SDC admin";
-  if (live.status !== "active") return endForGood(db, live, reason, cancelledBy);
-
-  // Remember the billing date ourselves: PayPal may stop reporting it once the subscription is paused.
-  let cancelAt = live.next_billing_at;
-  try {
-    cancelAt = (await getSubscription(live.paypal_subscription_id)).billing_info?.next_billing_time ?? cancelAt;
-  } catch (cause) {
-    return paypalFailed("stopPayments lookup", cause, memberCopy.errors.paypalDown);
-  }
-  if (!cancelAt) return endForGood(db, live, reason, cancelledBy);
-
-  // Our row first, so PayPal's SUSPENDED webhook for this pause isn't taken for a payment problem.
-  const marked = await db
-    .from("subscriptions")
-    .update({ status: "cancelling", cancel_at: cancelAt, cancelled_at: now(), cancelled_by: cancelledBy ?? null, updated_at: now() })
-    .eq("id", live.id);
-  if (marked.error) return failed("stopPayments mark", marked.error);
-
-  try {
-    await suspendSubscription(live.paypal_subscription_id, reason);
-  } catch (cause) {
-    await db
-      .from("subscriptions")
-      .update({ status: live.status, cancel_at: null, cancelled_at: null, cancelled_by: null, updated_at: now() })
-      .eq("id", live.id);
-    return paypalFailed("stopPayments suspend", cause, memberCopy.errors.paypalDown);
-  }
-  return null;
+  return endForGood(db, live, reason, cancelledBy, who);
 }
 
-/** The member cancels: PayPal stops charging and they stay a member who isn't paying. */
+/** The member cancels: PayPal stops charging and their membership ends. */
 export async function cancelMyMembership(): Promise<ActionState> {
   const member = await requireMember();
   const db = secretClient();
@@ -296,6 +258,45 @@ export async function cancelMyMembership(): Promise<ActionState> {
   revalidatePath("/");
   revalidatePath("/admin/payments");
   return { status: "success" };
+}
+
+/**
+ * The member cancels from the link in their emails (/cancel/<token>). No sign-in: the person token
+ * (people.unsubscribe_token) is the proof. Safe to repeat. "unknown": the token isn't anyone's.
+ */
+export async function cancelByToken(token: string, reason?: string): Promise<"cancelled" | "unknown" | "failed"> {
+  if (!UUID.test(token)) return "unknown";
+  const db = createSecretClient();
+  if (!db) return "failed";
+  const { data: person, error } = await db.from("people").select("id").eq("unsubscribe_token", token).maybeSingle();
+  if (error) {
+    console.error("cancelByToken lookup failed:", error.message);
+    return "failed";
+  }
+  if (!person) return "unknown";
+
+  // Pending ones too: left alone, approving it later in PayPal would charge them every year.
+  const { data: live, error: liveError } = await db
+    .from("subscriptions")
+    .select("id, paypal_subscription_id")
+    .eq("person_id", person.id)
+    .in("status", LIVE)
+    .maybeSingle();
+  if (liveError) {
+    console.error("cancelByToken subscription lookup failed:", liveError.message);
+    return "failed";
+  }
+  if (live && (await endForGood(db, live, "Cancelled by the member", undefined, "member", reason))) return "failed";
+
+  // Members who pay by cash or e-transfer have no subscription; this ends their membership.
+  const ended = await db.rpc("cancel_by_token", { p_token: token, ...(reason ? { p_reason: reason } : {}) });
+  if (ended.error) {
+    console.error("cancel_by_token failed:", ended.error.message);
+    return "failed";
+  }
+  revalidatePath("/admin/payments");
+  revalidatePath("/admin/people");
+  return "cancelled";
 }
 
 /** Resumes a suspended subscription, after the member has fixed their payment method in PayPal. */
@@ -337,7 +338,7 @@ export async function cancelMemberSubscription(personId: string): Promise<Action
     .from("subscriptions")
     .select("id, status, paypal_subscription_id, next_billing_at")
     .eq("person_id", personId)
-    .in("status", PAYING)
+    .in("status", LIVE)
     .maybeSingle();
   if (error) return failed("cancelMemberSubscription lookup", error);
   if (!live) return { status: "error", message: adminCopy.errors.generic };
@@ -346,7 +347,7 @@ export async function cancelMemberSubscription(personId: string): Promise<Action
   if (stopped) return stopped.message === memberCopy.errors.paypalDown ? { status: "error", message: adminCopy.errors.paypalDown } : stopped;
 
   revalidatePath("/admin/payments");
-  revalidatePath("/admin/members");
+  revalidatePath("/admin/people");
   return { status: "success" };
 }
 

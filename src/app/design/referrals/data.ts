@@ -3,7 +3,7 @@
  * for the server action. The real rules live in `refer_friend` (supabase/migrations/20261120000000_referrals.sql).
  *
  * Try these in the email field (every state is also laid out at /design/referrals/states):
- * - amara@example.org: the referrer's own address (refused)
+ * - dan.petrov@example.org: the referrer's own address (refused). Dan Petrov is the demo world's referrer (src/lib/demo/world.ts).
  * - sam@example.org: already referred on Nov 3 (never a second email; you get their link instead).
  *   Sam+sdc@example.org and SAM@Example.org count as the same person (see normalizeEmail).
  * - lee@example.org: already a member, and taken@example.org: already invited by another member. Both look
@@ -16,13 +16,13 @@
 import { copy } from "./copy";
 import type { ReferralResult, ReferralValues } from "@/features/referrals/types";
 
-export const REFERRER = { firstName: "Amara", email: "amara@example.org" };
+export const REFERRER = { firstName: "Dan", email: "dan.petrov@example.org" };
 
 /**
  * The member's own invite link, ready to share anywhere. It opens the join page as a referral (the join
- * page reads `via=referral` and greets the friend with "Amara invited you to join SDC"). Demo value.
+ * page reads `via=referral` and greets the friend with "Dan invited you to join SDC"). Demo value.
  */
-export const INVITE_LINK = "https://sdc.example.org/join?via=referral&ref=amara-k4p";
+export const INVITE_LINK = "https://sdc.example.org/join?via=referral&ref=dan-k4p";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 /**
@@ -31,6 +31,15 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
  * docs/backend/referrals.md, "Where a referral link goes".
  */
 const link = (id: string) => `https://sdc.example.org/join?via=referral&ref=${id.slice(0, 8)}`;
+
+/**
+ * A name with the first letter of each word in capitals: "mary-jane" becomes "Mary-Jane". Only a letter at
+ * the start of the name or right after a space or hyphen changes; the rest stays as typed, so "McKenzie"
+ * and "DeShawn" keep their capitals. Same length as what was typed, so the cursor stays put.
+ */
+export function capitalizeName(name: string) {
+  return name.replace(/(^|[\s-])(\p{Ll})/gu, (_, before: string, letter: string) => before + letter.toUpperCase());
+}
 
 /**
  * One address per person, for "already invited": lower case, no spaces, no "+tag"
@@ -142,7 +151,6 @@ export function firstNameOf(raw: string): string {
   return rest[0];
 }
 
-/** Offered as you type, from the same list (most used first): "priya@g" → gmail.com, "@h" → hotmail.com. */
 /** The rest of the address to offer after what's typed ("priya@g" → "mail.com"), or null. */
 export function completeEmail(value: string): string | null {
   const at = value.indexOf("@");

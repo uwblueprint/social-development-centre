@@ -95,6 +95,8 @@ export function blankEmail(): AutomaticEmail {
 export interface TagOption {
   id: string;
   name: string;
+  /** One of the kit's tag colours (TAG_COLORS); "stone" until an admin picks one. */
+  color: string;
 }
 /** Tag names by id. A tag that was deleted reads as "a deleted tag". */
 export type TagNames = Map<string, string>;
@@ -334,6 +336,8 @@ export interface Recipient {
   email: string;
   /** "Nov 12". */
   sendDate: string;
+  /** The send day as an ISO date ("2026-11-12"), for sorting. */
+  dueOn: string;
   /** Their details by personalized field id, for the preview. */
   fields: Record<string, string>;
 }

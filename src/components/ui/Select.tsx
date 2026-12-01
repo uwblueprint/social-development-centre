@@ -2,10 +2,10 @@
 
 import * as React from "react";
 import { css, styled } from "next-yak";
-import { overlayMotion } from "./overlayMotion";
+import { isInvalid, keepOpenForBugBashPointer, overlayMotion } from "./internal";
 import { Popover as PopoverPrimitive, Select as SelectPrimitive } from "radix-ui";
 import { Command } from "cmdk";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { Check, ChevronDown, Search, type LucideIcon } from "lucide-react";
 import { ErrorIcon } from "./Field";
 import { Icon } from "./Icon";
 
@@ -13,6 +13,8 @@ export interface SelectOption {
   value: string;
   label: string;
   disabled?: boolean;
+  /** Small icon before the label, in the list and in the field once chosen (e.g. Sun for "Light"). */
+  icon?: LucideIcon;
 }
 
 export interface SelectProps {
@@ -29,10 +31,6 @@ export interface SelectProps {
   "aria-describedby"?: string;
   "aria-label"?: string;
   "aria-labelledby"?: string;
-}
-
-function isInvalid(value: unknown) {
-  return value === true || value === "true";
 }
 
 /* Shared visual style for the trigger, whichever variant renders it, so the
@@ -114,6 +112,25 @@ const TriggerLabel = styled.span`
   white-space: nowrap;
 `;
 
+/* An option's label with its icon, if it has one; the icon is decorative (the label names the option). */
+const OptionText = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  vertical-align: top;
+`;
+
+function optionText(option: SelectOption) {
+  if (!option.icon) return option.label;
+  return (
+    <OptionText>
+      <Icon icon={option.icon} size={16} />
+      {option.label}
+    </OptionText>
+  );
+}
+
 const IconGroup = styled.span`
   display: inline-flex;
   align-items: center;
@@ -160,6 +177,8 @@ function SearchIcon() {
 const Content = styled(SelectPrimitive.Content)`
   overflow: hidden;
   min-width: var(--radix-select-trigger-width);
+  /* Never wider than the room on screen, however long an option is. */
+  max-width: var(--radix-select-content-available-width);
   background: var(--color-surface-raised);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
@@ -253,7 +272,7 @@ function NativeSelect({
         </IconGroup>
       </Trigger>
       <SelectPrimitive.Portal>
-        <Content position="popper" sideOffset={6}>
+        <Content position="popper" sideOffset={6} {...keepOpenForBugBashPointer({})}>
           <SelectPrimitive.ScrollUpButton asChild>
             <ScrollButton>
               <ChevronIcon />
@@ -262,7 +281,7 @@ function NativeSelect({
           <Viewport>
             {options.map((option) => (
               <Item key={option.value} value={option.value} disabled={option.disabled}>
-                <SelectPrimitive.ItemText>{option.label}</SelectPrimitive.ItemText>
+                <SelectPrimitive.ItemText>{optionText(option)}</SelectPrimitive.ItemText>
                 {option.disabled ? (
                   <UnavailableBadge>Unavailable</UnavailableBadge>
                 ) : (
@@ -292,7 +311,10 @@ function NativeSelect({
 
 const ComboContent = styled(PopoverPrimitive.Content)`
   z-index: var(--z-popover);
-  min-width: var(--radix-popover-trigger-width);
+  /* As wide as the field, never wider than the room beside it: a long option (a long name or email) is cut off with
+     an ellipsis instead of stretching the list off to the edge of the screen. */
+  width: var(--radix-popover-trigger-width);
+  max-width: var(--radix-popper-available-width);
   display: flex;
   flex-direction: column;
   background: var(--color-surface-raised);
@@ -318,6 +340,12 @@ const SearchRow = styled.div`
   border-bottom: 1px solid var(--color-border);
   color: var(--color-text-muted);
   flex-shrink: 0;
+
+  /* The search is a text field: a click shows the darker 1px border only, Tab shows the ring (inputModality.ts). */
+  &:focus-within {
+    border-bottom-color: var(--color-focus);
+    box-shadow: var(--focus-ring-text);
+  }
 `;
 
 const SearchInput = styled(Command.Input)`
@@ -438,7 +466,7 @@ function ComboboxSelect({
           aria-labelledby={ariaLabelledby}
           data-placeholder={selected ? undefined : ""}
         >
-          <TriggerLabel>{selected ? selected.label : placeholder}</TriggerLabel>
+          <TriggerLabel>{selected ? optionText(selected) : placeholder}</TriggerLabel>
           <IconGroup>
             {invalid && (
               <ErrorSlot aria-hidden="true">
@@ -454,6 +482,7 @@ function ComboboxSelect({
       {name && <input type="hidden" name={name} value={currentValue ?? ""} />}
       <PopoverPrimitive.Portal>
         <ComboContent
+          {...keepOpenForBugBashPointer({})}
           align="start"
           sideOffset={6}
           onOpenAutoFocus={(event) => {
@@ -479,7 +508,7 @@ function ComboboxSelect({
                   disabled={option.disabled}
                   onSelect={() => commit(option.value)}
                 >
-                  <ComboItemLabel>{option.label}</ComboItemLabel>
+                  <ComboItemLabel>{optionText(option)}</ComboItemLabel>
                   {option.disabled ? (
                     <UnavailableBadge>Unavailable</UnavailableBadge>
                   ) : option.value === currentValue ? (

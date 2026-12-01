@@ -16,10 +16,7 @@ export interface Alert {
   when: string;
 }
 
-/**
- * Not listed: `cancels` and `pausesOrTierChanges`. Nothing writes them yet (cancelling now stops payment but
- * keeps the membership, and pauses and tier changes don't exist), so an alert for them would never send.
- */
+/** Not listed: `pausesOrTierChanges`. Nothing writes it yet, so an alert for it would never send. */
 export const ALERTS: Alert[] = [
   { key: "outboxWaiting", group: "Outbox", label: "Email waiting for review", when: "an email is waiting for review in the Outbox" },
   { key: "outboxPastDue", group: "Outbox", label: "Email past due", when: "a review email is past due and won't send until it's approved" },
@@ -27,9 +24,11 @@ export const ALERTS: Alert[] = [
   { key: "paymentDeclined", group: "Payments", label: "Card declined", when: "someone's card is declined" },
   { key: "paymentsStopped", group: "Payments", label: "Payments stopped", when: "someone's payments stop after 2 declined cards" },
   { key: "paymentUnmatched", group: "Payments", label: "Payment not matched", when: "a payment comes in that we can't match to a person" },
-  { key: "refunds", group: "Payments", label: "Refund or chargeback", when: "a payment is refunded or reversed" },
+  // The key stays "refunds": the backend owns it. SDC never gives money back, so the alert is for chargebacks.
+  { key: "refunds", group: "Payments", label: "Chargeback", when: "a payer's bank takes a payment back" },
   { key: "paymentReceived", group: "Payments", label: "Payment received", when: "a payment comes in" },
   { key: "memberJoins", group: "Members", label: "Someone joins", when: "someone joins" },
+  { key: "cancels", group: "Members", label: "Membership cancelled", when: "someone cancels their membership" },
   { key: "unsubscribes", group: "Members", label: "Unsubscribes from emails", when: "someone unsubscribes from emails" },
   { key: "referralJoins", group: "Members", label: "Referral joins", when: "someone joins from a referral" },
 ];

@@ -5,6 +5,7 @@ import { AlertDialog as AlertDialogPrimitive } from "radix-ui";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Icon } from "./Icon";
+import { keepOpenForBugBash } from "./internal";
 import { keepEscapeForTagSelection } from "./TagInput";
 
 // Calm enter and exit: fade plus a 4px rise (no scale); exit is a faster fade. See docs/design/motion.md. Radix keeps the element mounted until the exit animation ends.
@@ -91,7 +92,11 @@ const CloseButton = styled(AlertDialogPrimitive.Cancel)`
 `;
 
 const Title = styled(AlertDialogPrimitive.Title)`
-  margin: 0 0 4px;
+  /* 16px to whatever follows; 8px when a description follows (owner, Nov 2026). */
+  margin: 0 0 var(--space-4);
+  &:has(+ p) {
+    margin-bottom: var(--space-2);
+  }
   font-size: var(--text-lg);
   font-weight: var(--weight-medium);
   line-height: var(--leading-heading);
@@ -112,6 +117,13 @@ const Actions = styled.div`
   justify-content: flex-end;
   gap: var(--space-3);
   margin-top: var(--space-5);
+  /* Cancel sits on the far left, lined up with the content, away from the action (owner, Nov 2026). */
+  & > [data-cancel],
+  & > [data-back],
+  & > :has(> [data-cancel], > [data-back]) {
+    order: -1;
+    margin-inline-end: auto;
+  }
 `;
 
 export const AlertDialog = AlertDialogPrimitive.Root;
@@ -131,7 +143,7 @@ export function AlertDialogContent({
     <AlertDialogPrimitive.Portal>
       <Overlay />
       <Content
-        {...props}
+        {...keepOpenForBugBash(props)}
         onEscapeKeyDown={(event) => {
           keepEscapeForTagSelection(event);
           if (!event.defaultPrevented) onEscapeKeyDown?.(event);

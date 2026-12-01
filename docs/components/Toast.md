@@ -12,8 +12,9 @@ A transient notification at the bottom centre of the screen confirming an action
 import { AppToastProvider, useToast } from "@/components/ui/Toast";
 ```
 - Mount `AppToastProvider` once near the app root.
-- `useToast()` returns `{ toast(data) }` where `data` is `{ title, description?, actionLabel?, onAction? }`.
+- `useToast()` returns `{ toast(data) }` where `data` is `{ title, description?, actionLabel?, onAction?, tone? }`. `tone: "danger"` is for something that failed: red, with an alert icon. A toast with an action (Undo, Try again) has no × button: it's too easy to hit instead of Undo, and the toast goes on its own.
 - Lower-level parts (`Toast`, `ToastTitle`, `ToastDescription`, `ToastAction`, `ToastClose`, `ToastViewport`) are exported for custom rendering.
+- `<Toast persistent open={…}>`: a toast that stays until the page sets `open` to false, with no close button and no time bar. Only for a state the person has to act on wherever they are, e.g. "You have unsaved changes" with a Save action (Settings). Render it inside `AppToastProvider`; ignore `onOpenChange` so a swipe doesn't hide it.
 
 ## Example
 ```tsx
@@ -27,13 +28,15 @@ toast({
 ```
 
 ## Content rules
-Title is a short, past-tense confirmation ("Changes saved"), sentence case. Description adds one clarifying sentence at most. `actionLabel` is a verb ("Undo").
+Title is a short, past-tense confirmation ("Changes saved"), sentence case. One string: skip the description unless it says something the action can't ("Couldn't save your edits" + Try again is enough). A failed action is a danger toast, not an error inside a dialog that has closed its job. `actionLabel` is a verb ("Undo").
 
 ## Layering
 The viewport is portalled to `<body>` at `--z-toast`, the top of the z-index scale in `tokens.ts` (above `--z-modal`, `--z-popover` and `--z-tooltip`), so a toast fired from inside a sheet or dialog ("Copied") shows above it. Use the `--z-*` tokens for any new layer; never a raw number.
 
 ## Accessibility
 Announced via a Radix live region; swipe down to dismiss, closable via the labeled × button. Hovering or focusing a toast pauses its clock and its time bar; with reduced motion the bar is hidden. A toast stays 5 seconds, or 8 with an action (time to reach Undo). `ToastAction` sits on the message's line, before close, and needs its own `altText`.
+
+**Shortcut:** while a toast with the action label "Undo" is open, Ctrl+Z (Cmd+Z on Mac) presses its Undo (the newest one first) and closes it. `useToast()` toasts get this from `actionLabel: "Undo"`; a bare `<Toast>` opts in with `onUndo` (the same function as its action). It stands back when focus is in a text field (the browser's own undo), with Shift or Alt held, while a dialog is open, or when the page already handled the key. Pages that keep their own undo history beyond the toast listen on `document` and call `preventDefault`, so one press undoes once.
 
 ## Don't
 1. Using a toast for anything requiring action before continuing — it can disappear unread.

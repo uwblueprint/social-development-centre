@@ -1,9 +1,10 @@
 export type Portal = "member" | "admin";
 
 export const portals = {
-  member: { signInPath: "/login", homePath: "/" },
+  // Members don't sign in. Anything still sent to the member sign-in lands on the admin one.
+  member: { signInPath: "/login/admin", homePath: "/" },
   // Admins is the admin home until the admin portal lands.
-  admin: { signInPath: "/login/admin", homePath: "/admin/admins" },
+  admin: { signInPath: "/login/admin", homePath: "/admin/people" },
 } satisfies Record<Portal, { signInPath: string; homePath: string }>;
 
 export function isPortal(value: unknown): value is Portal {
@@ -29,8 +30,8 @@ export function safeAdminPath(path: string | null | undefined): string | undefin
 const PUBLIC_ASSETS = ["/brand/", "/illustrations/"];
 
 /**
- * Every page needs a session except the sign-in pages, /auth, /goodbye, /refer, public assets and the intake form,
- * which is deliberately open to anyone with the link (docs/decisions/intake-form.md).
+ * Every page needs an admin session except the sign-in pages, /auth, /goodbye, /refer, /survey, /unsubscribe, /cancel, public assets, the intake form and the join steps,
+ * which are deliberately open to anyone with the link (docs/decisions/intake-form.md).
  */
 export function signInPathFor(pathname: string): string | null {
   if (pathname.startsWith("/login") || pathname.startsWith("/auth/") || pathname.startsWith("/intake-form")) return null;
@@ -43,7 +44,15 @@ export function signInPathFor(pathname: string): string | null {
   if (pathname === "/goodbye") return null;
   // A member's referral link from an email: the token in the URL is the proof (docs/backend/referrals.md).
   if (pathname.startsWith("/refer/")) return null;
+  // A Community survey link from an email: the invite token is the proof (docs/backend/community-survey.md).
+  if (pathname.startsWith("/survey/")) return null;
+  // Every email's Unsubscribe link: the person token is the proof, and CASL needs it to work without
+  // signing in (docs/backend/unsubscribe.md).
+  if (pathname.startsWith("/unsubscribe/")) return null;
+  // The Cancel membership link, on the same person token.
+  if (pathname.startsWith("/cancel/")) return null;
+  if (pathname === "/join" || pathname.startsWith("/join/")) return null;
   if (PUBLIC_ASSETS.some((prefix) => pathname.startsWith(prefix))) return null;
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return portals.admin.signInPath;
-  return portals.member.signInPath;
+  return portals.admin.signInPath;
 }
