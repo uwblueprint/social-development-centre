@@ -1,10 +1,9 @@
 # Sign-in
 
-Members and admins sign in with a link emailed to them. There are no passwords.
+Admins sign in with a link emailed to them. There are no passwords. Members don't sign in: everything they do is behind a link in an email (unsubscribe, cancel, refer, survey), and `/login` goes to the admin sign-in page.
 
 | Who | Sign-in page | After signing in |
 |---|---|---|
-| Members | `/login` | `/` |
 | Admins | `/login/admin` | the admin page they asked for, or `/admin/admins` |
 
 ## How it works
@@ -24,7 +23,7 @@ Email security scanners (e.g. Outlook Safe Links) can open a link before the per
 
 - `people`: one row per email SDC knows, whether or not they've signed in. `user_id` links to the Supabase login after the first sign-in; `first_signed_in_at` and `last_signed_in_at` record sign-ins.
 - `admins`: everyone here can sign in at `/login/admin` and add or remove admins, themselves included. All admins are equal, and the last one can't be removed.
-- `memberships`: who is a member. Everyone with a membership can sign in at `/login`. There is no paid tier; donors are tagged instead.
+- `memberships`: who is a member. There is no paid tier; donors are tagged instead.
 
 The browser can only read rows (row-level security). Every write goes through a database function: `add_admin`, `remove_admin`, `add_member`, `remove_member`, `record_sign_in`.
 
@@ -42,7 +41,7 @@ In the Supabase dashboard:
 
 1. **SQL editor:** run the files in `supabase/migrations/` in order (already done for SDC DB).
 2. **Authentication → URL Configuration:** Site URL is the production URL. Add `http://localhost:3000/**` and the production URL with `/**` to Redirect URLs. A link whose redirect isn't listed falls back to the Site URL and won't work.
-3. **Authentication → Emails → Templates:** paste `supabase/templates/sign-in.html` into both **Magic link** and **Confirm signup**, with the subject "Your SDC sign-in link". The template links straight to `/auth/confirm` with a token, so links work on any device or browser. Check your inbox's **Open Gmail** button searches for that subject, so keep the words "SDC sign-in link" in it.
+3. **Authentication → Emails → Templates:** paste `supabase/templates/sign-in.html` into both **Magic link** and **Confirm signup**, with the subject "Sign in to Potluck". The template links straight to `/auth/confirm` with a token, so links work on any device or browser, and shows the same link as text to copy. The sign-in page's **Open Gmail** button (`src/features/auth/emailHints.ts`) searches for that subject, so change both together.
 4. **Authentication → Emails → SMTP:** set up custom SMTP. Supabase's built-in sender only emails members of the Supabase team and only a few emails an hour.
 5. **Authentication → Providers → Email:** keep **Confirm email** on. Sign-in links people to the `people` row with their email, which is only safe when every login has proven it owns its address.
 6. **Vercel → Environment Variables:** set `SUPABASE_SECRET_KEY` (Supabase → Project Settings → API Keys → Secret keys) for Production and Preview, redeploy, then apply `20261023000200_can_sign_in_server_only.sql`. The server checks sign-in access with it, so nobody can ask the database directly who the admins are.

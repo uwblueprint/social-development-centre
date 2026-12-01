@@ -2,43 +2,47 @@
 
 import { OfflineWatcher } from "@/app/_components/OfflineWatcher";
 import type { ReactNode } from "react";
-import { Mail, Settings, UserCog, UsersRound } from "lucide-react";
 import { AppToastProvider } from "@/components/ui/Toast";
-import { SidebarLayout, type SidebarNavItem } from "@/components/patterns/Sidebar";
-import type { AdminSection } from "../_data/types";
+import { SidebarLayout } from "@/components/patterns/Sidebar";
+import { ADMIN_DOCS_HREF, adminNav } from "./adminNav";
+import { AdminSearchWithToast, useAdminSearch } from "./AdminSearch";
 import { signOut } from "@/features/auth/actions";
-
-/** `description` shows as a delayed tooltip on the sidebar item; it replaces the old page descriptions. */
-const sections: { key: AdminSection; label: string; description: string; icon: SidebarNavItem["icon"] }[] = [
-  { key: "members", label: "Members", description: "People in SDC's community who can sign in to the members' area.", icon: UsersRound },
-  { key: "automatic-emails", label: "Automatic emails", description: "Set up an email once and it sends itself, like a thank-you when someone joins or a check-in a month later.", icon: Mail },
-  { key: "admins", label: "Admins", description: "Who can sign in to the admin portal.", icon: UserCog },
-  { key: "settings", label: "Settings", description: "Your name, and deleting your account.", icon: Settings },
-];
+import { NotificationsButton } from "@/features/notifications/NotificationsPanel";
+import { serverNotifications } from "@/features/notifications/source";
+import { DEMO_DATA, SHOW_LABS } from "@/lib/demoData";
+import { useNotificationsLab } from "./notifications/NotificationsLab";
 
 /** No section shows a count badge yet (owner decision 10); a count needs `count` plus a `countLabel` that explains it. */
 export function AdminShell({ children }: { children: ReactNode }) {
-  const items: SidebarNavItem[] = sections.map((s) => ({
-    href: `/admin/${s.key}`,
-    label: s.label,
-    description: s.description,
-    icon: s.icon,
-  }));
+  const { items, footerItems } = adminNav();
+  const search = useAdminSearch();
+  // On demo data (dev and previews) the bell reads the notifications lab, which also swaps in its edge cases.
+  const notifications = useNotificationsLab();
   return (
     // One provider for the whole portal so a toast survives navigating from a form back to its list.
     <AppToastProvider>
       <OfflineWatcher />
       <SidebarLayout
         config={{
-          product: { name: "Nexus" },
+          product: { name: "Potluck" },
           navLabel: "Admin navigation",
           items,
-          docsHref: "/admin/documentation",
+          footerItems,
+          docsHref: ADMIN_DOCS_HREF,
+          headerActions: (
+            <NotificationsButton
+              source={DEMO_DATA ? notifications.source : serverNotifications}
+              settingsHref="/admin/settings#alerts"
+            />
+          ),
           onSignOut: () => void signOut("admin"),
+          search: search.sidebar,
         }}
       >
         {children}
       </SidebarLayout>
+      <AdminSearchWithToast open={search.open} onOpenChange={search.setOpen} />
+      {SHOW_LABS && notifications.lab}
     </AppToastProvider>
   );
 }

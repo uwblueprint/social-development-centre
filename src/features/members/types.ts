@@ -15,7 +15,11 @@ export interface Tag {
 
 /** A row on the members list. */
 export interface MemberRow extends PersonRow {
+  firstName: string | null;
+  lastName: string | null;
   joinedAt: string;
+  /** YYYY-MM-DD: 12 months after joining unless an admin moved it (a renewal). */
+  endsAt: string;
   tags: Tag[];
   subscription: Subscription;
 }
@@ -73,6 +77,8 @@ export type TimelineKind =
   | "referred_someone"
   | "referral_joined"
   | "tag_added"
+  | "tier_chosen"
+  | "cancelled"
   | "tag_removed"
   | "note"
   | "email"
@@ -90,7 +96,7 @@ export interface TimelineEntry {
   noteId: string | null;
   sendId: string | null;
   emailStatus: SendStatus | null;
-  /** Note text, email name, unsubscribe reason or bounce detail, depending on kind. */
+  /** Note text, email name, chosen tier's name, unsubscribe reason or bounce detail, depending on kind. */
   body: string | null;
   /** Who did it, by name or email, when it was an admin. */
   by: string | null;
@@ -105,6 +111,8 @@ export interface MemberDetail {
   lastName: string | null;
   fullName: string | null;
   joinedAt: string;
+  /** YYYY-MM-DD. Null once they've cancelled. */
+  endsAt: string | null;
   joinEmails: boolean;
   hasSignedIn: boolean;
   subscription: Subscription;
@@ -116,4 +124,45 @@ export interface MemberDetail {
   notes: Note[];
   timeline: TimelineEntry[];
   emails: EmailHistoryEntry[];
+}
+
+/** One person on the People page's list. Dates are timestamps; tags are in the order they were added. */
+export interface DirectoryPerson {
+  id: string;
+  firstName: string | null;
+  lastName: string | null;
+  email: string;
+  joinedAt: string;
+  unsubscribedAt: string | null;
+  tags: { id: string; name: string; addedAt: string }[];
+  /** The referrer's name, or their email when there's no name. */
+  referredBy: string | null;
+  /** Their membership tier (`memberships.tier_id`), deleted tiers included; null when they have none. */
+  tier: { id: string; name: string } | null;
+  /** When they cancelled, for someone who isn't a member now. */
+  cancelledAt: string | null;
+}
+
+/** A payment matched to a person (PayPal). */
+export interface PersonPayment {
+  id: string;
+  personId: string;
+  /** Negative for money taken back: "reversal" is a chargeback; "refund" is shown the same way (SDC never refunds). */
+  kind: "payment" | "refund" | "reversal";
+  amountCents: number;
+  currency: string;
+  paidAt: string;
+}
+
+export interface DirectoryTag {
+  id: string;
+  name: string;
+  /** One of the kit's tag colours; null where the tag colours migration hasn't run. */
+  color: string | null;
+}
+
+/** One person's panel: everything getMember reads, plus their payments. */
+export interface PersonDetail {
+  member: MemberDetail;
+  payments: PersonPayment[];
 }

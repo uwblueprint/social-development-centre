@@ -3,6 +3,7 @@
 import * as React from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { styled } from "next-yak";
+import { SidebarOpenButton } from "./Sidebar";
 import { ArrowRight, FunnelX, SearchX, X, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -24,7 +25,7 @@ export const listEmptyCopy = {
   clearSearch: "Clear search",
   /** Filters hide everything: the title is "No " + the caller's description of the filtered items. */
   filtersTitle: (filtered: string) => `No ${filtered}`,
-  filtersBody: "Nothing matches these filters.",
+  filtersBody: "Clear a filter to see more",
   clearFilters: "Clear filters",
   /** Search plus filters. */
   searchAndFiltersBody: (fields: string) => `Searched ${fields} with these filters on. Check the spelling, or clear the search and filters.`,
@@ -60,8 +61,19 @@ const Header = styled.header`
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
+  /* Across: 8px, the same as between the action buttons, so search and actions read as one group (the title stretches,
+     so its gap never shows). Down: when the actions wrap under the title (small screens), the title keeps 16px below it. */
+  gap: var(--space-4) var(--space-2);
   min-height: 36px;
+`;
+
+/* The sidebar's open button (shown only while it's collapsed) sits right before the title. */
+const TitleRow = styled.div`
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 `;
 
 const Title = styled.h1`
@@ -83,6 +95,11 @@ const Title = styled.h1`
 const HeaderSearch = styled.div`
   flex: 0 0 var(--search-width);
   min-width: 0;
+
+  /* Same height as the header's buttons (36px), so the search and the main action read as one row. */
+  & input {
+    height: 36px;
+  }
 
   @container (max-width: 640px) {
     order: 1;
@@ -118,7 +135,10 @@ export function ListPageHeader({
   return (
     <HeaderContainer>
       <Header>
-        <Title tabIndex={-1}>{title}</Title>
+        <TitleRow>
+          <SidebarOpenButton slot />
+          <Title tabIndex={-1}>{title}</Title>
+        </TitleRow>
         {search && <HeaderSearch>{search}</HeaderSearch>}
         {actions && <Actions>{actions}</Actions>}
       </Header>

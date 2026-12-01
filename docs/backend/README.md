@@ -37,8 +37,20 @@ No backend work. When there's no connection, what's on screen stays readable; su
 
 ## Feature requirements
 - [Intake form](./intake-form.md) (public, no sign-in)
+- [Community survey](./community-survey.md) (versions, personal links from automatic emails, answers, insights; intake submissions are version 1)
 - [Automatic emails](./automatic-emails.md) (storage, lifecycle, conditions, Outbox and the daily send)
-- [Settings](./settings.md) (your name and delete account are connected; the rest of the design has no backend yet)
+- [Search palette (Ctrl K)](./command-k.md) (the search route, row ids for highlighting, what's left)
+- [Outbox](./outbox.md) (design only: what the Outbox screen needs beyond the existing functions)
+- [Membership payments](./payments.md) (PayPal subscriptions, webhooks, Admin → Payments; sandbox setup and go-live)
+- [Settings](./settings.md) (your name, the email footer, email alerts and delete account are connected; reply-to has no backend yet)
+- [Notifications](./notifications.md) (the bell: storage, writers, seen and done, paging, payment notifications and the daily email alerts)
+- [Potluck and membership emails](./system-emails.md) (the sign-in link, the admin invite, the notifications digest, and the two member confirmations: copy, triggers and what's left)
+- [Signup links](./signup-links.md)
+- [Payments](./payments.md) and [Payments insights](./payments-insights.md) (design only)
+- [Database changes to apply](./database-changes-to-apply.md) (the open PRs' migrations, in order, and what fails without each)
+- [Membership join page](./membership.md) (design only: public sign-up and payment; nothing connected yet)
+- [Join](./join.md) (the member join flow: signed out, signup link and referral attribution, payment, one `joined` event)
+- [Unsubscribe and pause or cancel membership](./unsubscribe.md) (public, from email footer links, no sign-in)
 
 ## Support address
-`BSF_SUPPORT_EMAIL` (`src/lib/contact.ts`) is where admins escalate a page that keeps failing to load. It is still the placeholder `{BSF email}`; set the real address there, and the load-error page turns it into a mailto link automatically.
+`BSF_SUPPORT_EMAIL` (`src/lib/contact.ts`) is where admins escalate a page that keeps failing to load. It is info@blueprintsoftware.org; the load-error page turns it into a mailto link automatically.

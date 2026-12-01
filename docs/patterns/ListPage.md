@@ -68,7 +68,7 @@ An empty or error state says what's empty, why, and the one action that fixes it
 | Matches elsewhere | `query`, and `elsewhere.count` > 0 | No {items} match “{query}” | {n} matches in {scope} | Show in {scope} |
 | Search plus filters | `query` and `filtered` | No {filtered} match “{query}” | Searched {searchedFields} with these filters on. Check the spelling, or clear the search and filters. | Clear search and filters |
 | No matches anywhere | `query` | No {items} match “{query}” | Searched {searchedFields}. Check the spelling, or clear the search. | Clear search |
-| Filters hide everything | `filtered` | No {filtered} | Nothing matches these filters. | Clear filters |
+| Filters hide everything | `filtered` | No {filtered} | Try removing a filter to see more. | Clear filters |
 | Truly empty | none of the above | the caller's `empty.title` | `empty.description` | `empty.action` (optional) |
 
 Props:
@@ -99,7 +99,7 @@ The buttons remove the empty state, so the caller moves focus somewhere sensible
 
 ## Error boundaries
 
-Each portal section has an `error.tsx` that renders `RouteError` (`src/components/patterns/RouteError.tsx`). It is centred vertically and horizontally in the content area, like the 404: an alert icon (where the 404 has its illustration), an `h1` "We couldn't load {section}.", "Your data is safe; this is a loading problem.", and an escalation sentence for when it keeps happening, in the same paragraph, then **Try again** (Next's `retry`, which fetches the segment again). Admins see "If it keeps happening, email {BSF_SUPPORT_EMAIL}." (`src/lib/contact.ts`); partners see "If it keeps happening, tell an SDC admin." The boundary requires `escalation`, so a new section can't ship without one. It never shows the raw error. Strings live in the area's copy file (Community: `communityCopy.loadError`) or in `src/lib/errorCopy.ts`.
+Each portal section has an `error.tsx` that renders `RouteError` (`src/components/patterns/RouteError.tsx`). It is centred vertically and horizontally in the content area, like the 404: an alert icon (where the 404 has its illustration), an `h1` "We couldn't load {section}.", "Your data is safe; this is a loading problem.", and an escalation sentence for when it keeps happening, in the same paragraph, then **Try again** (Next's `retry`, which fetches the segment again). Admins see "If it keeps happening, email info@blueprintsoftware.org." (the address is `BSF_SUPPORT_EMAIL` in `src/lib/contact.ts`); partners see "If it keeps happening, tell an SDC admin." The boundary requires `escalation`, so a new section can't ship without one. It never shows the raw error. Strings live in the area's copy file (Community: `communityCopy.loadError`) or in `src/lib/errorCopy.ts`.
 
 Opportunity edit pages call `notFound()` for a missing id, which renders `[id]/not-found.tsx` with a 404 status.
 

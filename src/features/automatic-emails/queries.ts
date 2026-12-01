@@ -17,7 +17,7 @@ export async function listAutomaticEmails(): Promise<AutomaticEmail[]> {
 /** Every tag, A to Z, for the pickers. */
 export async function listTagOptions(): Promise<TagOption[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("tags").select("id, name").order("name");
+  const { data, error } = await supabase.from("tags").select("id, name, color").order("name");
   if (error) throw error;
   return data;
 }
@@ -30,50 +30,68 @@ export async function getFallbacks(): Promise<Record<string, string>> {
   return Object.fromEntries(data.map((f) => [f.field, f.value]));
 }
 
-export interface EmailPageData {
-  email: AutomaticEmail;
-  /** Who the Outbox has this email scheduled for, soonest first. Empty unless it's published. */
+/** Far enough ahead to cover the longest delay (5 years), so every send the Outbox has queued counts. */
+const ALL_UPCOMING_DAYS = 5 * 366 + 31;
+/** People per `.in(...)` request, so a long list never builds an oversized URL. */
+const CHUNK = 200;
+/** Rows per outbox_upcoming request: PostgREST's default max-rows cap. */
+const PAGE = 1000;
+
+export interface EmailOutbox {
+  /** Every send the Outbox has queued for this email, soonest first. Empty unless it's published. */
   recipients: Recipient[];
+  /** Sends that were edited, approved or are waiting for review: the unpublish warning. */
+  counts: { edited: number; approved: number; waiting: number };
 }
 
 /**
- * One email with what its page needs from the Outbox: who it's scheduled for (the "N members will
- * get this" line and the preview), and how many sends were edited, approved or are waiting for
- * review (the unpublish warning). Null if there's no such email.
+ * What one email's page needs from the Outbox: who it's queued for (the "N members will get this" line and
+ * the preview) and how many sends were edited, approved or are waiting for review (the unpublish warning).
+ * Reads every queued send, not only the next 30 days (outbox_upcoming's default), so the count is the real one.
  */
-export async function getAutomaticEmail(id: string): Promise<EmailPageData | null> {
+export async function getEmailOutbox(id: string): Promise<EmailOutbox> {
   const supabase = await createClient();
-  const { data: row, error } = await supabase.from("automatic_emails").select(AUTOMATIC_EMAIL_COLUMNS).eq("id", id).maybeSingle();
-  if (error) throw error;
-  if (!row) return null;
-
-  const { data: outbox, error: outboxError } = await supabase.rpc("outbox_upcoming");
-  if (outboxError) throw outboxError;
-  const mine = outbox.filter((s) => s.automatic_email_id === id);
+  // PostgREST returns at most PAGE rows per request, so read page by page until a short page.
+  // A stable order keeps rows from shifting between pages.
+  const mine = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .rpc("outbox_upcoming", { p_days: ALL_UPCOMING_DAYS })
+      .select("occurrence_id, person_id, first_name, last_name, full_name, email, due_on, status, edited")
+      .eq("automatic_email_id", id)
+      .order("due_on")
+      .order("occurrence_id")
+      .order("person_id")
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    mine.push(...(data ?? []));
+    if (!data || data.length < PAGE) break;
+  }
   const counts = {
     edited: mine.filter((s) => s.edited).length,
     approved: mine.filter((s) => s.status === "approved").length,
     waiting: mine.filter((s) => s.status === "waiting_review" || s.status === "past_due").length,
   };
 
-  const people = new Map<string, { first_name: string | null; last_name: string | null; joined_at: string | null }>();
-  if (mine.length) {
-    const { data, error: peopleError } = await supabase
-      .from("people")
-      .select("id, first_name, last_name, memberships(joined_at)")
-      .in("id", [...new Set(mine.map((s) => s.person_id))]);
-    if (peopleError) throw peopleError;
-    for (const p of data) people.set(p.id, { ...p, joined_at: p.memberships?.joined_at ?? null });
+  const joined = new Map<string, string>();
+  const ids = [...new Set(mine.map((s) => s.person_id))];
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const { data: rows, error: joinedError } = await supabase
+      .from("memberships")
+      .select("person_id, joined_at")
+      .in("person_id", ids.slice(i, i + CHUNK));
+    if (joinedError) throw joinedError;
+    for (const r of rows) joined.set(r.person_id, r.joined_at);
   }
 
   const recipients = mine.map((s): Recipient => {
-    const p = people.get(s.person_id);
     const fields: Record<string, string> = { email: s.email };
-    if (p?.first_name) fields.first_name = p.first_name;
-    if (p?.last_name) fields.last_name = p.last_name;
+    if (s.first_name) fields.first_name = s.first_name;
+    if (s.last_name) fields.last_name = s.last_name;
     if (s.full_name) fields.full_name = s.full_name;
-    if (p?.joined_at) {
-      fields.join_date = new Date(p.joined_at).toLocaleDateString("en-CA", {
+    const at = joined.get(s.person_id);
+    if (at) {
+      fields.join_date = new Date(at).toLocaleDateString("en-CA", {
         month: "long",
         day: "numeric",
         year: "numeric",
@@ -85,9 +103,10 @@ export async function getAutomaticEmail(id: string): Promise<EmailPageData | nul
       name: s.full_name || s.email,
       email: s.email,
       sendDate: pretty(new Date(`${s.due_on}T12:00:00`)),
+      dueOn: s.due_on,
       fields,
     };
   });
 
-  return { email: emailFromRow(row as AutomaticEmailRow, counts), recipients };
+  return { recipients, counts };
 }

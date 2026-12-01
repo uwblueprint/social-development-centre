@@ -8,6 +8,14 @@ decisions are in [directory.md](directory.md).
 - **Why:** the platform doesn't take or track payments (Auth Requirements), and complimentary Ride for Refuge members are members too. Donors are tagged instead ("$1,000+", "Paid 2026"), which Automatic Emails can read. Email subscription is its own state and never ends a membership.
 - **Data:** existing general members stay members.
 - **Status:** the Decision Log marks this "Needs validation" with SDC. If SDC wants a paid tier back, it returns as a tag or a column, not a second kind of member.
+- **Update (19 Nov 2026, in progress on `icema/payments`):** membership payments through PayPal are being added, so "the platform doesn't track payments" no longer holds. It is still one kind of member: payment is a subscription on the member, not a tier. Cancelling a subscription stops payment but keeps the membership (27 Nov 2026, replacing "cancelling ends the membership"): they're a non-paying member, and resubscribing before their next billing date picks the same subscription back up. Two failed payments suspend it. Pending SDC's sign-off; see [../backend/payments.md](../backend/payments.md).
+
+## 1a. Membership tiers return as a column (17 Nov 2026)
+- **Decision:** members choose one tier (Gold $50, Silver $25, Bronze $10 to start; admins add, edit, delete and reorder them in Settings). This is the "column" option from decision 1: still one kind of member, with `memberships.tier_id` saying what they pay. The platform still doesn't take payments.
+- **Soft delete:** a deleted tier gets `archived_at`. Members keep it and keep paying its price; new members can't choose it. There is no restore. Names must be unique only among tiers still offered, so "Gold" can be deleted and created again as a different row.
+- **Price changes** apply to everyone on the tier, including members on a deleted tier.
+- **One-time choice:** `/tiers` is shown once; a member who has a tier is sent home. Nothing checks the tier is "right" for them.
+- **Backend:** see [../backend/tiers.md](../backend/tiers.md).
 
 ## 2. Adding a member emails a sign-in link
 - **Decision (Jesse, 8 Oct 2026):** **Add member** sends the standard "Your SDC sign-in link" email (valid 1 hour; they can ask for another on the sign-in page).

@@ -7,9 +7,9 @@ import { Icon } from "./Icon";
 import type { DisabledReasonText } from "./DisabledReason";
 import { Tooltip } from "./Tooltip";
 
-/** A tag's colour: one of five calm Tailwind hues with its --tag-* tokens, in palette order. No colour = the default grey. */
-export const TAG_COLORS = ["stone", "sky", "emerald", "amber", "rose"] as const;
-export type TagColor = (typeof TAG_COLORS)[number];
+import type { TagColor } from "./tagColors";
+
+export { TAG_COLORS, type TagColor } from "./tagColors";
 
 /** Style for a coloured pill: sets the variables `tagPill` reads. Spread it into `style`. */
 export function tagColorStyle(color?: TagColor): CSSProperties | undefined {

@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { sendSignInLink } from "@/features/auth/actions";
 import { endSessionAndSayGoodbye } from "@/features/auth/leave";
+import { sendAdminInvite } from "@/features/auth/links";
 import { requireAdmin } from "@/features/auth/session";
 import { normalizeEmail } from "@/lib/email";
 import type { ActionState } from "@/lib/forms";
@@ -34,7 +34,7 @@ export async function addAdmin(_prev: ActionState<NewAdmin>, formData: FormData)
   }
   revalidatePath("/admin/admins");
 
-  if ((await sendSignInLink("admin", email)) !== "sent") {
+  if (!(await sendAdminInvite(email))) {
     // They were added, so this is not an error the form can fix: report it and let them use Resend invite.
     return {
       status: "success",

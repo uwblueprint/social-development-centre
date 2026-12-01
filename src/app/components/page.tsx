@@ -13,12 +13,16 @@ import {
   TagComboboxDemo,
   ErrorSummaryDemo,
   TextareaDemo,
+  FileUploadDemo,
 } from "./demos/FormDemos";
 import {
   CheckboxDemo,
   DatePickerDemo,
   RadioGroupDemo,
+  ColorSwatchPickerDemo,
   SliderDemo,
+  SortableListDemo,
+  SortableFieldsDemo,
   SwitchDemo,
   ToggleDemo,
   RangeCalendarDemo,
@@ -26,7 +30,7 @@ import {
   ToggleGroupDemo,
 } from "./demos/ControlDemos";
 import { OverlayDemos } from "./demos/OverlayDemos";
-import { DisplayDemos, EmptyStateDemo, FilterTableDemo, ListRowDemo, PaginationDemo, SortableTableDemo, TableDemo, TruncationDemo } from "./demos/DisplayDemos";
+import { DisplayDemos, EmptyStateDemo, FilterTableDemo, ListRowDemo, PaginationDemo, ResizableTableDemo, SortableTableDemo, TableDemo, TruncationDemo } from "./demos/DisplayDemos";
 
 export const metadata: Metadata = {
   title: "Components · Social Development Centre",
@@ -37,9 +41,10 @@ const sections: { id: string; title: string; description: string; demo: ReactNod
   { id: "buttons", title: "Buttons", description: "Primary, secondary, outline, ghost, link and danger actions in three sizes.", demo: <ButtonDemos /> },
   { id: "field", title: "Field", description: "Label, hint and error wired to any control for screen readers.", demo: <FieldDemo /> },
   { id: "label", title: "Label", description: "The visible text label for a form control, linked by htmlFor.", demo: <LabelDemo /> },
-  { id: "input", title: "Input", description: "Single-line text entry.", demo: <InputDemo /> },
+  { id: "input", title: "Input", description: "Single-line text entry. appearance=\"quiet\" drops the box for text edited in place, like a list of options.", demo: <InputDemo /> },
   { id: "search-field", title: "Search field", description: "Instant search for a list: results update 300ms after typing stops, Enter searches now, × clears.", demo: <SearchFieldDemo /> },
   { id: "textarea", title: "Textarea", description: "Multi-line text entry.", demo: <TextareaDemo /> },
+  { id: "file-upload", title: "File upload", description: "Pick or drag in one file. Wrong types and files over the size limit are turned away before upload. FileUploadButton opens the same picker from a button, e.g. Replace photo; while the file uploads it shows a spinner at the same width.", demo: <FileUploadDemo /> },
   { id: "date-picker", title: "Date picker", description: "Type a date or pick one from a calendar.", demo: <DatePickerDemo /> },
   { id: "range-calendar", title: "Range calendar", description: "A month calendar for a date rule: pick one date for before or after, or a start and end for between.", demo: <RangeCalendarDemo /> },
   { id: "date-rule-picker", title: "Date rule picker", description: "A date rule as plain text that opens Before / After / Between and a range calendar.", demo: <DateRulePickerDemo /> },
@@ -50,19 +55,23 @@ const sections: { id: string; title: string; description: string; demo: ReactNod
   { id: "error-summary", title: "Error summary", description: "A persistent list of a long form's errors, each linking to its field.", demo: <ErrorSummaryDemo /> },
   { id: "checkbox", title: "Checkbox", description: "Independent on/off choices, including indeterminate.", demo: <CheckboxDemo /> },
   { id: "radio", title: "Radio group", description: "One choice from a small set.", demo: <RadioGroupDemo /> },
+  { id: "color-swatch-picker", title: "Colour swatch picker", description: "Pick a tag colour from round swatches: grey (no colour), then the tag colours. The chosen one shows a check. Arrow keys move, Space or Enter picks, so a picker that saves on change saves once.", demo: <ColorSwatchPickerDemo /> },
   { id: "switch", title: "Switch", description: "Settings that apply immediately.", demo: <SwitchDemo /> },
   { id: "slider", title: "Slider", description: "Choose a value from a range.", demo: <SliderDemo /> },
+  { id: "sortable-list", title: "Sortable list", description: "A list people put in their own order: each row shows its place; drag a row by its handle (mouse, touchpad or touch), or focus the handle and press Up or Down. Each move is announced to screen readers.", demo: <SortableListDemo /> },
+  { id: "sortable-fields", title: "Sortable list, rows of fields", description: "With handleTabbable={false} the handles leave the Tab order. Focus a field and press Alt+Up or Alt+Down to move its row; the cursor stays in the field.", demo: <SortableFieldsDemo /> },
   { id: "toggle", title: "Toggle", description: "A single pressable on/off button.", demo: <ToggleDemo /> },
   { id: "toggle-group", title: "Toggle group", description: "Segmented control for switching views or options.", demo: <ToggleGroupDemo /> },
-  { id: "overlays", title: "Overlays", description: "Dialog, alert dialog, sheet, popover, tooltip, dropdown menu, hover card and toast.", demo: <OverlayDemos /> },
+  { id: "overlays", title: "Overlays", description: "Dialog (including full screen), alert dialog, sheet, popover, tooltip, dropdown menu, hover card, toast and command palette.", demo: <OverlayDemos /> },
   { id: "display", title: "Display & navigation", description: "Card, badge, avatar, progress, tabs, accordion, scroll area and collapsible.", demo: <DisplayDemos /> },
   { id: "list-row", title: "List row", description: "A dense, clickable row for lists and simple tables.", demo: <ListRowDemo /> },
   { id: "table", title: "Table", description: "A semantic data table with column headers, row dividers and a clickable row.", demo: <TableDemo /> },
   { id: "table-sortable", title: "Table, sortable", description: "Select a column header to sort by it; select it again to reverse. The active column shows an arrow; others show a hint on hover or focus. While a sort loads, the arrow becomes a spinner (sortPending); while any rows load (busy), rows dim in place and a line runs under the header.", demo: <SortableTableDemo /> },
   { id: "table-filters", title: "Table, filters and frozen columns", description: "Filters live in column headers: the filter icon opens a checkbox list; changes apply with Apply, Clear selects everything, and closing discards. An active filter shows its count. The first two columns freeze only when the table overflows, with a divider and shadow once scrolled sideways (only the first below 600px). Organization and Email have fixed widths and truncate. The Tags column is hidden because no row has tags.", demo: <FilterTableDemo /> },
+  { id: "table-resizable", title: "Table, resizable columns", description: "Off by default; only People turns it on. Hover a header's right edge for the handle, drag it (mouse, pen or touch), or double-click to fit the column to its content. Each handle is a focusable separator: Left and Right resize, Shift for bigger steps, Home and End go to the min and the fit cap, Enter fits.", demo: <ResizableTableDemo /> },
   { id: "truncation", title: "Truncated text and email", description: "One line with an ellipsis. TruncatedText shows the full text in a tooltip only when it's cut off; TruncatedEmail keeps the @domain whole and shortens the name part.", demo: <TruncationDemo /> },
   { id: "empty-state", title: "Empty state", description: "An empty list, section or no-results placeholder. Lists use ListEmptyState, which picks the variant: matches elsewhere, no matches, filters, search plus filters, truly empty.", demo: <EmptyStateDemo /> },
-  { id: "pagination", title: "Pagination", description: "Page summary, Previous/Next and page numbers for a paged list.", demo: <PaginationDemo /> },
+  { id: "pagination", title: "Pagination", description: "Page summary, Previous/Next, page numbers and a jump-to-page field behind each ….", demo: <PaginationDemo /> },
 ];
 
 const Shell = styled.div`

@@ -173,6 +173,29 @@ export function TableDemo() {
   );
 }
 
+/* The last column has no handle, so it takes the spare room (on People, that's the columns menu). */
+const RESIZABLE_COLUMNS: TableColumn<DemoMember>[] = [
+  { ...TABLE_COLUMNS[0], width: "calc(var(--space-8) * 3)", minWidth: 120, render: (m) => <TruncatedText tooltip>{m.name ?? "No name"}</TruncatedText> },
+  { ...TABLE_COLUMNS[1], width: "calc(var(--space-8) * 3)", render: (m) => <TruncatedEmail email={m.email} /> },
+  { ...TABLE_COLUMNS[3], width: "calc(var(--space-8) * 2)", resizable: false },
+];
+
+/** Drag a header's right edge, double-click it to fit, or Tab to a handle and use the arrow keys. Widths live in state here; People keeps them in localStorage. */
+export function ResizableTableDemo() {
+  const [widths, setWidths] = useState<Record<string, number>>({});
+  return (
+    <Table
+      columns={RESIZABLE_COLUMNS}
+      rows={TABLE_ROWS}
+      getRowId={(m) => m.id}
+      resizable
+      columnWidths={widths}
+      onColumnWidthsChange={setWidths}
+      aria-label="Members, resizable columns"
+    />
+  );
+}
+
 const SORTABLE_COLUMNS: TableColumn<DemoMember>[] = [
   { ...TABLE_COLUMNS[0], sortKey: "name" },
   { ...TABLE_COLUMNS[1], sortKey: "email" },
@@ -290,17 +313,19 @@ export function FilterTableDemo() {
 }
 
 export function PaginationDemo() {
-  const [page, setPage] = useState(2);
-  const total = 962;
+  const [page, setPage] = useState(8);
+  const [firstPage, setFirstPage] = useState(1);
+  const [shortPage, setShortPage] = useState(3);
   const pageSize = 50;
   return (
-    <Pagination
-      page={page}
-      pageCount={Math.ceil(total / pageSize)}
-      pageSize={pageSize}
-      total={total}
-      onPageChange={setPage}
-    />
+    <Stack>
+      {/* 962 people: the "…" on either side opens "Go to page". */}
+      <Pagination page={page} pageCount={Math.ceil(962 / pageSize)} pageSize={pageSize} total={962} onPageChange={setPage} />
+      {/* On the first page: Previous is disabled, and the current page keeps its fill on hover. */}
+      <Pagination page={firstPage} pageCount={Math.ceil(1234 / pageSize)} pageSize={pageSize} total={1234} onPageChange={setFirstPage} />
+      {/* Up to 7 pages: every number shows and there is no "…". */}
+      <Pagination page={shortPage} pageCount={Math.ceil(310 / pageSize)} pageSize={pageSize} total={310} onPageChange={setShortPage} />
+    </Stack>
   );
 }
 
@@ -377,6 +402,7 @@ function ListEmptyStateDemo() {
 
 export function DisplayDemos() {
   const [showMore, setShowMore] = useState(false);
+  const [tabsLoading, setTabsLoading] = useState(false);
   const [selectedTopics, setSelectedTopics] = useState<string[]>(["Literacy", "Mentorship"]);
 
   const toggleTopic = (topic: string) => {
@@ -430,8 +456,11 @@ export function DisplayDemos() {
             <CardDescription>Browse information for the current cohort.</CardDescription>
           </CardHeader>
           <CardContent>
+            <Button $variant="outline" onClick={() => setTabsLoading((v) => !v)} aria-pressed={tabsLoading}>
+              {tabsLoading ? "Stop loading" : "Show loading"}
+            </Button>
             <Tabs defaultValue="overview">
-              <TabsList aria-label="Session sections">
+              <TabsList aria-label="Session sections" loading={tabsLoading} loadingLabel="Loading session details">
                 <TabsTrigger value="overview">Overview</TabsTrigger>
                 <TabsTrigger value="schedule">Schedule</TabsTrigger>
                 <TabsTrigger value="resources">Resources</TabsTrigger>
@@ -468,6 +497,11 @@ export function DisplayDemos() {
         <Badge $variant="info">Draft</Badge>
         <Badge>Volunteer</Badge>
         <Badge $variant="outline">11 members</Badge>
+      </BadgeRow>
+      <BadgeRow aria-label="Count badges">
+        <Badge $variant="count">3</Badge>
+        <Badge $variant="count">12</Badge>
+        <Badge $variant="count">128</Badge>
       </BadgeRow>
       <BadgeRow aria-label="Badge categories">
         <Badge $category={1}><Icon icon={CalendarDays} size={12} />Event</Badge>

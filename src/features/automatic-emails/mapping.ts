@@ -6,13 +6,16 @@ import { DELAY_MAX, EVERYONE, type Audience, type AutomaticEmail, type CondKind,
 export interface AutomaticEmailRow {
   id: string;
   name: string;
+  description: string;
   state: string;
   trigger: string;
   trigger_tag_id: string | null;
   delay_amount: number;
   delay_unit: string;
+  send_on: string | null;
   conditions: Json;
   mode: string;
+  send_to_unsubscribed: boolean;
   subject: string;
   subject_doc: Json;
   body: Json;
@@ -20,7 +23,7 @@ export interface AutomaticEmailRow {
 }
 
 export const AUTOMATIC_EMAIL_COLUMNS =
-  "id, name, state, trigger, trigger_tag_id, delay_amount, delay_unit, conditions, mode, subject, subject_doc, body, published_at";
+  "id, name, description, state, trigger, trigger_tag_id, delay_amount, delay_unit, send_on, conditions, mode, send_to_unsubscribed, subject, subject_doc, body, published_at";
 
 type Counts = Pick<AutomaticEmail, "edited" | "approved" | "waiting">;
 const NO_COUNTS: Counts = { edited: 0, approved: 0, waiting: 0 };
@@ -49,14 +52,17 @@ export function emailFromRow(row: AutomaticEmailRow, counts: Counts = NO_COUNTS)
   return {
     id: row.id,
     name: row.name,
+    description: row.description,
     trigger: row.trigger as Trigger,
     tag: row.trigger_tag_id,
     delay: same ? "same" : "days",
     days: same ? "30" : String(row.delay_amount),
     unit,
+    sendOn: row.send_on ?? "",
     daysEdited: !same,
     audience: row.conditions ? audienceFrom(row.conditions) : EVERYONE,
     mode: row.mode === "review" ? "review" : "auto",
+    sendToUnsubscribed: row.send_to_unsubscribed,
     state: row.state === "published" || row.state === "trash" ? row.state : "draft",
     subject: row.subject,
     subjectDoc: isDoc(row.subject_doc) ? row.subject_doc : undefined,
@@ -66,16 +72,22 @@ export function emailFromRow(row: AutomaticEmailRow, counts: Counts = NO_COUNTS)
   };
 }
 
-/** The whole draft as save_automatic_email's patch. Dates left blank are left out, as the database expects. */
+/**
+ * The whole draft as save_automatic_email's patch. Dates left blank are left out, as the database expects.
+ * A delay over the unit's maximum (DELAY_MAX) is left out too, never clamped: the database would refuse it
+ * and fail the whole save, and the editor blocks publishing until it's shortened (checkEmail).
+ */
 export function patchFromEmail(e: AutomaticEmail): Record<string, Json> {
   const n = Number(e.days);
-  const amount = e.delay === "same" ? 0 : Number.isInteger(n) && n >= 1 ? Math.min(n, DELAY_MAX[e.unit]) : null;
+  const amount = e.delay === "same" ? 0 : Number.isInteger(n) && n >= 1 && n <= DELAY_MAX[e.unit] ? n : null;
   const { op, from, to } = e.audience.joined;
   return {
     name: e.name,
+    description: e.description ?? "",
     trigger: e.trigger,
     trigger_tag_id: e.trigger === "tag_added" ? e.tag : null,
     ...(amount !== null && { delay_amount: amount, delay_unit: e.unit satisfies Unit }),
+    send_on: e.sendOn || null,
     conditions: {
       version: 2,
       rows: e.audience.rows,
@@ -85,6 +97,7 @@ export function patchFromEmail(e: AutomaticEmail): Record<string, Json> {
       joined: { op, ...(from && { from }), ...(to && { to }) },
     },
     mode: e.mode,
+    send_to_unsubscribed: e.sendToUnsubscribed ?? false,
     subject: e.subject,
     subject_doc: (e.subjectDoc ?? {}) as Json,
     body: (e.body ?? {}) as Json,

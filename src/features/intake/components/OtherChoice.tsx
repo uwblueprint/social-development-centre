@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/Label";
 import { RadioGroupItem } from "@/components/ui/RadioGroup";
 import { Separator } from "@/components/ui/Separator";
 import { OTHER, otherLabel } from "../copy";
+import { useReadOnly } from "./readOnly";
 
 /*
  * "Other" sits below a divider as its own full-width card. Choosing it turns the card into a text box
@@ -73,6 +74,7 @@ export function OtherChoice({
   text,
   onTextChange,
   textLabel,
+  readOnly: readOnlyProp,
 }: {
   kind: "checkbox" | "radio";
   /** The question's form name; the text is submitted as `${name}Other`. */
@@ -84,13 +86,29 @@ export function OtherChoice({
   onTextChange: (text: string) => void;
   /** Describes the text field, e.g. "Where are you based?". */
   textLabel: string;
+  /**
+   * Shows someone's answer rather than asking: the check box and text can't change and nothing takes focus. A radio
+   * follows its group, which the caller makes read-only. Defaults to the ReadOnlyAnswers context (off).
+   */
+  readOnly?: boolean;
 }) {
+  const readOnly = useReadOnly(readOnlyProp);
   const controlId = useId();
   const textId = useId();
   const hintId = useId();
 
   const control =
-    kind === "checkbox" ? (
+    kind === "checkbox" && readOnly ? (
+      <Checkbox
+        id={controlId}
+        name={name}
+        value={OTHER}
+        checked={checked}
+        aria-label={checked ? otherLabel : undefined}
+        readOnly
+        disabledReason={null}
+      />
+    ) : kind === "checkbox" ? (
       <Checkbox
         id={controlId}
         name={name}
@@ -119,7 +137,8 @@ export function OtherChoice({
                 placeholder={textLabel}
                 aria-describedby={hintId}
                 autoComplete="off"
-                autoFocus
+                autoFocus={!readOnly}
+                readOnly={readOnly}
                 onChange={(e) => onTextChange(e.target.value)}
               />
               <span id={hintId} hidden>

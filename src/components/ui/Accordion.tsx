@@ -5,13 +5,13 @@ import { Accordion as AccordionPrimitive } from "radix-ui";
 import type { ReactNode } from "react";
 
 const openAnim = keyframes`
-  from { height: 0; }
-  to { height: var(--radix-accordion-content-height); }
+  from { height: 0; overflow: hidden; }
+  to { height: var(--radix-accordion-content-height); overflow: hidden; }
 `;
 
 const closeAnim = keyframes`
-  from { height: var(--radix-accordion-content-height); }
-  to { height: 0; }
+  from { height: var(--radix-accordion-content-height); overflow: hidden; }
+  to { height: 0; overflow: hidden; }
 `;
 
 export const Accordion = AccordionPrimitive.Root;
@@ -68,13 +68,14 @@ const PlusMinus = styled.svg`
   rect:last-child {
   }
 
-  [data-state="open"] & rect:last-child {
+  /* Only the trigger's own state: a Dialog or Popover around the accordion is also data-state="open". */
+  [data-state="open"] > & rect:last-child {
     opacity: 0;
   }
 `;
 
+/* Clips only while the height animates: at rest, children's focus rings reach past the box. */
 export const AccordionContent = styled(AccordionPrimitive.Content)`
-  overflow: hidden;
   font-size: var(--text-sm);
   color: var(--color-text-muted);
 

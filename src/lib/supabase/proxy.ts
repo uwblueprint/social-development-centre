@@ -1,10 +1,11 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { portals, safeAdminPath, signInPathFor } from "@/features/auth/portals";
+import { NO_BACKEND } from "@/lib/demoData";
 
 export async function updateSession(request: NextRequest) {
   // Lets people work on UI locally without Supabase credentials; production always enforces auth.
-  if (process.env.NODE_ENV !== "production" && !process.env.NEXT_PUBLIC_SUPABASE_URL) {
+  if (NO_BACKEND) {
     return NextResponse.next({ request });
   }
 

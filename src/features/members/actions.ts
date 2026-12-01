@@ -1,16 +1,20 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { sendSignInLink } from "@/features/auth/actions";
 import { requireAdmin } from "@/features/auth/session";
 import { normalizeEmail } from "@/lib/email";
 import type { ActionState } from "@/lib/forms";
 import { createClient } from "@/lib/supabase/server";
+import { cancelMemberSubscription } from "@/features/payments/actions";
+import { LIVE_STATUSES } from "@/features/payments/types";
+import { getMember, listPayments } from "./queries";
+import type { MemberDetail, PersonDetail } from "./types";
 
 type NewMember = { fullName: string; email: string };
 
 /**
- * Adds them to SDC's list if they're new and makes them a member. They get a sign-in link.
+ * Adds them to SDC's list if they're new and makes them a member. No sign-in link: members don't sign in
+ * (the member self-serve page was ruled out, 23 Oct); join emails come from Automatic Emails.
  * Optional fields: `joinedAt` (YYYY-MM-DD, defaults to today) and `joinEmails` (checkbox, on by
  * default; off when backfilling existing members, so join emails don't go out).
  */
@@ -39,16 +43,8 @@ export async function addMember(_prev: ActionState<NewMember>, formData: FormDat
   if (result === "already_member") {
     return { status: "error", fieldErrors: { email: "This person is already a member." }, data: values };
   }
-  revalidatePath("/admin/members");
-
-  const name = values.fullName || email;
-  if ((await sendSignInLink("member", email)) !== "sent") {
-    return {
-      status: "error",
-      message: `${name} is now a member, but the sign-in link didn’t send. Use Resend link to try again.`,
-    };
-  }
-  return { status: "success", message: `${name} is now a member. We sent a sign-in link to ${email}.` };
+  revalidatePath("/admin/people");
+  return { status: "success", message: `Added ${values.fullName || email}.`, data: { ...values, email } };
 }
 
 /** They stay on SDC's list (tags, history, email subscription) and can't sign in to the members' area. */
@@ -60,7 +56,27 @@ export async function removeMember(personId: string): Promise<ActionState> {
     console.error("remove_member failed:", error.message);
     return { status: "error", message: "We couldn’t remove this member. Try again." };
   }
-  revalidatePath("/admin/members");
+  revalidatePath("/admin/people");
+  return { status: "success" };
+}
+
+/** One member's page, for the panel that opens from the list. */
+export async function loadMember(personId: string): Promise<MemberDetail | null> {
+  await requireAdmin();
+  return getMember(personId);
+}
+
+/** Moves when their membership ends (YYYY-MM-DD), e.g. after a renewal. Not before they joined. */
+export async function setMembershipEnd(personId: string, endsAt: string): Promise<ActionState> {
+  await requireAdmin();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(endsAt)) return { status: "error", fieldErrors: { endsAt: "Choose a date." } };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_membership_end", { p_person_id: personId, p_ends_at: endsAt });
+  if (error?.code === "22023") {
+    return { status: "error", fieldErrors: { endsAt: "Choose a date on or after the day they joined." } };
+  }
+  if (error) return failed("set_membership_end", error);
+  refresh(personId);
   return { status: "success" };
 }
 
@@ -83,8 +99,8 @@ function failed<Data = undefined>(what: string, error: { message: string }): Act
 }
 
 function refresh(personId?: string) {
-  revalidatePath("/admin/members");
-  if (personId) revalidatePath(`/admin/members/${personId}`);
+  revalidatePath("/admin/people");
+  if (personId) revalidatePath(`/admin/people/${personId}`);
 }
 
 // ---------- adding many ----------
@@ -168,8 +184,10 @@ export async function renameTag(tagId: string, name: string): Promise<ActionStat
 export async function deleteTag(tagId: string): Promise<ActionState> {
   await requireAdmin();
   const supabase = await createClient();
-  const { error } = await supabase.rpc("delete_tag", { p_tag_id: tagId });
+  const { data, error } = await supabase.rpc("delete_tag", { p_tag_id: tagId });
   if (error) return failed("delete_tag", error);
+  // An automatic email starts from this tag: it can't be deleted until that email stops using it.
+  if (data === "in_use") return { status: "error", message: "in_use" };
   refresh();
   return { status: "success" };
 }
@@ -290,4 +308,230 @@ export async function importUnsubscribes(
   if (error) return failed("import_unsubscribes", error);
   refresh();
   return { status: "success", data: data[0] };
+}
+
+// ---------- the People page (src/app/admin/people) ----------
+
+/** One person's panel: getMember plus their payments. `data` is null when they aren't a member (any more). */
+export async function loadPerson(personId: string): Promise<ActionState<PersonDetail | null>> {
+  await requireAdmin();
+  try {
+    const [member, payments] = await Promise.all([getMember(personId), listPayments(personId)]);
+    return { status: "success", data: member ? { member, payments } : null };
+  } catch (error) {
+    console.error("loadPerson failed:", error instanceof Error ? error.message : error);
+    return { status: "error" };
+  }
+}
+
+/** Add person (first name, last name, email). Returns their id so the panel can open on them. Join emails go out. */
+export async function addPerson(
+  firstName: string,
+  lastName: string,
+  email: string,
+): Promise<ActionState<{ personId: string }>> {
+  await requireAdmin();
+  const normalized = normalizeEmail(email);
+  if (!normalized) return { status: "error", fieldErrors: { email: "Enter an email like name@example.com" } };
+  const supabase = await createClient();
+  // add_member takes one name and splits it at the first space (split_name).
+  const { data: result, error } = await supabase.rpc("add_member", {
+    p_email: normalized,
+    p_full_name: [firstName.trim(), lastName.trim()].filter(Boolean).join(" "),
+    p_join_emails: true,
+  });
+  if (error) return failed("add_member", error);
+  if (result === "already_member") return { status: "error", fieldErrors: { email: "This person is already added" } };
+  const { data: person, error: lookup } = await supabase.from("people").select("id").eq("email", normalized).maybeSingle();
+  if (lookup || !person) return failed("add_member lookup", lookup ?? { message: "not found" });
+  refresh();
+  return { status: "success", data: { personId: person.id } };
+}
+
+/** Colour is one of the kit's tag colours (`stone` is the grey). */
+export async function setTagColor(tagId: string, color: string): Promise<ActionState> {
+  await requireAdmin();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("set_tag_color", { p_tag_id: tagId, p_color: color });
+  if (error) return failed("set_tag_color", error);
+  if (data !== "updated") return { status: "error", message: "Something went wrong. Try again." };
+  refresh();
+  return { status: "success" };
+}
+
+/**
+ * Most people one bulk unsubscribe or delete call takes, so a call finishes well inside the request timeout. The
+ * screen sends a bigger selection in batches of this size, one after another.
+ */
+const MAX_BULK = 200;
+
+/** unsubscribe_member for each person (already unsubscribed is a no-op). Returns how many calls failed. */
+export async function unsubscribeMembers(personIds: string[]): Promise<ActionState<{ failed: number }>> {
+  await requireAdmin();
+  if (personIds.length > MAX_BULK) return { status: "error", message: "Something went wrong. Try again." };
+  const supabase = await createClient();
+  let failedCount = 0;
+  for (const ids of chunks(personIds, 20)) {
+    const results = await Promise.all(ids.map((id) => supabase.rpc("unsubscribe_member", { p_person_id: id })));
+    for (const r of results) if (r.error) failedCount++;
+  }
+  refresh();
+  if (failedCount) {
+    console.error(`unsubscribe_member failed for ${failedCount} of ${personIds.length}`);
+    return { status: "error", data: { failed: failedCount } };
+  }
+  return { status: "success", data: { failed: 0 } };
+}
+
+/**
+ * Cancel membership from People: PayPal stops charging anyone who pays that way (cancelMemberSubscription, which
+ * also ends their membership), then cancel_memberships ends the rest. Returns the ids it couldn't cancel.
+ */
+export async function cancelMemberships(personIds: string[]): Promise<ActionState<{ failed: string[] }>> {
+  await requireAdmin();
+  if (personIds.length > MAX_BULK) return { status: "error", message: "Something went wrong. Try again.", data: { failed: personIds } };
+  const supabase = await createClient();
+  const { data: paying, error } = await supabase
+    .from("subscriptions")
+    .select("person_id")
+    .in("person_id", personIds)
+    .in("status", LIVE_STATUSES);
+  if (error) return failed("cancelMemberships subscriptions", error);
+
+  const failedIds: string[] = [];
+  for (const ids of chunks(paying.flatMap((s) => s.person_id ?? []), 5)) {
+    const results = await Promise.all(ids.map((id) => cancelMemberSubscription(id)));
+    results.forEach((r, i) => r.status === "error" && failedIds.push(ids[i]));
+  }
+  const rest = personIds.filter((id) => !failedIds.includes(id));
+  const ended = await supabase.rpc("cancel_memberships", { p_person_ids: rest });
+  refresh();
+  if (ended.error) {
+    console.error("cancel_memberships failed:", ended.error.message);
+    return { status: "error", data: { failed: personIds } };
+  }
+  return failedIds.length ? { status: "error", data: { failed: failedIds } } : { status: "success", data: { failed: [] } };
+}
+
+/**
+ * Delete from People: anyone paying through PayPal has their payments stopped first (cancelMemberSubscription), then
+ * everyone is removed with remove_member. They stay in the database (payments, history), just not on the list.
+ * Returns the ids that were removed.
+ */
+export async function deletePeople(personIds: string[]): Promise<ActionState<{ removed: string[] }>> {
+  await requireAdmin();
+  if (personIds.length > MAX_BULK) return { status: "error", message: "Something went wrong. Try again.", data: { removed: [] } };
+  const supabase = await createClient();
+  const paying = new Set<string>();
+  for (const ids of chunks(personIds, 200)) {
+    const { data, error } = await supabase
+      .from("subscriptions")
+      .select("person_id")
+      .in("person_id", ids)
+      .in("status", LIVE_STATUSES);
+    if (error) return failed("deletePeople subscriptions", error);
+    for (const s of data) if (s.person_id) paying.add(s.person_id);
+  }
+
+  const removed: string[] = [];
+  for (const ids of chunks(personIds, 20)) {
+    const results = await Promise.all(
+      ids.map(async (id) => {
+        if (paying.has(id)) {
+          const cancelled = await cancelMemberSubscription(id);
+          if (cancelled.status === "error") return false;
+        }
+        const { error } = await supabase.rpc("remove_member", { p_person_id: id });
+        if (error) console.error("remove_member failed:", error.message);
+        return !error;
+      }),
+    );
+    results.forEach((ok, i) => ok && removed.push(ids[i]));
+  }
+  refresh();
+  if (removed.length < personIds.length) return { status: "error", data: { removed } };
+  return { status: "success", data: { removed } };
+}
+
+export type ImportRow = { email: string; firstName: string; lastName: string; tags: string[] };
+
+/**
+ * The spreadsheet import: add_members (joined today, no join emails), then each tag named in the file, created when
+ * new (create_tag matches names case-insensitively) and added with tag_members, to new people and to the people
+ * already here whose tags the import adds to.
+ *
+ * Once add_members has run, the people are added whatever happens to the tags: a failed tag step still refreshes the
+ * list and returns success with `tagsFailed`, so the screen keeps the added people and says some tags weren't added.
+ */
+export async function importPeople(
+  rows: ImportRow[],
+  tagUpdates: { email: string; tags: string[] }[],
+): Promise<ActionState<{ added: number; tagsFailed?: boolean }>> {
+  await requireAdmin();
+  if (rows.length + tagUpdates.length > 2000) return { status: "error", message: "Something went wrong. Try again." };
+  const supabase = await createClient();
+  let added = 0;
+  if (rows.length) {
+    const { data, error } = await supabase.rpc("add_members", {
+      p_members: rows.map((r) => ({ email: r.email, full_name: [r.firstName.trim(), r.lastName.trim()].filter(Boolean).join(" ") })),
+      p_join_emails: false,
+    });
+    if (error) return failed("add_members", error);
+    added = data.filter((r) => r.result === "added").length;
+  }
+
+  const tagsOk = await tagImported(supabase, rows, tagUpdates);
+  refresh();
+  if (!tagsOk) return { status: "success", data: { added, tagsFailed: true } };
+  return { status: "success", data: { added } };
+}
+
+/** The import's tag step. Logs and returns false at the first failure; anything tagged before it stays tagged. */
+async function tagImported(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  rows: ImportRow[],
+  tagUpdates: { email: string; tags: string[] }[],
+): Promise<boolean> {
+  const fail = (what: string, error: { message: string }) => {
+    console.error(`${what} failed:`, error.message);
+    return false;
+  };
+  // Tag name -> emails, from both lists.
+  const wanted = new Map<string, { name: string; emails: Set<string> }>();
+  for (const { email, tags } of [...rows, ...tagUpdates]) {
+    const e = normalizeEmail(email);
+    if (!e) continue;
+    for (const name of tags) {
+      const key = name.trim().toLowerCase();
+      if (!key) continue;
+      const entry = wanted.get(key) ?? { name: name.trim(), emails: new Set<string>() };
+      entry.emails.add(e);
+      wanted.set(key, entry);
+    }
+  }
+  if (wanted.size) {
+    const emails = [...new Set([...wanted.values()].flatMap((w) => [...w.emails]))];
+    const idOf = new Map<string, string>();
+    for (const list of chunks(emails, 200)) {
+      const { data, error } = await supabase.from("people").select("id, email").in("email", list);
+      if (error) return fail("importPeople lookup", error);
+      for (const p of data) idOf.set(p.email, p.id);
+    }
+    for (const { name, emails: tagged } of wanted.values()) {
+      const tag = await supabase.rpc("create_tag", { p_name: name });
+      if (tag.error) return fail("create_tag", tag.error);
+      const ids = [...tagged].map((e) => idOf.get(e)).filter((id): id is string => Boolean(id));
+      for (const list of chunks(ids, 500)) {
+        const { error } = await supabase.rpc("tag_members", { p_tag_id: tag.data, p_person_ids: list });
+        if (error) return fail("tag_members", error);
+      }
+    }
+  }
+  return true;
+}
+
+function chunks<T>(list: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
 }

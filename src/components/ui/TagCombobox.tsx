@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { styled } from "next-yak";
-import { overlayMotion } from "./overlayMotion";
+import { keepOpenForBugBash, overlayMotion, VisuallyHidden } from "./internal";
 import { Popover as PopoverPrimitive } from "radix-ui";
 import { X, type LucideIcon } from "lucide-react";
 import { Icon } from "./Icon";
@@ -20,7 +21,11 @@ export const tagComboboxCopy = {
   added: (label: string) => `${label} added`,
   removed: (label: string) => `${label} removed`,
   selected: (label: string) => `${label} selected. Press Backspace again to remove it.`,
+  /** `selected` when tags can be reordered: says how to move it too. */
+  selectedMovable: (label: string) => `${label} selected. Press Backspace again to remove it, or Alt with Left or Right to move it.`,
   selectedCount: (n: number) => `${n} ${n === 1 ? "tag" : "tags"} selected`,
+  moved: (label: string, position: number, total: number) => `${label} moved to position ${position} of ${total}`,
+  movedMany: (n: number, position: number, total: number) => `${n} tags moved to positions ${position} to ${position + n - 1} of ${total}`,
   removedMany: (labels: string[]) =>
     `Removed ${labels.length > 1 ? `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]}` : labels[0]}`,
 };
@@ -28,8 +33,18 @@ export const tagComboboxCopy = {
 export interface TagComboboxOption {
   value: string;
   label: string;
-  /** Short note shown on the right of the option, e.g. "Moves from Has tag". */
+  /** Short note shown on the right of the option, e.g. "Moves from Has tag" or a person's name. Typing matches it too. */
   hint?: string;
+  /** Options with the same group are listed together under it as a small heading, after the ungrouped ones' order. */
+  group?: string;
+  /** Draws the option, and its tag, as an outlined pill with this look, for something that isn't a tag (e.g. a tier). */
+  look?: TagComboboxPillLook;
+}
+
+/** An outlined pill, with no tag colour: for values that aren't tags, e.g. a tier among tags. */
+export interface TagComboboxPillLook {
+  icon?: LucideIcon;
+  iconTone?: "danger";
 }
 
 export interface TagComboboxExtraPill {
@@ -114,6 +129,14 @@ export interface TagComboboxProps {
   pillIcon?: LucideIcon;
   /** "danger" paints the pill icon red, e.g. the Ban icon on an exclusion list. The tag keeps its own colour. */
   pillIconTone?: "danger";
+  /** The look of a selected value's tag, when it differs from its option's `look` (e.g. a red Ban on an excluded tier). */
+  getPillLook?: (value: string) => TagComboboxPillLook | undefined;
+  /**
+   * Lets people put the tags in their own order: drag a tag to a new place, or select it (Backspace, or Shift with
+   * Left or Right for several) and press Alt with Left or Right to move it one place. Each move calls
+   * `onValueChange` with the new order. Extra pills don't move and keep their `index`.
+   */
+  reorderable?: boolean;
   /** Called when adding a tag in the middle shifts an extra pill's `index`; store the new one. */
   onExtraMove?: (key: string, index: number) => void;
   /** From `Field`. */
@@ -133,7 +156,8 @@ const Box = styled.div`
   gap: var(--space-1);
   width: 100%;
   min-height: var(--control-height);
-  padding: var(--space-1);
+  /* One line of tags is exactly control-height tall, and the first line sits there however many lines follow. */
+  padding: calc((var(--control-height) - var(--pill-height)) / 2 - 1px) var(--space-1);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   background: var(--color-bg);
@@ -145,7 +169,7 @@ const Box = styled.div`
 
   &:focus-within {
     border-color: var(--color-focus);
-    box-shadow: var(--focus-ring);
+    box-shadow: var(--focus-ring-text);
   }
 
   &[data-readonly] {
@@ -206,6 +230,52 @@ const Chip = styled.li`
   &[aria-current="true"] {
     background: var(--pill-bg-strong, var(--color-bg-selected));
   }
+
+  /* Not a tag (e.g. a tier): outlined, no fill, like a rule pill. */
+  &[data-outlined] {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--color-border);
+    color: var(--color-text-muted);
+  }
+  &[data-outlined][aria-current="true"] {
+    background: var(--color-bg-selected);
+  }
+
+  /* Reorderable: the tag can be picked up. touch-action none keeps a finger drag from scrolling the page. */
+  &[data-movable] {
+    position: relative;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+
+  /* Held: its place in the row is an empty slot the same size, with a dashed edge, where it will land. */
+  &[data-dragging] {
+    background: transparent;
+    outline: 1px dashed var(--color-border-strong);
+    outline-offset: -1px;
+    cursor: grabbing;
+  }
+  &[data-dragging] > * {
+    visibility: hidden;
+  }
+`;
+
+/* The held tag's copy, under the pointer: lifted above everything, even the sheet it sits in. */
+const DragChip = styled.span`
+  ${tagPill}
+  position: fixed;
+  z-index: var(--z-tooltip);
+  max-width: 100%;
+  padding-right: var(--space-1);
+  box-shadow: var(--shadow-md);
+  cursor: grabbing;
+  pointer-events: none;
+
+  &[data-outlined] {
+    background: var(--color-bg);
+    color: var(--color-text-muted);
+  }
 `;
 
 const PillIcon = styled.span`
@@ -223,6 +293,12 @@ const OptionPill = styled.span`
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
+
+  &[data-outlined] {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--color-border);
+    color: var(--color-text-muted);
+  }
 `;
 
 const OptionLabel = styled.span`
@@ -230,6 +306,7 @@ const OptionLabel = styled.span`
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
+  overflow-wrap: anywhere;
 `;
 
 const ChipText = styled.span`
@@ -273,6 +350,11 @@ const Draft = styled.input`
     flex: 1 1 auto;
   }
 
+  /* No tags: the placeholder starts where a tag's text would, in line with the text in an Input. */
+  &[data-alone] {
+    padding-left: var(--space-2);
+  }
+
   /* Empty and last: take whatever room is left on the line, however little, instead of wrapping to an empty line of its own. */
   &[data-last][data-empty] {
     flex: 1 1 0;
@@ -302,11 +384,13 @@ const List = styled(PopoverPrimitive.Content)`
 
 const Option = styled.div`
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  column-gap: var(--space-2);
   min-height: var(--menu-row-height);
-  padding: 0 var(--space-2);
+  /* Too narrow for the label and the hint side by side: the hint drops to its own line, never over the label. */
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
   font-size: var(--text-sm);
   color: var(--color-text);
@@ -330,8 +414,10 @@ const Heading = styled.div`
 `;
 
 const Hint = styled.span`
+  margin-left: auto;
   font-size: var(--text-xs);
   color: var(--color-text-muted);
+  white-space: nowrap;
 `;
 
 const Empty = styled.div`
@@ -347,17 +433,6 @@ const MenuAnchor = styled.span`
   width: 0;
   height: 0;
   pointer-events: none;
-`;
-
-const VisuallyHidden = styled.span`
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
 `;
 
 /**
@@ -376,6 +451,7 @@ export function TagCombobox({
   autoFocus,
   bare,
   extraPills = [],
+  reorderable,
   onExtraMove,
   onQueryChange,
   queryMode,
@@ -385,6 +461,7 @@ export function TagCombobox({
   getColor,
   pillIconTone,
   pillIcon,
+  getPillLook,
   copy: copyOverrides,
   id,
   "aria-describedby": describedBy,
@@ -410,20 +487,45 @@ export function TagCombobox({
   const announce = (text: string) => setAnnouncement((prev) => ({ id: prev.id + 1, text }));
 
   // Tags and extra pills in the order they are shown.
-  const visual: { key: string; extra?: TagComboboxExtraPill }[] = value.map((v) => ({ key: v }));
-  [...extraPills].sort((x, y) => x.index - y.index).forEach((x, n) => {
-    visual.splice(Math.min(x.index + n, visual.length), 0, { key: `extra:${x.key}`, extra: x });
-  });
+  const visualOf = (tags: string[]) => {
+    const list: { key: string; extra?: TagComboboxExtraPill }[] = tags.map((v) => ({ key: v }));
+    [...extraPills].sort((x, y) => x.index - y.index).forEach((x, n) => {
+      list.splice(Math.min(x.index + n, list.length), 0, { key: `extra:${x.key}`, extra: x });
+    });
+    return list;
+  };
+  // A tag being dragged: which, the order the tags show in meanwhile, where the pointer is, where on the tag it was
+  // grabbed, and the tag's width (so the copy under the pointer matches it).
+  const [drag, setDrag] = React.useState<{ key: string; order: string[]; x: number; y: number; offsetX: number; offsetY: number; width: number } | null>(null);
+  // While dragging, the tags show in the order they'd drop in, so the others make room.
+  const visual = visualOf(drag ? drag.order : value);
+  // Tags can be dragged when there are at least two to put in order.
+  const movable = Boolean(reorderable && !disabled && value.length > 1);
   const selLo = sel ? Math.min(sel.anchor, sel.focus, visual.length) : 0;
   const selHi = sel ? Math.min(Math.max(sel.anchor, sel.focus), visual.length) : 0;
   const selectedKeys = new Set(sel ? visual.slice(selLo, selHi).map((x) => x.key) : []);
   const labelOf = (v: string) => options.find((o) => o.value === v)?.label ?? v;
+  // A tag's own look (outlined, its icon) when it isn't a tag: from getPillLook, else its option's look.
+  const lookOf = (v: string) => getPillLook?.(v) ?? options.find((o) => o.value === v)?.look;
+  const pillIconFor = (v: string) => {
+    const look = lookOf(v);
+    const icon = look ? look.icon : pillIcon;
+    const tone = look ? look.iconTone : pillIconTone;
+    return icon ? <PillIcon data-tone={tone}><Icon icon={icon} size={14} /></PillIcon> : null;
+  };
   const q = query.trim().toLowerCase();
   const mode = queryMode?.(query) ?? null;
   const modeQ = mode ? mode.filter.trim().toLowerCase() : "";
-  const matches = mode
-    ? options.filter((o) => !mode.hide?.includes(o.value) && (!modeQ || o.label.toLowerCase().includes(modeQ)))
-    : options.filter((o) => !value.includes(o.value) && (!q || o.label.toLowerCase().includes(q)));
+  // Typing matches the label or the hint beside it, e.g. an admin's name next to their email.
+  const hits = (o: TagComboboxOption, text: string) =>
+    !text || o.label.toLowerCase().includes(text) || !!o.hint?.toLowerCase().includes(text);
+  // Grouped options follow the ungrouped ones, each group together, in the order the groups first appear.
+  const groups = [...new Set(options.map((o) => o.group ?? ""))];
+  const matches = (
+    mode
+      ? options.filter((o) => !mode.hide?.includes(o.value) && hits(o, modeQ))
+      : options.filter((o) => !value.includes(o.value) && hits(o, q))
+  ).sort((x, y) => groups.indexOf(x.group ?? "") - groups.indexOf(y.group ?? ""));
   const leadingOption = !mode && leadingOptionProp && (leadingOptionAlways || query.trim() !== "") ? leadingOptionProp : null;
   const lead = leadingOption ? 1 : 0;
   const count = matches.length + lead;
@@ -433,14 +535,22 @@ export function TagCombobox({
     onQueryChange?.(next);
   };
 
-  // A change from outside (e.g. undo) leaves no tag selected for removal.
-  const shown = `${value.join("\u0000")}|${extraPills.map((x) => x.key + x.index).join(",")}`;
+  // A change from outside (e.g. undo) leaves no tag selected for removal. A keyboard move keeps the moved tags
+  // selected, so Alt+Left can be pressed again: `kept` is the order it made and the selection to keep with it.
+  const shownOf = (tags: string[]) => `${tags.join("\u0000")}|${extraPills.map((x) => x.key + x.index).join(",")}`;
+  const shown = shownOf(value);
   const [lastShown, setLastShown] = React.useState(shown);
+  const [kept, setKept] = React.useState<{ shown: string; pending: string | null; sel: { anchor: number; focus: number } | null } | null>(null);
   if (lastShown !== shown) {
     setLastShown(shown);
-    setPending(null);
-    setSel(null);
+    const keep = kept && kept.shown === shown ? kept : null;
+    setPending(keep ? keep.pending : null);
+    setSel(keep ? keep.sel : null);
+    setKept(null);
   }
+
+  // A move re-places the field among the pills, which can blur it for a moment: keep the selection through that.
+  const moving = React.useRef(false);
 
   React.useEffect(() => {
     // Focusing the field opens the list (onFocus).
@@ -464,8 +574,15 @@ export function TagCombobox({
   React.useEffect(() => {
     if (refocus.current) {
       refocus.current = false;
-      inputRef.current?.focus();
+      const input = inputRef.current;
+      if (input && document.activeElement !== input) {
+        // Coming back to the field after a move doesn't open the list.
+        if (moving.current) skipOpen.current = true;
+        input.focus();
+        skipOpen.current = false;
+      }
     }
+    moving.current = false;
   });
   const nameOf = (key: string) => (key.startsWith("extra:") ? key.slice(6) : labelOf(key));
 
@@ -544,8 +661,149 @@ export function TagCombobox({
       lastDelete.current = event.timeStamp;
     } else {
       setPending(target);
-      announce(copy.selected(nameOf(target)));
+      announce((reorderable && !target.startsWith("extra:") ? copy.selectedMovable : copy.selected)(nameOf(target)));
     }
+  }
+
+  /**
+   * Alt+Left or Alt+Right: moves the selected tags (or the one Backspace selected) one place among the tags, and keeps
+   * them selected with the field beside them, so the keys can be pressed again. Returns false when nothing movable is selected.
+   */
+  function moveSelected(event: React.KeyboardEvent<HTMLInputElement>, step: -1 | 1) {
+    let lo: number;
+    let hi: number;
+    if (sel && selHi > selLo) {
+      lo = selLo;
+      hi = selHi;
+    } else if (pending) {
+      lo = visual.findIndex((x) => x.key === pending);
+      hi = lo + 1;
+    } else return false;
+    const block = visual.slice(lo, hi);
+    if (lo < 0 || block.some((x) => x.extra)) return false;
+    event.preventDefault();
+    const keys = block.map((x) => x.key);
+    const first = value.indexOf(keys[0]);
+    const to = first + step;
+    if (to < 0 || to + keys.length > value.length) return true;
+    const next = value.filter((v) => !keys.includes(v));
+    next.splice(to, 0, ...keys);
+    const after = visualOf(next);
+    const nlo = after.findIndex((x) => x.key === keys[0]);
+    const nhi = nlo + keys.length;
+    const fieldBefore = at <= lo;
+    const field = fieldBefore ? nlo : nhi;
+    setCaret(field === after.length ? null : field);
+    setKept({
+      shown: shownOf(next),
+      pending: sel ? null : pending,
+      sel: sel ? (fieldBefore ? { anchor: nlo, focus: nhi } : { anchor: nhi, focus: nlo }) : null,
+    });
+    moving.current = true;
+    refocus.current = true;
+    onValueChange(next);
+    announce(keys.length === 1 ? copy.moved(labelOf(keys[0]), to + 1, value.length) : copy.movedMany(keys.length, to + 1, value.length));
+    return true;
+  }
+
+  // The drag runs from window listeners (the held tag moves in the DOM as the others make room), so they read the
+  // latest props through this ref.
+  const latest = React.useRef({ value, onValueChange, labelOf, announce, copy });
+  React.useEffect(() => {
+    latest.current = { value, onValueChange, labelOf, announce, copy };
+  });
+
+  /**
+   * Press a tag, move 4px and it's picked up: a copy follows the pointer and its place in the row becomes a dashed gap.
+   * Moving over another tag swaps the gap to that tag's other side, so the others make room as you go; past the start
+   * or the end of the tags puts it first or last. Release drops it in the gap; Escape puts it back.
+   */
+  function startPress(event: React.PointerEvent<HTMLElement>, key: string) {
+    if (event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return;
+    if ((event.target as HTMLElement).closest("[data-remove]")) return;
+    const chip = event.currentTarget;
+    const list = chip.parentElement;
+    if (!list) return;
+    const box = chip.getBoundingClientRect();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const pointerId = event.pointerId;
+    let order: string[] | null = null;
+    let lastOver: string | null = null;
+
+    const others = () => [...list.querySelectorAll<HTMLElement>("[data-pill-key]")].filter((el) => el.dataset.pillKey !== key);
+    const place = (next: string[]) => {
+      order = next;
+      setDrag((d) => (d ? { ...d, order: next } : d));
+    };
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return;
+      if (!order) {
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) < 4) return;
+        order = [...latest.current.value];
+        setOpen(false);
+        setPending(null);
+        setSel(null);
+        setDrag({ key, order, x: e.clientX, y: e.clientY, offsetX: startX - box.left, offsetY: startY - box.top, width: box.width });
+        return;
+      }
+      setDrag((d) => (d ? { ...d, x: e.clientX, y: e.clientY } : d));
+      const els = others();
+      if (!els.length) return;
+      const rects = els.map((el) => el.getBoundingClientRect());
+      const hit = rects.findIndex((r) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom);
+      if (hit >= 0) {
+        const over = els[hit].dataset.pillKey!;
+        if (over === lastOver) return;
+        lastOver = over;
+        const before = order.indexOf(key) > order.indexOf(over);
+        const rest = order.filter((v) => v !== key);
+        rest.splice(rest.indexOf(over) + (before ? 0 : 1), 0, key);
+        place(rest);
+        return;
+      }
+      lastOver = null;
+      const first = rects[0];
+      const last = rects[rects.length - 1];
+      if (e.clientY < first.top || (e.clientY <= first.bottom && e.clientX < first.left)) {
+        if (order[0] !== key) place([key, ...order.filter((v) => v !== key)]);
+      } else if (e.clientY > last.bottom || (e.clientY >= last.top && e.clientX > last.right)) {
+        if (order[order.length - 1] !== key) place([...order.filter((v) => v !== key), key]);
+      }
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", escape, true);
+      setDrag(null);
+    };
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return;
+      stop();
+      if (!order) return;
+      const { value: now, onValueChange: change, labelOf: nameOf, announce: say, copy: words } = latest.current;
+      moving.current = true;
+      refocus.current = true;
+      if (order.join("\u0000") === now.join("\u0000")) return;
+      change(order);
+      say(words.moved(nameOf(key), order.indexOf(key) + 1, order.length));
+    };
+    const cancel = (e: PointerEvent) => {
+      if (e.pointerId === pointerId) stop();
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !order) return;
+      // Puts the tag back; the panel and the list stay as they were.
+      e.preventDefault();
+      e.stopPropagation();
+      order = null;
+      stop();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", escape, true);
   }
 
   function setSelection(anchor: number, focus: number) {
@@ -593,6 +851,9 @@ export function TagCombobox({
       return;
     }
     const mod = event.ctrlKey || event.metaKey;
+    if (reorderable && event.altKey && !mod && !event.shiftKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+      if (moveSelected(event, event.key === "ArrowLeft" ? -1 : 1)) return;
+    }
     const emptyText = input.value === "";
     const anchor = sel ? sel.anchor : at;
     const from = sel ? sel.focus : at;
@@ -696,8 +957,8 @@ export function TagCombobox({
       <Box data-readonly="" data-bare={bare ? "" : undefined} id={id} aria-describedby={describedBy}>
         <Tags aria-label={ariaLabel ?? copy.tagsLabel}>
           {value.map((v) => (
-            <Chip key={v} data-readonly="" data-colored={getColor?.(v) ? "" : undefined} style={tagColorStyle(getColor?.(v))}>
-              {pillIcon && <PillIcon data-tone={pillIconTone}><Icon icon={pillIcon} size={14} /></PillIcon>}
+            <Chip key={v} data-readonly="" data-outlined={lookOf(v) ? "" : undefined} data-colored={getColor?.(v) ? "" : undefined} style={tagColorStyle(getColor?.(v))}>
+              {pillIconFor(v)}
               <ChipText>{labelOf(v)}</ChipText>
             </Chip>
           ))}
@@ -712,6 +973,7 @@ export function TagCombobox({
             ref={inputRef}
             data-last={at === visual.length ? "" : undefined}
             data-empty={query === "" ? "" : undefined}
+            data-alone={visual.length === 0 ? "" : undefined}
             id={id}
             role="combobox"
             aria-label={ariaLabel}
@@ -720,6 +982,8 @@ export function TagCombobox({
             aria-expanded={open}
             aria-controls={listId}
             aria-autocomplete="list"
+            // "off", the only valid way to say "no browser suggestions" (WCAG 1.3.5; axe rejects made-up tokens).
+            // Chrome can still lay its saved addresses over the list on fields labelled with "email".
             autoComplete="off"
             aria-activedescendant={open && count ? `${listId}-${activeIndex}` : undefined}
             value={query}
@@ -744,8 +1008,12 @@ export function TagCombobox({
             }}
             onClick={() => setOpen(true)}
             onBlur={() => {
+              // A move re-places the field among the pills; the moved tags stay selected.
+              if (moving.current) return;
               setPending(null);
               setSel(null);
+              // Leaving the field closes the list. Options keep focus in the field (mousedown is prevented), so picking one doesn't.
+              setOpen(false);
             }}
             onKeyDown={handleKeyDown}
           />
@@ -789,13 +1057,17 @@ export function TagCombobox({
                     data-pill=""
                     data-pill-key={v}
                     data-colored={getColor?.(v) ? "" : undefined}
+                    data-outlined={lookOf(v) ? "" : undefined}
+                    data-movable={movable ? "" : undefined}
+                    data-dragging={drag?.key === v ? "" : undefined}
                     style={tagColorStyle(getColor?.(v))}
                     aria-current={pending === v || selectedKeys.has(v) ? "true" : undefined}
+                    onPointerDown={movable ? (event) => startPress(event, v) : undefined}
                     onContextMenu={(event) => {
                       if (openMenu(v, event.clientX, event.clientY)) event.preventDefault();
                     }}
                   >
-                    {pillIcon && <PillIcon data-tone={pillIconTone}><Icon icon={pillIcon} size={14} /></PillIcon>}
+                    {pillIconFor(v)}
                     <ChipText>{labelOf(v)}</ChipText>
                     <RemoveButton aria-hidden data-remove="" onMouseDown={(event) => event.preventDefault()} onClick={() => removeKey(v)}>
                       <Icon icon={X} size={14} />
@@ -806,16 +1078,39 @@ export function TagCombobox({
             ))}
             {at === visual.length && fieldNode}
           </Tags>
+          {drag &&
+            createPortal(
+              <DragChip
+                aria-hidden
+                data-colored={getColor?.(drag.key) ? "" : undefined}
+                data-outlined={lookOf(drag.key) ? "" : undefined}
+                style={{ ...tagColorStyle(getColor?.(drag.key)), left: drag.x - drag.offsetX, top: drag.y - drag.offsetY, width: drag.width }}
+              >
+                {pillIconFor(drag.key)}
+                <ChipText>{labelOf(drag.key)}</ChipText>
+                <RemoveButton>
+                  <Icon icon={X} size={14} />
+                </RemoveButton>
+              </DragChip>,
+              document.body,
+            )}
         </Box>
       </PopoverPrimitive.Anchor>
+      {/* Gone the moment it closes (no fade out), so moving to the next field never shows two lists at once. */}
+      {open && !disabled && (
       <PopoverPrimitive.Portal>
         <List
           id={listId}
           role="listbox"
+          // Inside a dialog or sheet, the dialog's scroll lock listens on the document and swallows the wheel over this
+          // list (it's portalled to <body>). Stopping the event here lets the list scroll (People: Add person, then tags).
+          onWheel={(event) => event.stopPropagation()}
+          onTouchMove={(event) => event.stopPropagation()}
           align="start"
           sideOffset={4}
           // Focus stays in the field while the list is open.
           onOpenAutoFocus={(event) => event.preventDefault()}
+          {...keepOpenForBugBash({})}
           onInteractOutside={(event) => {
             const target = event.target as Node | null;
             if (target && inputRef.current?.parentElement?.contains(target)) event.preventDefault();
@@ -845,8 +1140,14 @@ export function TagCombobox({
             leadingOption ? null : <Empty role="option" aria-disabled="true" aria-selected="false">{query.trim() ? copy.noMatches(mode ? mode.filter.trim() || query.trim() : query.trim()) : copy.allAdded}</Empty>
           ) : (
             matches.map((o, n) => (
+              <React.Fragment key={o.value}>
+              {o.group && o.group !== matches[n - 1]?.group && (
+                <>
+                  {n > 0 && <Separator aria-hidden />}
+                  <Heading role="presentation">{o.group}</Heading>
+                </>
+              )}
               <Option
-                key={o.value}
                 id={`${listId}-${n + lead}`}
                 role="option"
                 aria-selected={n + lead === activeIndex}
@@ -861,14 +1162,25 @@ export function TagCombobox({
                   {mode && (
                     <PillIcon data-tone={mode.iconTone}><Icon icon={mode.icon} size={14} /></PillIcon>
                   )}
-                  {getColor ? <OptionPill style={tagColorStyle(getColor(o.value))}>{o.label}</OptionPill> : o.label}
+                  {o.look ? (
+                    <OptionPill data-outlined="">
+                      {o.look.icon && <PillIcon data-tone={o.look.iconTone}><Icon icon={o.look.icon} size={14} /></PillIcon>}
+                      {o.label}
+                    </OptionPill>
+                  ) : getColor ? (
+                    <OptionPill style={tagColorStyle(getColor(o.value))}>{o.label}</OptionPill>
+                  ) : (
+                    o.label
+                  )}
                 </OptionLabel>
                 {o.hint && <Hint>{o.hint}</Hint>}
               </Option>
+              </React.Fragment>
             ))
           )}
         </List>
       </PopoverPrimitive.Portal>
+      )}
       <DropdownMenu open={!!menu && menuActions.length > 0} onOpenChange={(next) => !next && setMenu(null)}>
         <DropdownMenuTrigger asChild>
           <MenuAnchor aria-hidden style={{ left: menu?.x ?? 0, top: menu?.y ?? 0 }} />

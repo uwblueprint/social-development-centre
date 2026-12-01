@@ -3,8 +3,9 @@
  * Tightly scoped: only a single segment right after the portal, only when exactly one section is within
  * two typos, and only for segments of 4+ characters. Anything else stays a 404.
  */
+// "community-survey" joins this list when src/app/admin/community-survey merges (the survey work lands later).
 const SECTIONS = {
-  admin: ["members", "admins", "documentation"],
+  admin: ["members", "people", "tags", "outbox", "payments", "automatic-emails", "signup-links", "join-page", "community-survey", "admins", "settings", "documentation"],
 } as const;
 
 function distance(a: string, b: string) {
@@ -23,10 +24,16 @@ function distance(a: string, b: string) {
 
 export function closestSection(portal: keyof typeof SECTIONS, segments: string[]): string | null {
   if (segments.length !== 1) return null;
-  const typed = decodeURIComponent(segments[0]).toLowerCase();
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(segments[0]);
+  } catch {
+    return null; // a malformed escape like %E0%A4%A is just a 404
+  }
+  const typed = decoded.toLowerCase();
   if (typed.length < 4) return null;
   const matches = SECTIONS[portal].filter((s) => distance(typed, s) <= 2);
   // An exact name is not a typo: redirecting it would loop whenever that section has no page.
-  if (matches.length !== 1 || matches[0] === decodeURIComponent(segments[0])) return null;
+  if (matches.length !== 1 || matches[0] === decoded) return null;
   return `/${portal}/${matches[0]}`;
 }
