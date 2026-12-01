@@ -64,7 +64,7 @@ Every backend piece the admin portal and the member-facing pages still need, pag
 
 **Missing backend**
 
-1. **Delete doesn't delete: `delete_people`.** BLOCKER, M.
+1. **Delete doesn't delete: `delete_people`.** BUILT (1 Dec, `20261202000000_delete_people.sql`, tests in `supabase/tests/delete_people.test.sql`): `delete_people`, `people.deleted_at`, the two foreign keys on restrict, tombstones skipped by People, Command K and Payments, and Undo of Add person only deleting someone that add created. `complete_join` and `begin_join` are unchanged: a tombstone's address is `deleted+<id>@invalid`, which no real address matches. Not done: the Supabase sign-in user of a deleted person stays (they can't sign in), and a kept referral still holds the friend's address. Was: BLOCKER, M.
    - Seen: the Delete dialog (panel and selection bar) says "Their tags, notes and activity will be deleted. Their payments stay in Payments, from a deleted person." Today `deletePeople` (`src/features/members/actions.ts`) cancels any live PayPal subscription (pending included) and then calls `remove_member`, which only deletes the `memberships` and `membership_cancellations` rows (`20261129000000_cancel_membership.sql`). Everything else stays.
    - Backend: `delete_people(p_person_ids uuid[]) returns integer` (how many were deleted). Admin check, at most 200 ids (`22023` otherwise), one transaction. Per person:
      - Skip anyone in `admins` (`admins.person_id` cascades and would silently remove an admin) and the caller. Not counted.
