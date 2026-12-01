@@ -531,7 +531,7 @@ Membership is annual: one payment a year, auto-renewing at 12 months, no refunds
 
 | ID | Steps | Expected | Type | P | Where |
 |---|---|---|---|---|---|
-| SL-01 | Create a link named "Ride for Refuge 2026" | Dialog shows the URL (`join.socialdevelopmentcentre.ca/join?source=ride-for-refuge-2026`) and a QR code; Copy link works | happy path | P0 | demo + real |
+| SL-01 | Create a link named "Ride for Refuge 2026" | Dialog shows the URL (`<this site>/join?source=ride-for-refuge-2026`, or SDC's join address once `NEXT_PUBLIC_JOIN_URL` is set) and a QR code; Copy link works | happy path | P0 | demo + real |
 | SL-02 | Create a second link with the same name | Slug gets `-2`; both listed | edge case | P1 | real |
 | SL-03 | Name with accents, emoji, only symbols, 500+ characters | Slug readable (or `link`); over 500 is a field error | edge case | P2 | real |
 | SL-04 | Empty name | Field error; Create explains why it's disabled | edge case | P1 | demo + real |

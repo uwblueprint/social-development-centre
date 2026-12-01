@@ -15,7 +15,7 @@ The built, wired page stayed (PM approved it). The design's 24 Nov UX fixes were
 
 ## Wiring to check
 - Links can't be deleted (the create dialog says so); there is no delete action or RPC, matching the design.
-- `NEXT_PUBLIC_JOIN_URL` must be unset in production so QR codes point at `https://join.socialdevelopmentcentre.ca/join`.
+- Set `NEXT_PUBLIC_JOIN_URL` in production to SDC's own join address once its DNS points at this app. Unset, links use the Vercel project's production domain. (`join.socialdevelopmentcentre.ca`, the old default, doesn't exist.)
 
 ## Migrations this section needs
 None beyond those already applied (`signup_link_counts`, `create_signup_link`).

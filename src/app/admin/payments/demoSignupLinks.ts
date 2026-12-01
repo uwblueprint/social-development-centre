@@ -19,11 +19,8 @@ export interface SignupLink {
   raised: number;
 }
 
-const JOIN_URL = "https://join.socialdevelopmentcentre.ca/join";
-
-export function signupLinkUrl(slug: string): string {
-  return `${JOIN_URL}?source=${slug}`;
-}
+/* The same address real links use: this site's join page until SDC's own domain is set. */
+export { signupLinkUrl } from "@/features/signup-links/links";
 
 /** "Fall community fair" becomes "fall-community-fair". */
 export function slugify(name: string): string {

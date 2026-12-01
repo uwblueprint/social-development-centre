@@ -4,7 +4,7 @@ How `/admin/signup-links` and the join steps at `/join` store links and count wh
 Decisions and their rationale: [docs/decisions/signup-links.md](../decisions/signup-links.md). PRD:
 Automatic Tags & Signup Links (Notion).
 
-A link is made for one event. People open `https://join.socialdevelopmentcentre.ca/join?source=<slug>`,
+A link is made for one event. People open `<join page>/join?source=<slug>`,
 go through the join steps (Welcome → Add your details → Pay us → Thank you!), and each link counts how
 many opened it (clicks) and how many reached the end (joins).
 
@@ -55,8 +55,8 @@ admin-only, takes a lock so two admins can't race, adds `-2`, `-3` and so on whe
 and returns the new row. The dialog then shows the URL and QR code; the QR image is drawn in the
 browser (`qrcode`).
 
-The URL is built from the slug with `signupLinkUrl()`. Its base is `NEXT_PUBLIC_JOIN_URL`, defaulting
-to `https://join.socialdevelopmentcentre.ca/join`. Set it only for local and preview builds.
+The URL is built from the slug with `signupLinkUrl()`. Its base is `NEXT_PUBLIC_JOIN_URL`; unset, it's the Vercel
+project's production domain, or the page's own origin locally. Set it in production to SDC's join address.
 
 ## Counting
 `/join` is public: no sign-in.

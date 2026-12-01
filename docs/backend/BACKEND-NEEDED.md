@@ -246,7 +246,7 @@ Split by a tag was removed from the product (PM decision, 28 Nov); see item 4 un
 
 **Bugs or mismatches**
 
-- `src/features/signup-links/links.ts:21`: `NEXT_PUBLIC_JOIN_URL` defaults to `https://join.socialdevelopmentcentre.ca/join` and is baked in at build. Confirm that host serves this app before QR codes are printed.
+- `src/features/signup-links/links.ts`: links use `NEXT_PUBLIC_JOIN_URL` (baked in at build). Unset, they fall back to the Vercel project's production domain (`NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL`), then the page's own origin. The old default, `join.socialdevelopmentcentre.ca`, doesn't exist (the domain isn't registered). Before any QR code is printed: pick SDC's address for the join page (e.g. `join.waterlooregion.org`), point its DNS at the Vercel project, add it as a domain there, and set `NEXT_PUBLIC_JOIN_URL` to `https://<it>/join`.
 - No delete by design (slugs are fixed by `keep_signup_link_slug`).
 
 ---
@@ -516,7 +516,7 @@ For a deleted person, build the `PersonRef` from the row at the time. Priority: 
 | `EMAIL_TEST_ALLOWLIST` | non-production sends | |
 | `VERCEL_ENV` | `sender.ts:45` | set by Vercel |
 | `NEXT_PUBLIC_DEMO_DATA` | `demoData.ts` | never set in production |
-| `NEXT_PUBLIC_JOIN_URL` | `signup-links/links.ts:25` | defaults to `https://join.socialdevelopmentcentre.ca/join` |
+| `NEXT_PUBLIC_JOIN_URL` | `signup-links/links.ts` | SDC's join page address, e.g. `https://join.waterlooregion.org/join`; unset, links use the Vercel production domain |
 | `PAYPAL_ENV` | `config.ts:35` | `live` or sandbox; default sandbox |
 | `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` | `paypal.ts` | |
 | `PAYPAL_WEBHOOK_ID` | `paypal.ts:170` | required to verify webhooks |

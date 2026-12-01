@@ -23,6 +23,7 @@ From [backend/BACKEND-NEEDED.md](./backend/BACKEND-NEEDED.md), section "Order of
 - [ ] **Manual payments.** Manual payments with a tier, and membership end dates kept up to date.
 - [ ] **Joining and cancelling** work without signing in (join, cancel by link).
 - [ ] **Cancel rule.** One rule, decided by the PM and the same everywhere. Undecided: the client meeting (`docs/product/client-meeting-2026-11-27-implications.md`) says cancelling ends membership and voting immediately; main's #91 migration (`20261127000000_payments_cancel_at_period_end.sql`) says "Cancelling stops payment, not membership (decision, 27 Nov 2026)" and pauses billing until `cancel_at` (status `cancelling`). The code does what #91 does until the PM decides; see BACKEND-NEEDED.md, section 6.
+- [ ] **Join page address.** Signup links and QR codes use this site's own address until `NEXT_PUBLIC_JOIN_URL` is set. Pick SDC's address (e.g. `join.waterlooregion.org`), point its DNS at the Vercel project, add the domain there, set the variable, and only then print QR codes. `join.socialdevelopmentcentre.ca` doesn't exist.
 - [ ] **Cron.** The daily email run is scheduled, with `CRON_SECRET` set.
 
 ## Product decisions to close
