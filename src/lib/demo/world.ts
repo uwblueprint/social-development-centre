@@ -8,6 +8,7 @@
  */
 
 import type { TagColor } from "@/components/ui/Tag";
+import { GIFTED_TIER_ID } from "@/features/tiers/gifted";
 
 /* ---------- the clock ---------- */
 
@@ -226,7 +227,8 @@ const tier = (on: string, tierId: string, pays = demoPriceOn(tierId, on)) => ({ 
  *   (three-month check-in), Lakshmi, Wei (welcome, version 1), Fatima (version 2), Chloe (version 3) · partly: Bea
  *   (version 1), Priya (version 3) · opened an invite and didn't start: Hana, Owen, Liam
  * - no tier: Fay, Bea, Xavier (Ride for Refuge), Tomas, Quinn (added by an admin), Noah (cash, recorded without one)
- * - gifts a membership: Helen · tier changed: Dan (up), Hana (down)
+ * - gifts a membership (Gifted membership): Helen (Sustainer), Priya (Supporter, joined last week), Lakshmi (Friend)
+ *   · tier changed: Dan (up), Hana (down)
  * - unsubscribed: Farid, Xavier · cancelled: Leo, Kira · rejoined: Ines
  * - signup links: Amara, Kofi (l1), Lakshmi, Hana (l2), Wei (l3), Fatima, Samira (l4), Priya (l5); nobody has joined
  *   through l6 yet: Noor started there and is still approving in PayPal (PENDING_PAYER) · referred by Dan: Tara, Sam;
@@ -316,7 +318,7 @@ export const CAST: CastPerson[] = [
   },
   {
     id: "m13", first: "Priya", last: "Raman", email: "priya.raman@example.org", joinedAt: "2026-11-20", howJoined: "Volunteer open house", source: "l5",
-    tiers: [tier("2026-11-20", "supporter")],
+    tiers: [tier("2026-11-20", "supporter")], gifts: true,
     survey: [{ via: "email", email: "welcome", on: "2026-11-22", answers: { topics: ["grassroots", "neighbourhood"] }, stoppedAfter: 1 }],
   },
   {
@@ -364,7 +366,7 @@ export const CAST: CastPerson[] = [
   },
   {
     id: "m22", first: "Lakshmi", last: "Nair", email: "lakshmi.nair@example.org", joinedAt: "2026-09-19", howJoined: "Fall community fair", source: "l2",
-    tiers: [tier("2026-09-19", "friend")],
+    tiers: [tier("2026-09-19", "friend")], gifts: true,
     survey: [
       { via: "email", email: "welcome", on: "2026-09-21", answers: { topics: ["climate", "neighbourhood"], ways: ["informed"], location: "waterloo", time: "quick", hopes: "Short, honest updates. I don't have much time but I want to stay connected." } },
     ],
@@ -603,6 +605,7 @@ export interface WorldEmail {
   tag?: string;
   /** Days after the trigger; 0 is within 24 hours (it goes the next morning). Months count as 30 days. */
   delay: { n: number; unit: "days" | "weeks" | "months" } | null;
+  /** `tiers` holds tier ids, and GIFTED_TIER_ID for people who pay for a gifted membership. */
   audience: { only?: string[]; require?: string[]; never?: string[]; tiers?: string[]; joinedAfter?: string };
   mode: "auto" | "review";
   state: "published" | "draft" | "trash";
@@ -636,6 +639,12 @@ export const DEMO_EMAILS: WorldEmail[] = [
     trigger: "join_any", delay: { n: 7, unit: "days" }, audience: { tiers: ["champion"] }, mode: "review", state: "published",
     subject: "Thank you for joining as a Champion, [First name]",
     body: "Hi [First name],\nJoining SDC as a Champion makes a real difference to our work in Waterloo Region. Thank you.\nI'd love to say hello at our next event.\nSuhanya",
+  },
+  {
+    id: "gift-thanks", name: "Thank-you: gifted memberships", description: "Thanks them for paying for a gifted membership.",
+    trigger: "join_any", delay: { n: 7, unit: "days" }, audience: { tiers: [GIFTED_TIER_ID] }, mode: "review", state: "published",
+    subject: "Thank you for your gifted membership, [First name]",
+    body: "Hi [First name],\nThank you for paying for a gifted membership when you joined. It helps cover free memberships for people from our programs.\nSuhanya",
   },
   {
     id: "one-month", name: "One-month check-in", description: "Asks how their first month went and offers a coffee chat.",
@@ -713,7 +722,10 @@ function matchesAudience(e: WorldEmail, p: CastPerson, date: string) {
   if (a.never?.some((t) => tags.includes(t))) return false;
   if (a.require?.length && !a.require.every((t) => tags.includes(t))) return false;
   if (a.only?.length && !a.only.some((t) => tags.includes(t))) return false;
-  if (a.tiers?.length && !a.tiers.includes(tierOn(p, date)?.tierId ?? "")) return false;
+  // "gifted" works like a tier: someone whose payment by then included a gifted membership.
+  const gifted = paymentsOf(p).some((x) => x.kind === "gift" && x.date <= date);
+  const onTiers = [tierOn(p, date)?.tierId ?? "", ...(gifted ? [GIFTED_TIER_ID] : [])];
+  if (a.tiers?.length && !a.tiers.some((t) => onTiers.includes(t))) return false;
   if (a.joinedAfter && !(latestJoin(p) > a.joinedAfter)) return false;
   return true;
 }

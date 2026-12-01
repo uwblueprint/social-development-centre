@@ -1,6 +1,6 @@
 /*
  * Placeholder plans for the membership join page. Names, prices and features are stand-ins until SDC
- * confirms them; the layout is what's under review. Backend needs: docs/backend/membership.md.
+ * confirms them; the layout is what's under review. Backend needs: docs/backend/join.md.
  */
 
 export type PlanId = "supporter" | "member" | "sustainer";

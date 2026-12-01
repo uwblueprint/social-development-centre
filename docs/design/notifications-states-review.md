@@ -1,6 +1,6 @@
 # Notifications: states review (27 Nov)
 
-Every choice in the notifications lab (the "Notifications lab" pill, bottom right on any admin page with demo data), checked against `docs/design/state-lab.md` in the browser at 1280px and 360px, and with the keyboard. Panel: `src/features/notifications/NotificationsPanel.tsx`. Lab: `src/app/admin/_components/notifications/lab.ts`.
+Every choice in the notifications lab (the "Notifications lab" pill, on any admin page with demo data and Developer mode on in Settings), checked against `docs/design/state-lab.md` in the browser at 1280px and 360px, and with the keyboard. Panel: `src/features/notifications/NotificationsPanel.tsx`. Lab: `src/app/admin/_components/notifications/lab.ts`.
 
 ## In the list (data)
 

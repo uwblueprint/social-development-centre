@@ -1,8 +1,11 @@
 # Payments page: what the design needs from the backend
 
-The design is at `/design/payments` (`src/app/design/(admin)/payments/`), on demo data. It builds on
-Icema's PayPal work (`icema/payments`: `subscriptions`, `payments`, `paypal_events`) and Sophia's tiers
-(`sophiatiers`: `tiers`, `memberships.tier_id`).
+The page is `/admin/payments` (`src/app/admin/payments/`). With `NEXT_PUBLIC_DEMO_DATA=1` it runs on demo data
+and the State lab; otherwise `load.ts` reads Supabase and hides what the backend can't answer yet. It reads
+`subscriptions`, `payments` and `paypal_events` ([payments.md](./payments.md)) and `tiers` ([tiers.md](./tiers.md)).
+
+This is the design's full spec. What is wired today, and what the backend still owes, is in
+[gaps/payments.md](../launch/gaps/payments.md).
 
 Every amount on the page is what SDC keeps: payments minus PayPal's fees, net of any refunds and chargebacks (see "When things go wrong").
 
@@ -17,61 +20,53 @@ An insights page with two jobs:
 
 To-dos (failed or paused payments, unmatched money, unfinished PayPal approvals) are handled by
 Notifications elsewhere in the product. This page has no "Needs attention" section and no action queue.
-People quietly lapsing is rare, so the page shows it (Paying members, the Transactions list) without
+People quietly lapsing is rare, so the page shows it (Active members, the Transactions list) without
 building around it.
 
 ## What's on the page
 
-1. **Header.** The page title, one month-range menu (this month by default) and Download spreadsheet.
-2. **Tabs.** Overview, Transactions and Tiers. All three follow the one range in the header.
+1. **Header.** The page title, one month-range menu (the last 12 months by default, from the first payment if
+   that's later) and Download spreadsheet. Membership is one yearly payment, so 12 months holds one payment from
+   everyone paying.
+2. **Tabs.** Overview and Transactions. Both follow the one range in the header. Tiers moved to the Join page
+   (`/admin/join-page`), where they publish with the page; old `?tab=tiers` links redirect there.
    - **Overview:** a dashboard of boxed cards meant to be screenshotted or exported into grant reports and board
-     updates. Payments only (who joined or left belongs to the member directory). Nothing on it has its own filter:
+     updates. Payments only (who joined or left belongs to People). Nothing on it has its own filter:
      the header range drives every card.
-     - **Number cards**, three equal cards in a row (one above the other on phones), all
-       formatted the same way: a muted label, a large value and, where there is one, a change mark beside it.
-       Values share one baseline across the row. No card has a line under its value.
-       - **Raised:** what SDC kept after PayPal fees in the range. The label carries the range: "Raised this month",
-         "Raised in October 2026", "Raised in Jan – Mar 2026", "Raised from Nov 2025 to Feb 2026", "Raised in total".
-       - **Paying members:** people with an active paid subscription at the end of the range (today if the range
-         runs to today).
-       - **Gifted memberships:** how many people paying at the end of the range also pay for a gifted membership
-         (`gifts_membership` on an active subscription). A count, not money (decided 25 Nov). Gifts go into one pot that
-         covers free memberships for people from SDC's programs; a gift is never tied to a person.
-       - Raised and Paying members have a change mark (a filled triangle and the amount, with the full sentence in a
-         tooltip, e.g. "$90 less than Oct 1–22" or "8 more paying members than on Oct 22"). Raised compares the
-         days so far with the same days of the month before (a past month or several months: the previous equal
-         stretch of whole months); Paying members compares with the same date a month earlier. The mark is hidden
-         when there is no previous period, no change, or the comparison isn't real: the previous period starts
-         before the first payment (Raised), or the date is before the first person joined (Paying members).
-     - **Chart cards**, full width, one above the other. Each has a title, a muted line under it that says the
-       takeaway and the period written out (so a screenshot describes itself), and a download button (icon,
-       tooltip "Download spreadsheet") that saves exactly that chart's data, named like
-       `potluck-earned-2026-11.csv`, with the toast "Downloaded Earned for Nov 2026". An empty card keeps its height
-       and says so in one line ("No payments in Nov 2026"); while loading it shows a placeholder of the same height.
-       - **Earned:** columns of kept money per day (one month), per month (up to two years) or per year. Bars are
-         neutral; the period still filling up is SDC green and says "so far" in its tooltip and in the takeaway
-         ("$2,651 so far in Nov 2026"). Clicking a column (or Enter on it) opens Transactions for that bucket; hover,
-         tap or the arrow keys read a column out. Spreadsheet columns: Day/Month/Year, Earned (CAD), Complete.
-       - **Raised by signup link:** horizontal bars of money kept in the range by the signup link each payer joined
-         through: the top five links by amount, then "Other links", then "No link" (people who joined without a
-         link, and payments not matched to anyone). Every payment in the range counts, not only from people who
-         joined in it, so the bars add up to Raised. The amount is printed at each bar's end. Takeaway: "$1,500 from
-         6 links in Nov 2026". Spreadsheet columns: Signup link, Raised (CAD).
-       - No tier chart (tiers get renamed, repriced and deleted; tier detail is on the Tiers tab) and no "people
-         paying over time" chart (the number card covers it).
+     - **Number cards**, equal cards in a row (one above the other on phones), all formatted the same way: a muted
+       label, a large value and, where there is one, a change mark beside it.
+       - **Raised:** what SDC kept after PayPal fees in the range. The label carries the range: "Raised in the last
+         12 months", "Raised in October 2026", "Raised in Jan – Mar 2026", "Raised in total".
+       - **Active members:** people whose subscription is active (or has a payment problem) at the end of the range.
+       - **Gifted memberships:** money kept in the range for gifted memberships, in dollars (client meeting, 27 Nov).
+         Gifts go into one pot that covers free memberships; a gift is never tied to a person. Demo data only: real
+         data records no gifts yet ([gaps/gifted-memberships.md](../launch/gaps/gifted-memberships.md)).
+       - Raised and Active members have a change mark (a filled triangle and the amount, with the full sentence in a
+         tooltip). The mark is hidden when there is no previous period, no change, or the comparison isn't real: the
+         previous period starts before the first payment (Raised), or the date is before the first person joined
+         (Active members).
+     - **Chart cards.** Each has a title, a muted line under it that says the takeaway and the period written out
+       (so a screenshot describes itself), and a download button (icon, tooltip "Download spreadsheet") that saves
+       exactly that chart's data, named like `potluck-earned-2026-11.csv`. An empty card keeps its height and says so
+       in one line; while loading it shows a placeholder of the same height.
+       - **Earned:** kept money per period, grouped so it never has more than about a dozen: one month = weeks,
+         up to a year = months, up to three years = quarters, longer = years. The period still filling up says
+         "so far". Clicking a column (or Enter on it) opens Transactions for that period.
+       - **Earned by tier:** kept money in the range by the tier each payment was for, then "Gifted memberships".
+         Not drawn on real data: payments have no tier yet.
+       - **Raised by signup link:** money kept in the range by the signup link each payer joined through: the top
+         links by amount, then "Other links", then "No link". Every payment in the range counts, so the bars add up
+         to Raised. Spreadsheet columns: Signup link, Raised (CAD). Not drawn when there are no signup links.
      - Each chart keeps a visually hidden table of its data for screen readers; values that matter are printed (the
        takeaway line, the amounts beside the bars), never only in a tooltip.
-   - **Transactions:** search by name or email plus Tier (several) and Status (Matched / Unmatched) filters beside it, then Date, Name, Tier, Amount, 25 a page. A row opens the
-     payment's details (paid, PayPal fee, kept, tier, email, PayPal ID). An unmatched payment shows
-     "Unmatched" after the payer's email and opens Match, which is useful for finance.
-   - **Tiers:** one list of tiers in the order members see them. Each row shows the tier's name, price a month,
-     how many were paying at the end of the range (same count as Paying members, split by tier) and what SDC
-     kept in the range, as a table (Tier, Price, Paying members, Earned). Archived tiers stay in it, below the active ones, marked "Archived", with their numbers. A row click or the row's ⋯ menu opens Edit; the menu also has Archive, or Restore on an archived tier. Add tier and drag-to-reorder (or Up/Down on a row's handle) are
-     here too: tier management moved from Settings to this tab (see "Tier management" below).
-3. **Spreadsheet.** A dialog asks for the range (the page's current range each time it opens, changeable inside) and shows the count. The file has
-   one row per PayPal transaction, oldest first, with no totals. Columns: Date, Time, Type, PayPal
-   transaction ID, Name, Email, Tier, Gross, PayPal fee, Net, Currency, Subscription ID, Signup link. Amounts
-   are plain numbers. It's named `potluck-payments-<from>-to-<to>.csv`.
+   - **Transactions:** search by name or email, and Tier, Type, Status (linked to a person or not) and Paid by
+     (PayPal, e-transfer, cash, cheque) filters, then Date, Name, Tier, Amount, 25 a page. A row opens the payment's
+     details (paid, PayPal fee, kept, tier, email, PayPal ID). An unmatched payment opens Match. Tier and Paid by
+     are demo data only until payments store them.
+3. **Spreadsheet.** A dialog asks for the range (the page's current range, changeable inside) and shows the count.
+   One row per transaction, oldest first, with no totals. Columns: Date, Time, Type, Status, Paid by, PayPal
+   transaction ID, Name, Email, Tier, Gross, PayPal fee, Net, Currency, Signup link. Amounts are plain numbers.
+   It's named `potluck-payments-<from>-to-<to>.csv`.
 
 ## What loads when
 
@@ -79,10 +74,9 @@ Keep the first load small. Load everything else only when someone asks for it.
 
 | When | What | Shape |
 | --- | --- | --- |
-| Page load (server) | The four numbers for the chosen period, Raised and Paying members with the same number for the period before (Overview is the open tab) | One RPC returning a few numbers. No row lists. |
-| Overview charts shown or range changed | Kept per day, month or year in the range, and kept by signup link (see below) | One RPC per chart per range (≤ 31 rows and ≤ 7 rows), cached in the browser |
+| Page load (server) | The numbers for the chosen period, Raised and Active members with the same number for the period before (Overview is the open tab) | One RPC returning a few numbers. No row lists. |
+| Overview charts shown or range changed | Kept per period in the range, by tier and by signup link (see below) | One RPC per chart per range (about a dozen rows each), cached in the browser |
 | Transactions tab opened | Page 1 of payments in the period | Paged on the server, 25 rows. Each page is fetched when it's asked for. |
-| Tiers tab opened | Per tier: members paying at the range's last day and what SDC kept in the range | One small query, run only when the tab opens (Radix only mounts the open tab) |
 | Download spreadsheet clicked | Every payment in the period | Built on the server when the button is clicked, never preloaded |
 | Match opened | Likely payers for that payment, then the full people list if "Someone else" is chosen | Suggestions query first, then a searched list |
 
@@ -95,28 +89,26 @@ Every amount comes from actual payments, never from a tier's cost:
   applies only to people who join after it, so people on one tier can pay different amounts.
 - **Each payment keeps its `tier_id`** (the tier it paid for) and its amount, so renaming, repricing or deleting a
   tier never moves past money. A deleted tier keeps its members paying and its payments counted.
-- **By-tier totals tie to Raised.** Payments not matched to anyone have no tier; the Tiers tab shows them as one
-  line ("$33 earned from payments not matched to anyone, so not in a tier").
-- **Tiers tab cost** shows a range when members of a tier pay different amounts ("$8–$10 a month") with a tooltip
-  from the tier's history: "$8 for members who joined before Mar 2026, $10 since".
+- **By-tier totals tie to Raised.** Payments not matched to anyone have no tier; Earned by tier shows them as their
+  own line, so the bars still add up.
 
 ## What the charts need
 
-Buckets are days, months or years in SDC's time zone.
+Buckets are weeks, months, quarters or years in SDC's time zone.
 
 - **Earned:** per bucket, the sum of `amount − fee` for payments paid in it.
 - **Raised by signup link:** for the range, the sum of `amount − fee` grouped by the signup link of each payment's
   person (null person or null link = "No link").
-- **Paying members:** on the range's last day, counted from when each person started paying and, if they cancelled,
+- **Active members:** on the range's last day, counted from when each person started paying and, if they cancelled,
   when (so every person needs a start date and a cancel date, kept after they leave). People still waiting to
   approve in PayPal don't count.
 
 ## Already covered
 
-- Paying members come from `subscriptions`.
+- Active members come from `subscriptions`.
 - Amounts, payer emails and unmatched payments (`person_id` is null) come from `payments`.
 - Matching a payment uses `assign_payment()`.
-- Each member's tier comes from `memberships.tier_id`. What they pay comes from their PayPal subscription's plan, not from `tiers.price_cad` (see "A tier's cost" below).
+- Each member's tier comes from `memberships.tier_id`. What they pay comes from their PayPal subscription's plan, not from `tiers.price_cad` (see "Tiers" below).
 
 ## Needed
 
@@ -129,14 +121,14 @@ Buckets are days, months or years in SDC's time zone.
   the amount, so by-tier totals don't move when a tier is renamed, repriced or deleted. Matching a payment sets it
   from the person's tier; undoing the match clears it.
 - **Tier history.** A row per cost change (`tier_id`, old cost, the date it stopped applying to new members), and
-  renames, so the Tiers tab can say who pays what and old reports keep the names they had.
+  renames, so the page can say who pays what and old reports keep the names they had.
 - **Undo a match.** Matching is undone from the toast or with Ctrl+Z. `assign_payment()` needs a matching
   `unassign_payment()` that admins can call.
 - **Signup link per person.** Which link each person joined through (for example `people.signup_link_id`, set when
   they join, kept if the link is later deleted), so Raised by signup link and the signup links page can add up
   what each link raised.
-- **Gifted memberships.** Gifting doesn't exist on Icema's branch (payments are subscriptions only, decided 19 Nov).
-  Gifting is a choice made at sign-up ("Gift a membership"), stored on the subscription (`gifts_membership`) together
+- **Gifted memberships.** Real data records no gifts yet; the full list is in
+  [gaps/gifted-memberships.md](../launch/gaps/gifted-memberships.md). Gifting is a choice made at sign-up ("Gift a membership"), stored on the subscription (`gifts_membership`) together
   with the subscription's own contracted amount, stored at join and never changed when a tier's cost changes. Each
   monthly charge from that person is then twice their own amount and the page shows it as two rows with the same
   PayPal transaction id: their membership (with their tier), then "Gifted membership" bought by them (no tier). Split
@@ -154,7 +146,7 @@ Buckets are days, months or years in SDC's time zone.
   money, fees or payment counts. Also handle `PAYMENT.SALE.DENIED` the same way (ignored today). Check whether PayPal
   sends one `PAYMENT.FAILED` per retry: `docs/backend/payments.md` flags this as unverified.
 - **Refunds and reversals.** The webhook stores them as negative `payments` rows. The page shows them (State lab
-  `refunds`, see "When things go wrong") on the day the money went back, and nets them out of every total. A refund
+  `chargebacks`, see "When things go wrong") on the day the money went back, and nets them out of every total. A refund
   row needs a link to its sale (`refund_of` foreign key) and the sale's `tier_id`; today only the person and
   subscription are copied.
 - **Payer email.** `payments.payer_email` exists but the webhook never writes it, so unmatched payments can't show
@@ -163,20 +155,20 @@ Buckets are days, months or years in SDC's time zone.
   flagged, never added to CAD totals.
 - **Sandbox and live.** `payments` has no environment column, so sandbox and live rows would mix if they share a
   database. Add one, or use separate databases.
-- **Tiers and PayPal plans aren't connected.** Sophia's tiers and Icema's subscriptions never reference each other:
-  PayPal plans are one env var, and choosing a tier doesn't start a subscription. A tier needs its PayPal plan (one
-  plan per tier per cost), and a subscription its tier.
-- **Reads for this page.** Icema's queries (`listMemberPayments`, `listUnmatchedPayments`) list members and unmatched
-  payments only. This page needs: payments in a date range with person, tier, kind, fee and signup link; totals by
-  day, month or year; totals by tier and by link; paying members on a date. All are new server reads.
+- **Tiers and PayPal plans are connected** since the join flow (`20261130000000_join.sql`): `tier_plans` holds one
+  PayPal plan per tier, price and environment, and `subscriptions.tier_id` records the tier. Payments still have no
+  tier of their own.
+- **Reads for this page.** Today `load.ts` reads every payment, subscription and membership and works out the
+  totals in the browser. That's fine at SDC's size. At scale it needs server reads: payments in a date range with
+  person, tier, kind, fee and signup link; totals per period, by tier and by link; active members on a date.
 - **Time zone.** Days and months are counted in SDC's time zone (America/Toronto).
 
 ## When things go wrong
 
-Every state below comes from the payments backend as built (Icema's `subscriptions`, `payments` and `paypal_events`,
-the webhook and `assign_payment()`; Sophia's tier RPCs). Each one is designed on demo data and opens from the State
-lab (bottom left of `/design/payments`) or a link, `?lab=<id>` (several with commas) with the view params below, e.g.
-`/design/payments?tab=transactions&lab=transactions-failed`. The rules behind them are in `docs/design/state-lab.md`.
+Every state below comes from the payments backend as built (`subscriptions`, `payments` and `paypal_events`,
+the webhook and `assign_payment()`). Each one is designed on demo data and opens from the State
+lab (bottom left of `/admin/payments` with `NEXT_PUBLIC_DEMO_DATA=1`) or a link, `?lab=<id>` (several with commas)
+with the view params below, e.g. `/admin/payments?tab=transactions&lab=transactions-failed`. The rules behind them are in `docs/design/state-lab.md`.
 
 **Each part fails on its own.** The page loads in parts (the table above), and one part failing never takes the
 others down, so each is its own request with its own error.
@@ -184,22 +176,18 @@ others down, so each is its own request with its own error.
 | Part | Lab state | What the page shows | What the backend must return |
 | --- | --- | --- | --- |
 | Page shell (header, tabs, the picker's first and last month) | `load-failed` | "Couldn't load payments", Try again, the support email | An error the route can catch |
-| The four numbers (one RPC) | `numbers-failed` | Each card keeps its label and height: "Couldn't load", Try again (any card retries all four) | An error, never zeros |
+| The numbers (one RPC) | `numbers-failed` | Each card keeps its label and height: "Couldn't load", Try again (any card retries them all) | An error, never zeros |
 | Each chart (one RPC each) | `charts-failed` | "Couldn't load Earned" (and so on) in the chart's place, Try again on each card | An error per chart |
 | Transactions (a page of rows) | `transactions-failed` | "Couldn't load payments" in the table's place; search and filters stay | An error from the paged query |
-| Tiers | `tiers-failed` | "Couldn't load tiers" in the list's place | An error from the tiers query |
+| Tiers (for Earned by tier and the Tier filter) | `tiers-failed` | "Couldn't load tiers" | An error from the tiers query |
 | Spreadsheet | `download-failed` | The dialog stays open: "Couldn't make the spreadsheet. Try again in a moment" | An error, not an empty file |
 | Match (`assign_payment`) | Save failed, Changed by someone else, `match-not-member` | The dialog stays open with the choice kept: "Couldn't match the payment…"; "Another admin matched this payment to Ben Khan" with Use their version / Keep my version; "Ben Khan isn't a member any more. Choose who else paid" | The three errors the RPC already raises, as distinct codes (`already_assigned` with who it went to, `not_member`, anything else) |
-| Tier add / edit (`add_tier`, `update_tier`) | Save failed, Validation error, `tier-deleted` | "Couldn't save the changes…"; "Another tier already has this name" on the field; "Someone deleted Friend while you were editing" with Restore and save | `name_taken` and `deleted` as the RPCs already return them. There is no "changed by someone else" check (the last save wins), so the page has no clash state for tiers |
-| Tier delete / restore (`archive_tier`) | `delete-failed` | Toast "Couldn't delete Friend" with Try again | An error |
 | Any write after the admin session ended | Session expired | A notice under the header; every write is locked with "You've been signed out. Sign in again in another tab to…" | The RPCs' `42501` ("Only admins can…") as a distinct code, so the page says "signed out", not "couldn't save" |
 
-**Refunds and chargebacks** (`refunds`). The backend stores them as rows with `kind` `refund` or `reversal` and a
-negative amount, on the same person as the payment they undo. This page used to assume there were none; they happen
-even though SDC doesn't refund through the platform (a refund made in PayPal, or the payer's bank taking a payment
-back). The page shows them as their own rows ("Refunded", "Chargeback", with a minus amount), every total nets them
-out (Raised, Earned, by tier, by signup link), a day can go below zero on Earned (its axis then starts below zero),
-and the spreadsheet types them "Refund" or "Chargeback". The backend needs to keep `tier_id` and the signup link on
+**Chargebacks** (`chargebacks`). The backend stores them as rows with `kind` `reversal` and a negative amount, on the
+same person as the payment they undo. SDC never refunds, but a refund made in PayPal still arrives as `kind`
+`refund`; the page shows it like a chargeback and never calls it a refund. These rows show with a minus amount,
+every total nets them out (Raised, Earned, by tier, by signup link), and a period can go below zero on Earned. The backend needs to keep `tier_id` and the signup link on
 these rows like on the payment, so by-tier and by-link totals stay right.
 
 **PayPal's fee can arrive late** (`fees-missing`). `payments.fee_cents` is null when PayPal sends a sale without its
@@ -237,63 +225,36 @@ details uses `router.push` so Back closes it.
 
 | Param | Example | Meaning |
 | --- | --- | --- |
-| `range` | `2026-01..2026-03`, `2026-11`, `all` | The month range (default: this month) |
-| `tab` | `transactions`, `tiers` | The open tab (default: overview) |
-| `on` | `2026-11-14`, `2026-03`, `2025` | The chart column opened in Transactions |
+| `range` | `2026-01..2026-03`, `2026-11`, `all` | The month range (default: the last 12 months) |
+| `tab` | `transactions` | The open tab (default: overview). `tiers` redirects to `/admin/join-page` |
+| `on` | `2026-11-08` (a week), `2026-03` (a month or quarter), `2025` | The chart column opened in Transactions |
 | `q` | `chen` | Search text (Transactions) |
 | `tier` | `friend,supporter` | Tier filter (Transactions) |
-| `type` | `declined,refund` | What the row is: `membership`, `gifted`, `declined`, `refund`, `chargeback` (Transactions) |
+| `type` | `declined,chargeback` | What the row is: `membership`, `gifted`, `declined`, `chargeback` (Transactions) |
 | `status` | `unmatched` | Whether the row is tied to a person: `matched`, `unmatched` (Transactions). Old links with `status=declined` or `status=gifted` open as that `type` |
+| `method` | `cash,cheque` | Paid by: `online`, `etransfer`, `cash`, `cheque` (Transactions, demo data only) |
 | `page` | `3` | Transactions page (1 is left out) |
 | `payment` | a payment id | The open payment details |
-| `lab` | `refunds,numbers-failed` | Design only: the State lab states that are on (see "When things go wrong") |
+| `lab` | `chargebacks,numbers-failed` | Demo data only: the State lab states that are on (see "When things go wrong") |
 
 Changing the range clears `on`, `page` and `payment`. Changing the search or filters clears `page`. Leaving
-Transactions clears `q`, `tier`, `type`, `status`, `page` and `payment`. For the real page the server reads the same
+Transactions clears `q`, `tier`, `type`, `status`, `method`, `page` and `payment`. For the real page the server reads the same
 params, so the first load already has the right numbers and page of rows.
 
-## Tier management (moved here from Settings)
+## Tiers
 
-Sophia built admin tier management in Settings (`sophiatiers`, commit defe30d: `src/features/tiers/`,
-`docs/backend/tiers.md`). The PM wants it on this page, on the Tiers tab. The design is the same feature on demo
-data; nothing new is needed from the database except where listed here.
+Tiers are edited on the Join page (`/admin/join-page`), not here: they publish with the page's content in one
+`publish_join_page` call (`20261128000400_join_page.sql`), which applies `add_tier`, `update_tier` and
+`archive_tier`. See [tiers.md](./tiers.md) and [gaps/join-page.md](../launch/gaps/join-page.md).
 
-What it uses from Sophia's work, unchanged:
+What this page still relies on:
 
-- `tiers` (`id`, `name`, `price_cad` in whole dollars above 0, `position`, `archived_at`/`archived_by`). Names are unique
-  (ignoring case and spaces) among tiers that aren't archived. No cap on the number of tiers.
-- Writes through `add_tier` (goes last), `update_tier`, `archive_tier` and `reorder_tiers` (every tier still
-  offered, in the new order). Server actions `addTier`, `updateTier`, `deleteTier` (archives) and `reorderTiers`.
-  Messages: "Enter a tier name, up to 60 characters.", "Enter a whole number of dollars above 0.", "A tier with this
-  name already exists. Choose a different name."
-- Archiving keeps people on the tier and keeps them paying; new members can't choose it.
-- The kit `SortableList` (`docs/components/SortableList.md`) for drag and keyboard reordering.
-
-What changes:
-
-- **Settings no longer has the section.** Remove `TiersSection` from `/admin/settings` and mount the new tab
-  instead; the actions and queries stay.
-- **Archive has an Undo, no confirmation dialog.** The toast's Undo (and Ctrl+Z) needs an `unarchive_tier(id)`
-  that clears `archived_at` and puts the tier back in its old place. Restore (⋯ menu on an archived tier) uses the same
-  `unarchive_tier(id)` and has its own Undo toast. Sophia's design has no restore, so this is new. Reordering and archiving keep `position` stable for archived tiers so Undo returns the tier to
-  the same place.
-- **Per-tier numbers.** Each row also needs paying people and kept money for the range, from the Tiers query
-  above. Archived tiers stay in the table (below the active ones, with their paying members and earned), so the tab's totals tie to Overview.
-- **A tier's cost (decided 23 Nov, PM).** A new cost applies only to people who join after the change; they see
-  it on the join page. Existing memberships keep the cost they signed up at. This reverses the comment in Sophia's
-  migration ("Editing a price changes it for everyone on the tier"), which needs updating. It also matches how
-  PayPal works: each membership is a PayPal subscription on a plan with a fixed price (Icema's `config.ts` has one
-  PayPal plan per price), so changing `tiers.price_cad` can't change what existing members are charged. What's needed:
-  - Changing a tier's cost points the tier at a PayPal plan for the new price (create the plan if none exists), so
-    new subscriptions use it. Existing subscriptions stay on their plan.
-  - Store what each member pays on their subscription (for example `subscriptions.price_cad`, or read it from
-    their PayPal plan), and use that, not `tiers.price_cad`, wherever a member's amount is shown or counted
-    (suggested payers in Match, expected payments).
-  - The join page reads `tiers.price_cad` for new members.
-- **Edit note.** "Only new members pay a new cost. The N members already on {tier} keep their current cost." N counts
-  people paying that tier now.
-- The delete confirmation that listed who is on the tier (`getTierMembers`) isn't used here, because archiving
-  can be undone.
+- **A tier's cost (decided 23 Nov, PM).** A new cost applies only to people who join after the change. Existing
+  memberships keep the cost they signed up at. The join flow does this: each tier and price gets its own PayPal plan
+  in `tier_plans`, so a changed price makes a new plan and existing subscriptions stay on theirs.
+- **What each member pays** isn't stored on the subscription yet (`subscriptions.price_cad`). Until it is, Match
+  suggestions and expected payments use the tier's current price.
+- **Undo a removed tier** needs `unarchive_tier(id)`, which doesn't exist.
 
 ## Not on this page
 

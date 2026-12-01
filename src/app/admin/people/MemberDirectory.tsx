@@ -36,6 +36,7 @@ import {
   lastEmailedAt,
   formatMoney,
   fullName,
+  hasGiftedMembership,
   joinedTitle,
   plural,
   tagLine,
@@ -48,6 +49,7 @@ import {
 } from "./data";
 import { restore, snapshotOf, useUndoableUpdate, type Snapshot } from "./undo";
 import { DEMO_DATA } from "@/lib/demoData";
+import { GIFTED_MEMBERSHIP } from "@/features/tiers/gifted";
 import type { ActionState } from "@/lib/forms";
 import type { PersonDetail } from "@/features/members/types";
 import {
@@ -734,7 +736,7 @@ interface Filters {
   notTags: string[];
   /** Which people show. Subscribed and unsubscribed (everyone but people who cancelled) is the default view, not an applied filter. */
   membership: Membership[];
-  /** Tier names; "No tier" matches people without one. */
+  /** Tier names; "No tier" matches people without one, "Gifted membership" people who pay for one. */
   tier: string[];
 }
 
@@ -802,17 +804,28 @@ const noFilters: Filters = {
 
 type CheckKey = "membership" | "tier";
 
+/**
+ * Their tier as the Tier column and filter read it: the tier (or "No tier"), then "Gifted membership" when they pay for
+ * one. A gifted membership sits beside a tier, like a tag, so a Supporter who gifts matches both.
+ */
+const tiersOf = (m: Member): string[] => [tierLabel(m), ...(hasGiftedMembership(m) ? [GIFTED_MEMBERSHIP] : [])];
+
 /** The values one person has for a checkbox filter. */
 function valuesOf(m: Member, key: CheckKey): string[] {
   if (key === "membership") return membershipsOf(m);
-  return [tierLabel(m)];
+  return tiersOf(m);
 }
 
-/** The Tier filter's values: the tiers in their order (the demo's list; real data has no tier list here), any other tier someone has, then "No tier". */
+/**
+ * The Tier filter's values: the tiers in their order (the demo's list; real data has no tier list here), any other
+ * tier someone has, "Gifted membership" (demo only: real data records no gifts yet), then "No tier".
+ */
 function tierValues(pool: Member[]): string[] {
   const known = DEMO_DATA ? demoTiers.map((t) => t.name) : [];
-  const others = [...new Set(pool.flatMap((m) => (m.tier ? [m.tier.name] : [])))].filter((n) => !known.includes(n)).sort((a, b) => a.localeCompare(b));
-  return [...known, ...others, NO_TIER];
+  // On real data a tier SDC names "Gifted membership" is a tier like any other, so it stays in the list.
+  const gifted = DEMO_DATA ? [GIFTED_MEMBERSHIP] : [];
+  const others = [...new Set(pool.flatMap((m) => (m.tier ? [m.tier.name] : [])))].filter((n) => !known.includes(n) && !gifted.includes(n)).sort((a, b) => a.localeCompare(b));
+  return [...known, ...others, ...gifted, NO_TIER];
 }
 
 const has = (value: string, query: string) => value.toLowerCase().includes(query.trim().toLowerCase());
@@ -827,7 +840,7 @@ function matches(m: Member, f: Filters, q: string) {
     if (f.tagMode === "any" && !f.tags.some(hasTag)) return false;
   }
   if (f.notTags.length && f.notTags.some((t) => m.tags.some((x) => x.toLowerCase() === t.toLowerCase()))) return false;
-  if (f.tier.length && !f.tier.some((t) => t.toLowerCase() === tierLabel(m).toLowerCase())) return false;
+  if (f.tier.length && !f.tier.some((t) => tiersOf(m).some((v) => v.toLowerCase() === t.toLowerCase()))) return false;
   if (!joinedMatches(f.joined, m.joinedAt)) return false;
   return true;
 }
@@ -1088,7 +1101,7 @@ const allOptionalColumns: [OptionalColumn, string][] = [
   ["emailed", "Last emailed"],
   ["referred", "Referred by"],
 ];
-/* Real data has no per-person "last emailed" date yet (launch-gaps/people.md), so that column is hidden. */
+/* Real data has no per-person "last emailed" date yet (docs/launch/gaps/people.md), so that column is hidden. */
 const optionalColumns = DEMO_DATA ? allOptionalColumns : allOptionalColumns.filter(([key]) => key !== "emailed");
 
 const DEFAULT_COLUMNS: OptionalColumn[] = ["email", "tags", "value"];
@@ -1197,7 +1210,7 @@ function sortValue(m: Member, key: string): string | number {
 
 /**
  * The CSV columns for the table as shown, then whether they are subscribed and (demo only: real data has no cancelled
- * memberships yet, launch-gaps/people.md) when they cancelled.
+ * memberships yet, docs/launch/gaps/people.md) when they cancelled.
  */
 function csvColumns(shown: Set<OptionalColumn>): { label: string; value: (m: Member) => string | number }[] {
   return [
@@ -1875,7 +1888,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
       joinedAt: real ? today : d.joinedAt,
       subscribed: true,
       tags: d.tags,
-      /* Real data stores no tier yet (launch-gaps/people.md), and the dialog is given none then. */
+      /* Real data stores no tier yet (docs/launch/gaps/people.md), and the dialog is given none then. */
       tier: real ? undefined : d.tier,
       payments: [],
       activity: [{ id: newId("a"), kind: "joined", title: joinedTitle({ howJoined: "Imported" }), at: real ? today : d.joinedAt }],
@@ -2348,7 +2361,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   /** How many people are on each tier, for the Tier column filter. */
   const tierCounts = React.useMemo(() => {
     const out = new Map<string, number>();
-    for (const m of pool) out.set(tierLabel(m), (out.get(tierLabel(m)) ?? 0) + 1);
+    for (const m of pool) for (const t of tiersOf(m)) out.set(t, (out.get(t) ?? 0) + 1);
     return out;
   }, [pool]);
 
@@ -2482,7 +2495,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 selected: filters.tier,
                 onChange: (tiers) => setFilter("tier", tiers),
               },
-              render: (m) => <TruncatedText tooltip>{tierLabel(m)}</TruncatedText>,
+              /* A gifted membership shows with the tier: "Supporter · Gifted membership". */
+              render: (m) => <TruncatedText tooltip>{tiersOf(m).join(" · ")}</TruncatedText>,
             };
           case "joined":
             return { key, width: "calc(var(--space-8) * 2)", header: label, sortKey: key, defaultSortDirection: "desc", render: (m) => <Ends>{formatDate(m.joinedAt)}</Ends> };
@@ -2582,7 +2596,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     setMembers((list) => list.filter((m) => !ids.has(m.id)));
     setSelected((s) => new Set([...s].filter((id) => !ids.has(id))));
     if (openId && ids.has(openId)) closePanel();
-    /* Real data: no Undo yet (launch-gaps/people.md). A delete that failed part way reads the list again. */
+    /* Real data: no Undo yet (docs/launch/gaps/people.md). A delete that failed part way reads the list again. */
     if (real) {
       void commitInBatches([...ids], snap, (batch) => deletePeopleAction(batch)).then((ok) => ok && toast({ title: `Deleted ${whom(people)}` }));
       return;
@@ -2624,7 +2638,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     );
     setSelected(new Set());
     if (!real) return undoable(`Unsubscribed ${whom(people)}`, snap, `Resubscribed ${whom(people)}`);
-    /* Real data: no Undo (admins can't resubscribe anyone; launch-gaps/people.md). */
+    /* Real data: no Undo (admins can't resubscribe anyone; docs/launch/gaps/people.md). */
     void commitInBatches([...ids], snap, (batch) => unsubscribeMembers(batch)).then((ok) => {
       if (!ok) return;
       toast({ title: `Unsubscribed ${whom(people)}` });
@@ -3128,7 +3142,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
               if (ok) void fetchDetail(id);
             });
           },
-          /* Real data: editing details, cancelling and payments have no backend yet (launch-gaps/people.md). */
+          /* Real data: editing details, cancelling and payments have no backend yet (docs/launch/gaps/people.md). */
           onEditDetails: real ? undefined : () => setDialog({ kind: "details" }),
           onUnsubscribe: () => open && askUnsubscribe([open]),
           onCancelMembership: () => open && askCancel([open]),
@@ -3156,7 +3170,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
           emailTaken={(e) => emailTaken(e)}
           allTags={allTags}
           tagColors={tagColors}
-          /* Real data: no RPC stores a tier or a manual payment yet (launch-gaps/people.md), so both fields are hidden. */
+          /* Real data: no RPC stores a tier or a manual payment yet (docs/launch/gaps/people.md), so both fields are hidden. */
           tiers={real ? undefined : demoTiers}
           payments={!real}
           onSave={(d) => {

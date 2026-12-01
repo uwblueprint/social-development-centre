@@ -7,7 +7,7 @@ import type { Payment, PaymentsData, Person, Status, Tier } from "./data";
  * The real Payments page data, mapped into the design's shapes. Reads only what exists today: `payments`,
  * `subscriptions`, `memberships`, `people` and `tiers`. What the design shows that the backend can't answer yet
  * (a tier on each payment, signup links, gifted memberships, declined cards) is left out here and hidden on the
- * page; docs/backend/launch-gaps/payments.md lists each one.
+ * page; docs/launch/gaps/payments.md lists each one.
  */
 
 /** PostgREST returns at most 1,000 rows a request; every list is read in pages of this size. */
