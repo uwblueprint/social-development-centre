@@ -3,11 +3,11 @@
 Admins edit what the member join page says and the tiers it offers: the heading and subheading, the membership benefits, the "What happens next" steps on the thank-you page, and the tiers (name and yearly amount). One version for everyone: no channels.
 
 - Editor: the **Join page** section in the sidebar, `/admin/join-page` (`src/app/admin/join-page/`). Old `/admin/signup-links?tab=join` and `/admin/payments?tab=tiers` links redirect there. UI: `src/features/join-page/` (`JoinPageEditor.tsx`; `model.ts` has the types, limits and checks).
-- Readers: `/join` (heading, subheading, benefits), `/join/thank-you` (steps), and Justin's design at `/design/membership` (also the tier choices and the price range), `/design/membership/paypal` and `/design/membership/welcome`. All read through `getJoinPage()` in `src/features/join-page/queries.ts`.
+- Readers: `/join` (heading, subheading, benefits, tiers) and `/join/thank-you` (steps), which use Justin's design components from `src/app/design/membership/`, and the design pages themselves (`/design/membership`, `/design/membership/paypal`, `/design/membership/welcome`, `pnpm dev` only). All read through `getJoinPage()` in `src/features/join-page/queries.ts`. Paying on `/join` is [docs/backend/join.md](../../backend/join.md).
 
 ## Status
 
-**Built, not applied.** `supabase/migrations/20261128000400_join_page.sql`. Tests: `supabase/tests/join_page.test.sql` (written in the style of the others; not run here, since this machine has no local Postgres: run `supabase/tests/run.sh supabase/tests/join_page.test.sql`). Apply it after the migrations before it (README, "Migrations to apply"), then `notify pgrst, 'reload schema';`. Until it's applied, `/admin/join-page` shows "Couldn't load the join page" on real data and the join pages show today's copy.
+**Built.** `supabase/migrations/20261128000400_join_page.sql`, applied on sdc-dev; production unknown ([migrations.md](../migrations.md)). Tests: `supabase/tests/join_page.test.sql` (`supabase/tests/run.sh`). Until it's applied, `/admin/join-page` shows "Couldn't load the join page" on real data and the join pages show today's copy.
 
 On demo data, Publish keeps everything in the dev server's memory (`store.ts`) and the join pages show it straight away.
 
@@ -70,15 +70,15 @@ Icons are lucide-react names. The database only checks the format; the publish a
 
 ## How the join pages use it
 
-- **Welcome** (`/join`, design `/design/membership`): the heading and subheading. On Justin's design they're the website's welcome; the price sentence ("Join for $5 to $60 a year, whatever you can afford.") follows the subheading, from the lowest and highest tier. Referral and event links keep their personal greeting; social keeps its own heading over the subheading.
+- **Welcome** (`/join`, design `/design/membership`): the heading and subheading, the website's welcome. The subheading shows exactly as the admin wrote it, price sentence included; nothing is added after it (PM, 1 Dec). Today's default ends "Join for $10 to $50 a year, whatever you can afford.", so the admin edits it when the tiers' prices change. Referral and event links keep their personal greeting (with the tiers' price range in bold); social keeps its own heading over the subheading.
 - **Benefits:** on the welcome and beside the form, in the order published.
-- **Tiers:** the form's tier choices, in the order published; the PayPal stand-in and the thank-you page look the chosen one up by id.
+- **Tiers:** the form's tier choices, in the order published. The order summary says "1 year · Auto-renews". Pay sends the tier's id; the server reads its price.
 - **What happens next** (`/join/thank-you`, design `/design/membership/welcome`): the steps in order. With 0 steps the section, and the line under it, is left out. On the design's thank-you page, today's first step names the email they typed; an edited step shows as written.
 
 ## Tier rules (Payments' rules, kept)
 
 - Removing a tier archives it: new members can't choose it; people on it keep it.
-- A new name or amount applies to new members only. Today `update_tier` changes the price in place; existing subscribers keep paying what their PayPal plan charges. Price history for Payments' breakdowns is backend-needed.md section 6, item 8.
+- A new name or amount applies to new members only. `update_tier` changes the price in place; the join flow makes a new PayPal plan the first time someone picks the new price (`tier_plans`), and existing subscribers keep paying what their plan charges. A rename doesn't rename the PayPal plan, and a removed tier's plan stays active in PayPal ([backend-needed.md](../backend-needed.md), section 8, item 2). Price history for Payments' breakdowns is section 6, item 8 there.
 - There's no way to bring back a removed tier yet (no `unarchive_tier`).
 - Swapping two tiers' names in one publish fails with the name-clash message (`update_tier` meets the unique index half-way); publish twice instead.
 
@@ -128,4 +128,4 @@ The photo at the top of the referral page, and its alt text. One photo for the w
 - Toast: "Published the join page", "People who join from now see it".
 - Icon picker: "Search icons", "Suggested", "All icons", "No icons match “{query}”".
 - Community photo: section "Community photo", hint "The photo at the top of the referral page"; the upload and error strings are Settings' as they were ("Upload", "or drag and drop a photo here", "Drop the photo to upload it", "JPG, PNG or WebP, up to 5 MB", "Replace photo", "Remove photo", "Alt text", "Choose a JPG, PNG or WebP image.", "Choose an image under 5 MB.", "The photo didn’t upload. Try again.").
-- Hover hints (tooltips, not on the page): on Subheading "The price range follows it"; on Membership benefits "3 to 5 benefits"; on What happens next "Up to 3 steps, on the page they see after paying. With none, this part is left out"; on Tiers "Yearly amounts in dollars. A new cost applies to new members only. People on a removed tier keep it" (the middle sentence is Payments').
+- Hover hints (tooltips, not on the page): on Membership benefits "3 to 5 benefits"; on What happens next "Up to 3 steps, on the page they see after paying. With none, this part is left out"; on Tiers "Yearly amounts in dollars. A new cost applies to new members only. People on a removed tier keep it" (the middle sentence is Payments').

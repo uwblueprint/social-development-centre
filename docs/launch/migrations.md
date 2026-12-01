@@ -1,27 +1,53 @@
 # Database changes to apply
 
-The open PRs add eleven migrations that aren't in the database yet. Until they're applied, the pages that use them fail to load, even though the code is fine. Someone with access to the Supabase project needs to apply them, in the order below, when the matching PR merges (or before, on staging, to try the stack locally).
+Every file in `supabase/migrations/` must be applied, in filename order. Until a page's migration is applied, that page shows its error state with Try again, even though the code is fine.
 
-| Order | Migration | From | What it adds | What fails without it |
+## Where each database stands
+
+- **sdc-dev** (ref `uvbsokroiymzfptmltui`, the team's dev database), checked through its API on 1 Dec: every migration except the community survey's three: `20261126000000_community_survey`, `20261128000500_email_deliveries_survey_link` and `20261129000100_link_survey_responses`.
+- **Production:** unknown. Check with `supabase migration list` before pushing anything.
+
+## The launch migrations, in order
+
+Everything before `20261120000000_referrals.sql` is older and was already on main before the launch work.
+
+| Migration | From | What it adds | What fails without it | sdc-dev |
 |---|---|---|---|---|
-| 1 | `20261112000000_referrals.sql` | #65 (Jesse) | Referrals on the person token, `refer_friend`, and a new `submit_intake` | The refer-a-friend page |
-| 2 | `20261121000000_tag_colors.sql` | #71 | `tags.color` and `set_tag_color` | Tag colours on People and Automatic emails |
-| 3 | `20261121000100_automatic_email_description.sql` | #72 | `automatic_emails.description` | Automatic emails (`column automatic_emails.description does not exist`) |
-| 4 | `20261121000200_send_to_unsubscribed.sql` | #73 | Sending to unsubscribed members | Automatic emails |
-| 5 | `20261121000300_split_automatic_email.sql` | #74 | `split_automatic_email` | Splitting an email by a tag |
-| 6 | `20261128000000_admin_notifications.sql` | #77, on main as #102 | `admin_notifications`, the triggers that create them, and the bell's functions. Main's file (it replaced this branch's `20261123000000` copy, which was identical); apply it in main's order, after number 11 | The notifications bell ("Notifications couldn't load") |
-| 7 | `20261123000100_referral_names.sql` | #90 | `split_referred_name`, so a friend is thanked by first name | The redesigned referral page |
-| 8 | `20261124000000_email_footer.sql` | #76 | `email_footer`, one footer for all of SDC | Settings ("We couldn't load this page") and every send that adds the footer |
-| 9 | `20261124000100_payments.sql` | Payments | Payments tables and functions. Renamed from `20261124000000` in #100 so it no longer shares a version with number 8; on production, record it as applied rather than running it again (see #100) | Payments |
-| 10 | `20261126000000_community_survey.sql` | Community survey | The survey tables and functions, version 1 from the intake form, every intake submission copied in as a response, a trigger on `intake_submissions`, and a new `email_deliveries` with the survey link | Community survey pages, survey links (`/survey/…`) and the daily run's `create_survey_invites` call (logged, the run goes on) |
-| 11 | `20261127000100_footer_refer_link.sql` | Refer link (#99, Carolyn; from #95) | A new `set_email_footer` that needs exactly one refer link and checks its words (`attrs.label`), and `email_deliveries` again with `can_refer`. Main's file, unchanged; it drops number 10's `community_survey_link`, which `20261128000500_email_deliveries_survey_link.sql` puts back (apply that last) | Saving the footer in Settings (the editor always sends a refer link, which the old `set_email_footer` refuses) and the refer link in sent emails |
+| `20261120000000_referrals.sql` | #65 | Referrals on the person token, `refer_friend`, a new `submit_intake` | The refer page | Yes |
+| `20261121000000_tag_colors.sql` | #71 | `tags.color`, `set_tag_color` | Tag colours on People, Tags and Automatic emails | Yes |
+| `20261121000100_automatic_email_description.sql` | #72 | `automatic_emails.description` | Automatic emails | Yes |
+| `20261121000200_send_to_unsubscribed.sql` | #73 | The per-email "also send to unsubscribed" flag | Automatic emails | Yes |
+| `20261121000300_split_automatic_email.sql` | #74 | `split_automatic_email` | Nothing: split by a tag was removed from the product (PM, 28 Nov). Applying it is harmless | Yes |
+| `20261123000100_referral_names.sql` | #90 | `split_referred_name`; the friend is thanked by first name | The referral page | Yes |
+| `20261124000000_email_footer.sql` | #76 | `email_footer`, `set_email_footer` | Settings and every send that adds the footer | Yes |
+| `20261124000100_payments.sql` | #91 | `subscriptions`, `payments`, `paypal_events`, `end_paid_membership`, `assign_payment` | Payments, People's payments | Yes |
+| `20261126000000_community_survey.sql` | Community survey | The survey tables and functions, version 1 from the intake form, every intake submission copied in as a response, a trigger on `intake_submissions`, `email_deliveries` with the survey link | Community survey, `/survey/<token>`, and the daily run's `create_survey_invites` call (logged; the run goes on) | **No** |
+| `20261127000000_payments_cancel_at_period_end.sql` | #91 | The `cancelling` status and `cancel_at`. Nothing creates a `cancelling` subscription since #104; the code that reads it stays for old rows | – | Yes |
+| `20261127000100_footer_refer_link.sql` | #99 | A `set_email_footer` that needs exactly one refer link, and `email_deliveries` with `can_refer`. It drops the survey link that `20261126000000` added; `20261128000500` puts it back | Saving the footer, and the refer link in sent emails | Yes |
+| `20261128000000_admin_notifications.sql` | #102 | `admin_notifications`, the triggers that write them, the bell's functions | The bell | Yes |
+| `20261128000100_payment_notifications.sql` | #102 | The five payment notifications, from triggers on `payments` and `subscriptions` | Payment notifications | Yes |
+| `20261128000200_admin_alerts.sql` | #102 | Email alerts (`admin_alert_settings`, `set_admin_alerts`) and the daily digest | Email alerts in Settings, the digest | Yes |
+| `20261128000300_automatic_email_date_trigger.sql` | #103 | `automatic_emails.send_on`, the `on_date` trigger | Automatic emails that send once on a set date | Yes |
+| `20261128000400_join_page.sql` | Join page | `join_page`, `get_join_page`, `publish_join_page` | `/admin/join-page` (the join pages fall back to today's copy) | Yes |
+| `20261128000500_email_deliveries_survey_link.sql` | Community survey | `email_deliveries` with both `can_refer` and the survey link. Needs `20261126000000` and `20261127000100` | Every email with the survey link is held | **No** |
+| `20261129000000_cancel_membership.sql` | #104 | `membership_cancellations`, `end_membership`, `cancel_memberships`, `cancel_by_token`; `end_paid_membership` ignores a subscription that's already cancelled; the `cancels` notification | People (its list reads `membership_cancellations`), `/cancel/<token>`, cancelling from People | Yes |
+| `20261129000100_link_survey_responses.sql` | #104 | A trigger that links survey responses to a person added later with the same email. Needs `20261126000000` | Survey answers from people added after they filled in the intake form stay unlinked | **No** |
+| `20261130000000_join.sql` | #106 | `tier_plans`, `subscriptions.tier_id`, `join_requests`, `begin_join`, `complete_join`; signup link joins counted on the server (`record_signup_link_join` revoked) | Paying on `/join` | Yes |
 
-## Be careful with the first one
-`20261112000000_referrals.sql` drops and recreates `submit_intake`, the function the live intake form calls when someone submits. Apply it only after #65 is reviewed, and check the intake form straight after. It also shares its version number with `20261112000000_automatic_emails_editor.sql`, which is already on main, so Supabase will only record one of them. It needs a new version (for example `20261112000100`) before it's applied.
+## Version numbers
 
-The community survey migration adds a trigger to `intake_submissions` (written so a failure never blocks a submission) and copies the existing submissions in; apply it after numbers 1 to 9. Apply number 11 straight after it: it replaces `email_deliveries` again and keeps the survey link that number 10 added.
-
-The others only add tables, columns and functions. They don't change existing rows when they run, and the notification triggers are written so a failure can never block a join.
+- Every version number is unique now. #100 renamed payments from `20261124000000` to `20261124000100`. #104 removed `20261008000000_page_visits.sql` and `20261027000000_rename_page_visit_link_token.sql` (`20261027000000_intake_page_visits.sql` replaces that table), so a fresh database replays from scratch.
+- Production may have payments recorded under its old version, `20261124000000` (#100 says it had on 28 Nov). If `migration list` shows that, record the new version as applied instead of running it again: `supabase migration repair --status applied 20261124000100`.
 
 ## Applying them
-With the CLI: `supabase db push` applies everything in `supabase/migrations` that the database hasn't recorded. Without it: paste each file into the SQL editor in order, inside `begin;` and `commit;`, then run `notify pgrst, 'reload schema';` so the API sees the new tables straight away.
+
+- **With the CLI:** `supabase db push --dry-run` lists what the database hasn't recorded; `supabase db push --include-all` applies it in filename order. On sdc-dev that's the three survey files, which is safe in that order: the survey migration replaces `email_deliveries`, and `20261128000500` straight after it puts `can_refer` back.
+- **Without the CLI:** paste each file into the SQL editor in order, inside `begin;` and `commit;`.
+- **Either way,** run `notify pgrst, 'reload schema';` afterwards so the API sees the new tables, and regenerate `src/lib/supabase/database.types.ts`.
+- **Tests:** `supabase/tests/run.sh` replays every migration on a fresh database and runs the SQL tests in `supabase/tests/`.
+
+## Be careful with
+
+- `20261120000000_referrals.sql` drops and recreates `submit_intake`, the function the live intake form calls. Check the intake form straight after it.
+- `20261126000000_community_survey.sql` copies every intake submission in and adds a trigger to `intake_submissions`, written so a failure never blocks a submission.
+- The notification triggers are written so a failure never blocks a join or a cancel.

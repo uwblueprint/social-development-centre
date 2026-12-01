@@ -61,7 +61,7 @@ Each of these is hidden when demo data is off, and still works on demo data.
 
 - `20261111000000_automatic_emails`, `20261112000000_automatic_emails_editor`, `20261119000000_outbox` (RPCs, `email_runs`, `removed` reason).
 - `20261124000000_email_footer` (`email_footer`; falls back to the default footer without it).
-- No dependency on the migrations missing from sdc-dev (`tag_colors`, `split_automatic_email`, `admin_notifications`, `referral_names`).
+- No dependency on the community survey migrations, the three sdc-dev doesn't have yet.
 
 ## Copy to confirm
 - "Why this email" now uses the shared reasons (`features/automatic-emails/why.ts`): "Has Volunteer and Board" instead of "Has the tag …" / "Has one of the tags …", and "Every member gets this email" instead of "Any member". When the person no longer has the email's tags, no who-line shows (nothing true to say; no copy exists for it).
