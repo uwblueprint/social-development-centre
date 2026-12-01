@@ -22,9 +22,49 @@ From [backend/BACKEND-NEEDED.md](./backend/BACKEND-NEEDED.md), section "Order of
 - [ ] **Delete.** `delete_people` and `people.deleted_at`, so Delete does what the dialog says.
 - [ ] **Manual payments.** Manual payments with a tier, and membership end dates kept up to date.
 - [ ] **Joining and cancelling** work without signing in (join, cancel by link).
-- [ ] **Cancel rule.** One rule, decided by the PM and the same everywhere. Undecided: the client meeting (`docs/product/client-meeting-2026-11-27-implications.md`) says cancelling ends membership and voting immediately; main's #91 migration (`20261127000000_payments_cancel_at_period_end.sql`) says "Cancelling stops payment, not membership (decision, 27 Nov 2026)" and pauses billing until `cancel_at` (status `cancelling`). The code does what #91 does until the PM decides; see BACKEND-NEEDED.md, section 6.
+- [x] **Cancel rule.** Decided: cancelling ends the membership at once, as SDC asked on 27 Nov. Jesse's #104 (`20261129000000_cancel_membership.sql`) does this everywhere: the cancel link, an admin's cancel, and PayPal's own cancel.
 - [ ] **Join page address.** Signup links and QR codes use this site's own address until `NEXT_PUBLIC_JOIN_URL` is set. Pick SDC's address (e.g. `join.waterlooregion.org`), point its DNS at the Vercel project, add the domain there, set the variable, and only then print QR codes. `join.socialdevelopmentcentre.ca` doesn't exist.
 - [ ] **Cron.** The daily email run is scheduled, with `CRON_SECRET` set.
+
+## From the 1 Dec call with Suhanya
+
+What we promised SDC, what exists today, and how each missing piece gets built.
+
+### When someone cancels, the member gets an email (owner: Shallot, BLOCKER)
+
+- **Exists:** nothing yet. The email is specced in [backend/system-emails.md](./backend/system-emails.md), section 4, "Your membership is cancelled", and marked Not built.
+- **What it is:** a fixed email the platform sends once per cancellation. It is not an automatic email trigger, and admins can't switch it off or edit it in Automatic emails. If SDC wants to say more, an admin writes a follow-up later themselves.
+- **How to build it (S):**
+  - Send it from all three places a membership is cancelled: `cancel_by_token` (the cancel link), an admin's cancel, and PayPal's `CANCELLED` webhook when the member cancels in PayPal.
+  - Use the same key as the admin notification (`cancels:<subscription id>`), so a cancel and PayPal's echo of it send one email.
+  - Send it even to people who unsubscribed, because it's about their money, not marketing (system-emails.md, "Rules for all of them").
+  - The subject, heading and body are in the spec: "Your SDC membership is cancelled… You won't be charged again." The PM confirms that copy before it ships.
+- **Blocked by:** SMTP set in production (see Email, above). Nothing else: cancelling already works, from #104.
+
+### When someone cancels, admins get an email (exists, verify)
+
+- **Exists:** the "Membership cancelled" alert in Settings, on real data. #104's cancel writes the `cancels` notification, and the 10:30 digest emails it to the admins chosen for it.
+- **To verify in the smoke test:** an admin picked for "Membership cancelled" in Settings gets it in the next 10:30 digest after a test cancel.
+
+### Gifted members show in the person panel (partly built, needs backend)
+
+- **Exists:** on demo data, the panel's Payments tab shows a member who also paid for a gifted membership as one line, "Paid $50", with the gift's share in the detail. The Join page has the "Support gifted memberships" checkbox, behind `giftEnabled`.
+- **Missing:** on real data, gifts are off. #106 left them off on purpose ("Gifted memberships stay off"), so no real payment is ever marked as a gift. Turning them on needs everything under "Before gifts go live" in [backend/launch-gaps/gifted-memberships.md](./backend/launch-gaps/gifted-memberships.md): a PayPal plan per tier with and without the gift (`tier_plans.includes_gift`), and the gift recorded on the payment.
+- **How to build the panel part (S, frontend, once gifts are recorded):** an Activity line beside the join line, "Gifted a membership", from the same payment. Copy to confirm.
+
+### Gifted members get a tag, so they can get their own automatic email (doesn't exist, needs backend)
+
+- **Plan:**
+  - When a join includes a gift, `complete_join` adds a tag to the person, for example "Gifted a membership" (name to confirm with SDC).
+  - Automatic emails can already start when a tag is added ("a tag is added to a member"), so SDC then writes a gift-givers' email there. Nothing new is needed in Automatic emails.
+- **Decide first:**
+  - The tag's name.
+  - Whether admins may rename or delete it. If someone deletes it, the next gift should make it again rather than fail. Find the tag by a fixed key, not by its name.
+- **Blocked by:** gifts being on (previous item). Size S on the backend once gifts are recorded.
+
+### PayPal integration with Meagan
+
+Already on this list (PayPal, above). Also: #106's join flow has never run against PayPal sandbox (`createYearlyPlan`, `createSubscription` and the webhook are only typechecked). Do one sandbox join before live keys.
 
 ## Product decisions to close
 
