@@ -6,6 +6,9 @@ import { createClient } from "@/lib/supabase/server";
 import { intakeCopy } from "./copy";
 import { EMAIL_PATTERN, isIntakeFormSource, type IntakeSubmission } from "./submit";
 
+/** The address `submit_intake` accepts: no separators or quotes, a domain of letters, digits, dots and hyphens. */
+const PLAIN_ADDRESS = /^[^\s@,;"<>()[\]\\]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
+
 /**
  * Saves the intake form through `submit_intake`, which upserts one `intake_submissions` row keyed on
  * `submissionId`. The form is open to anyone, so the details come from the browser: they are trimmed,
@@ -25,7 +28,9 @@ export async function submitIntake(submission: IntakeSubmission): Promise<Action
 
   // The flow validates these on the details step; reaching here invalid means the payload was built
   // some other way, so say which step to fix rather than blaming the connection.
-  if (!firstName || !lastName || !EMAIL_PATTERN.test(email) || !isIntakeFormSource(submission.formSource)) {
+  const validName = firstName && lastName && firstName.length <= 100 && lastName.length <= 100;
+  const validEmail = email.length <= 254 && EMAIL_PATTERN.test(email) && PLAIN_ADDRESS.test(email);
+  if (!validName || !validEmail || !isIntakeFormSource(submission.formSource)) {
     return { status: "error", message: intakeCopy.submitInvalidDetails };
   }
 

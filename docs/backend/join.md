@@ -4,7 +4,7 @@ How someone becomes a member, signed out: they open `/join`, enter their name an
 
 Three things send people to `/join`:
 - **Signup links:** `/join?source=<slug>` ([signup-links.md](./signup-links.md)).
-- **Referrals:** a friend's link is `/join?ref=<referral id>` ([referrals.md](./referrals.md)). The heading names the member who referred them.
+- **Referrals:** a friend's link is `/join?ref=<referral id>` ([referrals.md](./referrals.md)). The heading names the member who referred them; a member with no first name on file gets the usual heading and is still credited.
 - **Rejoin** on the cancelled page. Rejoining is joining again: a new membership and a new payment.
 
 ## How it works
@@ -15,6 +15,7 @@ Three things send people to `/join`:
 4. They approve on paypal.com. PayPal's Cancel sends them back to `/join?paypal=cancelled` with their details kept (in the browser's session storage, not the URL).
 5. PayPal sends them to `/join/thank-you?subscription_id=…`. The page asks PayPal whether it's active and, if so, runs `complete_join`. The webhook (`BILLING.SUBSCRIPTION.ACTIVATED`) runs the same thing. Whichever comes first acts; the other does nothing.
 6. `complete_join` finds the person by email or adds them, makes them a member on the tier, links the subscription and any payment that arrived early, counts the signup link's join, and credits the referral. The `joined` event starts the join emails and the admin notification, as for anyone added by an admin.
+7. A call for a join that's already complete does nothing, except link a payment of that subscription that was saved without a person (the sale webhook can write it just after the thank-you page completes the join).
 
 ## Rules
 
