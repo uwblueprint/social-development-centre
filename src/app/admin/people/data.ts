@@ -104,7 +104,7 @@ export interface Payment {
    * total. Never a refund: SDC doesn't refund.
    */
   chargeback?: boolean;
-  /** The PayPal charge it belongs to: a gifter's charge is two rows (their own membership and the gift), shown as one line. */
+  /** The PayPal charge it belongs to: a gifter's charge is two rows (their own membership and the gift), shown as two lines, the gift under the payment. */
   chargeId?: string;
   /** Came in not linked to anyone (another PayPal email); an admin matched it to them later. */
   matched?: { by: string; on: string };
