@@ -12,8 +12,8 @@ This skill is the house style, distilled from the help centres people already kn
 ## 1. Before you write
 
 1. Open the page yourself (`NEXT_PUBLIC_DEMO_DATA=1 pnpm dev`, then `/admin/<section>`). Click every button you will describe. Copy labels exactly as they appear on screen.
-2. Read the real behaviour, not the design: the feature's server actions (`src/features/<feature>/actions.ts`), the RPCs they call (`supabase/migrations/*`), `docs/backend/<feature>.md`, `docs/launch/gaps/<feature>.md` (what is hidden in production) and `docs/launch/qa-test-plan.md` (every flow and edge case, with expected messages).
-3. Never document something hidden in production (check `docs/launch/gaps/`). If demo data shows it but production hides it, leave it out.
+2. Read the real behaviour, not the design: the feature's server actions (`src/features/<feature>/actions.ts`), the RPCs they call (`supabase/migrations/*`), `docs/backend/<feature>.md`, `docs/launch/backend-needed.md` (what is hidden in production) and `docs/launch/qa-test-plan.md` (every flow and edge case, with expected messages).
+3. Never document something hidden in production (check `docs/launch/backend-needed.md`). If demo data shows it but production hides it, leave it out.
 4. List the tasks people come to the page to do. Each becomes one section. Order them by how often people do them, most common first; rare or destructive tasks (delete, remove) go last.
 
 ## 2. Page structure (every guide)

@@ -34,7 +34,7 @@ Three things send people to `/join`:
 
 ## Not built
 
-- **Gifted memberships.** The checkbox stays off (`giftEnabled`): [gaps/gifted-memberships.md](../launch/gaps/gifted-memberships.md).
+- **Gifted memberships.** The checkbox stays off (`giftEnabled`): [backend-needed.md](../launch/backend-needed.md#gifted-memberships).
 - **The member's own invite link on the thank-you page.** There is no link a member can safely pass around (their `/refer/<token>` link also unsubscribes and cancels them), so that section is left out.
 - **Membership end dates** aren't moved by payments yet ([backend-needed.md](../launch/backend-needed.md), section 15).
 - **Event and social links.** The design has `?via=event` (event name in the banner, a "Pay at the SDC table" option, "Start the next sign-up" for a shared tablet) and `?via=social` (a shorter heading with the price up front). The real `/join` shows only the website and referral versions. An event link would need something that names the event, such as a label on its signup link.

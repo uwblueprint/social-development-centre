@@ -199,7 +199,7 @@ export function EmailPreviewDialog({
           </MailFooter>
         </Mail>
         <DialogActions>
-          {/* No backend sends a test yet (docs/launch/gaps/automatic-emails.md). */}
+          {/* No backend sends a test yet (docs/launch/backend-needed.md, section 5). */}
           {!real && (
             <Button $variant="outline" onClick={() => toast({ title: `Test sent to your inbox, previewed as ${asMember}` })}>
               <Icon icon={Send} size={14} />
