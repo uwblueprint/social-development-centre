@@ -43,4 +43,4 @@ These are on `/design/settings` and need storage and server actions before they 
 - Save button label: **Save** when only your name or the email footer changed, **Save for all admins** when a reply-to or an alert changed.
 
 ## Community photo
-Moved to the Join page (28 Nov): [launch-gaps/join-page.md](./launch-gaps/join-page.md), "Community photo".
+Moved to the Join page (28 Nov): [gaps/join-page.md](../launch/gaps/join-page.md), "Community photo".

@@ -1,6 +1,6 @@
 # Gifted memberships and unlinked payments: scope
 
-Built 28 Nov: the checkbox on the design join page, behind `giftEnabled`. The backend checklist is [../backend/launch-gaps/gifted-memberships.md](../backend/launch-gaps/gifted-memberships.md).
+Built 28 Nov: the checkbox on the design join page, behind `giftEnabled`. The backend checklist is [gaps/gifted-memberships.md](./gaps/gifted-memberships.md).
 
 Status: researched 28 Nov 2026 against `gaurav/admin-launch` with Icema's #91 merged. Nothing here is built.
 
@@ -13,7 +13,7 @@ Still open: the questions at the end.
 What exists today:
 - **Join page front end.** Justin's design (`src/app/design/membership/JoinPage.tsx`) reads the published tiers from `get_join_page()` and shows the total in `OrderSummary` (`JoinPage.tsx:408`).
 - **`/join` itself.** It's placeholder steps (`src/app/join/details/page.tsx`, `payment/page.tsx`).
-- **Join backend.** There's none yet. `startJoin` and the tier plans are specified but not built (`docs/backend/BACKEND-NEEDED.md` section 8, item 2, and section 17, item 1).
+- **Join backend.** There's none yet. `startJoin` and the tier plans are specified but not built (`docs/launch/backend-needed.md` section 8, item 2, and section 17, item 1).
 
 PayPal facts below are marked **documented** (PayPal's developer docs), **unofficial** (community answers) or **unknown** (test in the sandbox before relying on them).
 
@@ -93,7 +93,7 @@ The PM asked whether these add vulnerabilities or undo choices made for a reason
 
 #### Fix 2. A sale for an unknown subscription: ask PayPal, create the row, keep the subscription id on the payment
 
-- **Why it's like this.** It's an unfinished case, not a deliberate choice. It's already planned (`BACKEND-NEEDED.md` section 17, item 6).
+- **Why it's like this.** It's an unfinished case, not a deliberate choice. It's already planned (`backend-needed.md` section 17, item 6).
 - **Risks:**
   - Without a plan check, it sweeps other PayPal products into memberships.
   - It races with `ACTIVATED` on the same unique key.
@@ -129,7 +129,7 @@ The PM asked whether these add vulnerabilities or undo choices made for a reason
 - **Why it's like this.** The column was created up front and the UI already reads it (`src/app/admin/payments/load.ts:52,152`). It was staged on purpose, for Match suggestions.
 - **Risks:**
   - It's new personal data. Admins only, which is fine.
-  - The tombstone spec doesn't clear it (`BACKEND-NEEDED.md:76`).
+  - The tombstone spec doesn't clear it (`backend-needed.md:76`).
   - PayPal's email can belong to someone else, so it must never link anything automatically.
 - **Safe version.**
   - Only suggest a person from it, never link automatically.
@@ -143,7 +143,7 @@ The PM asked whether these add vulnerabilities or undo choices made for a reason
 **Never leave a subscription at PayPal that we have no row for.**
 - If our insert fails after creating the subscription (`actions.ts:107-116`), cancel it at PayPal straight away.
 - When we replace a pending row, cancel the old one at PayPal whatever its status, not only APPROVED (`actions.ts:223-233`).
-- When `ACTIVATED` arrives for a row we cancelled, cancel it at PayPal (`BACKEND-NEEDED.md` section 17, item 2).
+- When `ACTIVATED` arrives for a row we cancelled, cancel it at PayPal (`backend-needed.md` section 17, item 2).
 
 This closes case 1 at the source. For the gift it matters more: it's how a $50 subscription would end up with nobody on it.
 
@@ -176,7 +176,7 @@ So an admin can publish $30 while PayPal would charge $25. Nobody can pay throug
 **Recommendation: automatic, inside Publish.**
 - Before saving, the server creates any plans the new tier list needs. If PayPal fails, Publish fails with "Couldn't reach PayPal. Nothing was published", and any plans already made stay unused.
 - Doing it by hand means an admin has to remember a PayPal step on every price change, with nobody to call after 2 Dec.
-- Store plans in `tier_plans` (tier, price, gift or not, PayPal plan id, active), as `BACKEND-NEEDED.md` section 15 has it. The older `tiers.paypal_plan_id` idea in `payments-connections.md:157,224` is out of date.
+- Store plans in `tier_plans` (tier, price, gift or not, PayPal plan id, active), as `backend-needed.md` section 15 has it. The older `tiers.paypal_plan_id` idea in `gaps/payments-connections.md:157,224` is out of date.
 - The Join page editor should tell admins what happens. Today its only note is "A new cost applies to new members only. People on a removed tier keep it" (`src/features/join-page/JoinPageEditor.tsx:423`). Wording to be agreed.
 
 ---
@@ -199,7 +199,7 @@ Why a second plan, rather than quantity 2 or a custom price per subscription:
 The checkbox is safe only while the Pay button behind it can't charge the wrong amount.
 
 - **Front end.** Add the checkbox and the gift line in the summary on Justin's join page. It ships behind a flag (`giftEnabled`) that is off on any real page until gift plans exist.
-- **The contract for the backend engineer**, added to `BACKEND-NEEDED.md` sections 8 and 17:
+- **The contract for the backend engineer**, added to `backend-needed.md` sections 8 and 17:
   - `startJoin` takes `gift: boolean`.
   - If `gift` is true and the tier has no active gift plan at exactly 2x, refuse with an error. **Never fall back to the single plan.**
   - The thank-you page and welcome email read the amount from our stored subscription, not from the form.
@@ -227,7 +227,7 @@ The Payments page already expects gifts as their own rows:
 - `PaymentKind` includes `gift` (`src/app/admin/payments/data.ts:65`)
 - `splitFee` exists (`data.ts:187`)
 - so does `giftedRaised` (`data.ts:595`)
-- the planned backend is in `BACKEND-NEEDED.md` section 6, item 11, and `payments-connections.md:390`
+- the planned backend is in `backend-needed.md` section 6, item 11, and `gaps/payments-connections.md:390`
 
 So:
 - **On `subscriptions`:** `gifts_membership`, `price_cad` and `expected_amount_cents`.
@@ -241,7 +241,7 @@ So:
 
 - **Resubscribe before `cancel_at`** (#91): this reactivates the paused subscription with no PayPal page (`actions.ts:80-86`), so it keeps its old plan, gift included. The page must say what they'll pay ("You'll keep paying $50 a year, including your gift") instead of showing a fresh unticked choice.
 - **Rejoin after `cancel_at`:** a new subscription, and the checkbox starts unticked.
-- **Already a member on the join page:** a neutral message. Never say whether the email is known (`BACKEND-NEEDED.md` section 8).
+- **Already a member on the join page:** a neutral message. Never say whether the email is known (`backend-needed.md` section 8).
 - **Turning the gift on or off for a paying member:** cut from launch.
   - `revise` takes effect only from the next yearly charge.
   - PayPal-balance payers must approve it, or nothing changes.
@@ -285,7 +285,7 @@ Renews every year
   - PayPal's simulator events can't be verified this way (documented), so don't loosen verification to make them pass.
   - PayPal documents no replay protection beyond the signed time, so also reject events whose transmission time is far off.
 - **Replays and idempotency:** events are skipped once processed (`route.ts:45-61`). Both gift rows are written in one call.
-  - `PAYMENT.FAILED` still counts a replay twice (`BACKEND-NEEDED.md` section 17, item 10).
+  - `PAYMENT.FAILED` still counts a replay twice (`backend-needed.md` section 17, item 10).
 - **`custom_id` isn't proof:** see Part 1.
 - **Least privilege:** use a dedicated PayPal app for Potluck, with separate sandbox and live credentials, kept server-side only. PayPal documents no way to limit an app to subscriptions only. Check the app's feature boxes in the dashboard and switch off what isn't used.
 - **Logs without personal data:** today failures log PayPal's response body (`src/features/payments/actions.ts:374`, `webhook.ts:127`), which can contain names or emails. Log the status, PayPal's `debug_id` and our ids instead.
@@ -299,7 +299,7 @@ Renews every year
   - the gift line in `OrderSummary`
   - the button amount
   - all behind `giftEnabled`, off on real pages
-- **Docs, at handoff:** this contract added to `BACKEND-NEEDED.md` sections 6, 8 and 17.
+- **Docs, at handoff:** this contract added to `backend-needed.md` sections 6, 8 and 17.
 - **Backend, after handoff, by the backend engineer (about 3 to 5 days, on top of the join flow):**
   - plan pairs created on Publish
   - `startJoin` with `gift`

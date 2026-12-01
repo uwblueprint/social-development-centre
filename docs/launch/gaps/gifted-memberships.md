@@ -1,6 +1,6 @@
 # PayPal: gifted memberships, tier plans and payments not linked to a person
 
-This is the backend list for three connected pieces. The reasoning, the PayPal facts and the risks behind each rule are in [../../product/gifted-memberships-scope.md](../../product/gifted-memberships-scope.md). Each item says where it plugs in. Tick items off here as they land.
+This is the backend list for three connected pieces. The reasoning, the PayPal facts and the risks behind each rule are in [gifted-memberships-scope.md](../gifted-memberships-scope.md). Each item says where it plugs in. Tick items off here as they land.
 
 ## What's built (frontend only)
 
@@ -15,11 +15,43 @@ This is the backend list for three connected pieces. The reasoning, the PayPal f
 
 Decided: the gift is always exactly double the tier price (a $5 tier becomes $10, $25 becomes $50).
 
+## 0. "Gifted membership" in People and Automatic emails (NEEDED once gifts go live)
+
+The PM asked (1 Dec) for gifted membership to behave like a tier: a grey "Gifted membership" tag beside the person's tier, a "Gifted $25" line in their Activity, and "Gifted membership" as one more choice wherever an automatic email's tiers are picked.
+
+**Real data records no gift today.** Checked:
+- `subscriptions` has `tier_id` (`20261130000000_join.sql:17`), no gift flag.
+- `tier_plans` has no `includes_gift`.
+- `join_requests` has no gift column, and `begin_join` takes no gift argument.
+- `payments.kind` allows `payment`, `refund` and `reversal` only (`20261124000100_payments.sql:50`).
+- `src/features/join/` and `src/features/payments/` never read or write a gift.
+
+So everything below is built on demo data only, and on real data it's hidden, never guessed:
+- The tag and the Tier filter's "Gifted membership" option come from gift rows in a person's payments (`hasGiftedMembership`, `src/app/admin/people/data.ts`), and real payments have none (`toPayment` in `src/app/admin/people/real.ts`).
+- The automatic email tier lists, "Gifted membership" included, only show on demo data (`tiersOn`).
+
+What the frontend reads, and what has to exist for it to work on real data:
+
+- [ ] **Where the gift is recorded.** `begin_join` takes `p_gift boolean` (from `startJoin`, item 2) and saves it as `subscriptions.gifts_membership boolean not null default false`, beside `tier_id`. `complete_join` doesn't need to change: the flag is already on the row it activates. It must never be set from anything but the plan PayPal charges (item 2's plan choice), and `BILLING.SUBSCRIPTION.UPDATED` keeps it in step (item 3).
+- [ ] **What counts as "has a gifted membership".** At least one `payments` row with `kind = 'gift'`, `amount_cents > 0`, and `person_id` set to them. That row is written by the webhook's split (item 3), so it only exists once PayPal says the money arrived. A pending subscription, an approved but uncharged one, and a declined charge all leave no gift row, so none of them shows the tag. Don't read `subscriptions.gifts_membership` for this: it's set before anyone has paid.
+- [ ] **People list (`listDirectory`, `src/features/members/queries.ts:213`).** `listPayments` must return `kind = 'gift'` rows too. `PersonPayment.kind` gains `"gift"` (`src/features/members/types.ts:151`), and `toPayment` in `real.ts` maps it to `gift: true`, keeping the row's `paypal_transaction_id` as `chargeId` so People can pair the gift with its payment. With that, the tag, the Tier column ("Supporter · Gifted membership") and the Tier filter (`?tier=Gifted%20membership`) work without other changes. Then drop the `DEMO_DATA` check on the filter option in `tierValues` (`MemberDirectory.tsx`).
+- [ ] **A person's Activity and Payments tab (`loadPerson`).** The same gift rows, with `chargeId`. A charge with a gift shows as "Paid $25" for their own membership, then "Gifted $25" right under it on the same day (`paymentRows` in `MemberSheet.tsx`). Both lines are PayPal's, so neither can be edited.
+- [ ] **Automatic emails (`docs/launch/gaps/automatic-emails.md`, "Send by tier").** Do the tier work there first. Then "Gifted membership" is one more value in the conditions' `tiers` and `not_tiers` arrays: store it as the string `"gifted"` (not a uuid), and let `validate_conditions` accept it next to tier ids. In `automatic_email_matches`, a person is "on" `"gifted"` when they have a gift row as above:
+
+  ```sql
+  exists (select 1 from public.payments g
+          where g.person_id = p_person_id and g.kind = 'gift' and g.amount_cents > 0)
+  ```
+
+  `tiers` matches when their `memberships.tier_id` is in it **or** it holds `"gifted"` and that `exists` is true. `not_tiers` leaves them out on either. Someone who gifts stays on their own tier, so "Supporter" and "Gifted membership" can both match the same person. In `_real.ts`, map `"gifted"` to the name "Gifted membership" and back (`src/features/tiers/gifted.ts` has both).
+- [ ] **"Why this email" in the Outbox (`src/features/outbox/queries.ts:195`).** Pass the rule's tiers (names, "Gifted membership" included) and, per person, their tier name and whether they have a gift row. `whyLines` already words it: "Pays for a gifted membership".
+- [ ] **Chargebacks.** A chargeback on a gift charge adds a negative row; it doesn't remove the gift row. PM to decide whether the tag should go once the whole gift is taken back. Today the tag stays.
+
 ## 1. Tier plans in PayPal (BLOCKER for the join flow)
 
 Today, editing a tier changes nothing in PayPal. There's one hard-coded plan (`src/features/payments/config.ts:19`), and `update_tier` changes the price in place (`supabase/migrations/20261117000000_membership_tiers.sql:84-95`).
 
-- [ ] **The `tier_plans` table** (`BACKEND-NEEDED.md` section 15). Columns:
+- [ ] **The `tier_plans` table** (`backend-needed.md` section 15). Columns:
   - `tier_id`
   - `price_cad`
   - `includes_gift boolean`
@@ -37,7 +69,7 @@ Today, editing a tier changes nothing in PayPal. There's one hard-coded plan (`s
 
 ## 2. startJoin with the gift (BLOCKER for gifts)
 
-This extends `startJoin` (`BACKEND-NEEDED.md` section 8, item 2).
+This extends `startJoin` (`backend-needed.md` section 8, item 2).
 
 - [ ] **The input:** `{ ..., tierId, gift: boolean, publishedAt }`. **Never an amount or a plan id from the browser.**
 - [ ] **A stale price:** refuse when `publishedAt` isn't the current `join_page.published_at`. The page reloads with the new price.
@@ -56,7 +88,7 @@ This extends `startJoin` (`BACKEND-NEEDED.md` section 8, item 2).
 - [ ] **The split.** A gift sale becomes two `payments` rows with the same `paypal_transaction_id`: `payment` (own share, with the tier) and `gift` (no tier). Specifically:
   - The unique key moves to (`paypal_transaction_id`, `kind`).
   - The `kind` check gains `gift`.
-  - The `payment_sign` check is rewritten (`BACKEND-NEEDED.md` section 6, bugs).
+  - The `payment_sign` check is rewritten (`backend-needed.md` section 6, bugs).
 - [ ] **Write both rows in one RPC,** so a retry can't leave half a split.
 - [ ] **The fee splits in proportion,** to the cent. The gift fee is round(fee x gift / total); the own fee is the rest. This is the same as `splitFee` in `data.ts`.
 - [ ] **Refunds and chargebacks** split the same way. `moneyBack` (`src/features/payments/webhook.ts:226-254`) finds the original by transaction id and kind.
@@ -65,7 +97,7 @@ This extends `startJoin` (`BACKEND-NEEDED.md` section 8, item 2).
 
 ## 4. Manual payments with a gift (NEEDED soon)
 
-- [ ] **`record_manual_payment(..., p_gift)`.** It's already in `BACKEND-NEEDED.md` section 2, item 2. When `p_gift` is true, it writes a `gift` row of the tier's amount next to the payment.
+- [ ] **`record_manual_payment(..., p_gift)`.** It's already in `backend-needed.md` section 2, item 2. When `p_gift` is true, it writes a `gift` row of the tier's amount next to the payment.
 - [ ] **Waiting on SDC finance:** can someone give a gift without a membership? Can a cash gift be any amount?
 
 ## 5. Payments not linked to a person: safe fixes, in this order
@@ -77,7 +109,7 @@ Why each guard exists is in the scope doc, Part 1. **Don't loosen any rule witho
 **5a. Never leave a subscription in PayPal that we have no row for (BLOCKER).**
 - [ ] `createSubscription` succeeds but our insert fails (`actions.ts:107-116`): cancel it at PayPal straight away.
 - [ ] Replacing a pending row (`settlePending`, `actions.ts:223-233`): cancel the old one at PayPal whatever its status, not only APPROVED.
-- [ ] `ACTIVATED` arrives for a row we cancelled: cancel it at PayPal (`BACKEND-NEEDED.md` section 17, item 2).
+- [ ] `ACTIVATED` arrives for a row we cancelled: cancel it at PayPal (`backend-needed.md` section 17, item 2).
 
 **5b. Match on our row first, then `custom_id` with guards (BLOCKER once `startJoin` exists).** Joiners aren't members yet when `ACTIVATED` arrives, so `memberIdFrom`'s current-member rule (`webhook.ts:261-266`) won't link them.
 - [ ] Our row first. If it and `custom_id` disagree, keep the row and log it.
@@ -97,7 +129,7 @@ Why each guard exists is in the scope doc, Part 1. **Don't loosen any rule witho
 
 **5d. Match links the subscription too (NEEDED soon, only together with Undo).**
 - [ ] In `assign_payment`, in one transaction: lock the subscription, and link it only if it has no person, isn't cancelled, and the person has no live subscription. Otherwise match the payment only and return a code saying so.
-- [ ] Record what this Match linked. `unassign_payment` undoes both (`BACKEND-NEEDED.md` section 6, item 6).
+- [ ] Record what this Match linked. `unassign_payment` undoes both (`backend-needed.md` section 6, item 6).
 - [ ] Frontend, once the backend exists: the Match dialog says "Their yearly renewals will be linked to {name} too".
 
 **5e. Payer email (NEEDED soon, lowest value).**
@@ -124,7 +156,7 @@ Why each guard exists is in the scope doc, Part 1. **Don't loosen any rule witho
 ## Security and logging (do with the above)
 
 - [ ] **Keep webhook verification as it is** (`src/app/api/webhooks/paypal/route.ts:29-37`). PayPal's simulator events can't pass it; don't loosen it to make them pass. Also reject events whose transmission time is far off: PayPal documents no other replay protection.
-- [ ] **Make `PAYMENT.FAILED` idempotent** (`BACKEND-NEEDED.md` section 17, item 10).
+- [ ] **Make `PAYMENT.FAILED` idempotent** (`backend-needed.md` section 17, item 10).
 - [ ] **Stop logging PayPal response bodies,** which can hold names and emails (`actions.ts:374`, `webhook.ts:127`). Log the status, PayPal's `debug_id` and our ids.
 - [ ] **Set a retention period** for `paypal_events.payload`, which holds payer details.
 - [ ] **A dedicated PayPal app for Potluck,** with separate sandbox and live credentials, server-side only. Untick unused features in PayPal's dashboard (PayPal has no subscriptions-only credential).

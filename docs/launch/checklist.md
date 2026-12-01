@@ -1,6 +1,6 @@
 # Launch checklist
 
-Everything that has to be true before the admin portal goes live for SDC. Handoff is Wed 2 Dec 2026. Tick items off in the PR that does them. Backend details are in [backend/BACKEND-NEEDED.md](./backend/BACKEND-NEEDED.md); this page is the short list.
+Everything that has to be true before the admin portal goes live for SDC. Handoff is Wed 2 Dec 2026. Tick items off in the PR that does them. Backend details are in [backend-needed.md](./backend-needed.md); this page is the short list.
 
 ## Remove review-only tools
 
@@ -14,11 +14,11 @@ Everything that has to be true before the admin portal goes live for SDC. Handof
 
 ## Backend and data (blockers)
 
-From [backend/BACKEND-NEEDED.md](./backend/BACKEND-NEEDED.md), section "Order of work":
+From [backend-needed.md](./backend-needed.md), section "Order of work":
 
 - [ ] **Migrations.** Rename the version clashes, then apply every migration in order (section 14 there).
 - [ ] **Email.** Set the SMTP settings in production: without them every email is only logged but marked sent. Set the mailing address in the email footer.
-- [ ] **PayPal.** A yearly plan per tier, the webhook fixes (pending cancel, fee back-fill), and live keys with Meagan.
+- [ ] **PayPal.** A yearly plan per tier, the webhook fixes (pending cancel, fee back-fill), and live keys with Meagan. Tier edits must keep PayPal in step (add, rename, new price = new plan, delete = deactivate): [gaps/gifted-memberships.md](./gaps/gifted-memberships.md), section 1.
 - [ ] **Delete.** `delete_people` and `people.deleted_at`, so Delete does what the dialog says.
 - [ ] **Manual payments.** Manual payments with a tier, and membership end dates kept up to date.
 - [ ] **Joining and cancelling** work without signing in (join, cancel by link).
@@ -35,7 +35,7 @@ What we promised SDC, what exists today, and how each missing piece gets built.
 **Owners:** Shallot owns what the email looks like and says. Jesse builds the sending. They work on it together with the technical leads.
 
 
-- **Exists:** nothing yet. The email is specced in [backend/system-emails.md](./backend/system-emails.md), section 4, "Your membership is cancelled", and marked Not built.
+- **Exists:** nothing yet. The email is specced in [backend/system-emails.md](../backend/system-emails.md), section 4, "Your membership is cancelled", and marked Not built.
 - **What it is:** a fixed email the platform sends once per cancellation. It is not an automatic email trigger, and admins can't switch it off or edit it in Automatic emails. If SDC wants to say more, an admin writes a follow-up later themselves.
 - **How to build it (S):**
   - Send it from all three places a membership is cancelled: `cancel_by_token` (the cancel link), an admin's cancel, and PayPal's `CANCELLED` webhook when the member cancels in PayPal.
@@ -52,7 +52,7 @@ What we promised SDC, what exists today, and how each missing piece gets built.
 ### Gifted members show in the person panel (partly built, needs backend)
 
 - **Exists:** on demo data, the panel's Payments tab shows a member who also paid for a gifted membership as one line, "Paid $50", with the gift's share in the detail. The Join page has the "Support gifted memberships" checkbox, behind `giftEnabled`.
-- **Missing:** on real data, gifts are off. #106 left them off on purpose ("Gifted memberships stay off"), so no real payment is ever marked as a gift. Turning them on needs everything under "Before gifts go live" in [backend/launch-gaps/gifted-memberships.md](./backend/launch-gaps/gifted-memberships.md): a PayPal plan per tier with and without the gift (`tier_plans.includes_gift`), and the gift recorded on the payment.
+- **Missing:** on real data, gifts are off. #106 left them off on purpose ("Gifted memberships stay off"), so no real payment is ever marked as a gift. Turning them on needs everything under "Before gifts go live" in [gaps/gifted-memberships.md](./gaps/gifted-memberships.md): a PayPal plan per tier with and without the gift (`tier_plans.includes_gift`), and the gift recorded on the payment.
 - **How to build the panel part (S, frontend, once gifts are recorded):** an Activity line beside the join line, "Gifted a membership", from the same payment. Copy to confirm.
 
 ### Gifted members get a tag, so they can get their own automatic email (doesn't exist, needs backend)
@@ -71,8 +71,8 @@ Already on this list (PayPal, above). Also: #106's join flow has never run again
 
 ## Product decisions to close
 
-- [ ] The 10 open questions in BACKEND-NEEDED.md, section 22.
-- [ ] Every "Copy to confirm" item in the launch-gaps files (`docs/backend/launch-gaps/*.md`).
+- [ ] The 10 open questions in backend-needed.md, section 22.
+- [ ] Every "Copy to confirm" item in the gaps files (`docs/launch/gaps/*.md`).
 
 ## Content
 
@@ -83,7 +83,7 @@ Already on this list (PayPal, above). Also: #106's join flow has never run again
 ## Verify
 
 - [ ] **Checks pass:** `pnpm check` (typecheck, lint, accessibility). Update tests that still expect old demo numbers (e.g. `tests/community-survey.spec.ts`).
-- [ ] **Smoke test:** run the 30-minute smoke test in [qa/admin-portal-test-plan.md](./qa/admin-portal-test-plan.md) against production data, signed in as an admin.
+- [ ] **Smoke test:** run the 30-minute smoke test in [qa-test-plan.md](./qa-test-plan.md) against production data, signed in as an admin.
 - [ ] **Real-data walkthrough:** every admin page loads with real data, with no "We couldn't load this page" errors and no demo-only control visible.
 - [ ] **Member flows end to end:** a real join through PayPal sandbox, then the welcome email, unsubscribe, resubscribe and refer.
 - [ ] **Admin access:** at least two SDC admins can sign in, and the last admin can't leave.

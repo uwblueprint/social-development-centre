@@ -164,12 +164,12 @@ Hidden when `DEMO_DATA` is off. The UI is ready in the files named.
   demo data, hidden with real data until these exist:
   - Declined card, PayPal retrying, payments stopped: `loadPerson` reads the person's `subscriptions` (`status`,
     `failed_attempts`, `last_failed_at`) for "Card declined" (`payment_problem`) and "Payments stopped"
-    (`suspended`), or the declined `payments` rows once they exist (BACKEND-NEEDED, Payments item 10). UI: stored
+    (`suspended`), or the declined `payments` rows once they exist (backend-needed.md, Payments item 10). UI: stored
     `ActivityItem`s of kind `payment` (`data.ts`).
   - Gift portion ("$25 of it for a gifted membership"): `payments.kind = 'gift'` with the charge's
     `paypal_transaction_id`, mapped to `Payment.gift` and `Payment.chargeId`.
   - "Came in not linked, matched to them by Sarah on Jun 3" (the panel's Payments tab only, not Activity: PM, 28
-    Nov): `payments.matched_by`, `matched_at`, set by `assign_payment` (BACKEND-NEEDED, Payments item 6), mapped to
+    Nov): `payments.matched_by`, `matched_at`, set by `assign_payment` (backend-needed.md, Payments item 6), mapped to
     `Payment.matched`.
   - "Name edited" and "Email edited" ("Was <old> · By <admin>"): `update_person` writes `member_events` rows of
     new kinds `name_edited` / `email_edited` with the old value in `body` and the admin in `by_person_id`, returned
@@ -182,7 +182,7 @@ Hidden when `DEMO_DATA` is off. The UI is ready in the files named.
   - One line per tag save: `tag_members` / `untag_members` write one row per tag, so `real.ts` (`activityOf`) reads
     neighbouring tag rows by the same admin within two minutes as one save. Exact: a `tag_events.save_id uuid`
     passed by one `set_member_tags(p_person_id, p_add text[], p_remove text[])` call per save.
-  - Who wrote a tag line: `member_events.by_person_id` (BACKEND-NEEDED, People item 11).
+  - Who wrote a tag line: `member_events.by_person_id` (backend-needed.md, People item 11).
 
 ## Wiring to check
 

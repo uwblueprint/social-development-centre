@@ -78,7 +78,7 @@ Icons are lucide-react names. The database only checks the format; the publish a
 ## Tier rules (Payments' rules, kept)
 
 - Removing a tier archives it: new members can't choose it; people on it keep it.
-- A new name or amount applies to new members only. Today `update_tier` changes the price in place; existing subscribers keep paying what their PayPal plan charges. Price history for Payments' breakdowns is BACKEND-NEEDED section 6, item 8.
+- A new name or amount applies to new members only. Today `update_tier` changes the price in place; existing subscribers keep paying what their PayPal plan charges. Price history for Payments' breakdowns is backend-needed.md section 6, item 8.
 - There's no way to bring back a removed tier yet (no `unarchive_tier`).
 - Swapping two tiers' names in one publish fails with the name-clash message (`update_tier` meets the unique index half-way); publish twice instead.
 

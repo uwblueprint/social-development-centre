@@ -2,7 +2,7 @@
 
 For the handoff to SDC on Wednesday 2 Dec 2026. After that nobody fixes bugs, so this plan tries to cover every use case and every way each one can go wrong.
 
-Sources: `AGENTS.md`, `docs/backend/launch-gaps/` (what's wired, what's hidden in production), `docs/product/client-meeting-2026-11-27-implications.md` (SDC's decisions), `docs/backend/*.md` and the screens on `gaurav/admin-launch` as of 27 Nov.
+Sources: `AGENTS.md`, `docs/launch/gaps/` (what's wired, what's hidden in production), `docs/launch/client-meeting-2026-11-27.md` (SDC's decisions), `docs/backend/*.md` and the screens on `gaurav/admin-launch` as of 27 Nov.
 
 ## How to use this plan
 
@@ -14,7 +14,7 @@ Each test has:
 - **Where**:
   - **demo**: https://potluck-admin-demo.vercel.app. No sign-in, fake data, saves don't persist and changes on one page don't show on another.
   - **real**: signed in against sdc-dev or production. sdc-dev is missing three migrations (tag colours, split automatic email, the bell), so Automatic emails and the bell show their error state there. Test those on a database with every migration applied.
-  - **blocked: …**: the backend gap that stops it, named as in `docs/backend/launch-gaps/`. Run it once the gap is closed. Until then, check the UI is hidden in production and file nothing.
+  - **blocked: …**: the backend gap that stops it, named as in `docs/launch/gaps/`. Run it once the gap is closed. Until then, check the UI is hidden in production and file nothing.
 
 Stories marked **New: verify after today's merge** cover work landing on 27 Nov: the tags page, tier on People, notification filters, the refer link in the footer and the survey response panel. Run them after the merge. If the feature isn't there yet, skip them.
 
@@ -797,7 +797,7 @@ Wired types today: joins, referral joins, unsubscribes, emails waiting for revie
 
 ## Known gaps not to file as bugs
 
-These are known, written up in `docs/backend/launch-gaps/`, and hidden in production or listed for the backend engineer. Test that they're hidden; don't file them.
+These are known, written up in `docs/launch/gaps/`, and hidden in production or listed for the backend engineer. Test that they're hidden; don't file them.
 
 **People**
 - Delete only removes the membership today: notes, tags and activity stay until `delete_people` lands (launch blocker, already tracked).

@@ -1,4 +1,4 @@
-**Start with [../BACKEND-NEEDED.md](../BACKEND-NEEDED.md): the complete, checked list of everything the backend still needs, page by page. It wins wherever this folder disagrees.**
+**Start with [backend-needed.md](../backend-needed.md): the complete, checked list of everything the backend still needs, page by page. It wins wherever this folder disagrees.**
 
 # Admin portal: what the backend still needs
 
@@ -17,10 +17,10 @@ This is the backend handoff for the admin portal at `/admin`. Every screen is th
 | Join page and tiers (built; apply migration 11) | [join-page.md](./join-page.md) | `/admin/join-page`, public `/join` |
 | Admins and Settings | [settings-admins.md](./settings-admins.md) | `/admin/admins`, `/admin/settings` |
 | Notifications (the bell) | [notifications.md](./notifications.md) | every admin page |
-| Community survey | [../community-survey.md](../community-survey.md) | `/admin/community-survey`, public `/survey/<token>` |
-| Unsubscribe page (live; reason question and Cancel membership hidden) | [../unsubscribe.md](../unsubscribe.md) | public `/unsubscribe/<token>` |
+| Community survey | [../../backend/community-survey.md](../../backend/community-survey.md) | `/admin/community-survey`, public `/survey/<token>` |
+| Unsubscribe page (live; reason question and Cancel membership hidden) | [../../backend/unsubscribe.md](../../backend/unsubscribe.md) | public `/unsubscribe/<token>` |
 
-Product decisions from the 27 Nov client meeting (annual membership, no pause, cancels take effect immediately, and more) are in [../../product/client-meeting-2026-11-27-implications.md](../../product/client-meeting-2026-11-27-implications.md). Some of them change the backend too.
+Product decisions from the 27 Nov client meeting (annual membership, no pause, cancels take effect immediately, and more) are in [client-meeting-2026-11-27.md](../client-meeting-2026-11-27.md). Some of them change the backend too.
 
 ## Fix before launch, most urgent first
 
@@ -59,7 +59,7 @@ These are in `supabase/migrations`, in this order. They add tables, columns and 
 15. `20261128000400_join_page.sql`: the Join page and its tiers (`join_page`, `get_join_page`, `publish_join_page`). Until it's applied, `/admin/join-page` shows its load error and the join pages show today's copy.
 16. `20261128000500_email_deliveries_survey_link.sql`: `email_deliveries` with both `can_refer` and the survey link. Apply it after 9 and 10.
 
-[../database-changes-to-apply.md](../database-changes-to-apply.md) has the older list and how to apply them. Afterwards run `notify pgrst, 'reload schema';`.
+[migrations.md](../migrations.md) has the older list and how to apply them. Afterwards run `notify pgrst, 'reload schema';`.
 
 The dev database (sdc-dev) is missing numbers 1, 4 and 5, so Automatic emails and the bell show their error states there.
 

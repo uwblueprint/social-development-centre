@@ -47,7 +47,7 @@ No backend work. When there's no connection, what's on screen stays readable; su
 - [Potluck and membership emails](./system-emails.md) (the sign-in link, the admin invite, the notifications digest, and the two member confirmations: copy, triggers and what's left)
 - [Signup links](./signup-links.md)
 - [Payments](./payments.md) and [Payments insights](./payments-insights.md) (design only)
-- [Database changes to apply](./database-changes-to-apply.md) (the open PRs' migrations, in order, and what fails without each)
+- [Database changes to apply](../launch/migrations.md) (the open PRs' migrations, in order, and what fails without each)
 - [Membership join page](./membership.md) (design only: public sign-up and payment; nothing connected yet)
 - [Join](./join.md) (the member join flow: signed out, signup link and referral attribution, payment, one `joined` event)
 - [Unsubscribe and pause or cancel membership](./unsubscribe.md) (public, from email footer links, no sign-in)

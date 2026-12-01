@@ -26,9 +26,9 @@ Three things send people to `/join`:
 
 ## Not built
 
-- **Gifted memberships.** The checkbox stays off (`giftEnabled`): [launch-gaps/gifted-memberships.md](./launch-gaps/gifted-memberships.md).
+- **Gifted memberships.** The checkbox stays off (`giftEnabled`): [gaps/gifted-memberships.md](../launch/gaps/gifted-memberships.md).
 - **The member's own invite link on the thank-you page.** There is no link a member can safely pass around (their `/refer/<token>` link also unsubscribes and cancels them), so that section is left out.
-- **Membership end dates** aren't moved by payments yet (BACKEND-NEEDED.md, section 15).
+- **Membership end dates** aren't moved by payments yet (docs/launch/backend-needed.md, section 15).
 
 ## Tests
 

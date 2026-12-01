@@ -1,6 +1,6 @@
 # Payments and tiers: how they connect to the rest of Potluck
 
-Payments today is an island. PayPal writes `subscriptions` and `payments`, admins edit `tiers`, and almost nothing else in the product reads or writes either. This file lists every place they must connect, and every edge case, against the 27 Nov client decisions ([client-meeting-2026-11-27-implications.md](../../product/client-meeting-2026-11-27-implications.md)):
+Payments today is an island. PayPal writes `subscriptions` and `payments`, admins edit `tiers`, and almost nothing else in the product reads or writes either. This file lists every place they must connect, and every edge case, against the 27 Nov client decisions ([client-meeting-2026-11-27.md](../client-meeting-2026-11-27.md)):
 
 - Membership is one annual payment that auto-renews 12 months after joining. The renewal reminder goes out about a month before.
 - No refunds. Cancelling takes effect immediately and stops the renewal.
