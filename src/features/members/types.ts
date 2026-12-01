@@ -2,7 +2,7 @@ import type { PersonRow } from "@/features/people/person";
 
 /**
  * The Member Directory's data, as the screens receive it. Written against the database in
- * docs/backend/directory.md; the design screens in src/app/design/ build against these types.
+ * docs/backend/member-directory.md; the design screens in src/app/design/ build against these types.
  */
 
 /** Why no email reaches them. Unsubscribe always wins; a bounce clears when their address changes. */
