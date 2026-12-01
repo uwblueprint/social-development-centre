@@ -54,6 +54,7 @@ import {
   formatMoney,
   fullName,
   giftsGiven,
+  hasGiftedMembership,
   paymentKind,
   methodLabel,
   plural,
@@ -68,6 +69,7 @@ import {
 import { inOwnWidget, isTyping, plain } from "./listKeys";
 import { DEMO_DATA } from "@/lib/demoData";
 import { PAYPAL_LOCK, editRule } from "@/features/payments/editRules";
+import { GIFTED_MEMBERSHIP, giftedLine } from "@/features/tiers/gifted";
 import { sortTagNames } from "@/lib/sortTags";
 import {
   SLOW_SEARCH_FOR,
@@ -704,7 +706,7 @@ interface Row {
   body?: string;
   /** A payment row: what the edit pencil opens. Absent for a declined card or payments stopped. */
   payment?: Payment;
-  /** Paid together with a gifted membership in one PayPal charge: shown as one line. */
+  /** One of the two lines of a PayPal charge that also paid for a gifted membership: neither half can be edited on its own. */
   merged?: boolean;
   /** Overrides the kind's colour: money that didn't come in, or went back. */
   tone?: Tone;
@@ -1086,9 +1088,16 @@ function MemberPanel({
                 <Muted>No email</Muted>
               )}
             </Email>
-            {/* Their tier sits with what they've paid: "No tier" for people added without one. */}
+            {/* Their tier sits with what they've paid: "No tier" for people added without one. A paid gifted
+                membership sits beside it as a grey tag (demo only: real data records no gifts yet). */}
             <HeaderValue>
               <span>{formatMoney(totalPaid(m))}</span> lifetime contribution · <span>{tierLabel(m)}</span>
+              {hasGiftedMembership(m) && (
+                <>
+                  {" "}
+                  <Tag>{GIFTED_MEMBERSHIP}</Tag>
+                </>
+              )}
             </HeaderValue>
           </>
         )}
@@ -1561,7 +1570,8 @@ const matchedText = (p: Payment) => p.matched && `Came in not linked, matched to
 
 /**
  * The member's payments as timeline rows, newest first. A paid row: amount, then method, tier, note. A PayPal charge
- * that also paid for a gifted membership is one line, with the gift's part in the detail. A chargeback is money their
+ * that also paid for a gifted membership is two lines, side by side: "Paid $25" for their own membership, then
+ * "Gifted $25" for the gift's share (PM, 1 Dec), so the gift reads like the tier does. A chargeback is money their
  * bank took back (never a refund: SDC doesn't refund).
  */
 function paymentRows(m: Member, where: "activity" | "payments" = "payments"): Row[] {
@@ -1577,24 +1587,20 @@ function paymentRows(m: Member, where: "activity" | "payments" = "payments"): Ro
     }
     const gift = !p.gift && p.chargeId ? gifts.get(p.chargeId) : undefined;
     if (gift) {
+      /* Pushed one after the other, so the stable sort keeps the gift's line right under its payment's. */
       merged.add(gift.id);
-      rows.push({
-        id: p.id,
-        kind: "payment",
-        title: `Paid ${formatMoney(p.amount + gift.amount)}`,
-        at: p.date,
-        detail: dot([methodLabel[p.method], p.tier?.name, `${formatMoney(gift.amount)} of it for a gifted membership`, matched(p)]),
-        payment: p,
-        merged: true,
-      });
+      rows.push(
+        { id: p.id, kind: "payment", title: `Paid ${formatMoney(p.amount)}`, at: p.date, detail: dot([methodLabel[p.method], p.tier?.name, matched(p)]), payment: p, merged: true },
+        { id: `${gift.id}-line`, kind: "payment", title: giftedLine(formatMoney(gift.amount)), at: p.date, detail: dot([methodLabel[gift.method], matched(gift)]), payment: gift, merged: true },
+      );
       continue;
     }
     rows.push({
       id: p.id,
       kind: "payment",
-      title: `Paid ${formatMoney(p.amount)}`,
+      title: p.gift ? giftedLine(formatMoney(p.amount)) : `Paid ${formatMoney(p.amount)}`,
       at: p.date,
-      detail: dot([methodLabel[p.method], p.gift ? "Gifted membership" : p.tier?.name, p.note, matched(p)]),
+      detail: dot([methodLabel[p.method], p.gift ? undefined : p.tier?.name, p.note, matched(p)]),
       payment: p,
     });
   }
@@ -1853,7 +1859,7 @@ function MemberTabs({
         <TabsTrigger value="activity">Activity ({counts.activity})</TabsTrigger>
         <TabsTrigger value="email">Emails ({counts.email})</TabsTrigger>
         <TabsTrigger value="payments">Payments ({payments.length})</TabsTrigger>
-        {/* Survey answers on real data: launch-gaps/people.md (listPersonResponses exists; not loaded here yet). */}
+        {/* Survey answers on real data: docs/launch/gaps/people.md (listPersonResponses exists; not loaded here yet). */}
         {DEMO_DATA && <TabsTrigger value="survey">Community survey</TabsTrigger>}
       </DetailTabs>
       <TabPanel value="payments">
@@ -2032,7 +2038,7 @@ function ActivityRow({
       <TimelineDot $tone={a.tone ?? TONES[a.kind]}>
         <Icon icon={ICONS[a.kind]} />
       </TimelineDot>
-      {/* Real data has no sent body to show yet: the email is a plain row (launch-gaps/people.md). */}
+      {/* Real data has no sent body to show yet: the email is a plain row (docs/launch/gaps/people.md). */}
       {a.kind === "email" && a.body ? (
         <EmailCollapsible>
           <EmailTrigger>

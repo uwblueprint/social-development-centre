@@ -1,5 +1,7 @@
 # One-off emails: what the backend must provide
 
+This is about the prototype at `/prototypes/emails`. One-off emails aren't built in the product.
+
 The prototype keeps everything in memory (`src/features/emails/store`). A real backend needs:
 
 - **One-off record:** subject, body HTML with variable tokens, audience (all / conditions with rules / hand-picked member ids), `removedIds`, status (draft / sending / sent), `updatedAt`, `sentAt`, and at send time `recipientIds` and `excludedIds` (a snapshot).

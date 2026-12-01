@@ -1,5 +1,7 @@
 # Emails: Outbox decisions
 
+Superseded on 24 Nov 2026: this was the prototype; the built Outbox, `/admin/outbox` (#92), is a list beside a calendar with For review, All and Couldn't send tabs, Undo held in the browser, and no accordion, Send now or edit lock, see [../backend/outbox.md](../backend/outbox.md).
+
 ## 1. Rewrite: accordion, no explanatory text
 - **Decision:** The Outbox is the home of the app. Title only. Sections (Waiting for you, Today, Tomorrow, dates) hold kit `Accordion` rows. A batch row shows name, day (only under Waiting for you), recipient count, one status (only when it needs attention) and a ⋯ menu with Approve all, Send now, Edit for everyone and Don’t send (red, last). A batch with one member opens straight to its email. Expanding lists recipients (name, one muted line of tags, one status, ⋯); selecting one shows the email inline with Edit, Don’t send and Approve (split with Send now). Edit swaps to the editor in place with Update and Discard.
 - **Why:** The first version explained too much, had two levels of navigation (sheet) and too many tags. The PRD specifies an accordion; a Sheet added clicks. All rules are in `docs/emails-prototype/ux-rules.md`.

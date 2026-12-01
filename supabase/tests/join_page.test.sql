@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP 1
 -- Join page content and tiers: supabase/migrations/20261128000400_join_page.sql,
--- docs/backend/launch-gaps/join-page.md. Every check raises on failure.
+-- docs/launch/gaps/join-page.md. Every check raises on failure.
 create schema t;
 create or replace function t.eq(label text, got anyelement, want anyelement) returns void language plpgsql as $$
 begin

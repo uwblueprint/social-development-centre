@@ -1,5 +1,7 @@
 # Signup links: decision log
 
+Superseded on 1 Dec 2026: `/join` is one form and a PayPal payment (#106), and a join counts when the payment completes (`complete_join`), not on reaching the thank-you step, see [../backend/signup-links.md](../backend/signup-links.md).
+
 Decisions behind `/admin/signup-links` and the join steps at `/join`. Backend:
 [docs/backend/signup-links.md](../backend/signup-links.md). Each decision can be revisited.
 

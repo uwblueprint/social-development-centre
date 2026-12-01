@@ -1,19 +1,14 @@
-# Unsubscribe and cancel membership: what the design needs from the backend
+# Unsubscribe and cancel membership
 
-Design screens: `src/app/design/unsubscribe/` (the email flow) and `src/app/design/cancel-membership/` (its own
-flow). Demo data is in `src/app/design/unsubscribe/data.ts`; its types are the contract the screens read. Flow: the "Unsub flow" FigJam board (https://www.figma.com/board/jvbGjJ6Wb3CZIOjTB6x81Z/Unsub-flow).
-Copy: "SDC Unsubscribe & Cancel Membership — Step Copy" (https://claude.ai/artifact/9oi6VCBrW5R1xkz3uA9DzV).
-Jesse's `origin/jesse/email-links` branch already has unsubscribe tokens (`openLink`, `unsubscribe`,
-`resubscribe`, `giveUnsubscribeReason`); reuse those where they fit.
+Two public pages behind the links in SDC's emails, both on the person's `people.unsubscribe_token` (the same token `/refer/<token>` uses). No sign-in: `signInPathFor` in `src/features/auth/portals.ts` lets `/unsubscribe/*` and `/cancel/*` through. Opening either page changes nothing, because email scanners open links. Every change is a button press.
 
-Items marked **new** aren't on Jesse's branch.
+Design screens: `src/app/design/unsubscribe/` and `src/app/design/cancel-membership/`. Flow: the "Unsub flow" FigJam board (https://www.figma.com/board/jvbGjJ6Wb3CZIOjTB6x81Z/Unsub-flow). Copy: "SDC Unsubscribe & Cancel Membership — Step Copy" (https://claude.ai/artifact/9oi6VCBrW5R1xkz3uA9DzV).
 
-## The real page: `/unsubscribe/<token>` (live)
+Every email's footer has Unsubscribe. Current members also get Refer and Cancel membership (`src/features/automatic-emails/render.ts`, when `can_refer`).
 
-Every automatic email's Unsubscribe link opens it (`src/features/automatic-emails/render.ts`). CASL needs it to work, so it's public: `signInPathFor` in `src/features/auth/portals.ts` lets `/unsubscribe/*` through without a session.
+## `/unsubscribe/<token>`
 
-- **Token:** `people.unsubscribe_token`, the same person token `/refer/<token>` uses.
-- **Opening it** (`src/features/unsubscribe/load.ts`) reads `people.unsubscribed_at`, `memberships.ends_at`, `tiers.name` and the person's `active` row in `subscriptions` with the secret key, server-side, and changes nothing. No RPC returns this yet (see `unsubscribe_page` below). Without `SUPABASE_SECRET_KEY`, or if the read fails, the page still works: it opens on "Unsubscribe from SDC emails" and leaves out the membership line.
+- **Opening it** (`src/features/unsubscribe/load.ts`) reads `people.unsubscribed_at`, `memberships.ends_at`, `tiers.name` and the person's `active` row in `subscriptions` with the secret key, server-side. No RPC returns this yet (see `unsubscribe_page` below). Without `SUPABASE_SECRET_KEY`, or if the read fails, the page still works: it opens on "Unsubscribe from SDC emails" and leaves out the membership line.
 - **Unsubscribe / Resubscribe** (`src/features/unsubscribe/actions.ts`): `unsubscribe_by_token(p_token uuid) returns text` and `resubscribe_by_token(p_token uuid) returns text`, both granted to anon (`20261021021813_member_directory.sql`). Null means the token is nobody's, and the page shows "This link doesn't work". Both are safe to repeat; the button also ignores a second click while the first is in flight.
 - **States:** an unknown token shows "This link doesn't work"; someone already unsubscribed opens on "You're unsubscribed from emails"; a failed call is a toast and the page stays where it was.
 - **The membership line** says only what the record supports:
@@ -21,6 +16,7 @@ Every automatic email's Unsubscribe link opens it (`src/features/automatic-email
   - a member with no active subscription (added by hand, imported) or a date in the past: "Your <tier> membership is still active."
   - no tier (`memberships.tier_id` null): "Your membership is still active…"
   - not a member: no line.
+- **Cancel membership** shows on the unsubscribed page for members and opens `/cancel/<token>`.
 - **One-click unsubscribe** (RFC 8058): `POST /unsubscribe/<token>/one-click` unsubscribes and answers 200. Nothing points at it yet. The sender (`src/features/automatic-emails/sender.ts`) sends only `List-Unsubscribe: <https://…/unsubscribe/<token>>`, which opens this page in a browser and works. For Gmail's and Yahoo's one-click button, change it to:
   ```
   List-Unsubscribe: <https://…/unsubscribe/<token>/one-click>
@@ -28,29 +24,16 @@ Every automatic email's Unsubscribe link opens it (`src/features/automatic-email
   ```
   The footer link keeps pointing at the page.
 
-### Hidden on the real page until the backend exists
+## `/cancel/<token>`
 
-The design (`/design/unsubscribe`) shows both on demo data.
+Built in #104 (`20261129000000_cancel_membership.sql`). Cancelling ends the membership at once (client, 27 Nov; confirmed 29 Nov). Rejoining is joining again at `/join`: a new membership and a new payment.
 
-1. **"Mind telling us why you are unsubscribing?"** Nothing stores the answer: `people.unsubscribe_reason` only takes `self | admin | complaint | imported`, and Jesse's `give_unsubscribe_reason` and `subscription_events.reason` don't exist on main. To turn it on, build:
-   - `people.unsubscribe_why text check (unsubscribe_why in ('too-many', 'not-relevant', 'done'))`, cleared by `resubscribe_by_token`. Alternatively, write it to the `unsubscribed` row in `member_events`.
-   - `give_unsubscribe_reason(p_token uuid, p_reason text) returns boolean`: security definer, granted to anon. It sets the answer only while the person is unsubscribed and returns false for an unknown token or reason. Alternatively, add `p_reason text default null` to `unsubscribe_by_token`.
-   - Show it on the person's panel in People.
+- **The flow** (`src/features/cancel-membership/CancelFlow.tsx`): "What's the main reason you're cancelling?" (optional: too many emails, too expensive, no longer involved), then Confirm cancellation, then the cancelled page. Keep membership leaves without changing anything. Fees aren't refunded, so the page has no refund line.
+- **Opening it** (`src/features/cancel-membership/load.ts`) reads the person's membership and their latest row in `membership_cancellations`, for the member-since and cancelled months. A token that's nobody's, or someone who was never a member, gets "This link doesn't work". Someone who already cancelled opens on the cancelled page.
+- **Confirm cancellation** calls `cancelByToken` (`src/features/payments/actions.ts`). It cancels any live PayPal subscription (pending ones too) through `end_paid_membership`, then calls `cancel_by_token(p_token, p_reason)` (service role) for members with no subscription. Safe to repeat.
+- **Ending a membership** (`end_membership`) deletes the `memberships` row, writes `membership_cancellations` (joined date, tier, source `member` / `admin` / `paypal`, reason), adds a `cancelled` event to the timeline and, unless an admin did it, notifies admins (the "cancels" type) with the reason. People lists cancelled people under its Cancelled view.
 
-   Then pass `askReason` in `src/app/unsubscribe/[token]/page.tsx` and send the answer from `unsubscribe` in `actions.ts`.
-2. **"Cancel membership"** on the unsubscribed page. There's no way to cancel by token: `end_paid_membership(p_subscription_id, p_cancelled_by)` is server-only and doesn't cancel at PayPal. Build:
-   - `cancel_by_token(p_token uuid, p_reason text default null)`, a server action using the secret key. It must:
-     - cancel the PayPal subscription (`POST /v1/billing/subscriptions/{id}/cancel`, treating "already cancelled" as success),
-     - then call `end_paid_membership`, so benefits and voting end immediately (client decision, 27 Nov),
-     - work for members without a subscription (just delete the membership),
-     - be safe to repeat,
-     - notify admins (`notifyAdmins`, the "cancels" type).
-   - It returns `ActionState` and powers the cancel-membership flow (`/design/cancel-membership`), which needs a real route (for example `/cancel/<token>`).
-
-   Then pass `cancelHref` to `UnsubscribeFlow` for members.
-3. **`unsubscribe_page(p_token uuid)`** (optional, a cleanup). It returns `(unsubscribed boolean, is_member boolean, tier_name text, renews_on date)` and is granted to anon, so the page stops needing the secret key to open.
-
-### Test it on sdc-dev
+## Test it on sdc-dev
 
 1. In the Supabase SQL editor, find a token: `select unsubscribe_token, email, unsubscribed_at from people where email = '<a test address>';`
 2. Open `http://localhost:3000/unsubscribe/<unsubscribe_token>` with `.env.local` pointing at sdc-dev (`SUPABASE_SECRET_KEY` set). Don't sign in.
@@ -59,44 +42,17 @@ The design (`/design/unsubscribe`) shows both on demo data.
 5. Change one character of the token: "This link doesn't work".
 6. For the membership line, use a member, someone with a tier, and someone without a membership.
 7. One-click: `curl -X POST http://localhost:3000/unsubscribe/<token>/one-click` returns 200 and unsubscribes them.
+8. Cancel: open `/cancel/<token>` for a member, pick a reason and confirm. The `memberships` row is gone, `membership_cancellations` has the reason, and the person shows under People's Cancelled view. `supabase/tests/cancel_membership.test.sql` covers the database side.
 
-### Jesse's branch
+## Not built
 
-Jesse's branch (`origin/jesse/email-links`, `bea43a2`) used `open_link`, `unsubscribe_by_link`, `resubscribe_by_link` and `give_unsubscribe_reason`. None of them exist on main. The live page uses the two `*_by_token` functions above.
+1. **"Mind telling us why you are unsubscribing?"** The design (`/design/unsubscribe`) asks it; the real page hides it (`askReason`). Nothing stores the answer: `people.unsubscribe_reason` only takes `self | admin | complaint | imported`. To turn it on, build:
+   - `people.unsubscribe_why text check (unsubscribe_why in ('too-many', 'not-relevant', 'done'))`, cleared by `resubscribe_by_token`. Alternatively, write it to the `unsubscribed` row in `member_events`.
+   - `give_unsubscribe_reason(p_token uuid, p_reason text) returns boolean`: security definer, granted to anon. It sets the answer only while the person is unsubscribed and returns false for an unknown token or reason. Alternatively, add `p_reason text default null` to `unsubscribe_by_token`.
+   - Show it on the person's panel in People.
 
-## Opening the pages
-- Both footer links carry the per-recipient token. No sign-in: the token says who it is.
-- Footer link 1 opens the email page; footer link 2 ("Cancel membership") opens the cancel-membership
-  flow. "Cancel membership" on the unsubscribed page opens the same flow.
-- Opening a page never changes anything (email scanners open links). Every change is a button press.
-- Each page needs: first name, email, member or not, subscribed or not, and for members the tier
-  name, yearly price, renewal date (12 months after joining or the last renewal), member-since date and status
-  (active / cancelled), and the list of tiers with prices (per year) (and what each includes, once SDC says).
-- An unknown or broken token shows Jesse's "This link doesn't work" page.
-
-## Unsubscribe page
-- Whether the person is a member comes from their record via the token, never from the URL.
-- "Mind telling us why you are unsubscribing?" (optional, one answer): too many emails / not relevant / no longer involved. Store the
-  answer with the unsubscribe (Jesse's `subscription_events.reason`, via `giveUnsubscribeReason`).
-- "Unsubscribe": Jesse's `unsubscribe(token)`. Legally required voting notices still send.
-- After it, the page says what happened and what didn't ("You're unsubscribed from emails. Your <tier> membership is still active and renews on <date>."), so it needs the tier and renewal date from the token's record. Resubscribe is the main button; "Cancel membership" is a quiet link.
-- Resubscribe: Jesse's `resubscribe(token)`.
-
-## Cancel-membership flow
-- "What's the main reason you're cancelling?" (optional, one answer): too many emails / too expensive / no longer
-  involved. Store it with whatever they do next, including the cancellation.
-- Too many emails: unsubscribes from emails only (same as the unsubscribe page's "Unsubscribe").
-- **Switch to a lower tier (new):** `change_tier(token, tierId)`. Takes effect at the next yearly renewal; the
-  current year stays at the current tier. Undoable until then (`change_tier` back to the current tier).
-- **No pause.** Dropped after the 27 Nov client meeting: membership is one annual payment, so there is no pause or restart.
-- **Cancel (new):** `cancel_membership(token, reason?)`. (The design dropped the copy doc's free-text note; add
-  `note?` back if SDC keeps it.) Cancelling takes effect immediately: set the membership's end to now, cancel the
-  PayPal subscription so it doesn't renew, and benefits and voting end at once. Fees are non-refundable, so the page has no refund line. The page does not mention a confirmation email; whether to send one is SDC's call.
-  The confirm step's Confirm cancellation is a form with the kit `SubmitButton` (spinner while pending): make
-  `cancel_membership` its server action, returning `ActionState`, and go to the cancelled page on success.
-- The cancelled page shows the member-since month and the month they cancelled (today).
-
-## When the flow ends (FigJam: "End")
-- Update the member's panel in the admin portal: membership status, subscribed or not, the
-  reason and the cancel note.
-- **Admin alert (new):** tell SDC staff when someone cancels (and, to confirm with SDC, when someone switches tier).
+   Then pass `askReason` in `src/app/unsubscribe/[token]/page.tsx` and send the answer from `unsubscribe` in `actions.ts`.
+2. **The cancel flow's offers.** The design offers "unsubscribe from emails instead" for too many emails, and **switch to a lower tier** for too expensive. The real flow leaves both out. Switching needs `change_tier(token, tierId)`, taking effect at the next yearly renewal and undoable until then, which also means moving the PayPal subscription to the lower tier's plan.
+3. **A confirmation email to the member who cancelled.** Owners and scope: [checklist.md](../launch/checklist.md).
+4. **`unsubscribe_page(p_token uuid)`** (optional, a cleanup). It returns `(unsubscribed boolean, is_member boolean, tier_name text, renews_on date)` and is granted to anon, so the page stops needing the secret key to open.
+5. **No pause.** Dropped after the 27 Nov client meeting: membership is one annual payment, so there is no pause or restart.
