@@ -27,6 +27,8 @@ const words = (firstName: string) => ({
 /** Claimed a few at a time, so one that fails is back in line soon; a call keeps claiming until none are left or its time is up. */
 const BATCH = 5;
 const TIME_BUDGET_MS = 40_000;
+/** A batch isn't started with less than this left: five sends shouldn't run past the request's limit. */
+const BATCH_NEEDS_MS = 10_000;
 
 /**
  * Sends "Your membership is cancelled" for cancellations that haven't had it: right after a cancel (the
@@ -45,7 +47,7 @@ export async function sendCancellationEmails(
   const deadline = Date.now() + budgetMs;
   let footer: FooterDoc | undefined;
 
-  while (Date.now() < deadline) {
+  while (deadline - Date.now() >= BATCH_NEEDS_MS) {
     const claimed = await db.rpc("claim_cancellation_emails", { p_limit: BATCH });
     if (claimed.error) {
       console.error("[cancellation-email] claim_cancellation_emails failed:", claimed.error.message);

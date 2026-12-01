@@ -4,6 +4,9 @@ import { isPayPalConfigured, verifyWebhook } from "@/features/payments/paypal";
 import { handleEvent, type PayPalEvent } from "@/features/payments/webhook";
 import { createSecretClient } from "@/lib/supabase/secret";
 
+// Room for the cancellation emails sent once the response has gone.
+export const maxDuration = 60;
+
 /**
  * PayPal calls this, server to server, whenever something happens to a subscription or payment in
  * SDC's PayPal account. Registered in PayPal's developer dashboard (docs/backend/payments.md).

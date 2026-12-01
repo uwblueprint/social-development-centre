@@ -124,7 +124,7 @@ export async function GET(request: NextRequest) {
 
   // Cancellation emails that couldn't be sent when the membership ended, on the same terms.
   const remaining = TIME_BUDGET_MS - (Date.now() - started);
-  const cancellations = remaining > 0 ? await sendCancellationEmails(request.nextUrl.origin, supabase, sender, remaining) : null;
+  const cancellations = await sendCancellationEmails(request.nextUrl.origin, supabase, sender, remaining);
 
   return Response.json({ ready: prepared.data, sent, failed, held, left: deliveries.data.length - sent - failed, alerts, invites, cancellations });
 }

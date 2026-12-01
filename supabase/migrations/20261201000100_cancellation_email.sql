@@ -16,7 +16,8 @@ create index membership_cancellations_email_due on public.membership_cancellatio
 -- Cancellation emails to send now. Claiming one keeps other runs off it for 15 minutes; the sender then
 -- calls mark_cancellation_email_sent. One that failed, or whose run died, is handed out again after that,
 -- behind any that haven't been tried. Settled without sending: an address that bounces, someone who is a
--- member again (re-added, or rejoined before it went), and one that still hasn't gone after three days.
+-- member again (re-added, or rejoined before it went), and one that was tried and still hasn't gone after
+-- three days. One never tried (a bulk cancel's backlog) keeps waiting its turn.
 -- It goes to people who unsubscribed too: it's about their money.
 create function public.claim_cancellation_emails(p_limit integer default 5)
 returns table (cancellation_id uuid, to_email text, first_name text, unsubscribe_token uuid, unsubscribed boolean)
@@ -30,7 +31,7 @@ begin
   set email_settled_at = now()
   where c.email_settled_at is null
     and (c.email_claimed_at is null or c.email_claimed_at < now() - interval '15 minutes')
-    and (c.cancelled_at <= now() - interval '3 days'
+    and ((c.email_claimed_at is not null and c.cancelled_at <= now() - interval '3 days')
          or exists (select 1 from public.people p where p.id = c.person_id and p.bounced_at is not null)
          or exists (select 1 from public.memberships m where m.person_id = c.person_id));
 
