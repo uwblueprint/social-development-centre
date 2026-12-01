@@ -128,7 +128,7 @@ export const DEMO_ME = "a1";
 
 /* ---------- the cast ---------- */
 
-export type PayMethod = "online" | "cash" | "etransfer";
+export type PayMethod = "online" | "cash" | "cheque" | "etransfer";
 
 /** Answers as choice ids (src/features/intake/copy.ts) and text. Missing means skipped. */
 export interface SurveyAnswers {
@@ -231,7 +231,7 @@ const tier = (on: string, tierId: string, pays = demoPriceOn(tierId, on)) => ({ 
  * - signup links: Amara, Kofi (l1), Lakshmi, Hana (l2), Wei (l3), Fatima, Samira (l4), Priya (l5); nobody has joined
  *   through l6 yet: Noor started there and is still approving in PayPal (PENDING_PAYER) · referred by Dan: Tara, Sam;
  *   Dan's invite to Maya Chen hasn't been taken up · matched later: Ben's 2026 payment came from another PayPal email
- * - cash: Noah · e-transfer: Rosa · declined then paid: Margaret · declined, retrying: Grace · payments stopped: Diego
+ * - cash: Noah · cheque: Farid · e-transfer: Rosa · declined then paid: Margaret · declined, retrying: Grace · payments stopped: Diego
  * - chargeback: Owen (his bank took back his first payment)
  * - bounced address: Samira · long name and email: Maria-Alexandra · admin who is a member: Sarah Ranco
  * - Payments only: two payments not linked to a person, and payments from a deleted person (DELETED_PAYER)
@@ -273,7 +273,7 @@ export const CAST: CastPerson[] = [
   },
   {
     id: "m5", first: "Farid", last: "Nasser", email: "farid.nasser@example.org", joinedAt: "2023-11-05", howJoined: "Community lunch",
-    tiers: [tier("2023-11-05", "supporter", 20)],
+    tiers: [tier("2023-11-05", "supporter", 20)], method: "cheque",
     tags: { Volunteer: "2025-08-28", "Do not contact": "2026-10-27" }, unsubscribedAt: "2026-10-27",
     personal: 1, cap: 40,
   },
@@ -497,7 +497,7 @@ export interface WorldPayment {
   personId: string | null;
   tierId: string | null;
   amount: number;
-  /** PayPal's fee in dollars; 0 for cash, e-transfer and declined cards. */
+  /** PayPal's fee in dollars; 0 for cash, cheque, e-transfer and declined cards. */
   fee: number;
   date: string;
   method: PayMethod;

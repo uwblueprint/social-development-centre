@@ -95,7 +95,7 @@ export interface Payment {
   paidAt: string;
   payerEmail: string;
   /**
-   * How it was paid: "online" is PayPal; "cash" and "etransfer" were recorded by an admin (Record payment, Add
+   * How it was paid: "online" is PayPal; "cash", "cheque" and "etransfer" were recorded by an admin (Record payment, Add
    * person) and are the only payments an admin can edit. Demo data only: every real row is a PayPal charge (it has a
    * paypal_transaction_id), so a missing method means PayPal.
    */
@@ -136,7 +136,7 @@ export function chargeAmounts(person: Pick<Person, "pays" | "giftsMembership">, 
   return gifts ? [person.pays, person.pays] : [charged];
 }
 
-/** Recorded by an admin (cash or e-transfer), so its tier and amount can be edited. PayPal's can't. One rule with People. */
+/** Recorded by an admin (cash, cheque or e-transfer), so its tier and amount can be edited. PayPal's can't. One rule with People. */
 export const isManual = (p: Pick<Payment, "method">) => isRecordedByAdmin(p.method);
 
 /** Money actually received: every row except a declined payment. */

@@ -146,12 +146,12 @@ Every piece of user-facing copy on the People design screens, grouped by type. W
 | Any confirm dialog while the action is saving (state lab: Saving) | — | (the confirm button shows a spinner and ignores clicks) | LoaderCircle | — | — | DialogStates.tsx:195, dialogs.tsx:437 |
 | Any confirm dialog with state lab Long text on | — | {description} ({long email address}) | — | — | — | dialogs.tsx:425 |
 | Add person in the header | Add person ~~Add member~~ | — | Plus on the trigger | Cancel; Add person ~~Add member~~ | Dialog | dialogs.tsx:316, dialogs.tsx:317, MemberDirectory.tsx:2146 |
-| Add person dialog fields | — | First name; Last name; Email; Tags (hint: Optional; pick or create); First payment (hint: Optional); Paid by (E-transfer, Cash or cheque, Online); Join date; checkbox "Send join emails" | — | — | Fields | dialogs.tsx:364, dialogs.tsx:365, dialogs.tsx:367, dialogs.tsx:369, dialogs.tsx:372, dialogs.tsx:377, dialogs.tsx:381, data.ts:104 |
+| Add person dialog fields | — | First name; Last name; Email; Tags (hint: Optional; pick or create); First payment (hint: Optional); Paid by (E-transfer, Cash, Cheque, Online); Join date; checkbox "Send join emails" | — | — | Fields | dialogs.tsx:364, dialogs.tsx:365, dialogs.tsx:367, dialogs.tsx:369, dialogs.tsx:372, dialogs.tsx:377, dialogs.tsx:381, data.ts:104 |
 | Edit person from the person panel menu | Edit person ~~Edit details~~ | — | — | Same: Cancel; Save changes | Dialog | dialogs.tsx:273, dialogs.tsx:296 |
 | Edit person dialog fields | — | Same: First name; Last name; Email | — | — | Fields | dialogs.tsx:290, dialogs.tsx:291, dialogs.tsx:293 |
 | Record payment in the Payments tab | Same: Record payment | — | — | Same: Cancel; Record payment | Dialog | dialogs.tsx:172, dialogs.tsx:232 |
 | Edit payment from the pencil on a payment row | Same: Edit payment | — | — | Same: Delete payment (ghost, left); Cancel; Save changes | Dialog | dialogs.tsx:172, dialogs.tsx:223, dialogs.tsx:227 |
-| Payment dialog fields | — | Amount; Date; Method (E-transfer, Cash or cheque, Online); This pays for (Their own membership, A gifted membership; new payments only); Note | — | — | Fields | dialogs.tsx:189, dialogs.tsx:192, dialogs.tsx:197, dialogs.tsx:206, dialogs.tsx:208, dialogs.tsx:209, dialogs.tsx:214, dialogs.tsx:215, dialogs.tsx:218 |
+| Payment dialog fields | — | Amount; Date; Method (E-transfer, Cash, Cheque, Online); This pays for (Their own membership, A gifted membership; new payments only); Note | — | — | Fields | dialogs.tsx:189, dialogs.tsx:192, dialogs.tsx:197, dialogs.tsx:206, dialogs.tsx:208, dialogs.tsx:209, dialogs.tsx:214, dialogs.tsx:215, dialogs.tsx:218 |
 | Add or edit note in a dialog (NoteDialog is exported but not opened from this page) | Same: Edit note / Add note | — | — | Same: Cancel; Save note / Add note | Dialog | dialogs.tsx:91, dialogs.tsx:114 |
 | Edit note dialog field (not opened from this page) | — | Same: Note | — | — | Field | dialogs.tsx:102 |
 | Any dialog with a conflict (state lab: Changed by someone else) | — | — | — | Use their version; Keep my version ~~Use theirs; Keep mine~~ (replace the submit button) | Dialog actions | DialogStates.tsx:285, DialogStates.tsx:288 |
@@ -290,7 +290,7 @@ Every piece of user-facing copy on the People design screens, grouped by type. W
 | Payments tab, top | Same: {amount} lifetime contribution | Includes {amount} for gifted memberships (gifts go into one pot, never to a person; PM 25 Nov) | — | Same: Record payment (icon Plus) | Summary | MemberSheet.tsx:1720, MemberSheet.tsx:1721, MemberSheet.tsx:1725, MemberSheet.tsx:1731 |
 | Payments tab, list (aria-label) | — | Same: Payments | — | — | aria-label | MemberSheet.tsx:1736 |
 | Payments tab, hover a payment row | — | Same: Edit payment (aria-label) | Pencil | Edit payment | Ghost icon button | MemberSheet.tsx:1915 |
-| Payment method labels | — | Same: E-transfer; Cash or cheque; Online | — | — | Detail line | data.ts:104 |
+| Payment method labels | — | Same: E-transfer; Cash; Cheque; Online | — | — | Detail line | data.ts:104 |
 | Intake form tab | — | Same: Answered {date} | — | — | Muted | MemberSheet.tsx:604 |
 | Intake form tab, question headings | Same: {topics heading}; {ways heading}; {location heading}; {time heading}; {hopes heading} (from the public intake form's copy, features/intake/copy.ts) | — | Check (for ways) | — | Question list | MemberSheet.tsx:607, MemberSheet.tsx:622, MemberSheet.tsx:637, MemberSheet.tsx:641, MemberSheet.tsx:645, copy.ts:98, copy.ts:103, copy.ts:107, copy.ts:110, copy.ts:114 |
 | Intake form tab, a question was skipped | — | Same: Skipped | — | — | Muted | MemberSheet.tsx:601 |

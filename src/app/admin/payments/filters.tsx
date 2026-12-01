@@ -68,12 +68,13 @@ const FilterRow = styled.div`
     flex: none;
   }
 
-  /* Under the search on narrow screens: the filters share the full width equally (two buttons, half each). */
+  /* Under the search on narrow screens: two buttons to a row, half the width each, so four never squeeze. */
   @container (max-width: 640px) {
     max-width: none;
+    flex-wrap: wrap;
 
     & > * {
-      flex: 1 1 0;
+      flex: 1 1 calc(50% - var(--space-1));
       min-width: 0;
     }
   }

@@ -42,7 +42,7 @@ Items marked **new** don't exist in the PR #40 schema yet.
   column on `tags` (nullable, 1–5). The screen shows colours; choosing one isn't designed yet.
 - **Note (new):** one running note per member (client): text, last updated at, last updated by. Edited in place;
   saving it empty clears it.
-- **Payments (new):** amount, date, method (E-transfer / Cash or cheque / Online), optional note, and whether it
+- **Payments (new):** amount, date, method (E-transfer / Cash / Cheque / Online), optional note, and whether it
   was for a gifted membership (`gift`, a flag with no recipient: gifts go into one pot that covers free memberships,
   decided 25 Nov). Record, edit, delete. The section shows the lifetime contribution (sum of the member's payments,
   gifts included), how many payments that was, and how much of it went to gifted memberships. Each payment appears in

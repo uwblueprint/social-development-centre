@@ -80,7 +80,7 @@ import {
   type PaymentsLab,
 } from "./states";
 import type { PaymentsActionCode } from "./actions";
-import { monthBounds, parseUrl, toSearch, type PaymentsUrl, type Tab } from "./url";
+import { METHOD_VALUES, monthBounds, parseUrl, toSearch, type PaymentsUrl, type Tab } from "./url";
 
 // ---------- page state ----------
 
@@ -155,7 +155,7 @@ export function usePaymentsView(initial: PaymentsData) {
     setUrl(next);
   }, [searchParams, initial]);
 
-  const { period, tab, on, q, tiers, types, statuses, page, payment } = url;
+  const { period, tab, on, q, tiers, types, statuses, methods, page, payment } = url;
   const { current, previous } = ranges(period, data.today);
   const bucket = React.useMemo<PaymentsBucket | null>(() => {
     const found = on ? periodBuckets(period, data).find((b) => b.key === on) : undefined;
@@ -168,7 +168,7 @@ export function usePaymentsView(initial: PaymentsData) {
     (next: string) => {
       const tab = (["overview", "transactions", "tiers"].includes(next) ? next : "overview") as Tab;
       // Search, filters, page and details belong to Transactions; leaving it starts them over.
-      update({ tab, q: "", tiers: [], types: [], statuses: [], page: 1, payment: null });
+      update({ tab, q: "", tiers: [], types: [], statuses: [], methods: [], page: 1, payment: null });
     },
     [update],
   );
@@ -182,6 +182,7 @@ export function usePaymentsView(initial: PaymentsData) {
   const setTierFilter = React.useCallback((next: string[]) => update({ tiers: next, page: 1 }), [update]);
   const setTypeFilter = React.useCallback((next: string[]) => update({ types: next, page: 1 }), [update]);
   const setStatusFilter = React.useCallback((next: string[]) => update({ statuses: next, page: 1 }), [update]);
+  const setMethodFilter = React.useCallback((next: string[]) => update({ methods: next, page: 1 }), [update]);
   const setPage = React.useCallback((next: number) => update({ page: next }), [update]);
   const openPayment = React.useCallback(
     (id: string) => {
@@ -216,6 +217,8 @@ export function usePaymentsView(initial: PaymentsData) {
     setTypeFilter,
     statusFilter: statuses,
     setStatusFilter,
+    methodFilter: methods,
+    setMethodFilter,
     page,
     setPage,
     payment,
@@ -786,6 +789,7 @@ export function Transactions({
   const tiers = view.tierFilter;
   const statuses = view.statusFilter;
   const types = view.typeFilter;
+  const methods = view.methodFilter;
   const bucketKey = bucket ? bucket.range.from + bucket.range.to : "";
   // The field holds what is typed; the address gets it 300ms after the last keystroke. A search that
   // arrives from the address (Back, a pasted link) replaces what is typed.
@@ -795,11 +799,11 @@ export function Transactions({
     setSeenQuery(query);
     if (text.trim() !== query) setText(query);
   }
-  const filtered = tiers.length > 0 || types.length > 0 || statuses.length > 0 || bucket !== null;
+  const filtered = tiers.length > 0 || types.length > 0 || statuses.length > 0 || methods.length > 0 || bucket !== null;
   const byId = React.useMemo(() => new Map(data.people.map((p) => [p.id, p])), [data.people]);
   const tierName = new Map(data.tiers.map((t) => [t.id, t.name]));
   const q = query.trim().toLowerCase();
-  const { all, tierCounts, typeCounts, statusCounts } = React.useMemo(() => {
+  const { all, tierCounts, typeCounts, statusCounts, methodCounts } = React.useMemo(() => {
     const inRange = [...paymentsIn(data, bucket ? bucket.range : current)].reverse();
     const personOf = (p: Payment) => (p.personId ? byId.get(p.personId) : undefined);
     const searched = inRange.filter((p) => {
@@ -809,15 +813,21 @@ export function Transactions({
     const tierOk = (p: Payment) => tiers.length === 0 || (p.tierId !== null && tiers.includes(p.tierId));
     const typeOk = (p: Payment) => types.length === 0 || types.includes(typeOf(p));
     const statusOk = (p: Payment) => statuses.length === 0 || statuses.includes(statusOf(p));
+    const methodOk = (p: Payment) => methods.length === 0 || methods.includes(p.method ?? "online");
     // Each option's count leaves its own filter out, so it says what ticking it would find.
     const tierCounts = new Map<string, number>();
-    for (const p of searched) if (typeOk(p) && statusOk(p) && p.tierId) tierCounts.set(p.tierId, (tierCounts.get(p.tierId) ?? 0) + 1);
+    for (const p of searched) if (typeOk(p) && statusOk(p) && methodOk(p) && p.tierId) tierCounts.set(p.tierId, (tierCounts.get(p.tierId) ?? 0) + 1);
     const typeCounts: Record<RowType, number> = { membership: 0, gifted: 0, declined: 0, chargeback: 0 };
-    for (const p of searched) if (tierOk(p) && statusOk(p)) typeCounts[typeOf(p)] += 1;
+    for (const p of searched) if (tierOk(p) && statusOk(p) && methodOk(p)) typeCounts[typeOf(p)] += 1;
     const statusCounts: Record<RowStatus, number> = { matched: 0, unmatched: 0 };
-    for (const p of searched) if (tierOk(p) && typeOk(p)) statusCounts[statusOf(p)] += 1;
-    return { all: searched.filter((p) => tierOk(p) && typeOk(p) && statusOk(p)), tierCounts, typeCounts, statusCounts };
-  }, [data, current, bucket, q, byId, tiers, types, statuses]);
+    for (const p of searched) if (tierOk(p) && typeOk(p) && methodOk(p)) statusCounts[statusOf(p)] += 1;
+    const methodCounts = new Map<string, number>();
+    for (const p of searched) {
+      const m = p.method ?? "online";
+      if (tierOk(p) && typeOk(p) && statusOk(p)) methodCounts.set(m, (methodCounts.get(m) ?? 0) + 1);
+    }
+    return { all: searched.filter((p) => tierOk(p) && typeOk(p) && statusOk(p) && methodOk(p)), tierCounts, typeCounts, statusCounts, methodCounts };
+  }, [data, current, bucket, q, byId, tiers, types, statuses, methods]);
   const pageCount = Math.max(1, Math.ceil(all.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount);
   // A page number past the end (an old link) lands on the last page.
@@ -829,7 +839,7 @@ export function Transactions({
   const ready = useLoadedOnce(`transactions:${current.from}:${current.to}:${bucketKey}:${safePage}`) && !pl.loading;
   const failure = useRetry(pl.lab.is("transactions-failed"));
   // A search, filter or page change keeps the rows on screen, dimmed, until the new ones arrive.
-  const searching = useRefreshing(`${q}|${tiers.join()}|${types.join()}|${statuses.join()}|${bucketKey}|${safePage}`, pl.refreshFor);
+  const searching = useRefreshing(`${q}|${tiers.join()}|${types.join()}|${statuses.join()}|${methods.join()}|${bucketKey}|${safePage}`, pl.refreshFor);
   const busy = !ready || refreshing || searching;
   const [shownPage, setShownPage] = React.useState<number | null>(null);
   if (ready && shownPage !== safePage) setShownPage(safePage);
@@ -921,6 +931,7 @@ export function Transactions({
     { value: "matched", label: "Linked to a person", count: statusCounts.matched },
     { value: "unmatched", label: NOT_LINKED, count: statusCounts.unmatched },
   ];
+  const methodOptions = METHOD_VALUES.map((m) => ({ value: m, label: methodLabel[m], count: methodCounts.get(m) ?? 0 }));
   const toolbar = (
     <FilterArea>
       <FilterToolbar
@@ -937,6 +948,8 @@ export function Transactions({
         {!data.live && <CheckFilter label="Tier" options={tierOptions} value={tiers} onApply={view.setTierFilter} />}
         <CheckFilter label="Type" options={typeOptions} value={types} onApply={view.setTypeFilter} />
         <CheckFilter label="Status" options={statusOptions} value={statuses} onApply={view.setStatusFilter} />
+        {/* Real data is all PayPal until manual payments are stored (docs/backend/launch-gaps/payments.md). */}
+        {!data.live && <CheckFilter label="Paid by" options={methodOptions} value={methods} onApply={view.setMethodFilter} />}
         {bucket && <DateFilter title={bucket.title} onClear={() => view.setBucket(null)} />}
       </FilterToolbar>
     </FilterArea>
@@ -961,6 +974,7 @@ export function Transactions({
     view.setTierFilter([]);
     view.setTypeFilter([]);
     view.setStatusFilter([]);
+    view.setMethodFilter([]);
     if (bucket) view.setBucket(null);
   };
   const empty = (
@@ -1061,7 +1075,7 @@ const EditActions = styled.div`
 const NONE = "none";
 
 /**
- * A payment's tier and amount. Editable for one an admin recorded (cash or e-transfer): picking a tier fills in its
+ * A payment's tier and amount. Editable for one an admin recorded (cash, cheque or e-transfer): picking a tier fills in its
  * yearly price, which the admin can still change. A PayPal payment shows both read-only with the reason. Demo data
  * only: there's no update_payment RPC yet (docs/backend/launch-gaps/payments.md).
  */
@@ -1185,8 +1199,8 @@ export function PaymentSheet({
   const partnerText = partner?.kind === "gift" ? "a gifted membership" : partnerTier ? `their own ${partnerTier} membership` : "their own membership";
   const together = partner && payment ? `Paid together with ${partnerText} in one PayPal payment, ${formatMoney(payment.amount + partner.amount)} total` : null;
   const manual = !!payment && isManual(payment);
-  // The payer's own membership shows its tier and amount as fields: editable when an admin recorded it (cash or
-  // e-transfer), read-only with the reason when it came through PayPal.
+  // The payer's own membership shows its tier and amount as fields: editable when an admin recorded it (cash,
+  // cheque or e-transfer), read-only with the reason when it came through PayPal.
   const editable = !!payment && !!onEdit && payment.kind === "payment" && !!payment.personId;
   return (
     <Sheet open={payment !== null} onOpenChange={(open) => !open && onClose()}>
@@ -1307,11 +1321,11 @@ function spreadsheet(data: PaymentsData, period: Period) {
   const tierName = new Map(data.tiers.map((t) => [t.id, t.name]));
   const linkName = new Map(data.sources.map((s) => [s.id, s.name]));
   const items = paymentsIn(data, current);
-  // Real data has no tier on a payment and no signup links yet: those columns are left out, not left blank.
-  const drop = data.live ? new Set([7, 12]) : new Set<number>();
+  // Real data has no tier on a payment, no manual payments and no signup links yet: those columns are left out, not left blank.
+  const drop = data.live ? new Set([4, 8, 13]) : new Set<number>();
   const keep = (row: string[]) => row.filter((_, i) => !drop.has(i));
   const rows = [
-    ["Date", "Time", "Type", "Status", "PayPal transaction ID", "Name", "Email", "Tier", "Gross", "PayPal fee", "Net", "Currency", "Signup link"],
+    ["Date", "Time", "Type", "Status", "Paid by", "PayPal transaction ID", "Name", "Email", "Tier", "Gross", "PayPal fee", "Net", "Currency", "Signup link"],
     ...items.map((p) => {
       const person = p.personId ? byId.get(p.personId) : undefined;
       const deleted = !!p.personId && !person;
@@ -1320,7 +1334,9 @@ function spreadsheet(data: PaymentsData, period: Period) {
         paidTime(p),
         p.kind === "gift" ? GIFTED : p.kind === "refund" ? "Reversed" : p.kind === "reversal" ? "Chargeback" : "Payment",
         p.kind === "declined" ? "Declined" : isMoneyBack(p) ? "Returned" : "Paid",
-        paypalId(p),
+        methodLabel[p.method ?? "online"],
+        // Cash, a cheque or an e-transfer never went through PayPal, so it has no PayPal ID.
+        isManual(p) ? "" : paypalId(p),
         deleted ? DELETED_PERSON : p.personId ? (person?.name ?? "") : NOT_LINKED,
         deleted ? "" : (person?.email ?? p.payerEmail),
         p.tierId ? (tierName.get(p.tierId) ?? "") : p.personId && p.kind !== "gift" && p.kind !== "declined" ? NO_TIER : "",

@@ -103,17 +103,18 @@ Each is hidden in production and still works on demo data.
     numbers (`states.tsx` `PageNotices`). Hidden: the design's cutoff date is made up from today on demo data.
 12. **Edit a manual payment's tier and amount** (details sheet). Demo data only today: `PaymentsPage.tsx` passes
     `onEdit` to `PaymentSheet` only when `data.live` is unset, so on real data the sheet stays read-only. A payment an
-    admin recorded (cash or e-transfer) shows Tier and Amount fields; picking a tier fills in its yearly price, which
+    admin recorded (cash, cheque or e-transfer) shows Tier and Amount fields; picking a tier fills in its yearly price, which
     the admin can still change; Save is optimistic and rolls back with a toast on failure. A PayPal payment shows both
     read-only: "Paid through PayPal, so it can't be edited here." Needs:
-    - `payments.method` (`online` / `cash` / `etransfer`) and `payments.tier_id`, read into `Payment.method` and
+    - `payments.method` (`online` / `cash` / `cheque` / `etransfer`) and `payments.tier_id`, read into `Payment.method` and
       `Payment.tierId` in `load.ts`. Until `method` is read, every real row counts as PayPal (they all have a
-      `paypal_transaction_id`).
+      `paypal_transaction_id`). Transactions' "Paid by" filter (`?method=`) and the spreadsheet's "Paid by" column
+      are hidden on real data until then (`url.ts`, `spreadsheet` in `parts.tsx`).
     - `update_payment(p_payment_id uuid, p_tier_id uuid, p_amount_cents integer, p_paid_on date, p_method text)
       returns text`: `'updated' | 'not_found' | 'not_manual' | 'invalid'`. Admins only (`is_admin()`, security definer,
       42501 otherwise). Refuses a PayPal payment (`method = 'online'` or `paypal_transaction_id is not null`) with
       `'not_manual'`. `p_amount_cents > 0`; `p_tier_id` may be null (no tier) and must be a tier that exists;
-      `p_paid_on` not after today (America/Toronto); `p_method` is `cash` or `etransfer`. Writes an activity row
+      `p_paid_on` not after today (America/Toronto); `p_method` is `cash`, `cheque` or `etransfer`. Writes an activity row
       (`member_events` kind `payment_edited`, or an audit row) with the admin, the payment and the old and new tier
       and amount. This replaces the `update_payment` in [people.md](./people.md) (same RPC, which also took `p_note`;
       keep `p_note` optional if People's Edit payment needs it).
@@ -177,7 +178,7 @@ Each is hidden in production and still works on demo data.
   {date}".
 - Reorder that fails to save: toast "Couldn't save the changes" (no design string for this).
 - The match toast "Matched $25 to {name}" and the delete toast "Deleted {tier}" have no Undo in production.
-- Editing a manual payment (demo data only): fields "Tier", "Amount"; "Paid by" row (People's "Cash or cheque",
-  "E-transfer"); buttons "Cancel", "Save changes"; the PayPal reason "Paid through PayPal, so it can't be edited
+- Editing a manual payment (demo data only): fields "Tier", "Amount"; "Paid by" row (People's "Cash",
+  "Cheque", "E-transfer"); buttons "Cancel", "Save changes"; the PayPal reason "Paid through PayPal, so it can't be edited
   here."; toasts "Changed payment to {tier}, {amount}" (Undo: "Changed payment back to {tier}, {amount}") and
   "Couldn't save the payment. Try again"; the amount error is People's "Enter an amount, for example 25".

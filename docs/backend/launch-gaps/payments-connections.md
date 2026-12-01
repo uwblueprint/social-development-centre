@@ -32,7 +32,7 @@ Three facts are missing from the data. Most edge cases below come back to them.
    - Manual payment: max(`ends_at`, payment date) plus 12 months.
    - Cancel: today.
 2. **A payment's tier and method.**
-   - Add `payments.tier_id uuid references tiers(id)` (nullable; never cascade). Also add `payments.method text check (method in ('paypal','cash','etransfer','cheque','other')) default 'paypal'` and `payments.note text`.
+   - Add `payments.tier_id uuid references tiers(id)` (nullable; never cascade). Also add `payments.method text check (method in ('online','cash','cheque','etransfer')) default 'online'` and `payments.note text`.
    - The webhook copies `tier_id` from the subscription. `assign_payment` copies it from the member. Refunds and reversals copy it from the sale they undo.
    - Without this, Earned by tier, the Tier column and filter, and "earned" on tier cards stay hidden in production ([payments.md](./payments.md) "Needs backend" 1).
 3. **A subscription's tier and amount.**

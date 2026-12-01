@@ -23,6 +23,7 @@
  *                      on           a chart column: 2026-11-08 | 2026-03 | 2025
  *                      Transactions only (a link with any of these opens that tab):
  *                      q, tier (ids), type (membership,gifted,declined,chargeback), status (matched,unmatched),
+ *                      method (online,etransfer,cash,cheque),
  *                      page, payment (an open payment id)
  *   /admin/outbox      tab          all | couldnt-send (default: For review)
  *                      email        an open send id
@@ -176,16 +177,17 @@ export interface PaymentsView {
   tier?: string[];
   type?: string[];
   status?: string[];
+  method?: string[];
   page?: number;
   payment?: string | null;
 }
 
-const PAYMENTS_PARAMS = ["range", "tab", "on", "q", "tier", "type", "status", "page", "payment"];
+const PAYMENTS_PARAMS = ["range", "tab", "on", "q", "tier", "type", "status", "method", "page", "payment"];
 
 /** Writes Payments' view into `params`, keeping params Payments doesn't own. */
 export function writePaymentsParams(params: URLSearchParams, view: PaymentsView) {
   for (const k of PAYMENTS_PARAMS) params.delete(k);
-  const transactionsOnly = Boolean(view.q || view.tier?.length || view.type?.length || view.status?.length || view.payment || (view.page ?? 1) > 1);
+  const transactionsOnly = Boolean(view.q || view.tier?.length || view.type?.length || view.status?.length || view.method?.length || view.payment || (view.page ?? 1) > 1);
   const tab = view.tab ?? (transactionsOnly ? "transactions" : "overview");
   if (view.range) params.set("range", view.range);
   if (tab !== "overview") params.set("tab", tab);
@@ -195,6 +197,7 @@ export function writePaymentsParams(params: URLSearchParams, view: PaymentsView)
     if (view.tier?.length) params.set("tier", view.tier.join(","));
     if (view.type?.length) params.set("type", view.type.join(","));
     if (view.status?.length) params.set("status", view.status.join(","));
+    if (view.method?.length) params.set("method", view.method.join(","));
     if (view.page && view.page > 1) params.set("page", String(view.page));
     if (view.payment) params.set("payment", view.payment);
   }

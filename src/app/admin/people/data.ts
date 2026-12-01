@@ -46,7 +46,7 @@ import {
   type Mail,
 } from "./demoHistory";
 
-export type PaymentMethod = "etransfer" | "cash" | "online";
+export type PaymentMethod = "etransfer" | "cash" | "cheque" | "online";
 
 /** A membership tier: what someone pays for. Real data reads it from `memberships.tier_id` → `tiers`. */
 export interface TierRef {
@@ -190,7 +190,8 @@ export const TODAY = DEMO_DATA
 
 export const methodLabel: Record<PaymentMethod, string> = {
   etransfer: "E-transfer",
-  cash: "Cash or cheque",
+  cash: "Cash",
+  cheque: "Cheque",
   online: "Online",
 };
 

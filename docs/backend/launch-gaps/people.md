@@ -109,12 +109,12 @@ Hidden when `DEMO_DATA` is off. The UI is ready in the files named.
   payment shows as "Online" (PayPal). UI: `PaymentDialog` in `dialogs.tsx` (Amount, Date, Tier, Method, This pays
   for, Note), `MemberTabs` in `MemberSheet.tsx`. Amounts are typed as "$25", "25.00" or "1,200": the screen strips
   `$`, commas and spaces (`parseAmount` in `data.ts`) and sends cents.
-  - Columns on `payments`: `method text check (method in ('online','cash','etransfer'))` (PayPal rows `online`),
+  - Columns on `payments`: `method text check (method in ('online','cash','cheque','etransfer'))` (PayPal rows `online`),
     `note text`, `gift boolean not null default false`, `tier_id uuid references tiers(id)` (the same column
     payments.md asks for), `recorded_by uuid references people(id)`.
   - `record_manual_payment(p_person_id uuid, p_amount_cents integer, p_paid_on date, p_method text, p_tier_id uuid,
     p_note text, p_gift boolean default false) returns uuid` (the new payment's id). Admins only (`is_admin()`,
-    security definer, 42501 otherwise). `p_method` is `cash` or `etransfer`; `p_amount_cents > 0`; `p_paid_on` not
+    security definer, 42501 otherwise). `p_method` is `cash`, `cheque` or `etransfer`; `p_amount_cents > 0`; `p_paid_on` not
     after today in America/Toronto; `p_tier_id` may be null (no tier). Inserts `kind = 'payment'`, `currency =
     'CAD'`, `paid_at = p_paid_on` at noon America/Toronto, `fee_cents = 0`, `recorded_by = current_person_id()`.
     When `p_tier_id` is set and not a gift, also sets `memberships.tier_id` (and `tier_chosen_at`) and adds a

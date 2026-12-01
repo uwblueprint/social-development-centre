@@ -10,6 +10,7 @@
  *   type     membership | gifted | declined | chargeback   what the row is (Transactions)
  *   status   matched | unmatched   linked to a person or not (Transactions). Old links with
  *            status=declined or status=gifted open as the matching type.
+ *   method   online | etransfer | cash | cheque   how it was paid (Transactions, demo data only)
  *   page     2 and up (Transactions; 1 is left out)
  *   payment  the payment whose details are open (Transactions)
  *
@@ -31,6 +32,7 @@ export interface PaymentsUrl {
   tiers: string[];
   types: string[];
   statuses: string[];
+  methods: string[];
   page: number;
   payment: string | null;
 }
@@ -38,6 +40,7 @@ export interface PaymentsUrl {
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 export const TYPE_VALUES = ["membership", "gifted", "declined", "chargeback"];
 export const STATUS_VALUES = ["matched", "unmatched"];
+export const METHOD_VALUES = ["online", "etransfer", "cash", "cheque"] as const;
 /** Status values from before the Type filter existed: they now name a type. */
 const OLD_STATUS_TYPES = ["declined", "gifted"];
 
@@ -65,11 +68,12 @@ export function parseUrl(params: URLSearchParams, data: PaymentsData): PaymentsU
   const on =
     onText && periodBuckets(period, data).some((b) => b.key === onText && b.range.from <= data.today) ? onText : null;
 
-  const base: PaymentsUrl = { period, tab, on, q: "", tiers: [], types: [], statuses: [], page: 1, payment: null };
+  const base: PaymentsUrl = { period, tab, on, q: "", tiers: [], types: [], statuses: [], methods: [], page: 1, payment: null };
   // Search, filters, page and details belong to Transactions; on another tab they don't apply.
   if (tab !== "transactions") return base;
 
-  // Real data has no tier on a payment, gifted memberships or declined rows yet, so those filters don't exist there.
+  // Real data has no tier on a payment, gifted memberships, declined rows or manual payments yet, so those filters don't exist there.
+  const methodValues: readonly string[] = data.live ? [] : METHOD_VALUES;
   const tierIds = new Set(data.live ? [] : data.tiers.map((t) => t.id));
   const typeValues = data.live ? TYPE_VALUES.filter((t) => t !== "gifted" && t !== "declined") : TYPE_VALUES;
   const pageNumber = Number(params.get("page"));
@@ -83,6 +87,7 @@ export function parseUrl(params: URLSearchParams, data: PaymentsData): PaymentsU
       (t, i, all) => typeValues.includes(t) && all.indexOf(t) === i,
     ),
     statuses: statusList.filter((s, i, all) => STATUS_VALUES.includes(s) && all.indexOf(s) === i),
+    methods: (params.get("method") ?? "").split(",").filter((m, i, all) => methodValues.includes(m) && all.indexOf(m) === i),
     page: Number.isInteger(pageNumber) && pageNumber > 1 ? pageNumber : 1,
     payment: paymentId && data.payments.some((p) => p.id === paymentId) ? paymentId : null,
   };
@@ -102,6 +107,7 @@ export function toSearch(state: PaymentsUrl, data: PaymentsData, current: URLSea
     tier: state.tiers,
     type: state.types,
     status: state.statuses,
+    method: state.methods,
     page: state.page,
     payment: state.payment,
   }).toString();

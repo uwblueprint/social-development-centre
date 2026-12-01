@@ -2,7 +2,7 @@
 
 One rule for People (a person's Activity and Payments tabs) and Payments (the transaction details sheet):
 
-**An admin can change only what an admin recorded.** Cash and e-transfer payments were typed in by an admin, so an
+**An admin can change only what an admin recorded.** Cash, cheque and e-transfer payments were typed in by an admin, so an
 admin can fix them. Everything that came through PayPal (a payment, a gift paid with it, a declined card, a
 chargeback) is PayPal's record and can't be changed here, so SDC's numbers always match PayPal's statements.
 SDC never refunds, so nothing here gives money back, and deleting a payment is never a refund.
@@ -11,7 +11,7 @@ The rule lives in one place, `src/features/payments/editRules.ts`, and both scre
 
 | State | What an admin can change | Why | Backend needed |
 | --- | --- | --- | --- |
-| Manual payment (cash or e-transfer) for their own membership | Amount, date, method (cash or e-transfer), tier, note. Delete | An admin typed it, so an admin can fix a typo | `update_payment`, `delete_payment`; `payments.method`, `tier_id`, `note`, `recorded_by` |
+| Manual payment (cash, cheque or e-transfer) for their own membership | Amount, date, method (cash, cheque or e-transfer), tier, note. Delete | An admin typed it, so an admin can fix a typo | `update_payment`, `delete_payment`; `payments.method`, `tier_id`, `note`, `recorded_by` |
 | Manual gifted membership (recorded as "A gifted membership") | Amount, date, method, note. Delete. No tier: a gift goes into the pot, not a tier | Same as above | Same, plus `payments.gift` |
 | PayPal payment | Nothing. The pencil is shown off, with "Paid through PayPal, so it can't be edited here" | PayPal holds the record; changing it here would make SDC's totals disagree with PayPal | None |
 | Gift portion of a PayPal payment | Nothing. Activity shows it inside the payment's row ("$25 of it for a gifted membership") | It's part of the same PayPal charge | `payments.kind = 'gift'` (Payments, item 11) |
@@ -27,7 +27,7 @@ The rule lives in one place, `src/features/payments/editRules.ts`, and both scre
 - Tier: changes which tier Payments counts it under. On their latest payment it also becomes their tier (both
   screens do this, so People and Payments agree).
 - Date: today or earlier.
-- Method: cash or e-transfer only. A payment can't be turned into a PayPal one, or the other way round.
+- Method: cash, cheque or e-transfer only. A payment can't be turned into a PayPal one, or the other way round.
 - Note: free text, People only.
 - Payments' details sheet edits the tier and the amount of a manual payment for their own membership, the two things
   Payments counts. Date, method, note, delete and a manual gift's amount are in the person's panel, one click away
