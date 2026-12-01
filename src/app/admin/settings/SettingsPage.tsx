@@ -29,7 +29,7 @@ import { Toast, ToastAction, ToastTitle, useToast } from "@/components/ui/Toast"
 import { Tooltip } from "@/components/ui/Tooltip";
 import { ADMINS, ALERTS, ALERT_GROUPS, ALERT_GROUP_TITLES, LOGIN_EMAIL, SEED, isEmail, splitName, type Settings } from "./data";
 import { HintedRow } from "./HintedRow";
-import { Cell, Column, Row, RowLabel, Section, SectionTitle, Sections } from "./parts";
+import { Cell, Column, ControlLine, Row, RowLabel, Section, SectionTitle, Sections } from "./parts";
 import { settingTargetId } from "@/features/search/targets";
 import { deleteAccount, updateName } from "@/features/account/actions";
 import { saveEmailFooter } from "@/features/email-footer/actions";
@@ -465,9 +465,13 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
                 </Cell>
               </Row>
               {/* A preference of this browser, saved at once like Theme (not by Save). Review tool: removed before launch. */}
-              <HintedRow id={settingTargetId("developer-mode")} label="Developer mode" hint="Shows comments and the State lab.">
+              <HintedRow id={settingTargetId("developer-mode")} label="Developer mode" hint="Shows comments, the State lab and DialKit.">
                 <Field label="Developer mode">
-                  {(props) => <Switch {...props} checked={developer} onCheckedChange={setDeveloperMode} />}
+                  {(props) => (
+                    <ControlLine>
+                      <Switch {...props} checked={developer} onCheckedChange={setDeveloperMode} />
+                    </ControlLine>
+                  )}
                 </Field>
               </HintedRow>
               {/* The support address is a placeholder with no source of truth yet: demo data only. */}
