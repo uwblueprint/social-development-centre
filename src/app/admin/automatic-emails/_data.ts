@@ -9,6 +9,7 @@ import type { TagColor } from "@/components/ui/Tag";
 import { sortTagNames } from "@/lib/sortTags";
 import { VARIABLES, isAvailable, variableById, type EmailMoment } from "@/app/design/email-editor/variables";
 import { DELAY_MAX } from "@/features/automatic-emails/model";
+import type { StoredAttachment } from "@/features/automatic-emails/files";
 import { DEMO_DATA } from "@/lib/demoData";
 import { GIFTED_MEMBERSHIP, GIFTED_TIER_ID } from "@/features/tiers/gifted";
 import {
@@ -96,6 +97,8 @@ export interface AutomaticEmail {
   body?: JSONContent;
   /** How many files are attached (the editor owns the files themselves). */
   attachments?: number;
+  /** Real data: the attachments saved on the email, for the editor to open with. */
+  files?: StoredAttachment[];
   /** Outbox emails someone edited, approved, or that are waiting for review. Drives the unpublish warning. */
   edited: number;
   approved: number;
