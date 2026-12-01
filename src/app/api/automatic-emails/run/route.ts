@@ -123,8 +123,8 @@ export async function GET(request: NextRequest) {
     Date.now() - started < TIME_BUDGET_MS ? await sendReferralInvites(request.nextUrl.origin, supabase, sender) : null;
 
   // Cancellation emails that couldn't be sent when the membership ended, on the same terms.
-  const cancellations =
-    Date.now() - started < TIME_BUDGET_MS ? await sendCancellationEmails(request.nextUrl.origin, supabase, sender) : null;
+  const remaining = TIME_BUDGET_MS - (Date.now() - started);
+  const cancellations = remaining > 0 ? await sendCancellationEmails(request.nextUrl.origin, supabase, sender, remaining) : null;
 
   return Response.json({ ready: prepared.data, sent, failed, held, left: deliveries.data.length - sent - failed, alerts, invites, cancellations });
 }

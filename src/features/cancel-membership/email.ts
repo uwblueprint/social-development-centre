@@ -12,6 +12,7 @@ export type CancellationEmail = {
   to_email: string;
   first_name: string;
   unsubscribe_token: string;
+  unsubscribed: boolean;
 };
 
 /** The words in docs/backend/system-emails.md, section 4. */
@@ -23,8 +24,9 @@ const words = (firstName: string) => ({
   rejoin: "Rejoin SDC",
 });
 
-/** A few at a time, so a call finishes inside its request. */
+/** Claimed a few at a time, so one that fails is back in line soon; a call keeps claiming until none are left or its time is up. */
 const BATCH = 5;
+const TIME_BUDGET_MS = 40_000;
 
 /**
  * Sends "Your membership is cancelled" for cancellations that haven't had it: right after a cancel (the
@@ -36,41 +38,48 @@ export async function sendCancellationEmails(
   origin: string,
   db: Db | null = createSecretClient(),
   sender: Sender = createSender(),
+  budgetMs = TIME_BUDGET_MS,
 ) {
   const result = { sent: 0, failed: 0 };
   if (!db || !canSend()) return result;
+  const deadline = Date.now() + budgetMs;
+  let footer: FooterDoc | undefined;
 
-  const claimed = await db.rpc("claim_cancellation_emails", { p_limit: BATCH });
-  if (claimed.error) {
-    console.error("[cancellation-email] claim_cancellation_emails failed:", claimed.error.message);
-    return result;
-  }
-  if (!claimed.data.length) return result;
-
-  // Without the saved footer the email would go out with the default one: leave them claimed, to go later.
-  const saved = await db.from("email_footer").select("doc").maybeSingle();
-  if (saved.error) {
-    console.error("[cancellation-email] email_footer failed:", saved.error.message);
-    return result;
-  }
-  const footer = (saved.data?.doc as unknown as FooterDoc | undefined) ?? defaultFooterDoc();
-
-  for (const email of claimed.data) {
-    let error: string | null;
-    try {
-      const sent = await sender.send(renderCancellationEmail(email, origin, footer));
-      error = sent.ok ? null : sent.error;
-    } catch (thrown) {
-      error = thrown instanceof Error ? thrown.message : String(thrown);
+  while (Date.now() < deadline) {
+    const claimed = await db.rpc("claim_cancellation_emails", { p_limit: BATCH });
+    if (claimed.error) {
+      console.error("[cancellation-email] claim_cancellation_emails failed:", claimed.error.message);
+      return result;
     }
-    if (error !== null) {
-      result.failed++;
-      console.error("[cancellation-email] couldn't send", email.cancellation_id, error);
-      continue;
+    if (!claimed.data.length) return result;
+
+    if (!footer) {
+      // Without the saved footer the email would go out with the default one: leave them claimed, to go later.
+      const saved = await db.from("email_footer").select("doc").maybeSingle();
+      if (saved.error) {
+        console.error("[cancellation-email] email_footer failed:", saved.error.message);
+        return result;
+      }
+      footer = (saved.data?.doc as unknown as FooterDoc | undefined) ?? defaultFooterDoc();
     }
-    result.sent++;
-    const marked = await db.rpc("mark_cancellation_email_sent", { p_cancellation_id: email.cancellation_id });
-    if (marked.error) console.error("[cancellation-email] mark_cancellation_email_sent failed:", email.cancellation_id, marked.error.message);
+
+    for (const email of claimed.data) {
+      let error: string | null;
+      try {
+        const sent = await sender.send(renderCancellationEmail(email, origin, footer));
+        error = sent.ok ? null : sent.error;
+      } catch (thrown) {
+        error = thrown instanceof Error ? thrown.message : String(thrown);
+      }
+      if (error !== null) {
+        result.failed++;
+        console.error("[cancellation-email] couldn't send", email.cancellation_id, error);
+        continue;
+      }
+      result.sent++;
+      const marked = await db.rpc("mark_cancellation_email_sent", { p_cancellation_id: email.cancellation_id });
+      if (marked.error) console.error("[cancellation-email] mark_cancellation_email_sent failed:", email.cancellation_id, marked.error.message);
+    }
   }
   return result;
 }
@@ -87,12 +96,12 @@ export function renderCancellationEmail(email: CancellationEmail, origin: string
     to: email.to_email,
     subject: w.subject,
     unsubscribeUrl,
-    text: `${[w.heading, w.cancelled, w.emails, `${w.rejoin}: ${joinUrl}`].join("\n\n")}\n\n--\n${footerText(footerDoc, urls)}\n`,
+    text: `${[w.heading, w.cancelled, ...(email.unsubscribed ? [] : [w.emails]), `${w.rejoin}: ${joinUrl}`].join("\n\n")}\n\n--\n${footerText(footerDoc, urls)}\n`,
     html:
       `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:${EMAIL_COLORS.text};max-width:600px">` +
       `<h1 style="font-size:20px;line-height:1.3;margin:0 0 12px">${escape(w.heading)}</h1>` +
       p(escape(w.cancelled)) +
-      p(escape(w.emails)) +
+      (email.unsubscribed ? "" : p(escape(w.emails))) +
       p(`<a href="${escape(joinUrl)}" style="color:${EMAIL_COLORS.link}">${escape(w.rejoin)}</a>`) +
       `<hr style="border:0;border-top:1px solid ${EMAIL_COLORS.rule};margin:24px 0 12px">` +
       footerHtml(footerDoc, urls) +

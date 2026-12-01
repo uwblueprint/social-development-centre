@@ -2045,6 +2045,7 @@ export type Database = {
           first_name: string
           to_email: string
           unsubscribe_token: string
+          unsubscribed: boolean
         }[]
       }
       mark_cancellation_email_sent: { Args: { p_cancellation_id: string }; Returns: undefined }
