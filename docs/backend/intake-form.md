@@ -7,7 +7,7 @@ The form is **open to anyone with the link** — no sign-in, no session. So ever
 including the person's name and email, comes from the browser and is treated as untrusted.
 
 ## Storage
-`public.intake_submissions`, created by `supabase/migrations/20261022142839_intake_submissions.sql` and extended by `supabase/migrations/20261027000100_intake_form_variants.sql`.
+`public.intake_submissions`, created by `supabase/migrations/20261022142839_intake_submissions.sql` and extended by `supabase/migrations/20261027000100_intake_form_variants.sql` and `20261120000000_referrals.sql`.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -16,6 +16,7 @@ including the person's name and email, comes from the browser and is treated as 
 | `last_name` | `text not null` | Trimmed. |
 | `email` | `text not null` | Trimmed and lowercased. Not unique: the same address may answer twice (a correction, a shared family address), and which one wins is SDC's call, not the form's. |
 | `form_source` | `text` nullable for rows created before the variants | `ride-for-refuage` or `sdc-members`, set from the route that was opened. |
+| `referral_id` | `uuid` nullable, references `referrals` | The friend's referral link that opened the form (`/intake-form/sdc-members?r=<referral id>`). An unknown id is saved as null, never an error. A later join credits this referral even at a different address ([referrals.md](./referrals.md)). |
 | `answers` | `jsonb not null` | The five questions, stored as **labels, not ids**, so a row reads as it was answered. Topic labels include their explicit rank. Also holds the browser's `submittedAt`. |
 | `created_at`, `updated_at` | `timestamptz not null` | `updated_at` moves on a retry. |
 
@@ -43,8 +44,8 @@ Every question can be skipped, so answers may be `[]` or `""`. Dragging or movin
 the full ordered list unique ranks from 1 to 9. Only the three contact fields are required.
 
 ## Writing
-`public.submit_intake(p_submission_id uuid, p_first_name text, p_last_name text, p_email text, p_form_source text, p_answers jsonb)`
-returns `void`. Security definer, executable by `anon` and `authenticated`. The route source is
+`public.submit_intake(p_submission_id uuid, p_first_name text, p_last_name text, p_email text, p_form_source text, p_answers jsonb, p_referral_id uuid default null)`
+returns `void` (current version in `20261120000000_referrals.sql`). Security definer, executable by `anon` and `authenticated`. The route source is
 required, validated, and saved in `form_source`; the function also validates the optional complete
 topic ranking.
 
@@ -75,6 +76,7 @@ the welcome letter, after its privacy notice is visible; the envelope itself is 
 | `total_ms`, `active_ms` | `bigint not null` | Total time on the step, and time while the page is visible. |
 | `first_answer_ms`, `last_answer_ms` | `bigint` nullable | Elapsed time from entering the step to the first and last edit. |
 | `left_via` | `text not null` | `next`, `skip`, `back`, `submit`, `not_interested`, or `exit`. |
+| `referral_id` | `uuid` nullable, references `referrals` | The friend's referral link that opened the form (`/intake-form/sdc-members?r=<referral id>`). An unknown id is saved as null, never an error. A later join credits this referral even at a different address ([referrals.md](./referrals.md)). |
 | `answers` | `jsonb not null` | Array of `{ "field": "...", "value": ... }` entries for non-contact answers on that step. Contact fields are excluded; free-text answers are stored as entered. |
 | `created_at` | `timestamptz not null` | Time the visit was recorded. |
 | `"from"` | `text` | Route source: `ride-for-refuage` or `sdc-members`. No external referrer is collected. |

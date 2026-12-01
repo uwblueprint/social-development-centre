@@ -6,7 +6,7 @@ import * as React from "react";
  * Demo hand-off between the join form, the PayPal stand-in and the thank-you page. The real flow: the
  * server starts a yearly PayPal subscription on the plan for the chosen tier (and the gift choice) and
  * redirects to PayPal to approve it; PayPal sends the person back to the return URL, and the webhook
- * records the payment and makes them a member (docs/backend/launch-gaps/gifted-memberships.md).
+ * records the payment and makes them a member (docs/launch/gaps/gifted-memberships.md).
  * Here the details wait in sessionStorage instead, so nothing personal goes in a URL. The tier and the
  * gift choice do travel in the URL (they're not personal), so the stand-in can show the amount.
  */

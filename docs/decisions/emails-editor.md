@@ -1,5 +1,7 @@
 # Email editor: decision log (prototype)
 
+Superseded on 12 Nov 2026: this was the prototype; the built editor stores TipTap JSON with personalized-text chips, not HTML with `{{member.firstName}}` tokens, and also allows a heading, quotes, highlight and images, see [../backend/email-editor.md](../backend/email-editor.md).
+
 Assumptions made while building the editor from the Email Editor PRD. Each can be revisited.
 
 ## 1. One editor, three places
