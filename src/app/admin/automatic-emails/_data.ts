@@ -26,7 +26,7 @@ import {
   type WorldEmail,
 } from "@/lib/demo/world";
 
-export type Trigger = "join_any" | "join_noref" | "join_ref" | "refers" | "ref_joins" | "tag" | "on_date";
+export type Trigger = "join_any" | "join_noref" | "join_ref" | "refers" | "ref_joins" | "tag" | "on_date" | "cancelled";
 export type Delay = "same" | "days";
 export type Unit = "days" | "weeks" | "months" | "years";
 export type JoinedOp = "any" | "before" | "after" | "between";
@@ -174,6 +174,7 @@ export const TRIGGER_OPTIONS: { value: Trigger; label: string; group: string }[]
   { value: "ref_joins", label: "a member's referral joins", group: "Referrals" },
   { value: "tag", label: "a tag is added to a member", group: "Tags" },
   { value: "on_date", label: "a set date", group: "Date" },
+  { value: "cancelled", label: "a member cancels", group: "Cancelling" },
 ];
 
 
@@ -185,6 +186,7 @@ export function momentFor(trigger: Trigger): EmailMoment {
   if (trigger === "join_ref") return "joins_referral";
   if (trigger === "refers") return "refers";
   if (trigger === "ref_joins") return "referral_joins";
+  if (trigger === "cancelled") return "cancelled";
   return "one_off";
 }
 
@@ -228,6 +230,7 @@ const TRIG: Partial<Record<Trigger, string>> = {
   join_ref: "a member joins through a referral",
   refers: "a member refers someone (sent to the referrer)",
   ref_joins: "a member's referral joins (sent to the referrer)",
+  cancelled: "a member cancels their membership",
 };
 
 function daysAgo(d: number) {
@@ -409,6 +412,8 @@ export interface EligibleMember {
  */
 export function upcomingRecipients(e: AutomaticEmail, now: Date = TODAY): EligibleMember[] {
   if (e.trigger === "on_date") return e.sendOn && e.sendOn >= iso(now) ? dateRecipients(e) : [];
+  // The demo members haven't cancelled, so nobody is waiting for a cancellation email.
+  if (e.trigger === "cancelled") return [];
   const offset = e.delay === "same" ? 1 : delayDays(e);
   if (offset === null) return [];
   const out: EligibleMember[] = [];
@@ -545,6 +550,7 @@ export function requireTags(tags: string[]) {
 /** Who this email already went to: their trigger happened and its send date has passed. Newest first. */
 export function sentRecipients(e: AutomaticEmail, now: Date = TODAY): EligibleMember[] {
   if (e.trigger === "on_date") return e.state === "published" && e.sendOn && e.sendOn < iso(now) ? dateRecipients(e) : [];
+  if (e.trigger === "cancelled") return [];
   const offset = e.delay === "same" ? 1 : delayDays(e);
   if (offset === null || e.state !== "published") return [];
   const out: EligibleMember[] = [];

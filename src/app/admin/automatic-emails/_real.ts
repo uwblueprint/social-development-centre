@@ -30,6 +30,7 @@ const TO_DESIGN: Record<DbTrigger, Trigger> = {
   referral_joins: "ref_joins",
   tag_added: "tag",
   on_date: "on_date",
+  cancelled: "cancelled",
 };
 const TO_DB = Object.fromEntries(Object.entries(TO_DESIGN).map(([db, design]) => [design, db])) as Record<Trigger, DbTrigger>;
 
