@@ -30,7 +30,10 @@ From [backend/BACKEND-NEEDED.md](./backend/BACKEND-NEEDED.md), section "Order of
 
 What we promised SDC, what exists today, and how each missing piece gets built.
 
-### When someone cancels, the member gets an email (owner: Shallot, BLOCKER)
+### When someone cancels, the member gets an email (BLOCKER)
+
+**Owners:** Shallot owns what the email looks like and says. Jesse builds the sending. They work on it together with the technical leads.
+
 
 - **Exists:** nothing yet. The email is specced in [backend/system-emails.md](./backend/system-emails.md), section 4, "Your membership is cancelled", and marked Not built.
 - **What it is:** a fixed email the platform sends once per cancellation. It is not an automatic email trigger, and admins can't switch it off or edit it in Automatic emails. If SDC wants to say more, an admin writes a follow-up later themselves.
