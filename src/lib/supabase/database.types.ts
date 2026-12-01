@@ -1138,6 +1138,7 @@ export type Database = {
           paypal_subscription_id: string
           person_id: string | null
           status: string
+          tier_id: string | null
           updated_at: string
         }
         Insert: {
@@ -1153,6 +1154,7 @@ export type Database = {
           paypal_subscription_id: string
           person_id?: string | null
           status?: string
+          tier_id?: string | null
           updated_at?: string
         }
         Update: {
@@ -1168,6 +1170,7 @@ export type Database = {
           paypal_subscription_id?: string
           person_id?: string | null
           status?: string
+          tier_id?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -1771,6 +1774,30 @@ export type Database = {
         }
         Relationships: []
       }
+      tier_plans: {
+        Row: {
+          created_at: string
+          live: boolean
+          paypal_plan_id: string
+          price_cad: number
+          tier_id: string
+        }
+        Insert: {
+          created_at?: string
+          live: boolean
+          paypal_plan_id: string
+          price_cad: number
+          tier_id: string
+        }
+        Update: {
+          created_at?: string
+          live?: boolean
+          paypal_plan_id?: string
+          price_cad?: number
+          tier_id?: string
+        }
+        Relationships: []
+      }
       tiers: {
         Row: {
           archived_at: string | null
@@ -1871,6 +1898,25 @@ export type Database = {
         Returns: string
       }
       archive_tier: { Args: { p_tier_id: string }; Returns: undefined }
+      begin_join: {
+        Args: {
+          p_email: string
+          p_first_name: string
+          p_last_name: string
+          p_paypal_plan_id: string
+          p_paypal_subscription_id: string
+          p_referral_id?: string
+          p_source?: string
+          p_tier_id: string
+          p_visit_id?: string
+        }
+        Returns: boolean
+      }
+      complete_join: {
+        Args: { p_next_billing_at?: string; p_paypal_subscription_id: string }
+        Returns: string
+      }
+      join_referrer: { Args: { p_referral_id: string }; Returns: string }
       choose_tier: { Args: { p_tier_id: string }; Returns: string }
       list_offered_tiers: {
         Args: never

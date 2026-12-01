@@ -1,10 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { requireAdmin, requireMember } from "@/features/auth/session";
 import type { ActionState } from "@/lib/forms";
+import { requestOrigin } from "@/lib/requestOrigin";
 import { createClient } from "@/lib/supabase/server";
 import { createSecretClient } from "@/lib/supabase/secret";
 import { findPlan } from "./config";
@@ -16,6 +16,7 @@ import {
   getSubscription,
   isPayPalConfigured,
   PayPalError,
+  stopSubscription,
 } from "./paypal";
 import { LIVE_STATUSES as LIVE } from "./types";
 
@@ -38,15 +39,6 @@ function secretClient() {
   const db = createSecretClient();
   if (!db) throw new Error("SUPABASE_SECRET_KEY is not set");
   return db;
-}
-
-async function origin(): Promise<string> {
-  const h = await headers();
-  const fromHeader = h.get("origin");
-  if (fromHeader) return fromHeader;
-  const host = h.get("x-forwarded-host") ?? h.get("host");
-  const protocol = h.get("x-forwarded-proto") ?? "https";
-  return `${protocol}://${host}`;
 }
 
 const now = () => new Date().toISOString();
@@ -94,7 +86,7 @@ export async function startSubscription(_prev: ActionState, formData: FormData):
     return { status: "error", message: memberCopy.errors.alreadyPaying };
   }
 
-  const base = await origin();
+  const base = await requestOrigin();
   let approveUrl: string;
   try {
     const created = await createSubscription({
@@ -172,12 +164,9 @@ async function endForGood(
   memberReason?: string,
 ): Promise<ActionState | null> {
   try {
-    await cancelSubscription(live.paypal_subscription_id, reason);
+    await stopSubscription(live.paypal_subscription_id, reason);
   } catch (cause) {
-    // 422: already cancelled (or can't be) in PayPal. 404: PayPal never kept it. Either way it can't charge.
-    if (!(cause instanceof PayPalError && (cause.status === 422 || cause.status === 404))) {
-      return paypalFailed("endForGood", cause, memberCopy.errors.paypalDown);
-    }
+    return paypalFailed("endForGood", cause, memberCopy.errors.paypalDown);
   }
   const ended = await db.rpc("end_paid_membership", {
     p_subscription_id: live.id,

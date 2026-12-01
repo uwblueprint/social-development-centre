@@ -18,7 +18,8 @@ import { Select } from "@/components/ui/Select";
 import { EmailInput } from "./EmailInput";
 import { capitalizeField } from "./typing";
 import { saveDetails, useSavedDetails, withChannel, type JoinDetails } from "./checkout";
-import { offeredTiers, WELCOME, type Channel, type JoinTier } from "./plans";
+import { memberCopy } from "@/features/payments/copy";
+import { offeredTiers, referralWelcome, WELCOME, type Channel, type JoinTier } from "./plans";
 
 /** The price sentence after the subheading. `{range}` is the price range, drawn in bold. */
 const RANGE_SENTENCE = "Join for {range}, whatever you can afford.";
@@ -27,7 +28,8 @@ const RANGE_SENTENCE = "Join for {range}, whatever you can afford.";
  * The welcome's heading and opening line. The website's are the join page's content; social keeps its
  * own heading over the subheading; referral and event links keep their personal greeting.
  */
-function welcomeFor(channel: Channel, content: JoinPageProps["content"]) {
+function welcomeFor(channel: Channel, content: JoinPageProps["content"], referrer?: string) {
+  if (channel === "referral" && referrer) return referralWelcome(referrer);
   const lede = `${content.subheading} ${RANGE_SENTENCE}`;
   if (channel === "website") return { title: content.heading, lede };
   if (channel === "social") return { title: WELCOME.social.title, lede };
@@ -543,6 +545,10 @@ export interface JoinPageProps {
    * PayPal charges single.
    */
   giftEnabled?: boolean;
+  /** The first name of the member whose referral link this is. The design's stand-in name without it. */
+  referrer?: string;
+  /** The real Pay: starts the PayPal subscription and answers with PayPal's page. The design's stand-in without it. */
+  start?: (details: JoinDetails) => Promise<{ url: string } | { error: string }>;
 }
 
 export function JoinPage({
@@ -552,15 +558,18 @@ export function JoinPage({
   referralCode,
   cancelled = false,
   giftEnabled = false,
+  referrer,
+  start: startJoin,
 }: JoinPageProps) {
   const tiers = offeredTiers(published);
   const prices = tiers.map((t) => t.price);
-  const welcome = welcomeFor(channel, content);
+  const welcome = welcomeFor(channel, content, referrer);
   const saved = useSavedDetails();
   const [screen, setScreen] = React.useState<Screen>(cancelled ? "details" : "why");
   const [details, setDetails] = React.useState<JoinDetails | null>(null);
   const [errors, setErrors] = React.useState<Errors>({});
   const [leaving, setLeaving] = React.useState(false);
+  const [failed, setFailed] = React.useState<string>();
   // What's typed, or (before anything is typed) what was saved before going to PayPal. Otherwise the
   // form starts empty, even from a referral link: they type their own details.
   // The gift always starts unticked; back from PayPal it keeps their own choice, like their details.
@@ -595,13 +604,22 @@ export function JoinPage({
       document.getElementById(`join-${first}`)?.focus();
       return;
     }
-    // Real flow: startJoin gets the tier id and the gift choice (never an amount), picks the PayPal plan on
-    // the server and redirects to PayPal to approve the yearly subscription.
     saveDetails({ ...values, gift });
     setLeaving(true);
-    window.location.assign(
-      withChannel("/design/membership/paypal", { plan: values.planId, gift: gift ? "1" : undefined, via, ref: referralCode }),
-    );
+    if (!startJoin) {
+      window.location.assign(
+        withChannel("/design/membership/paypal", { plan: values.planId, gift: gift ? "1" : undefined, via, ref: referralCode }),
+      );
+      return;
+    }
+    setFailed(undefined);
+    startJoin(values)
+      .catch(() => ({ error: memberCopy.errors.generic }))
+      .then((result) => {
+        if ("url" in result) return window.location.assign(result.url);
+        setFailed(result.error);
+        setLeaving(false);
+      });
   }
 
   if (screen === "why") {
@@ -659,6 +677,12 @@ export function JoinPage({
             <Notice role="status">
               <Icon icon={Info} />
               <span>Payment cancelled, so you haven&rsquo;t been charged. Your details are still here.</span>
+            </Notice>
+          )}
+          {failed && (
+            <Notice role="alert">
+              <Icon icon={Info} />
+              <span>{failed}</span>
             </Notice>
           )}
 

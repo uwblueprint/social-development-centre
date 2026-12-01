@@ -59,23 +59,16 @@ The URL is built from the slug with `signupLinkUrl()`. Its base is `NEXT_PUBLIC_
 to `https://join.socialdevelopmentcentre.ca/join`. Set it only for local and preview builds.
 
 ## Counting
-Both writes run in the browser after the step has shown, through the server actions in
-`src/features/join/actions.ts`, so link previews (which don't run scripts) aren't counted and a failed
-write never stops anyone joining. `/join` is public: no sign-in.
+`/join` is public: no sign-in.
 
-- **Click:** the welcome step (`/join?source=<slug>`) calls
-  `public.record_signup_link_click(p_source text, p_visit_id uuid)`. An unknown, missing or malformed
-  `source` records nothing. Reloading the welcome step makes a new visit id, so reloads count as clicks.
-- **Join:** the thank-you step calls `public.record_signup_link_join(p_source text, p_visit_id uuid)`.
-  It counts only when that visit recorded a click on the same link, once per visit.
-- Both functions are security definer, executable by `anon` and `authenticated`, and treat their
-  arguments as untrusted; the server actions also drop anything that isn't a slug and a UUID.
+- **Click:** the join page (`/join?source=<slug>`) calls
+  `public.record_signup_link_click(p_source text, p_visit_id uuid)` from the browser after it has shown
+  (`src/features/join/SignupLinkClick.tsx`), so link previews aren't counted and a failed write never
+  stops anyone joining. An unknown, missing or malformed `source` records nothing. Each load makes a new
+  visit id, so reloads count as clicks.
+- **Join:** counted on the server by `complete_join` once the person has paid, with their `person_id`,
+  so it counts once per person per link and the page can't claim one ([join.md](./join.md)).
+  `record_signup_link_join` is no longer callable.
 
 **Not protected against:** someone scripting fake clicks with made-up visit ids. The counts are a
 guide for which events to repeat, not an audit; rate limiting can come later if it matters.
-
-## When the join steps are designed
-- Details: once the steps collect who is joining, pass their `person_id` to the join write so joins
-  count once per person per link (the index is already there).
-- The join itself (creating the membership) should then be what records the join, not reaching the
-  thank-you page.

@@ -6,7 +6,7 @@ A member refers a friend from an email. The page is `/refer/<token>` (`src/app/r
 1. Every member email's footer has a **Refer a friend** link: `/refer/<token>`, where `token` is the member's person token, `people.unsubscribe_token` (the same one the Unsubscribe link uses). No sign-in: the token is the proof. The footer adds it to every email to a current member, with words admins choose ([settings.md](./settings.md#email-footer)).
 2. The page calls `referral_page(token)`: the referrer's first name, or no row (shown as "This link doesn't work") when the token isn't a current member's.
 3. The member enters the friend's name and email and picks **Email them for me** or **I'll send it myself**. Server action `referFriend` (`src/features/referrals/actions.ts`) → `refer_friend(token, name, email, send_email)`.
-4. The friend's link is `/intake-form/sdc-members?r=<referral id>`. The intake form stores the referral on `intake_submissions.referral_id` (`submit_intake`'s new `p_referral_id`; an unknown id is ignored).
+4. The friend's link is `/join?ref=<referral id>`: the join page, which names the member in its heading. Joining through it credits the referral, at whatever address the friend joins with ([join.md](./join.md)).
 5. **Complete when the friend becomes a member.** `membership_started` links the referral whose link they used on the intake form (latest submission with their address), else the earliest open referral of their address, and records `referral_joined`. The automatic emails engine sends the referrer's thank-you from that event (trigger `referral_joins`). Nothing else emails the referrer.
 
 ## `refer_friend` results
@@ -28,7 +28,7 @@ A member refers a friend from an email. The page is `/refer/<token>` (`src/app/r
 - **Credit:** the link they used, else the earliest referral of their address. One referral per person, ever (rejoining doesn't credit twice). Two people joining at once through one forwarded link: the first takes it.
 
 ## For the sender (#52)
-- **Referral invites:** send rows of `referrals` with `invite_requested_at` set and `invite_sent_at` empty (index `referrals_invites_due`), then set `invite_sent_at`. Before sending, re-check the friend can still be emailed (they may have joined or unsubscribed since). The email greets the friend without the typed name, names the referrer in full (`people.full_name` of `referrer_id`), says it's sent because they referred them, links to `/intake-form/sdc-members?r=<referrals.id>`, and has an unsubscribe link. One email; no reminders.
+- **Referral invites:** send rows of `referrals` with `invite_requested_at` set and `invite_sent_at` empty (index `referrals_invites_due`), then set `invite_sent_at`. Before sending, re-check the friend can still be emailed (they may have joined or unsubscribed since). The email greets the friend without the typed name, names the referrer in full (`people.full_name` of `referrer_id`), says it's sent because they referred them, links to `/join?ref=<referrals.id>`, and has an unsubscribe link. One email; no reminders.
 - **Footer:** add **Refer a friend** → `/refer/<unsubscribe_token>` next to Unsubscribe.
 - **Don't configure a "Member refers someone" (`refers`) email** for SDC: the decision is to email the referrer only when their friend joins.
 
@@ -75,7 +75,7 @@ new member is credited to whoever invited them.
 
 So, for the backend:
 
-- `friendLinkPath()` (in `src/features/referrals/types.ts`) builds `/intake-form/sdc-members?r=<id>` today.
+- `friendLinkPath()` (in `src/features/referrals/types.ts`) builds `/join?ref=<id>`.
   Change it to the join page: `/join?via=referral&ref=<code>`.
 - The join page needs a lookup from `ref` to the inviting member's first name (for its heading), and the
   join must record `ref` so "Member joins via referral" can fire and the referral shows as Joined in the
@@ -196,7 +196,6 @@ paragraphs, the link as text (no button), a thin line, then the footer. What the
 ### Later (not designed yet)
 - A friend who joins with a different email, or through a link passed on to someone else, and how admins see a member's referrals.
 - A broken or incomplete refer-page link should open the join page, not an error screen.
-- Friend links open the intake form (`friendLinkPath`); they should open the join page once it exists.
 - Showing the friend's link before anything is recorded would need the backend to hand out a link ahead of the referral. Not worth it yet: the empty field explains itself.
 
 ## Tests

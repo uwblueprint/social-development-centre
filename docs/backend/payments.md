@@ -97,7 +97,6 @@ our button), member reminder emails on a failed payment, and showing payments on
 | `PAYPAL_CLIENT_ID` | developer.paypal.com → Apps & Credentials → your app |
 | `PAYPAL_CLIENT_SECRET` | Same place. Sensitive: server only, never in the repo |
 | `PAYPAL_WEBHOOK_ID` | The app's webhook → Webhook ID |
-| `PAYPAL_PLAN_ID_INDIVIDUAL` | The Plan id (`P-…`); one variable per plan in `config.ts` |
 
 `SUPABASE_SECRET_KEY` must also be set: the webhook and actions write with it.
 
@@ -106,9 +105,8 @@ our button), member reminder emails on a failed payment, and showing payments on
 1. Sign in at developer.paypal.com with a personal PayPal account. *Sandbox → Accounts* has a sandbox
    Business account (plays SDC) and a sandbox Personal account (plays a member).
 2. *Apps & Credentials* (Sandbox on) → **Create App**. Copy the Client ID and Secret into `.env.local`.
-3. Sign in to www.sandbox.paypal.com as the sandbox Business account and create a Product and a Plan
-   (Subscriptions). Set the Plan's **payment failure threshold** to 1 as a backstop and keep
-   **auto bill outstanding** on. Copy the Plan id into `PAYPAL_PLAN_ID_INDIVIDUAL`.
+3. Nothing to create in PayPal: the join page makes a Product and a yearly Plan per tier the first time
+   someone picks it ([join.md](./join.md)).
 4. Expose your dev server (e.g. `ngrok http 3000`). In the app, **Add Webhook** with
    `https://<your-tunnel>/api/webhooks/paypal` and tick the events in `HANDLED_EVENTS`
    (`src/features/payments/webhook.ts`). Copy the Webhook ID into `PAYPAL_WEBHOOK_ID`.
@@ -116,8 +114,9 @@ our button), member reminder emails on a failed payment, and showing payments on
 
 ## Testing
 
-1. Sign in as a member, click **Pay membership**, approve with the sandbox Personal account. You should
-   land on the thanks page, then see "active" in the members' area and a row on Admin → Payments.
+1. Open `/join`, fill in the form, click **Pay with PayPal** and approve with the sandbox Personal
+   account. You should land on the thank-you page, and see the person in Admin → People on their tier
+   and a row on Admin → Payments.
 2. PayPal's dashboard → *Webhooks events* shows each event PayPal sent and what our route answered.
    `paypal_events` has the same events with any processing error.
 3. Cancel from People or the email link: they should leave Admin → Members' current list and show under
