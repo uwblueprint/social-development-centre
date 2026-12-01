@@ -6,7 +6,8 @@ import { isPortal, portals } from "@/features/auth/portals";
 import { Actions, Column, Heading, Screen } from "@/features/auth/SignInParts";
 import { NO_BACKEND } from "@/lib/demoData";
 
-export const metadata: Metadata = { title: "Sign in to SDC", robots: { index: false } };
+// The address holds the link's token until the button is pressed: never send it on as a referrer.
+export const metadata: Metadata = { title: "Sign in to SDC", robots: { index: false }, referrer: "no-referrer" };
 
 /**
  * Where sign-in links land. Opening the link changes nothing: email security scanners open every link,

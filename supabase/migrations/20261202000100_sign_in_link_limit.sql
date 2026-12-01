@@ -10,9 +10,8 @@ create table public.sign_in_link_requests (
 create index sign_in_link_requests_email on public.sign_in_link_requests (email, created_at desc);
 alter table public.sign_in_link_requests enable row level security;
 
--- Counts a link about to be sent to this address. False once five have gone out in the last hour: the
--- caller then sends nothing. A link lasts an hour, so an address at its limit always has a working link
--- in its inbox.
+-- Counts a link about to be sent to this address. False once five have been asked for in the last hour:
+-- the caller then sends nothing. A request is counted even if its email then fails to send.
 create function public.sign_in_link_allowed(p_email text)
 returns boolean
 language plpgsql security definer set search_path = ''
