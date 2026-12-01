@@ -28,10 +28,11 @@ its own error with Try again and the other still works):
 
 **Writes** (`src/features/members/actions.ts`, all `ActionState`; the screen updates at once and puts the change
 back with an error toast if the save fails):
-- Add person: `addPerson(first, last, email)` → `add_member` (join emails on), then looks up the new id to open
-  their panel. Tags picked in the dialog are then saved like any tagging (`create_tag` for new ones, `tag_members`);
-  if that step fails, the person stays added, the tags come off and the failed-save toast shows. Undo →
-  `deletePeople([id])`. The dialog's Tier and First payment fields are hidden with real data (see "Needs backend").
+- Add person: `addPerson(first, last, email)` → `add_member` (join emails on), which returns the person's id (to
+  open their panel) and whether it created them. Tags picked in the dialog are then saved like any tagging
+  (`create_tag` for new ones, `tag_members`); if that step fails, the person stays added, the tags come off and the failed-save toast shows. Undo →
+  `deletePeople([id])` when the add created the person, `removeMember(id)` when SDC already knew them (a past member
+  keeps their history). The dialog's Tier and First payment fields are hidden with real data (see "Needs backend").
 - Tags in the panel are one editing session: nothing is saved or logged until it ends (Save tags, Escape, closing
   the panel or stepping to someone else). Then only the net change is sent (`tag_members` / `untag_members`), so a
   tag added and removed again before saving never reaches the database or Activity. One Undo covers the session.
@@ -43,7 +44,8 @@ back with an error toast if the save fails):
   one when there's none (`add_note`), saving it empty deletes it (`delete_note`).
 - Unsubscribe from emails (panel and selection bar): `unsubscribeMembers(ids)` → `unsubscribe_member` per person.
 - Delete (panel and selection bar): `deletePeople(ids)`: anyone with a live subscription gets
-  `cancelMemberSubscription` (PayPal cancel + `end_paid_membership`) first, then everyone gets `remove_member`.
+  `cancelMemberSubscription` (PayPal cancel + `end_paid_membership`) first, then `delete_people` (below) deletes
+  everyone whose payments stopped or who never paid.
 - Both bulk actions take at most 200 people per call. The screen sends a bigger selection in batches of 200, one
   after another, and stops at the first failure (an error or a thrown call, e.g. a timeout): batches never sent go
   back on screen, the list is read again (`router.refresh()`) and the failed-save toast shows. A partly applied
@@ -68,31 +70,19 @@ back with an error toast if the save fails):
 
 Hidden when `DEMO_DATA` is off. The UI is ready in the files named.
 
-- **LAUNCH BLOCKER: `delete_people(p_person_ids uuid[])`.** Today Delete calls `remove_member`, which only deletes
-  the `memberships` row: the person, their notes, tags, activity and email subscription all stay, so the delete
-  dialog's promise is false. The rule (PM): deleting a person removes their notes, tags, activity and email
-  subscription; payments can't be deleted, because they happened, so they stay in Payments, shown as from a deleted
-  person. The dialog now says "Their tags, notes and activity will be deleted. Their payments stay in Payments, from
-  a deleted person." and always needs "I understand" typed. The RPC must:
-  - be admin-checked (`is_admin()`, `security definer`, raise 42501 otherwise), and take at most 200 ids like the
-    other bulk actions;
-  - delete their `member_notes`, `member_tags` links, `member_events` / activity rows, email subscription state,
-    pending `email_sends` (not yet sent; sent rows go with the activity) and the `memberships` row;
-  - keep their `payments` and `subscriptions` rows, with `person_id` still set (so payments stay matched and the
-    totals don't move);
-  - anonymise the `people` row as a tombstone instead of deleting it: `full_name`, `first_name`, `last_name` null,
-    `email` null or a unique placeholder (e.g. `deleted+<id>@invalid`) if the column must stay not null, and a new
-    `people.deleted_at timestamptz` set to `now()`. Every people read (People list, Command K, add/import matching
-    by email) must skip rows with `deleted_at` set;
-  - run after PayPal is cancelled, like the current flow: `deletePeople` in `src/features/members/actions.ts` keeps
-    calling `cancelMemberSubscription` for anyone with a live subscription first, then calls `delete_people` instead
-    of `remove_member` (see payments.md, "Backend fixes" 1, for `pending` subscriptions);
-  - return how many people it deleted.
-
-  Payments reads `people.deleted_at` to show "Deleted person": `load.ts` should select `deleted_at` on its people
-  reads and leave tombstones out of its name map. The frontend already shows a payment whose `person_id` points at
-  someone who can't be loaded as "Deleted person" (no link, no email, counted as matched, no Match), in the table, the
-  details sheet and the spreadsheet. Migration: `people.deleted_at` plus the RPC.
+- **Delete that deletes: BUILT** (`20261202000000_delete_people.sql`, tests in
+  `supabase/tests/delete_people.test.sql`). `delete_people(p_person_ids uuid[]) returns integer`: admins only, at
+  most 200 ids, one transaction, safe to repeat. Skips admins, the caller and anyone already deleted. Deletes their
+  notes, tags, activity, emails, survey invites and answers, intake submission, join requests, page visits,
+  membership and cancellations, and the referrals they made; a referral where they were the friend stays with
+  `referred_id` and the names null. Keeps `payments` and `subscriptions` with `person_id` set. Someone unsubscribed
+  goes on `suppressed_emails` first, so the address starts unsubscribed if it is added again. The `people` row stays
+  as a tombstone: no name, `email = 'deleted+<id>@invalid'`, no `user_id`, a new `unsubscribe_token`, `deleted_at`
+  set. Notifications that named them say "Deleted person". `payments.person_id` and `subscriptions.person_id` are
+  now `on delete restrict`: never hard-delete a people row.
+  Reads that skip `deleted_at`: `listDirectory`, `getMember`, note authors, Command K, the import's email lookup,
+  Payments (`load.ts`, so their payments show "Deleted person"), `tag_members`, `unsubscribe_member`, `begin_join`,
+  `complete_join`. Adding a deleted person's address again makes a new person.
 - **Cancel membership** (panel ⋯ menu and selection bar ⋯ menu; "Cancelled" Membership filter option, Cancelled
   badge and banner). Needs `memberships.cancelled_at timestamptz`, `cancelled_by uuid`, and
   `cancel_memberships(p_person_ids uuid[]) returns integer` (skips already cancelled; stops live PayPal
@@ -186,8 +176,8 @@ Hidden when `DEMO_DATA` is off. The UI is ready in the files named.
 
 ## Wiring to check
 
-- Delete: `remove_member` only deletes the membership row, so the dialog's promise isn't kept until
-  `delete_people` lands (launch blocker, under "Needs backend").
+- Delete: check in the browser that a deleted person leaves People and Command K, and that their payments show
+  "Deleted person" in Payments. Their Supabase Auth user (`auth.users`) is not removed.
 - "Pays for a membership" in the delete dialog (`isPaying`) means "has any recorded payment". Someone whose PayPal
   subscription already ended is still warned. Needs "has a live subscription" on the list query.
 - Add person and import send one name to `add_member` / `add_members`, which split it at the first space: "Mary

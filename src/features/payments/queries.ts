@@ -101,7 +101,7 @@ export async function listMemberPayments(): Promise<MemberPaymentRow[]> {
   ]);
   if (personIds.size === 0) return [];
 
-  const people = await supabase.from("people").select("id, email, full_name").in("id", [...personIds]);
+  const people = await supabase.from("people").select("id, email, full_name").in("id", [...personIds]).is("deleted_at", null);
   if (people.error) throw people.error;
 
   // A live subscription wins; otherwise the newest one.
