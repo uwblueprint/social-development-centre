@@ -38,6 +38,8 @@ Use `appearance="quiet"` only where many short fields sit in a list and a box on
 Placeholder shows an example value, never the label itself (e.g. "Ada Lovelace", not "Full name"). Errors from `Field` say what happened and how to fix it.
 
 ## Accessibility
+The icon slot runs from the top to the bottom of the field, not a fixed 40px, so the error icon (and any trailing icon) stays centred when a page makes the field shorter.
+
 Border color never carries the invalid state alone — an icon appears too, using reserved padding, not a layout jump. Focus ring meets 3:1 border contrast; disabled combines dashed border, muted text, and `not-allowed` cursor.
 - Active versus focused is built in: a click or tap shows a darker 1px border with no ring, and arriving by keyboard (Tab) shows the focus ring. Don't style `:focus` yourself.
 
