@@ -1,6 +1,6 @@
 # Payments page copy
 
-Every user-facing string on `/design/payments`, as audited. "Keep" means the string was already right. Strings marked (hidden) are for screen readers.
+Every user-facing string on `/admin/payments`, as audited. "Keep" means the string was already right. Strings marked (hidden) are for screen readers.
 
 | Area | Where | Before | After | Reason |
 |---|---|---|---|---|
@@ -71,7 +71,7 @@ Every user-facing string on `/design/payments`, as audited. "Keep" means the str
 
 ## States
 
-Every state is open from the State lab (`?lab=<id>`). Rules: `docs/design/state-lab.md`. Where each comes from: `docs/backend/payments-insights.md`, "When things go wrong".
+Every state is open from the State lab (`?lab=<id>`, with Developer mode on in Settings). Rules: `docs/design/state-lab.md`. Where each comes from: `docs/backend/payments-insights.md`, "When things go wrong".
 
 | State | Where | Copy |
 |---|---|---|

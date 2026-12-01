@@ -15,7 +15,7 @@ export interface OutboxData {
   footer?: FooterDoc;
   /**
    * Whether Resend exists. Off everywhere, the demo included: the backend never resends a bounced send. A bounce
-   * stops all email to that address until it changes (docs/backend/launch-gaps/notifications.md).
+   * stops all email to that address until it changes (docs/launch/gaps/notifications.md).
    */
   canResend: boolean;
 }

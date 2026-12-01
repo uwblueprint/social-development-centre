@@ -1,5 +1,7 @@
 # Members: product decisions
 
+Superseded on 30 Nov 2026: cancelling ends the membership at once (#104), not only the payment, and members no longer sign in (24 Nov) or get a sign-in link when added; they choose a tier when they join and pay through PayPal (#106), see [../backend/member-directory.md](../backend/member-directory.md#cancelling) and [../backend/join.md](../backend/join.md).
+
 Decisions behind the interim Members page (`/admin/community`). The Member Directory replaces it; its
 decisions are in [directory.md](directory.md).
 

@@ -10,7 +10,8 @@ import { VARIABLES } from "@/app/design/email-editor/variables";
 import { whyLines, type WhyLine } from "@/features/automatic-emails/why";
 import { DEMO_DATA } from "@/lib/demoData";
 import { automaticEmailHref as emailHref } from "@/lib/links";
-import { CAST, DEMO_EMAILS, DEMO_SENDS, DEMO_TODAY, diffDays, latestJoin, nameOf, type WorldEmail } from "@/lib/demo/world";
+import { GIFTED_MEMBERSHIP, GIFTED_TIER_ID } from "@/features/tiers/gifted";
+import { CAST, DEMO_EMAILS, DEMO_SENDS, DEMO_TODAY, currentTier, diffDays, latestJoin, nameOf, paymentsOf, tierById, type WorldEmail } from "@/lib/demo/world";
 import { docToPlainText, fillDoc, templateDocs } from "./_emailDoc";
 
 /** An automatic email's id (the demo's are "thanks", "big", ...). */
@@ -40,7 +41,8 @@ export interface Rule {
   trigger: Trigger;
   /** How long after the trigger it sends; null sends within 24 hours. Monthly and one-off emails have none. */
   delay: { n: number; unit: DelayUnit } | null;
-  audience: { only: string[]; require: string[]; never: string[] };
+  /** `tiers`: on any of these tier names, "Gifted membership" included. Demo only: real rules have no tiers yet. */
+  audience: { only: string[]; require: string[]; never: string[]; tiers?: string[] };
 }
 
 export interface Template {
@@ -68,6 +70,9 @@ export interface Member {
   last?: string;
   email: string;
   tags: string[];
+  /** Demo only: their tier's name, and whether they pay for a gifted membership, for "Why this email". */
+  tier?: string;
+  gifted?: boolean;
   /** When they joined, in days from today (negative: in the past); null when it isn't on file. Demo emails that react to joining override this. */
   since: number | null;
   /** State lab Partial data: no name on file, so `name` holds the email address and `first` is "there". */
@@ -137,7 +142,12 @@ function ruleOf(e: WorldEmail): Rule {
   return {
     trigger,
     delay: e.delay ? { n: e.delay.n, unit: e.delay.unit } : null,
-    audience: { only: e.audience.only ?? [], require: e.audience.require ?? [], never: e.audience.never ?? [] },
+    audience: {
+      only: e.audience.only ?? [],
+      require: e.audience.require ?? [],
+      never: e.audience.never ?? [],
+      tiers: (e.audience.tiers ?? []).map((id) => (id === GIFTED_TIER_ID ? GIFTED_MEMBERSHIP : (tierById(id)?.name ?? id))),
+    },
   };
 }
 
@@ -172,15 +182,20 @@ export function withDemoTags(index: number, tags: string[]): string[] {
 }
 
 /** The demo world's cast, in its order: a send's `member` is the index here. */
-export const MEMBERS: Member[] = CAST.map((p) => ({
-  id: p.id,
-  name: nameOf(p),
-  first: p.first,
-  last: p.last,
-  email: p.email,
-  tags: Object.keys(p.tags ?? {}),
-  since: -diffDays(latestJoin(p), DEMO_TODAY),
-}));
+export const MEMBERS: Member[] = CAST.map((p) => {
+  const tier = tierById(currentTier(p)?.tierId);
+  return {
+    id: p.id,
+    name: nameOf(p),
+    first: p.first,
+    last: p.last,
+    email: p.email,
+    tags: Object.keys(p.tags ?? {}),
+    ...(tier ? { tier: tier.name } : {}),
+    ...(paymentsOf(p).some((x) => x.kind === "gift") ? { gifted: true } : {}),
+    since: -diffDays(latestJoin(p), DEMO_TODAY),
+  };
+});
 
 /** Days of sent history the demo keeps, so past days on the calendar have counts. */
 const HISTORY_DAYS = 30;
@@ -356,7 +371,7 @@ export function whyOf(s: Send, m: Member, rule: Rule): Why {
   const { trigger, audience } = rule;
   // The same reasons as every screen that explains a send (features/automatic-emails/why.ts): what the person
   // matched, never what they lack (exclusions), and nothing for a tag they no longer have (PM, 27 Nov).
-  const who: WhoLine[] = whyLines(audience, { tags: m.tags });
+  const who: WhoLine[] = whyLines(audience, { tags: m.tags, tier: m.tier, gifted: m.gifted });
 
   const verb = s.status === "sent" ? "Sent" : s.status === "couldnt" || s.day < 0 ? "Due" : "Sends";
   const send = `${verb} ${shortDate(dayDate(s.day))}`;

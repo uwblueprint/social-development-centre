@@ -540,7 +540,7 @@ export interface JoinPageProps {
   /**
    * Shows "Support gifted memberships". Off by default: turn it on for a real join page only once every
    * offered tier has a PayPal gift plan at exactly double its price, and startJoin refuses a gift it has no
-   * plan for (docs/backend/launch-gaps/gifted-memberships.md). Otherwise the page would show double while
+   * plan for (docs/launch/gaps/gifted-memberships.md). Otherwise the page would show double while
    * PayPal charges single.
    */
   giftEnabled?: boolean;

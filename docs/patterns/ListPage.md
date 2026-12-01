@@ -1,6 +1,6 @@
 # ListPage
 
-The layout for a portal section that is mostly one list: a compact header row (title, search, actions), then the tabs, then the table. Used by Opportunities, Partners and Community (admin), and Opportunities (partner). The partner Organization page uses the header only.
+The layout for a portal section that is mostly one list: a compact header row (title, search, actions), then the tabs, then the table. Used by People, Outbox, Automatic emails, Tags and the other admin sections. Settings, Admins and Payments use the header only.
 
 ## Use when / Don't use when
 - A top-level section whose main job is scanning, searching and opening items in a list or table.
@@ -14,7 +14,7 @@ import {
 } from "@/components/patterns/ListPage";
 ```
 - `ListPage`: the page body. Full width, **no `max-width`**, so tables use wide monitors. Padding `--space-5`/`--space-6` (`--space-4` under 768px); 16px (`--space-4`) between the header and each block (owner: 16px max, product-wide).
-- `ListPageHeader({ title, search?, actions?, results? })`: an `h1` in `--text-lg` medium on the left; on the right, `search` (a `SearchField`) at a fixed `--search-width` (280px) just left of the `actions`. When the header is narrower than 640px, the search wraps to its own full-width row under the title and actions. No description: what the section is for lives in the sidebar item's `description` tooltip. `results: { query, count, pending }` (the server's `q`, the rows it matched in the current view, and `useListSearch`'s `pending`) adds a polite live region that announces "{n} results" or "No results" once a search settles. Nothing is announced on first load or while the search is loading.
+- `ListPageHeader({ title, search?, actions?, results? })`: an `h1` in `--text-lg` medium on the left; on the right, `search` (a `SearchField`) at a fixed `--search-width` (280px) just left of the `actions`, 8px (`--space-2`) away like the gap between action buttons, so search and actions read as one group. When the header is narrower than 640px, the search wraps to its own full-width row under the title and actions. If the header wraps (small screens), the title keeps 16px (`--space-4`) of room below it. No description: what the section is for lives in the sidebar item's `description` tooltip. `results: { query, count, pending }` (the server's `q`, the rows it matched in the current view, and `useListSearch`'s `pending`) adds a polite live region that announces "{n} results" or "No results" once a search settles. Nothing is announced on first load or while the search is loading.
 - `ListPageToolbar({ tabs, results? })`: the tabs only, full width. Render it inside `<Tabs>` and pass the `TabsList`. `results` works as on the header; pass it in one place. Its `search` prop is deprecated and ignored.
 - **Why search is in the header:** search filters the whole page across tabs (tab counts follow it, and `ListEmptyState` points to matches in other tabs), so it belongs with the page, not with one tab's toolbar.
 - `ListEmptyState(props)`: the list's empty state, tailored to why it's empty. Pass it as the `Table`'s `empty`. See below.
@@ -31,7 +31,7 @@ const { sort, setSort } = useListSort({ key: "name", direction: "asc" });
 
 <ListPage>
   <ListPageHeader
-    title="Partners"
+    title="People"
     search={
       <SearchField
         aria-label="Search by name or email"
@@ -44,14 +44,14 @@ const { sort, setSort } = useListSort({ key: "name", direction: "asc" });
     }
     results={{ query: q, count: rows.length, pending: search.pending }}
     actions={
-      <Button type="button" onClick={openInvite}>
+      <Button type="button" onClick={openAdd}>
         <Icon icon={UserPlus} size={16} />
-        Invite partner
+        Add person
       </Button>
     }
   />
   <Tabs value={tab} onValueChange={(next) => setParams({ tab: next })}>
-    <ListPageToolbar tabs={<TabsList aria-label="Partner views">…</TabsList>} />
+    <ListPageToolbar tabs={<TabsList aria-label="People views">…</TabsList>} />
     <TabsContent value={tab}>
       <Table columns={columns} rows={rows} getRowId={(p) => p.id} sort={sort} onSortChange={setSort} />
     </TabsContent>
@@ -99,12 +99,10 @@ The buttons remove the empty state, so the caller moves focus somewhere sensible
 
 ## Error boundaries
 
-Each portal section has an `error.tsx` that renders `RouteError` (`src/components/patterns/RouteError.tsx`). It is centred vertically and horizontally in the content area, like the 404: an alert icon (where the 404 has its illustration), an `h1` "We couldn't load {section}.", "Your data is safe; this is a loading problem.", and an escalation sentence for when it keeps happening, in the same paragraph, then **Try again** (Next's `retry`, which fetches the segment again). Admins see "If it keeps happening, email info@blueprintsoftware.org." (the address is `BSF_SUPPORT_EMAIL` in `src/lib/contact.ts`); partners see "If it keeps happening, tell an SDC admin." The boundary requires `escalation`, so a new section can't ship without one. It never shows the raw error. Strings live in the area's copy file (Community: `communityCopy.loadError`) or in `src/lib/errorCopy.ts`.
-
-Opportunity edit pages call `notFound()` for a missing id, which renders `[id]/not-found.tsx` with a 404 status.
+Each portal section has an `error.tsx` that renders `RouteError` (`src/components/patterns/RouteError.tsx`). It is centred vertically and horizontally in the content area, like the 404: an alert icon (where the 404 has its illustration), an `h1` "We couldn't load {section}.", "Your data is safe; this is a loading problem.", and an escalation sentence for when it keeps happening, in the same paragraph, then **Try again** (Next's `retry`, which fetches the segment again). Admins see "If it keeps happening, email info@blueprintsoftware.org." (the address is `BSF_SUPPORT_EMAIL` in `src/lib/contact.ts`). The boundary requires `escalation`, so a new section can't ship without one. It never shows the raw error. Strings live in `src/lib/errorCopy.ts`. When the browser is offline, the boundary shows the offline goose (`OfflineState`) instead.
 
 ## Rules
-- Every header button has a leading icon and a verb label ("Add members", "Export members", "Invite partner", "New opportunity").
+- Every header button has a leading icon and a verb label ("Add person", "Export people", "New tag").
 - Tab counts reflect the current search: compute them on the server with the same `q` as the rows.
 - Filters beyond search (type, organization) go in a row at the top of the tab content, with visible `Field` labels.
 - One primary button per header at most; others are `secondary`.
