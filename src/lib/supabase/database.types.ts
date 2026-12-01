@@ -744,6 +744,8 @@ export type Database = {
         Row: {
           cancelled_at: string
           cancelled_by: string | null
+          email_claimed_at: string | null
+          email_settled_at: string | null
           id: string
           joined_at: string
           person_id: string
@@ -754,6 +756,8 @@ export type Database = {
         Insert: {
           cancelled_at?: string
           cancelled_by?: string | null
+          email_claimed_at?: string | null
+          email_settled_at?: string | null
           id?: string
           joined_at: string
           person_id: string
@@ -764,6 +768,8 @@ export type Database = {
         Update: {
           cancelled_at?: string
           cancelled_by?: string | null
+          email_claimed_at?: string | null
+          email_settled_at?: string | null
           id?: string
           joined_at?: string
           person_id?: string
@@ -2032,6 +2038,16 @@ export type Database = {
         }
         Returns: undefined
       }
+      claim_cancellation_emails: {
+        Args: { p_limit?: number }
+        Returns: {
+          cancellation_id: string
+          first_name: string
+          to_email: string
+          unsubscribe_token: string
+        }[]
+      }
+      mark_cancellation_email_sent: { Args: { p_cancellation_id: string }; Returns: undefined }
       claim_referral_invites: {
         Args: { p_limit?: number }
         Returns: {

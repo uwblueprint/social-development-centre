@@ -3,6 +3,7 @@ import { missingSurveyLink, renderDelivery, type Delivery, type Fallbacks } from
 import { canSend, createSender } from "@/features/automatic-emails/sender";
 import { withReferLink, type FooterDoc } from "@/features/email-footer/doc";
 import { renderDigest, type Digest } from "@/features/notifications/digest";
+import { sendCancellationEmails } from "@/features/cancel-membership/email";
 import { sendReferralInvites } from "@/features/referrals/invites";
 import { createSecretClient } from "@/lib/supabase/secret";
 
@@ -121,7 +122,11 @@ export async function GET(request: NextRequest) {
   const invites =
     Date.now() - started < TIME_BUDGET_MS ? await sendReferralInvites(request.nextUrl.origin, supabase, sender) : null;
 
-  return Response.json({ ready: prepared.data, sent, failed, held, left: deliveries.data.length - sent - failed, alerts, invites });
+  // Cancellation emails that couldn't be sent when the membership ended, on the same terms.
+  const cancellations =
+    Date.now() - started < TIME_BUDGET_MS ? await sendCancellationEmails(request.nextUrl.origin, supabase, sender) : null;
+
+  return Response.json({ ready: prepared.data, sent, failed, held, left: deliveries.data.length - sent - failed, alerts, invites, cancellations });
 }
 
 /**

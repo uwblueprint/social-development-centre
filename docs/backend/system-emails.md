@@ -142,7 +142,14 @@ No table changes.
 
 Cancelling takes effect at once, from a link with no account to check, so the member needs proof it worked.
 
-**Send** wherever a membership is cancelled, once per cancellation: `cancelByToken` (the cancel link, BACKEND-NEEDED section 12, item 1), `cancelMemberSubscription` (an admin cancels), and `subscriptionEnded` on PayPal's `CANCELLED` when the member cancels in PayPal. Use the same key as the `cancels` notification (`cancels:<subscription id>`), so our cancel and PayPal's echo send one email.
+**Built** (`src/features/cancel-membership/email.ts`, `20261201000100_cancellation_email.sql`). Every cancellation is one `membership_cancellations` row, written once by `end_membership()` however the cancel came in, so the sender works from those rows: one email per row.
+
+- **Sent right away** after a cancel from the cancel page (`cancelByToken`), an admin's cancel from People (`cancelMemberships`) and any PayPal webhook, once the response has gone. The daily run (`/api/automatic-emails/run`) sends any that failed, five at a time, if the run has time left.
+- **Claimed, then marked sent.** `claim_cancellation_emails(p_limit)` (service role) keeps other runs off a row for 15 minutes; `mark_cancellation_email_sent(id)` records it. One that failed, or whose run died, is claimed again after that. If a run dies after the email left, it can go twice.
+- **Not sent** to an address that bounces, or when it still hasn't gone after three days. Cancellations from before this existed get none.
+- **Sent to people who unsubscribed too**: it's about their money.
+- **Footer:** the Settings footer as admins wrote it, without the default "you're an SDC member" sentence and without the refer and cancel links, which are for current members (`nonMemberFooter`).
+- A person deleted from People whose PayPal payments were stopped gets it too, in the next daily run.
 
 | Part    | Copy                                                                                                                                                          |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -151,8 +158,8 @@ Cancelling takes effect at once, from a link with no account to check, so the me
 | Heading | Your membership is cancelled                                                                                                                                  |
 | Body    | Hi {first name}, we've cancelled your membership. You won't be charged again. (No first name: "We've cancelled your membership. You won't be charged again.") |
 | Body    | You'll keep getting SDC emails unless you unsubscribe.                                                                                                        |
-| Button  | Rejoin SDC → the join page (BACKEND-NEEDED, section 8)                                                                                                        |
-| Footer  | The member footer, with Unsubscribe and Refer a friend, without the cancel link                                                                               |
+| Link    | Rejoin SDC → the join page (a text link: SDC's emails have no buttons) (BACKEND-NEEDED, section 8)                                                                                                        |
+| Footer  | The Settings footer with Unsubscribe; no refer or cancel link, since they're no longer a member                                                                               |
 
 ## 5. Your membership changed
 

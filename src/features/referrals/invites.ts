@@ -2,6 +2,7 @@ import "server-only";
 import { EMAIL_COLORS } from "@/features/automatic-emails/render";
 import { canSend, createSender, type OutgoingEmail, type Sender } from "@/features/automatic-emails/sender";
 import { countLinks, defaultFooterDoc, footerHtml, footerText, type FooterDoc } from "@/features/email-footer/doc";
+import { nonMemberFooter } from "@/features/email-footer/nonMember";
 import { createSecretClient } from "@/lib/supabase/secret";
 import { friendLinkPath } from "./types";
 
@@ -89,27 +90,11 @@ export async function sendReferralInvites(
   return result;
 }
 
-/** The default footer's line for members (defaultFooterDoc in src/features/email-footer/doc.ts). */
-const MEMBER_REASON = /You're getting this because you're an SDC member\.\s*/g;
-
-/**
- * The Settings footer for someone who isn't a member. Everything admins wrote stays (SDC's name and mailing
- * address are in there somewhere), except the default "you're a member" sentence; the refer and cancel links
- * drop out because they get no address. Then why the friend got this. If admins reworded the member sentence,
- * their wording stays.
- */
+/** The footer for someone who isn't a member, then why the friend got this. */
 function inviteFooter(footer: FooterDoc, reason: string): FooterDoc {
-  const strip = (node: FooterDoc): FooterDoc =>
-    node.text !== undefined
-      ? { ...node, text: node.text.replace(MEMBER_REASON, "") }
-      : node.content
-        ? { ...node, content: node.content.map(strip).filter((n) => n.text !== "") }
-        : node;
-  // A paragraph that was only that sentence goes with it.
-  const kept = (footer.content ?? []).map(strip).filter((p, i) => p.content?.length || !footer.content![i].content?.length);
   const last: FooterDoc[] = [{ type: "text", text: reason }];
   if (!countLinks(footer).unsubscribe) last.push({ type: "text", text: " " }, { type: "footerLink", attrs: { kind: "unsubscribe" } });
-  return { type: "doc", content: [...kept, { type: "paragraph", content: last }] };
+  return { type: "doc", content: [...(nonMemberFooter(footer).content ?? []), { type: "paragraph", content: last }] };
 }
 
 /** The invite, laid out like every SDC email. */

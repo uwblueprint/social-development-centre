@@ -91,11 +91,49 @@ select t.ok('more than 200 refused', t.raises(
 reset role;
 
 -- ---------- who may call what ----------
+-- ---------- the member's cancellation email (20261201000100_cancellation_email) ----------
+-- Everything cancelled above is from "before": settle it, as the migration does for real ones.
+update public.membership_cancellations set email_settled_at = now();
+insert into public.people (id, email, first_name) values
+  ('10000000-0000-0000-0000-0000000000e1', 'eve@example.org', 'Eve'),
+  ('10000000-0000-0000-0000-0000000000e2', 'unsub@example.org', null),
+  ('10000000-0000-0000-0000-0000000000e3', 'bounced@example.org', 'Bo'),
+  ('10000000-0000-0000-0000-0000000000e4', 'late@example.org', 'Lee');
+update public.people set unsubscribed_at = now(), unsubscribe_reason = 'self' where email = 'unsub@example.org';
+update public.people set bounced_at = now(), bounce_detail = 'hard' where email = 'bounced@example.org';
+insert into public.memberships (person_id, join_emails) values
+  ('10000000-0000-0000-0000-0000000000e1', false), ('10000000-0000-0000-0000-0000000000e2', false),
+  ('10000000-0000-0000-0000-0000000000e3', false), ('10000000-0000-0000-0000-0000000000e4', false);
+select public.end_membership('10000000-0000-0000-0000-0000000000e1', 'member');
+select public.end_membership('10000000-0000-0000-0000-0000000000e1', 'paypal');
+select public.end_membership('10000000-0000-0000-0000-0000000000e2', 'admin');
+select public.end_membership('10000000-0000-0000-0000-0000000000e3', 'paypal');
+select public.end_membership('10000000-0000-0000-0000-0000000000e4', 'member');
+update public.membership_cancellations set cancelled_at = now() - interval '4 days' where person_id = '10000000-0000-0000-0000-0000000000e4';
+
+select t.ok('one email per cancellation, to the unsubscribed too, with their first name and token',
+  (select string_agg(to_email || '|' || first_name || '|' || (unsubscribe_token is not null), ',' order by to_email) from public.claim_cancellation_emails())
+  = 'eve@example.org|Eve|true,unsub@example.org||true');
+select t.ok('a bounced address and one three days old are settled unsent',
+  (select count(*) = 2 from public.membership_cancellations where person_id in ('10000000-0000-0000-0000-0000000000e3', '10000000-0000-0000-0000-0000000000e4') and email_settled_at is not null and email_claimed_at is null));
+select t.ok('not claimed again while being sent', (select count(*) = 0 from public.claim_cancellation_emails()));
+update public.membership_cancellations set email_claimed_at = now() - interval '16 minutes' where person_id = '10000000-0000-0000-0000-0000000000e1';
+select t.ok('a failed one is claimed again after 15 minutes', (select string_agg(to_email, ',') = 'eve@example.org' from public.claim_cancellation_emails()));
+select public.mark_cancellation_email_sent(id) from public.membership_cancellations where person_id in ('10000000-0000-0000-0000-0000000000e1', '10000000-0000-0000-0000-0000000000e2');
+update public.membership_cancellations set email_claimed_at = now() - interval '1 hour';
+select t.ok('sent is never claimed again', (select count(*) = 0 from public.claim_cancellation_emails()));
+-- Rejoining and cancelling again is a new cancellation, so a new email.
+insert into public.memberships (person_id, join_emails) values ('10000000-0000-0000-0000-0000000000e1', false);
+select public.end_membership('10000000-0000-0000-0000-0000000000e1', 'member');
+select t.ok('cancelling again after rejoining sends again', (select count(*) = 1 from public.claim_cancellation_emails()));
+
 set role anon;
 select t.ok('anon: cancel_memberships', t.refused($$select public.cancel_memberships('{}')$$));
 select t.ok('anon: cancel_by_token', t.refused($$select public.cancel_by_token(gen_random_uuid())$$));
 select t.ok('anon: end_membership', t.refused($$select public.end_membership(gen_random_uuid(), 'member')$$));
 select t.ok('anon: end_paid_membership', t.refused($$select public.end_paid_membership(gen_random_uuid())$$));
+select t.ok('anon: claim_cancellation_emails', t.refused($$select public.claim_cancellation_emails()$$));
+select t.ok('anon: mark_cancellation_email_sent', t.refused($$select public.mark_cancellation_email_sent(gen_random_uuid())$$));
 select t.ok('anon: cannot read cancellations', (select count(*) = 0 from public.membership_cancellations));
 reset role;
 set role authenticated;
