@@ -2,7 +2,7 @@
 
 The screen is `/admin/people` (`src/app/admin/people/`). `real.ts` maps the backend's shapes into the design's
 `Member` type. Product decisions: [../decisions/directory.md](../decisions/directory.md). What is wired, what is
-hidden in production and what is still missing, item by item: [People launch gaps](../launch/gaps/people.md).
+hidden in production and what is still missing, item by item: [backend-needed.md](../launch/backend-needed.md#2-people-adminpeople).
 
 This file is the data model the screen reads and writes, and the specs for the pieces that don't exist yet.
 
@@ -95,7 +95,7 @@ and credited: [referrals.md](./referrals.md).
 `deletePeople` cancels any live PayPal subscription, then calls `remove_member`, which only deletes the membership and
 cancellation rows. The person, notes, tags, activity and email state stay. The rule (PM): deleting removes notes, tags,
 activity and email subscription; payments stay, shown as from a deleted person. The full `delete_people` spec is in
-[People launch gaps](../launch/gaps/people.md).
+[backend-needed.md](../launch/backend-needed.md#2-people-adminpeople).
 
 ### Admin unsubscribe: who and Undo
 - **Who did it.** The timeline shows "Unsubscribed from emails · By Suhanya". Needs an `actor_id` on
@@ -133,7 +133,7 @@ sort and filter it on the server if the list is ever paginated.
 ### Also missing
 Edit person, recording manual payments (cash, cheque and e-transfer are separate methods in the UI; there is no
 `payments.method` column), tier and first payment when adding, "Added without payment", survey answers per person,
-email bodies in Activity, and Undo for delete and tag delete. Specs: [People launch gaps](../launch/gaps/people.md).
+email bodies in Activity, and Undo for unsubscribe and import. Specs: [backend-needed.md](../launch/backend-needed.md#2-people-adminpeople).
 
 ## The list's URL
 The People view lives in the URL: `person`, `q`, `tags`, `notTags`, `tier`, `membership`

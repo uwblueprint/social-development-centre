@@ -5,7 +5,7 @@ import type { CommunityPhoto } from "./communityPhoto";
  * The join page's content: the welcome heading and subheading, the membership benefits and the "What
  * happens next" steps on the thank-you page. One version for everyone (no tiers, no channels). Admins edit
  * it on Signup links › Join page; the member-facing join page reads it and falls back to DEFAULT_JOIN_PAGE
- * when nothing is stored. Backend: docs/launch/gaps/join-page.md (the limits there match LIMITS).
+ * when nothing is stored. Backend: supabase/migrations/20261128000400_join_page.sql (its checks match LIMITS).
  */
 
 export interface JoinPageItem {

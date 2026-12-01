@@ -36,7 +36,7 @@ saves what `onChange` gives it.
 
 ## Files
 Not built. On real data the editor runs with `files={false}`: no Image or Attach buttons, and dropped files are
-ignored. What it needs ([launch gaps](../launch/gaps/automatic-emails.md)):
+ignored. What it needs ([backend-needed.md](../launch/backend-needed.md#5-automatic-emails-adminautomatic-emails)):
 - `uploadImage(file) → Promise<url>`: PNG, JPG, GIF or WebP, up to 5 MB. The URL must stay reachable from inboxes after
   sending (public, long-lived). The editor stores the URL and a display `width` (up to 600).
 - `uploadAttachment(file, onProgress) → Promise<void>`: PDF, PNG/JPG/GIF/WebP, TXT, DOCX or CSV. Reject a type whose
@@ -68,5 +68,5 @@ The editor enforces these; the server doesn't yet.
 - Every link counts as a call to action, named by its link text (PRD). No click tracking is built.
 
 ## Test email
-Not built ([launch gaps](../launch/gaps/automatic-emails.md)). It needs the signed-in admin's address, a subject
+Not built ([backend-needed.md](../launch/backend-needed.md#5-automatic-emails-adminautomatic-emails)). It needs the signed-in admin's address, a subject
 prefixed `[TEST]`, and a real or sample member for the personalized text. It shouldn't count toward any member limit.

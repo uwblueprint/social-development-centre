@@ -562,7 +562,7 @@ export interface JoinPageEditorProps {
   onPublished?: () => void;
   /**
    * The community photo section (the referral page's banner). Demo data only until it has storage
-   * (docs/launch/gaps/join-page.md, "Community photo"): without it the section isn't shown.
+   * (docs/launch/backend-needed.md, section 8, "Community photo"): without it the section isn't shown.
    */
   photo?: { published: CommunityPhoto | null; save: (photo: CommunityPhoto | null) => Promise<{ ok: boolean }> };
 }

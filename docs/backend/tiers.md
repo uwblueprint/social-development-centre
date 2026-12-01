@@ -28,5 +28,4 @@ People shows each person's tier (`tierLabel`, `src/app/admin/people/`).
 
 ## Not built yet
 
-- Undo for a removed tier (`unarchive_tier`), and editing an archived tier: [gaps/payments.md](../launch/gaps/payments.md).
-- Gifted membership behaves like a tier on demo data and is hidden on real data: [gaps/gifted-memberships.md](../launch/gaps/gifted-memberships.md).
+- Gifted membership behaves like a tier on demo data and is hidden on real data: [backend-needed.md](../launch/backend-needed.md#gifted-memberships).
