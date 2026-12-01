@@ -61,8 +61,12 @@ export async function sendReferralInvites(
   }
   if (!claimed.data.length) return result;
 
+  // Without the saved footer the invite would go out with the default one: leave them claimed, to go later.
   const saved = await db.from("email_footer").select("doc").maybeSingle();
-  if (saved.error) console.error("[referral-invites] email_footer failed:", saved.error.message);
+  if (saved.error) {
+    console.error("[referral-invites] email_footer failed:", saved.error.message);
+    return result;
+  }
   const footer = (saved.data?.doc as unknown as FooterDoc | undefined) ?? defaultFooterDoc();
 
   for (const invite of claimed.data) {

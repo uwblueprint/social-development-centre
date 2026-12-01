@@ -229,7 +229,8 @@ update public.referrals set invite_claimed_at = now() - interval '16 minutes' wh
 set role anon;
 select t.eq('another invite asked for', (select status from public.refer_friend(:bea, 'Wes', 'wes@example.org', true)), 'emailed');
 reset role;
-select t.eq('untried first, then the stale claim', (select string_agg(friend_email, ',') from public.claim_referral_invites()), 'wes@example.org,ivy@example.org');
+select t.eq('untried first', (select string_agg(friend_email, ',') from public.claim_referral_invites(1)), 'wes@example.org');
+select t.eq('then the stale claim', (select string_agg(friend_email, ',') from public.claim_referral_invites(1)), 'ivy@example.org');
 select public.mark_referral_invite_sent(id) from public.referrals where referred_email in ('wes@example.org', 'ivy@example.org') and invite_claimed_at is not null;
 update public.referrals set invite_claimed_at = now() - interval '1 hour' where invite_claimed_at is not null;
 select t.eq('sent is never claimed again', (select count(*) from public.claim_referral_invites()), 0::bigint);
@@ -240,14 +241,14 @@ declare v text;
 begin
   update public.people set first_name = p_first, last_name = p_last where id = '00000000-0000-0000-0000-00000000000d';
   perform public.refer_friend('10000000-0000-0000-0000-00000000000d', 'Vic', p_friend, true);
-  select referrer_name into v from public.claim_referral_invites() where friend_email = p_friend;
+  select referrer_first_name || '|' || referrer_name into v from public.claim_referral_invites() where friend_email = p_friend;
   return v;
 end $$;
-select t.eq('a title with a full stop is a name', t.named('Dr.', 'Patel', 'n1@example.org'), 'Dr. Patel');
-select t.eq('hyphens and apostrophes are a name', t.named('Mary-Jane', 'O''Neil', 'n2@example.org'), 'Mary-Jane O''Neil');
-select t.eq('a web address is not', t.named('Prizes at', 'www.evil.example', 'n3@example.org'), '');
-select t.eq('nor an email address', t.named('a@b', null, 'n4@example.org'), '');
-select t.eq('nor a hidden right-to-left override', t.named(U&'Lee\202E', 'Ng', 'n5@example.org'), '');
+select t.eq('a title with a full stop is a name', t.named('Dr.', 'Patel', 'n1@example.org'), 'Dr.|Dr. Patel');
+select t.eq('hyphens and apostrophes are a name', t.named('Mary-Jane', 'O''Neil', 'n2@example.org'), 'Mary-Jane|Mary-Jane O''Neil');
+select t.eq('a web address is not', t.named('Prizes at', 'www.evil.example', 'n3@example.org'), '|');
+select t.eq('nor an email address', t.named('a@b', null, 'n4@example.org'), '|');
+select t.eq('nor a hidden right-to-left override', t.named(U&'Lee\202E', 'Ng', 'n5@example.org'), '|');
 update public.people set first_name = 'Lee', last_name = null where id = '00000000-0000-0000-0000-00000000000d';
 select public.mark_referral_invite_sent(id) from public.referrals where referred_email like 'n_@example.org';
 

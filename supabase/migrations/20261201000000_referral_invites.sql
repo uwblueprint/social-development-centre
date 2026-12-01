@@ -37,6 +37,8 @@ returns table (referral_id uuid, invite_token uuid, friend_email text, referrer_
 language plpgsql security definer set search_path = ''
 as $$
 begin
+  -- One claim at a time: two withdrawing the same rows in different orders could deadlock.
+  perform pg_advisory_xact_lock(hashtextextended('referral invites claim', 0));
   perform public.withdraw_referral_invites();
 
   return query
@@ -184,7 +186,8 @@ $$;
 -- The unsubscribe link also takes an invite's token. A friend who has joined since is unsubscribed or
 -- resubscribed as the person they now are. Otherwise their address goes on the suppression list (so no
 -- member's referral emails it again, and they start unsubscribed if they ever join) and comes off it if
--- they change their mind. An address deleted at its owner's request stays off: the link answers as unknown.
+-- they change their mind. An address deleted at its owner's request stays on it: resubscribing answers as
+-- unknown.
 create or replace function public.unsubscribe_by_token(p_token uuid)
 returns text
 language plpgsql security definer set search_path = ''

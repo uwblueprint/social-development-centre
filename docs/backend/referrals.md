@@ -27,6 +27,10 @@ A member refers a friend from an email. The page is `/refer/<token>` (`src/app/r
 - **Ten new referrals per referrer per day.** Repeats don't count. Serialized per referrer, so parallel requests can't pass it.
 - **Credit:** the link they used, else the earliest referral of their address. One referral per person, ever (rejoining doesn't credit twice). Two people joining at once through one forwarded link: the first takes it.
 
+## Member emails
+- **Footer:** add **Refer a friend** → `/refer/<unsubscribe_token>` next to Unsubscribe.
+- **Don't configure a "Member refers someone" (`refers`) email** for SDC: the decision is to email the referrer only when their friend joins.
+
 ## Invite emails
 - **Sent right away.** When `refer_friend` answers `emailed`, the `referFriend` action sends what's due once the response has gone (`sendReferralInvites`, `src/features/referrals/invites.ts`). The daily run (`/api/automatic-emails/run`) sends any that failed, five at a time.
 - **Claimed, then marked sent.** `claim_referral_invites(p_limit)` (service role) keeps other runs off an invite for 15 minutes; `mark_referral_invite_sent(referral_id)` records it once it has gone. One that failed, or whose run died, is claimed again after that, behind any not tried yet. If a run dies, or the database can't record it, after the email left, that invite can go twice.
@@ -34,11 +38,9 @@ A member refers a friend from an email. The page is `/refer/<token>` (`src/app/r
 - **The referrer's name** is left out ("An SDC member invited you") when it's empty or could read as a link or hide characters (a dot followed by a letter, `< > / \ : @`, control or invisible characters): the join form doesn't check names, and this email goes out under SDC's name. "J.R. Smith" is caught by the same rule.
 - **The email** (`renderInvite`) uses the design's words (`/design/referrals/email`): it greets with "Hi there," (never the typed name), names the referrer in full and links to `/join?ref=<referrals.id>`.
 - **Its footer** is the Settings footer as admins wrote it, so SDC's name and mailing address are always there, with three changes: the default sentence "You're getting this because you're an SDC member." is removed, the refer and cancel links drop out, and a last line says why the friend got it. If admins reword the member sentence, their wording stays in the invite.
-- **The friend's unsubscribe link** is `/unsubscribe/<referrals.invite_token>`, the same page members use. A friend who has joined since is unsubscribed or resubscribed as that person. Otherwise `unsubscribe_by_token` puts the address on the suppression list (no member's referral emails it again, and they start unsubscribed if they join) and `resubscribe_by_token` takes it off; an address deleted at its owner's request stays on, and the link answers as unknown. If the referrer's person record is ever deleted, the referral goes with it (`on delete cascade`) and the link stops working: whoever builds real deletion should keep the referral.
+- **The friend's unsubscribe link** is `/unsubscribe/<referrals.invite_token>`, the same page members use. A friend who has joined since is unsubscribed or resubscribed as that person. Otherwise `unsubscribe_by_token` puts the address on the suppression list (no member's referral emails it again, and they start unsubscribed if they join) and `resubscribe_by_token` takes it off; an address deleted at its owner's request stays on: the page shows it as unsubscribed, and Resubscribe answers "This link doesn't work". If the referrer's person record is ever deleted, the referral goes with it (`on delete cascade`) and the link stops working: whoever builds real deletion should keep the referral.
 - **The daily retry** runs last in `/api/automatic-emails/run`, five at a time, only if the run has time left and nothing earlier in it failed.
 - Outside production, only `EMAIL_TEST_ALLOWLIST` addresses really get one; the rest are logged and recorded as sent.
-- **Footer:** add **Refer a friend** → `/refer/<unsubscribe_token>` next to Unsubscribe.
-- **Don't configure a "Member refers someone" (`refers`) email** for SDC: the decision is to email the referrer only when their friend joins.
 
 ## Design additions (Justin, Nov 2026)
 From the PM's notes. Design only, on demo data; nothing below is connected yet.
