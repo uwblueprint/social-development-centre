@@ -255,10 +255,35 @@ there). Reads in `src/features/automatic-emails/queries.ts`, writes in `actions.
 - **Duplicate** opens the copy (`duplicate_automatic_email`).
 - **Description** and **Also send to unsubscribed members** are saved with the draft.
 
+## Images and attachments
+
+`20261201000000_email_files.sql`, in Supabase Storage. Limits are the editor's
+(`src/features/email-editor/copy.ts`), checked again in the database.
+
+| Bucket | Access | Holds |
+| --- | --- | --- |
+| `email-images` | Public (5 MB, PNG/JPG/GIF/WebP) | Images placed in a message. Mail apps load them by URL, so the path is a random id. |
+| `email-attachments` | Private (10 MB a file; PDF, image, TXT, CSV, DOCX) | Files attached to an email. |
+
+- **Uploading** (`fileActions.ts`): a server action makes a signed upload URL with the admin's own
+  session (admin-only Storage policies apply), and the browser PUTs the file straight to Storage, so
+  the editor shows real progress. An attachment is then recorded with
+  `add_automatic_email_attachment(email, path, name)`, which reads its size and type from Storage and
+  refuses an 11th file or more than 20 MB in all. A new email is saved first so the file has an email.
+- **`automatic_email_attachments`**: the files on each email. Like the subject and message, only
+  drafts change them, and every send of a published email carries the same files. A duplicate shares
+  its original's files (same paths); `remove_automatic_email_attachment(id)` returns the path once no
+  email uses it, and the app deletes the file through the Storage API.
+- **Sending** (`deliveryFiles.ts`): the daily run downloads each email's files once and attaches them
+  to its sends. A file it can't read fails that send (tried again next run, three tries in all), so an
+  email never goes out without its attachment.
+- **Not handled yet:** images removed from a message stay in `email-images` (nothing tracks which
+  messages use an image), and Outbox edits to one send can't change its attachments.
+
 ## Not built
 - **A draft's audience** ("N members will get this" for a draft): `automatic_email_preview(p_patch jsonb)`.
 - **Members missed while unpublished** (the republish dialog): `automatic_email_missed(p_id uuid)`.
-- **Send test to my inbox**, **images and attachments**, **tiers as a condition**: specs in
+- **Send test to my inbox** and **tiers as a condition**: specs in
   [Automatic emails launch gaps](../launch/gaps/automatic-emails.md).
 - **One email's recipients**, past and future, if another page wants it. `outbox_upcoming()` stops at the days asked
   for, and nothing lists past sends per email. Proposal: `automatic_email_recipients(p_email_id)` →

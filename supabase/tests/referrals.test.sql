@@ -173,7 +173,7 @@ do $$ begin
 exception when check_violation then raise notice 'ok  can''t mark sent without a request';
 end $$;
 
--- ---------- sending invites (20261201000000_referral_invites) ----------
+-- ---------- sending invites (20261201000050_referral_invites) ----------
 select public.mark_referral_invite_sent(referral_id) from public.claim_referral_invites(1000);
 set role anon;
 select t.eq('invite asked for', (select status from public.refer_friend(:amara, 'Zed Young', 'zed@example.org', true)), 'emailed');
