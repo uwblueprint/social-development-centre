@@ -8,9 +8,11 @@ import { CommunitySurveyPage, LOAD_FAILED, type LoadFailed } from "@/features/co
 import { QuestionsTab } from "@/features/community-survey/components/QuestionsTab";
 import { ResponsesTab } from "@/features/community-survey/components/ResponsesTab";
 import { getAnswersInsights, getEditor, getSendsInsights, listAllQuestions, listResponses, newestVersionWithResponses } from "@/features/community-survey/queries";
-import { insightFilters, isFiltered, normaliseView, parseSurveyView, responseFilters } from "@/features/community-survey/url";
+import { insightFilters, isFiltered, normaliseView, parseSurveyView, responseFilters, supportedView, type FilterSupport } from "@/features/community-survey/url";
 
 export const metadata: Metadata = { title: "Community survey" };
+
+const FILTER_SUPPORT: FilterSupport = "oneTag";
 
 /** A read that failed becomes that tab's own failure, so one bad query never blanks the page. */
 const settle = <T,>(read: Promise<T>): Promise<T | LoadFailed> => read.catch(() => LOAD_FAILED);
@@ -24,7 +26,7 @@ export default async function CommunitySurveyRoute({ searchParams }: PageProps<"
   // Demo data (review and the keyless demo): the design screen with its State lab states.
   if (DEMO_DATA) return <DemoSurvey />;
   await requireAdmin();
-  const view = parseSurveyView(await searchParams);
+  const view = supportedView(parseSurveyView(await searchParams), FILTER_SUPPORT);
   // The editor says the newest version, which the insights show when the address names none (one version at a time).
   const editor = await settle(getEditor());
   // If the editor can't be read, keep the version filter as the link had it rather than say nothing is published.
@@ -48,6 +50,7 @@ export default async function CommunitySurveyRoute({ searchParams }: PageProps<"
     <CommunitySurveyPage
       view={view}
       tags={tags}
+      filterSupport={FILTER_SUPPORT}
       latestVersion={latestVersion}
       answeredVersion={answeredVersion}
       responsesTotal={responses && !failed(responses) ? responses.total : undefined}

@@ -13,7 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { BSF_SUPPORT_EMAIL } from "@/lib/contact";
 import { type AnswersInsights, type SendsInsights, type SurveyTab } from "../model";
-import { CLEARED_FILTERS, isFiltered, normaliseView, useSurveyView, type SurveyView } from "../url";
+import { CLEARED_FILTERS, isFiltered, normaliseView, supportedView, useSurveyView, type FilterSupport, type SurveyView } from "../url";
 import { AnswersTab } from "./AnswersTab";
 import { DiscardDialog } from "./ConfirmDialogs";
 import { SendsTab } from "./SendsTab";
@@ -37,6 +37,8 @@ export interface CommunitySurveyPageProps {
   /** What the address says. The open tab's data below matches it. */
   view: SurveyView;
   tags: SurveyTagOption[];
+  /** Which filters the data honours; the filter bar offers only those. Defaults to every filter. */
+  filterSupport?: FilterSupport;
   /** The newest published version, 0 before anything is published. Its numbers fill the version filter. */
   latestVersion: number;
   /** An older version that has responses, when the newest has none: the empty Answers tab points to it. */
@@ -420,6 +422,7 @@ function scrollTopIntoView(el: HTMLElement | null) {
 export function CommunitySurveyPage({
   view: given,
   tags,
+  filterSupport = "all",
   latestVersion,
   answeredVersion,
   answers,
@@ -435,7 +438,7 @@ export function CommunitySurveyPage({
   const router = useRouter();
   const { view: address, set, pending } = useSurveyView();
   // A version newer than the newest published (an old or hand-edited link) means the newest: no filter on.
-  const view = normaliseView(given, latestVersion);
+  const view = normaliseView(supportedView(given, filterSupport), latestVersion);
   const retry = onRetry ?? (() => router.refresh());
   const filtered = isFiltered(view);
   const clear = () => set(CLEARED_FILTERS);
@@ -629,7 +632,7 @@ export function CommunitySurveyPage({
         <Panel ref={panelRef} value={shownTab} tabIndex={-1} aria-busy={(pending && !editing) || undefined}>
           {/* Before the first publish there's nothing to filter. */}
           {FILTERED_TABS.includes(view.tab) && !nothingPublished && (
-            <SurveyFilters view={view} tags={tags} latestVersion={latestVersion} onChange={(patch) => set(patch)} />
+            <SurveyFilters view={view} tags={tags} support={filterSupport} latestVersion={latestVersion} onChange={(patch) => set(patch)} />
           )}
           {!editing && tab()}
         </Panel>

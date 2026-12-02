@@ -35,7 +35,7 @@ import {
   type PersonFilters,
   type ResponseStatus,
 } from "../model";
-import { CLEARED_FILTERS, INTAKE_FILTER_CHOICES, isFiltered, type IntakeFilterKey, type SurveyView } from "../url";
+import { CLEARED_FILTERS, INTAKE_FILTER_CHOICES, isFiltered, type FilterSupport, type IntakeFilterKey, type SurveyView } from "../url";
 import { ordinal } from "./responseText";
 
 /* ---------- layout ---------- */
@@ -356,6 +356,7 @@ function TagCheckList({
   onApply,
   onCancel,
   onReset,
+  single = false,
 }: {
   label: string;
   tags: SurveyTagOption[];
@@ -363,6 +364,8 @@ function TagCheckList({
   onApply: (ids: string[]) => void;
   onCancel: () => void;
   onReset?: ResetAction;
+  /** One tag at most: ticking a tag unticks the one before. */
+  single?: boolean;
 }) {
   const [query, setQuery] = React.useState("");
   const [listRef, scrolls] = useScrolls<HTMLDivElement>();
@@ -377,7 +380,7 @@ function TagCheckList({
     if (e.key !== "Enter") return;
     e.preventDefault();
     const first = needle ? shown[0] : undefined;
-    if (first && !chosen.includes(first.id)) setChosen((cur) => [...cur, first.id]);
+    if (first && !chosen.includes(first.id)) setChosen((cur) => (single ? [first.id] : [...cur, first.id]));
     else apply();
   };
   return (
@@ -395,7 +398,7 @@ function TagCheckList({
         <OptionRows
           options={shown.map((t) => ({ value: t.id, label: <Tag color={t.color}>{t.name}</Tag> }))}
           chosen={chosen}
-          onToggle={(v, on) => setChosen((cur) => toggle(cur, v, on))}
+          onToggle={(v, on) => setChosen((cur) => (single ? (on ? [v] : []) : toggle(cur, v, on)))}
         />
         {!shown.length && <OptionsNote role="status">{tags.length ? "No tags match" : "No tags yet"}</OptionsNote>}
       </OptionList>
@@ -648,11 +651,14 @@ const BackRow = styled.div`
 export function SurveyFilters({
   view,
   tags,
+  support = "all",
   latestVersion,
   onChange,
 }: {
   view: SurveyView;
   tags: SurveyTagOption[];
+  /** Which filters the data honours: with "oneTag", only Version, Period and Tags (one tag) are offered. */
+  support?: FilterSupport;
   /** The newest published version, 0 before anything is published (then there's no Version filter). */
   latestVersion: number;
   onChange: (patch: Partial<SurveyView>) => void;
@@ -766,6 +772,7 @@ export function SurveyFilters({
             onApply={(ids) => apply(key, key === "tags" ? { tags: ids, tagMode: ids.length < 2 ? "any" : view.tagMode } : { notTags: ids })}
             onCancel={() => close(key)}
             onReset={resetOf(key)}
+            single={key === "tags" && support === "oneTag"}
           />
         );
       case "joined":
@@ -797,7 +804,7 @@ export function SurveyFilters({
 
   const popoverProps = { side: "bottom", align: "start", sideOffset: 4, collisionPadding: 16, showClose: false, showArrow: false } as const;
   const showVersion = versions > 0;
-  const keys: RowKey[] = [...(showVersion ? (["version"] as const) : []), "period", ...QUICK_FILTERS, ...MORE_FILTERS];
+  const keys: RowKey[] = [...(showVersion ? (["version"] as const) : []), "period", ...(support === "all" ? [...QUICK_FILTERS, ...MORE_FILTERS] : (["tags"] as const))];
   // Responses as a list (narrow screens) has no column filters, so Status and Invite join the panel.
   const listWidth = useListWidth();
   const responseKeys: ResponseKey[] = view.tab === "responses" && listWidth ? ["status"] : [];
