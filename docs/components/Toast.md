@@ -31,7 +31,7 @@ toast({
 Title is a short, past-tense confirmation ("Changes saved"), sentence case. One string: skip the description unless it says something the action can't ("Couldn't save your edits" + Try again is enough). A failed action is a danger toast, not an error inside a dialog that has closed its job. `actionLabel` is a verb ("Undo").
 
 ## Layering
-The viewport is portalled to `<body>` at `--z-toast`, the top of the z-index scale in `tokens.ts` (above `--z-modal`, `--z-popover` and `--z-tooltip`), so a toast fired from inside a sheet or dialog ("Copied") shows above it. Use the `--z-*` tokens for any new layer; never a raw number.
+The viewport is portalled to `<body>` at `--z-toast`, the top of the z-index scale in `tokens.ts` (above `--z-modal`, `--z-popover` and `--z-tooltip`), so a toast fired from inside a sheet or dialog ("Copied") shows above it. A toast and its action stay clickable while a sheet or dialog is open, including one that opened at the same moment (Add person: the person's panel and "Added … Undo"); a click on a toast never closes the panel under it. Use the `--z-*` tokens for any new layer; never a raw number.
 
 ## Accessibility
 Announced via a Radix live region; swipe down to dismiss, closable via the labeled × button. Hovering or focusing a toast pauses its clock and its time bar; with reduced motion the bar is hidden. A toast stays 5 seconds, or 8 with an action (time to reach Undo). `ToastAction` sits on the message's line, before close, and needs its own `altText`.
