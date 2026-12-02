@@ -17,7 +17,7 @@ Every email's footer has Unsubscribe. Current members also get Refer and Cancel 
   - no tier (`memberships.tier_id` null): "Your membership is still active…"
   - not a member: no line.
 - **Cancel membership** shows on the unsubscribed page for members and opens `/cancel/<token>`.
-- **One-click unsubscribe** (RFC 8058): `POST /unsubscribe/<token>/one-click` unsubscribes and answers 200. Nothing points at it yet. The sender (`src/features/automatic-emails/sender.ts`) sends only `List-Unsubscribe: <https://…/unsubscribe/<token>>`, which opens this page in a browser and works. For Gmail's and Yahoo's one-click button, change it to:
+- **One-click unsubscribe** (RFC 8058): `POST /unsubscribe/<token>/one-click` unsubscribes and answers 200; a GET does nothing (405), so link scanners can't trigger it. Every email with an unsubscribe link (automatic emails, cancellation emails, referral invites with their invite token) carries, from `unsubscribeHeaders` in `src/features/automatic-emails/sender.ts`:
   ```
   List-Unsubscribe: <https://…/unsubscribe/<token>/one-click>
   List-Unsubscribe-Post: List-Unsubscribe=One-Click

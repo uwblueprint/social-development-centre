@@ -5,8 +5,8 @@ The emails the platform sends on its own, as opposed to the automatic and one-of
 | Email                                                           | To                  | Status                                            | Work left                         |
 | --------------------------------------------------------------- | ------------------- | ------------------------------------------------- | --------------------------------- |
 | [Sign-in link](#1-sign-in-link)                                 | Admins              | Template updated in this repo                     | Paste it into Supabase            |
-| [You're now a Potluck admin](#2-youre-now-a-potluck-admin)      | A new admin         | Not built: adding an admin sends the sign-in link | S                                 |
-| [Notifications digest](#3-notifications-digest)                 | Admins on any alert | Built (#102) in a different layout                | M                                 |
+| [You're now a Potluck admin](#2-youre-now-a-potluck-admin)      | A new admin         | Built                                             | None                              |
+| [Notifications digest](#3-notifications-digest)                 | Admins on any alert | Built in this layout                              | Apply `20261202001300_alert_digest_todo.sql` |
 | [Your membership is cancelled](#4-your-membership-is-cancelled) | A member            | Not built                                         | S                                 |
 | [Your membership changed](#5-your-membership-changed)           | A member            | Not built                                         | S, once tier changes exist        |
 
@@ -148,6 +148,7 @@ Cancelling takes effect at once, from a link with no account to check, so the me
 - **Claimed, then marked sent.** `claim_cancellation_emails(p_limit)` (service role) keeps other runs off a row for 15 minutes; `mark_cancellation_email_sent(id)` records it. One that failed, or whose run died, is claimed again after that. If a run dies after the email left, it can go twice.
 - **Not sent** to an address that bounces, to someone who is a member again by the time it would go (re-added, or rejoined), or when it was tried and still hasn't gone after three days. Someone who had unsubscribed isn't told "You'll keep getting SDC emails". Cancellations from before this existed get none.
 - **Sent to people who unsubscribed too**: it's about their money.
+- **One cancellation email** (decided 2 Dec 2026). When a published "a member cancels" automatic email will reach the person on its own (it doesn't wait for approval, they match its conditions, and it can email them), this one isn't sent, even if that email goes days later (`20261202001100_cancellation_email_once.sql`). If that email is unpublished or trashed, or stops being able to reach them, within three days of the cancel, this one goes after all at the next run (the check allows four days, so a change late on the third day still counts); after that they get neither. Publishing it again after this one went can send both.
 - **Footer:** the Settings footer as admins wrote it, without the default "you're an SDC member" sentence and without the refer and cancel links, which are for current members (`nonMemberFooter`).
 - **Delete from People sends nothing**: deleting removes the cancellation with the person's membership. (If the email is already on its way when a paying member is deleted, it still goes; what it says is true.)
 - A call sends five at a time until none are left or about 40 seconds have passed (roughly 20 to 35 emails). After a big bulk cancel the rest go with the next cancel, PayPal event or daily run, which can take days; they are never dropped for waiting.

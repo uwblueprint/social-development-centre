@@ -1,4 +1,4 @@
-import nodemailer from "nodemailer";
+import nodemailer, { type Transporter } from "nodemailer";
 import { REPLY_TO } from "./footer";
 
 export type OutgoingEmail = {
@@ -6,10 +6,15 @@ export type OutgoingEmail = {
   subject: string;
   text: string;
   html: string;
-  /** Member emails only. Admin alert emails have none: admins change their alerts in Settings. */
+  /**
+   * The unsubscribe page (`/unsubscribe/<token>`). Member emails only. Admin alert emails have none: admins change
+   * their alerts in Settings.
+   */
   unsubscribeUrl?: string;
   /** The automatic email's files, downloaded from Storage. */
   attachments?: { filename: string; content: Buffer; contentType: string }[];
+  /** Who it's from, by name. Admin emails go from "Potluck"; everything else from SDC (the default). */
+  fromName?: string;
 };
 
 export type SendResult = { ok: true; messageId: string } | { ok: false; error: string };
@@ -17,6 +22,7 @@ export type SendResult = { ok: true; messageId: string } | { ok: false; error: s
 export type Sender = { send(email: OutgoingEmail): Promise<SendResult> };
 
 const FROM_NAME = "Social Development Centre";
+export const ADMIN_FROM_NAME = "Potluck";
 
 /**
  * Picks how mail goes out. SMTP needs SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASSWORD (the
@@ -64,24 +70,43 @@ function smtpFromEnv(): Sender | null {
     secure: port === 465,
     auth: { user: SMTP_USER, pass: SMTP_PASSWORD },
   });
+  return transportSender(transport, SMTP_USER);
+}
+
+/** Sends through a nodemailer transport (SMTP in the app) from `fromAddress`. */
+export function transportSender(transport: Transporter, fromAddress: string): Sender {
   return {
     async send(email) {
       try {
         const info = await transport.sendMail({
-          from: { name: FROM_NAME, address: SMTP_USER },
+          from: { name: email.fromName ?? FROM_NAME, address: fromAddress },
           replyTo: REPLY_TO,
           to: email.to,
           subject: email.subject,
           text: email.text,
           html: email.html,
           attachments: email.attachments,
-          headers: email.unsubscribeUrl ? { "List-Unsubscribe": `<${email.unsubscribeUrl}>` } : undefined,
+          headers: unsubscribeHeaders(email.unsubscribeUrl),
         });
         return { ok: true, messageId: info.messageId };
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
     },
+  };
+}
+
+/**
+ * Mail apps' own Unsubscribe button (RFC 8058): they POST to the page's one-click route
+ * (src/app/unsubscribe/[token]/one-click), which unsubscribes without opening the page.
+ */
+export function unsubscribeHeaders(unsubscribeUrl: string | undefined): Record<string, string> | undefined {
+  if (!unsubscribeUrl) return undefined;
+  const oneClick = new URL(unsubscribeUrl);
+  oneClick.pathname = `${oneClick.pathname.replace(/\/$/, "")}/one-click`;
+  return {
+    "List-Unsubscribe": `<${oneClick.toString()}>`,
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
   };
 }
 

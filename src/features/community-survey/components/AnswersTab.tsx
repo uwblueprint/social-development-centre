@@ -598,6 +598,7 @@ const Quote = styled.p`
   font-size: var(--text-md);
   line-height: var(--leading-body);
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 `;
 
 const Byline = styled.span`

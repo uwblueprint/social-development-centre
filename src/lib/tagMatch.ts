@@ -1,3 +1,6 @@
+/** Longest tag name the database takes (`tags_name_check`). */
+export const MAX_TAG_NAME = 60;
+
 /** A tag name reduced for comparing: no case, spaces or punctuation ("Ride-for-Refuge " and "ride for refuge" match). */
 export const tagKey = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
@@ -27,6 +30,12 @@ export function matchTag(name: string, known: string[]): string | undefined {
     return kk.length >= 5 && within(key, kk, 2) <= 2;
   });
   return close.length === 1 ? close[0] : undefined;
+}
+
+/** The existing tag that is the same tag as `name`, ignoring case, spaces and punctuation (no typo allowance). */
+export function existingTag(name: string, known: string[]): string | undefined {
+  const key = tagKey(name);
+  return key ? known.find((k) => tagKey(k) === key) : undefined;
 }
 
 /** True when `name` is the same tag as one in `known`, ignoring case, spaces and punctuation (no typo allowance). */

@@ -106,6 +106,8 @@ export function SurveyForm({
     Object.fromEntries(questions.map((q) => [q.id, toDraft(q, answers.find((a) => a.questionId === q.id)?.value)])),
   );
   const [error, setError] = React.useState<SaveError>(null);
+  /** Why the last save was refused, in the server's words (already finished, closed, too fast, a bad answer). */
+  const [refusal, setRefusal] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
   const online = useOnline();
   const shownAt = React.useRef(0);
@@ -165,7 +167,10 @@ export function SurveyForm({
       result = { status: "error", message: surveyCopy.errors.saveFailed };
     }
     setSaving(false);
-    if (result.status !== "success") return setError("failed");
+    if (result.status !== "success") {
+      setRefusal(result.message || null);
+      return setError("failed");
+    }
     setStep(index === questions.length - 1 ? "done" : index + 1);
   }
 
@@ -249,7 +254,7 @@ export function SurveyForm({
               {(error === "failed" || error === "offline" || !online) && (
                 <Notice role="alert">
                   <Icon icon={error === "failed" ? CircleAlert : WifiOff} size={16} />
-                  <p>{error === "failed" ? surveyCopy.errors.saveFailed : surveyCopy.errors.offline}</p>
+                  <p>{error === "failed" ? (refusal ?? surveyCopy.errors.saveFailed) : surveyCopy.errors.offline}</p>
                   {error === "failed" && (
                     <Button type="button" $size="sm" $variant="outline" onClick={() => void advance()}>
                       {surveyCopy.tryAgain}

@@ -1,4 +1,6 @@
 import "server-only";
+import { listTiers } from "@/features/tiers/queries";
+import { CAST, currentTier, isCancelled } from "@/lib/demo/world";
 import { DEMO_DATA } from "@/lib/demoData";
 import { createClient } from "@/lib/supabase/server";
 import { DEFAULT_JOIN_PAGE, readContent, type JoinPageContent, type OfferedTier } from "./model";
@@ -57,4 +59,22 @@ export async function loadJoinPage(): Promise<JoinPageLoad> {
 export async function getJoinPage(): Promise<JoinPageData> {
   const result = await loadJoinPage();
   return result.status === "ok" ? result.data : { content: DEFAULT_JOIN_PAGE, publishedAt: null, tiers: [], version: null };
+}
+
+/** How many current members (a memberships row) are on each offered tier, by id. Null when it can't be read. */
+export async function loadTierMemberCounts(): Promise<Record<string, number> | null> {
+  if (DEMO_DATA) {
+    const counts: Record<string, number> = Object.fromEntries(demoStore().tiers.map((t) => [t.id, 0]));
+    for (const p of CAST) {
+      const id = currentTier(p)?.tierId;
+      if (id && id in counts && !isCancelled(p)) counts[id] += 1;
+    }
+    return counts;
+  }
+  try {
+    return Object.fromEntries((await listTiers()).map((t) => [t.id, t.memberCount]));
+  } catch (error) {
+    console.error("[join-page] counting tier members failed:", error);
+    return null;
+  }
 }

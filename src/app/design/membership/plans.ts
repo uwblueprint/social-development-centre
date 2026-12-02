@@ -29,6 +29,11 @@ export interface JoinTier {
   price: number;
 }
 
+const DOLLARS = new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD", minimumFractionDigits: 0, maximumFractionDigits: 0 });
+
+/** Whole dollars as the rest of the app writes Canadian dollars: "$25", "$1,000". */
+export const dollars = (amount: number) => DOLLARS.format(amount);
+
 /**
  * The published tiers, or these placeholder plans when there are none (nothing set up, or the read failed).
  * Used by the join form (choices, price range, the total), the PayPal stand-in and the thank-you page.

@@ -11,7 +11,7 @@ import { createClient } from "@/lib/supabase/server";
 type NewAdmin = { fullName: string; email: string };
 
 export async function addAdmin(_prev: ActionState<NewAdmin>, formData: FormData): Promise<ActionState<NewAdmin>> {
-  await requireAdmin();
+  const me = await requireAdmin();
   const values = {
     fullName: String(formData.get("fullName") ?? "").trim(),
     email: String(formData.get("email") ?? ""),
@@ -34,7 +34,7 @@ export async function addAdmin(_prev: ActionState<NewAdmin>, formData: FormData)
   }
   revalidatePath("/admin/admins");
 
-  if (!(await sendAdminInvite(email))) {
+  if (!(await sendAdminInvite(email, me))) {
     // They were added, so this is not an error the form can fix: report it and let them use Resend invite.
     return {
       status: "success",

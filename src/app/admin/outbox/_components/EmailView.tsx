@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
 import { Icon } from "@/components/ui/Icon";
+import { escapeClosedToast } from "@/components/ui/Toast";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { EmailEditor as DemoEmailEditor } from "@/app/design/email-editor";
 import { EmailEditor } from "@/features/email-editor";
@@ -41,6 +42,7 @@ import { docsEqual } from "../_emailDoc";
  * plain "Approve" / "Resend" and returns to the calendar.
  * Keyboard (when focus is not in the list, a field, or a dialog or menu, and nothing is being edited):
  *   j  next email      k  previous email      a  approve (or resend) and open the next one
+ *   Escape  back to the calendar, as "Back to calendar" does
  * Same j / k as the list. The shortcut for a is in the primary button's tooltip.
  * The read view is a card with the template and subject as rows, then the message and the email's footer, drawn by
  * EmailDocView with this member's details filled in. "Edit email" switches to Shallot's EmailEditor
@@ -385,7 +387,9 @@ export function EmailView({ send, open, onChange, onBack, onSave, onApprove, onR
   const readBody = React.useMemo(() => fillFor(bodyOf(send, templates), m), [send, m, templates]);
   const templateLabel = personalized ? `Personalized, based on ${templateName}` : templateName;
   // Reset shows once the subject or message differs from the template's.
-  const canReset = editing ? draftEdited : isEdited(send);
+  // A send that bounced or failed has left the Outbox: the database takes no more edits to it, a reset included.
+  const closed = send.status === "couldnt" && send.fail !== "admin";
+  const canReset = !closed && (editing ? draftEdited : isEdited(send));
 
   // What the primary action is. A failed send that was never approved is fixed by approving it. A bounce or our own
   // failure after 3 tries is final in the backend, so there is nothing to press (Resend stays off: canResend).
@@ -396,7 +400,7 @@ export function EmailView({ send, open, onChange, onBack, onSave, onApprove, onR
         ? "resend"
         : null;
 
-  // Shortcuts: j next, k previous, a approve / resend (and open the next), Delete deletes. Not while typing, editing, or in a dialog, menu or the list.
+  // Shortcuts: j next, k previous, a approve / resend (and open the next), Delete deletes, Escape goes back. Not while typing, editing, or in a dialog, menu or the list.
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -409,16 +413,28 @@ export function EmailView({ send, open, onChange, onBack, onSave, onApprove, onR
       else if (k === "k" && hasPrev && canOpenPrev) onPrev();
       else if (k === "a" && primary && !locked) (primary === "approve" ? onApprove : onResend)?.();
       else if ((k === "delete" || k === "backspace") && !locked) onDelete();
+      // Escape belongs to whatever has focus, so it goes back only from the email itself (a toast's Escape just closes the toast).
+      else if (k === "escape" && !escapeClosedToast(e) && (!el || el === document.body || el.closest("[data-email-view]"))) onBack();
       else return;
       e.preventDefault();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [editing, hasPrev, hasNext, canOpenPrev, canOpenNext, primary, locked, onPrev, onNext, onApprove, onResend, onDelete]);
+  }, [editing, hasPrev, hasNext, canOpenPrev, canOpenNext, primary, locked, onPrev, onNext, onApprove, onResend, onDelete, onBack]);
 
   const why = reason;
   // The button that started the action in flight says so and is disabled, with no reason (its own label explains).
   const doing = (kind: NonNullable<typeof busy>["kind"]) => (busy?.kind === kind ? busy : null);
+  // The kit disables only a Button it wraps directly, so while the action is unavailable the shortcut's tooltip gives way to the reason.
+  const primaryButton = (kind: "approve" | "resend", onClick: (() => void) | undefined, label: string) => {
+    const gate = doing(kind) ? null : why(kind);
+    const button = (
+      <Button $variant="primary" onClick={onClick} disabled={!!doing(kind)} aria-busy={!!doing(kind) || undefined}>
+        {doing(kind)?.label ?? label}
+      </Button>
+    );
+    return gate ? <OfflineGate reason={gate}>{button}</OfflineGate> : <Tooltip content="Shortcut: A">{button}</Tooltip>;
+  };
   const fieldErrors = [
     ...(errors?.subject ? [{ fieldId: subjectId, message: errors.subject }] : []),
     ...(errors?.body ? [{ fieldId: bodyId, message: errors.body }] : []),
@@ -490,7 +506,7 @@ export function EmailView({ send, open, onChange, onBack, onSave, onApprove, onR
                 </Button>
               </OfflineGate>
             </>
-          ) : (
+          ) : closed ? null : (
             <OfflineGate reason={why("edit")}>
               <Button
                 $variant="outline"
@@ -599,24 +615,8 @@ export function EmailView({ send, open, onChange, onBack, onSave, onApprove, onR
               {doing("delete")?.label ?? "Delete email"}
             </Button>
           </OfflineGate>
-          {primary === "approve" && (
-            <OfflineGate reason={doing("approve") ? null : why("approve")}>
-              <Tooltip content="Shortcut: A">
-                <Button $variant="primary" onClick={onApprove} disabled={!!doing("approve")} aria-busy={!!doing("approve") || undefined}>
-                  {doing("approve")?.label ?? "Approve"}
-                </Button>
-              </Tooltip>
-            </OfflineGate>
-          )}
-          {primary === "resend" && (
-            <OfflineGate reason={doing("resend") ? null : why("resend")}>
-              <Tooltip content="Shortcut: A">
-                <Button $variant="primary" onClick={onResend} disabled={!!doing("resend")} aria-busy={!!doing("resend") || undefined}>
-                  {doing("resend")?.label ?? "Resend"}
-                </Button>
-              </Tooltip>
-            </OfflineGate>
-          )}
+          {primary === "approve" && primaryButton("approve", onApprove, "Approve")}
+          {primary === "resend" && primaryButton("resend", onResend, "Resend")}
         </Actions>
       )}
       </Column>

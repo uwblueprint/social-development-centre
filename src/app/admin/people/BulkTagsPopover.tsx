@@ -10,7 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/Popover
 import { SearchField } from "@/components/ui/SearchField";
 import { Tag } from "@/components/ui/Tag";
 import { sortTagNames } from "@/lib/sortTags";
-import { matchTag, tagKey } from "@/lib/tagMatch";
+import { MAX_TAG_NAME, existingTag } from "@/lib/tagMatch";
 import type { Member, TagColor } from "./data";
 import { SubmitNote, useSubmit } from "./DialogStates";
 import { Skeleton, VisuallyHidden } from "./SheetStates";
@@ -160,10 +160,10 @@ export function BulkTagsPopover({
   const needle = name.toLowerCase();
   /* Every tag list in People has one order: by colour, then A to Z. */
   const sorted = sortTagNames(allTags, tagColors).filter((t) => t.toLowerCase().includes(needle));
-  /* A typed name that means an existing tag (same ignoring case, spaces and punctuation, or one close typo) lists that tag first. */
-  const match = name ? matchTag(name, allTags) : undefined;
+  /* A typed name that is an existing tag (same ignoring case, spaces and punctuation) lists that tag first. */
+  const match = name ? existingTag(name, allTags) : undefined;
   const shown = match ? [match, ...sorted.filter((t) => t !== match)] : sorted;
-  const canCreate = Boolean(name) && !allTags.some((t) => tagKey(t) === tagKey(name));
+  const canCreate = Boolean(name) && !match;
 
   const stateOf = (tag: string): boolean | "indeterminate" => {
     const n = people.filter((p) => p.tags.includes(tag)).length;
@@ -229,6 +229,7 @@ export function BulkTagsPopover({
           ref={searchRef}
           aria-label="Search or create a tag"
           placeholder="Search or create a tag"
+          maxLength={MAX_TAG_NAME}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onSearch={(v) => setQuery(v)}

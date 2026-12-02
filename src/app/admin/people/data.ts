@@ -100,10 +100,12 @@ export interface Payment {
   /** The tier a recorded payment was for, so Payments counts it under that tier. */
   tier?: TierRef;
   /**
-   * A chargeback: their bank took a payment back. Negative, as in Payments, so the lifetime contribution matches its
-   * total. Never a refund: SDC doesn't refund.
+   * Money that went back: a chargeback (their bank took a payment back) or, with `refund`, a payment reversed in
+   * PayPal. Negative, as in Payments, so the lifetime contribution matches its total.
    */
   chargeback?: boolean;
+  /** With `chargeback`: the payment was reversed in PayPal, not taken by their bank. Counted the same. */
+  refund?: boolean;
   /** The PayPal charge it belongs to: a gifter's charge is two rows (their own membership and the gift), shown as two lines, the gift under the payment. */
   chargeId?: string;
   /** Came in not linked to anyone (another PayPal email); an admin matched it to them later. */
@@ -159,6 +161,8 @@ export interface Member {
   joinedAt: string;
   /** Set when they cancelled: they leave the members list but stay findable. */
   cancelledAt?: string;
+  /** Their PayPal payment failed (real data): the status and the token for the link that fixes it. */
+  paymentProblem?: { status: "payment_problem" | "suspended"; updateToken: string };
   /** Their membership tier; none for people added by hand without one (prospects). */
   tier?: TierRef;
   /** False once they unsubscribe from member emails. They are still a member. */

@@ -773,6 +773,24 @@ const PhoneText = styled.span`
   }
 `;
 
+type TransactionFilters = Pick<PaymentsView, "data" | "query" | "tierFilter" | "typeFilter" | "statusFilter" | "methodFilter">;
+
+/** The Transactions search and filters on the payments in a range, newest first: `all` is what the list shows. */
+function transactionFilter({ data, query, tierFilter: tiers, typeFilter: types, statusFilter: statuses, methodFilter: methods }: TransactionFilters, range: Bucket["range"]) {
+  const byId = new Map(data.people.map((p) => [p.id, p]));
+  const q = query.trim().toLowerCase();
+  const searched = [...paymentsIn(data, range)].reverse().filter((p) => {
+    const person = p.personId ? byId.get(p.personId) : undefined;
+    return !q || `${person?.name ?? ""} ${person?.email ?? ""} ${p.payerEmail}`.toLowerCase().includes(q);
+  });
+  const tierOk = (p: Payment) => tiers.length === 0 || (p.tierId !== null && tiers.includes(p.tierId));
+  const typeOk = (p: Payment) => types.length === 0 || types.includes(typeOf(p));
+  const statusOk = (p: Payment) => statuses.length === 0 || statuses.includes(statusOf(p));
+  const methodOk = (p: Payment) => methods.length === 0 || methods.includes(p.method ?? "online");
+  const all = searched.filter((p) => tierOk(p) && typeOk(p) && statusOk(p) && methodOk(p));
+  return { searched, tierOk, typeOk, statusOk, methodOk, all };
+}
+
 export function Transactions({
   view,
   pl,
@@ -804,16 +822,10 @@ export function Transactions({
   const tierName = new Map(data.tiers.map((t) => [t.id, t.name]));
   const q = query.trim().toLowerCase();
   const { all, tierCounts, typeCounts, statusCounts, methodCounts } = React.useMemo(() => {
-    const inRange = [...paymentsIn(data, bucket ? bucket.range : current)].reverse();
-    const personOf = (p: Payment) => (p.personId ? byId.get(p.personId) : undefined);
-    const searched = inRange.filter((p) => {
-      const person = personOf(p);
-      return !q || `${person?.name ?? ""} ${person?.email ?? ""} ${p.payerEmail}`.toLowerCase().includes(q);
-    });
-    const tierOk = (p: Payment) => tiers.length === 0 || (p.tierId !== null && tiers.includes(p.tierId));
-    const typeOk = (p: Payment) => types.length === 0 || types.includes(typeOf(p));
-    const statusOk = (p: Payment) => statuses.length === 0 || statuses.includes(statusOf(p));
-    const methodOk = (p: Payment) => methods.length === 0 || methods.includes(p.method ?? "online");
+    const { searched, tierOk, typeOk, statusOk, methodOk, all } = transactionFilter(
+      { data, query: q, tierFilter: tiers, typeFilter: types, statusFilter: statuses, methodFilter: methods },
+      bucket ? bucket.range : current,
+    );
     // Each option's count leaves its own filter out, so it says what ticking it would find.
     const tierCounts = new Map<string, number>();
     for (const p of searched) if (typeOk(p) && statusOk(p) && methodOk(p) && p.tierId) tierCounts.set(p.tierId, (tierCounts.get(p.tierId) ?? 0) + 1);
@@ -826,8 +838,8 @@ export function Transactions({
       const m = p.method ?? "online";
       if (tierOk(p) && typeOk(p) && statusOk(p)) methodCounts.set(m, (methodCounts.get(m) ?? 0) + 1);
     }
-    return { all: searched.filter((p) => tierOk(p) && typeOk(p) && statusOk(p) && methodOk(p)), tierCounts, typeCounts, statusCounts, methodCounts };
-  }, [data, current, bucket, q, byId, tiers, types, statuses, methods]);
+    return { all, tierCounts, typeCounts, statusCounts, methodCounts };
+  }, [data, current, bucket, q, tiers, types, statuses, methods]);
   const pageCount = Math.max(1, Math.ceil(all.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount);
   // A page number past the end (an old link) lands on the last page.
@@ -1314,13 +1326,18 @@ function csvField(value: string | number) {
 /**
  * One row per transaction (a charge with a gift is two rows), declined payments included with amount 0, oldest first, no totals row: it sorts, sums and imports into QuickBooks,
  * Xero or Wave. Plain numbers (no $), dates as YYYY-MM-DD in Toronto time.
+ * From Transactions (`list`), the rows the list's search and filters find in the period, in the list's order (newest
+ * first). Its picked chart period applies while the download's period is still the list's own.
  */
-function spreadsheet(data: PaymentsData, period: Period) {
+function spreadsheet(data: PaymentsData, period: Period, list: (TransactionFilters & Pick<PaymentsView, "current" | "bucket">) | null) {
   const { current } = ranges(period, data.today);
+  const sameRange = !!list && list.current.from === current.from && list.current.to === current.to;
+  const range = sameRange && list?.bucket ? list.bucket.range : current;
   const byId = new Map(data.people.map((p) => [p.id, p]));
   const tierName = new Map(data.tiers.map((t) => [t.id, t.name]));
   const linkName = new Map(data.sources.map((s) => [s.id, s.name]));
-  const items = paymentsIn(data, current);
+  const items = list ? transactionFilter({ ...list, data }, range).all : paymentsIn(data, current);
+  const oldest = list ? items[items.length - 1] : items[0];
   // Real data has no tier on a payment, no manual payments and no signup links yet: those columns are left out, not left blank.
   const drop = data.live ? new Set([4, 8, 13]) : new Set<number>();
   const keep = (row: string[]) => row.filter((_, i) => !drop.has(i));
@@ -1349,11 +1366,11 @@ function spreadsheet(data: PaymentsData, period: Period) {
       ];
     }),
   ].map(keep);
-  const from = current.from === "0000-01-01" ? (items[0]?.paidAt ?? data.today) : current.from;
+  const from = range.from === "0000-01-01" ? (oldest?.paidAt ?? data.today) : range.from;
   return {
     count: received(items).length,
     csv: csvFile(rows),
-    name: `potluck-payments-${from}-to-${current.to}.csv`,
+    name: `potluck-payments-${from}-to-${range.to}.csv`,
   };
 }
 
@@ -1363,7 +1380,7 @@ export function DownloadButton({ view, pl }: { view: PaymentsView; pl: PaymentsL
   const [period, setPeriod] = React.useState<Period>(view.period);
   const [failed, setFailed] = React.useState(false);
   const { min, max } = monthBounds(view.data);
-  const file = spreadsheet(view.data, period);
+  const file = spreadsheet(view.data, period, view.tab === "transactions" ? view : null);
   // The spreadsheet is built on the server; it fails like a save does (the lab's own "Couldn't make the spreadsheet").
   const attempt = useAttempt(pl.lab);
   const locked = lockReason(pl.lab, "download");

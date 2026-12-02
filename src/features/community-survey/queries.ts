@@ -51,6 +51,17 @@ export async function getEditor(): Promise<EditorData> {
   return data as unknown as EditorData;
 }
 
+/** The newest version anyone has responded to, or null when nobody has responded to any. */
+export async function newestVersionWithResponses(): Promise<number | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("survey_versions")
+    .select("number, survey_responses(count)")
+    .order("number", { ascending: false });
+  if (error) throw error;
+  return data.find((v) => (v.survey_responses[0]?.count ?? 0) > 0)?.number ?? null;
+}
+
 /** One page of responses (pages start at 1), newest activity first, and the open one when `selectedId` is set. */
 export async function listResponses(f: ResponseFilters, selectedId: string | null): Promise<ResponsesData> {
   const supabase = await createClient();

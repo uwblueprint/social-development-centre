@@ -13,7 +13,7 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from "@/components/ui/AlertDialog";
-import { BellOff, CreditCard, MailX, Pencil, Plus, Trash2, UserX, type LucideIcon } from "lucide-react";
+import { BellOff, CreditCard, Mail, MailX, Pencil, Plus, Trash2, UserX, type LucideIcon } from "lucide-react";
 import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
@@ -855,8 +855,8 @@ export function CancelMembershipDialog({
         </WrapDescription>
         <Consequences>
           <li>
-            <Icon icon={BellOff} size={16} />
-            <span>They aren&apos;t notified, so tell them yourself if needed</span>
+            <Icon icon={Mail} size={16} />
+            <span>They get an email about the cancellation, unless emails to them bounce</span>
           </li>
         </Consequences>
         {paying.length > 0 && (

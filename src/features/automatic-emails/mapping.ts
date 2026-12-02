@@ -71,7 +71,7 @@ export function emailFromRow(row: AutomaticEmailRow, counts: Counts = NO_COUNTS)
     attachments: [...(row.automatic_email_attachments ?? [])]
       .sort((a, b) => a.created_at.localeCompare(b.created_at))
       .map((a) => ({ id: a.id, name: a.name, size: a.size })),
-    wasPublished: row.state === "draft" && row.published_at !== null,
+    wasPublished: row.published_at !== null,
     ...counts,
   };
 }

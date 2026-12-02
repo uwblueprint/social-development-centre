@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { AppToastProvider, useToast } from "@/components/ui/Toast";
 import { useLabLoad, useStateLab } from "@/app/design/_state-lab/useStateLab";
-import { createTag, deleteTag as deleteTagAction, renameTag as renameTagAction, setTagColor } from "@/features/members/actions";
+import { createNewTag, deleteTag as deleteTagAction, renameTag as renameTagAction, setTagColor } from "@/features/members/actions";
 import type { TagEmailUse } from "@/features/tags/usage";
 import { useWhenOn } from "../people/DialogStates";
 import { StatusBanner } from "../people/ListStates";
@@ -18,7 +18,7 @@ import { ConfirmDialog } from "../people/dialogs";
 import { dbTagColor } from "../people/real";
 import { demoData, longTags, manyTags, ordered, toScreen, type TagColor, type TagItem, type TagsData, type TagsInitial } from "./data";
 import { NewTag } from "./NewTag";
-import { Grid, IN_USE, ListLoading, RegionFailed, TagCard, VisuallyHidden, plural } from "./parts";
+import { Grid, IN_USE, ListLoading, NAME_TAKEN, RegionFailed, TagCard, VisuallyHidden, plural } from "./parts";
 
 /** People's words for a save that failed; the change is already put back on screen. */
 const SAVE_FAILED = "Couldn't save. Try again in a moment.";
@@ -255,7 +255,8 @@ function Screen({ initial }: { initial?: TagsInitial }) {
       toast({ title: `Created the ${name} tag` });
       return null;
     }
-    const made = await createTag(name).catch(() => null);
+    const made = await createNewTag(name).catch(() => null);
+    if (made?.message === "taken") return NAME_TAKEN;
     if (!made || made.status === "error" || !made.data) return made?.fieldErrors?.name ?? "Couldn't create the tag. Try again in a moment.";
     const id = made.data.tagId;
     let saved: TagColor = undefined;

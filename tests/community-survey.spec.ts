@@ -647,7 +647,8 @@ test.describe("admin: Sends", () => {
     await openAdmin(page, "?tab=sends&lab=just-sent");
     const list = page.getByRole("list", { name: "Sent to finished" }).first();
     await expect(list.getByRole("listitem").nth(1)).toContainText("Opened");
-    expect((await funnelNumbers(list)).slice(1)).toEqual([0, 0, 0]);
+    // The lab state lands a moment after the list first draws with the default numbers.
+    await expect.poll(async () => (await funnelNumbers(list)).slice(1)).toEqual([0, 0, 0]);
     await expectNoBrokenNumbers(page);
   });
 

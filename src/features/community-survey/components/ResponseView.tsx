@@ -10,8 +10,8 @@ import { ReadOnlyAnswers } from "@/features/intake/components/readOnly";
 import { OTHER_CHOICE_ID as OTHER } from "../model";
 import type { Answer, AnswerValue, Question, ResponseDetail, ResponseSummary } from "../model";
 import { VisuallyHidden } from "./charts";
-import { QuestionInput, toDraft } from "./QuestionInput";
-import { inviteText, isFinished, shortDay, statusText } from "./responseText";
+import { QuestionInput, toDraft, type Draft } from "./QuestionInput";
+import { inviteText, isFinished, rankedOrder, shortDay, statusText } from "./responseText";
 
 /*
  * One response as a record you can take in at a glance, then question by question.
@@ -191,6 +191,9 @@ const Frozen = styled.div`
   && * {
     animation: none;
   }
+  & li {
+    overflow-wrap: anywhere;
+  }
 `;
 
 const Unranked = styled.div`
@@ -282,19 +285,24 @@ function optionIds(question: Question, picked: string[]): string[] {
 
 /**
  * The question as this person saw it, for the public survey's controls: the choices carry the wording they saw,
- * and "Other" shows when the question offered it or they used it. A ranking lists only what they ranked, in order.
+ * and "Other" shows when the question offered it or they used it. A ranking lists only what they ranked, in order,
+ * Other in its place as a row with their words.
  */
 function asTheySawIt(question: Question, answer: Answer, value: Exclude<AnswerValue, { kind: "text" }>): Question {
-  const ids =
-    value.kind === "rank"
-      ? value.ranked.filter((id) => id !== OTHER)
-      : optionIds(question, value.kind === "choice" ? (value.choice ? [value.choice] : []) : value.choices);
-  const usedOther = value.kind === "rank" ? Boolean(value.other) : value.kind === "choice" ? value.choice === OTHER : value.choices.includes(OTHER);
+  if (value.kind === "rank")
+    return { ...question, choices: rankedOrder(value).map((id) => ({ id, label: choiceLabel(question, answer, id, value.other) })), allowOther: false };
+  const ids = optionIds(question, value.kind === "choice" ? (value.choice ? [value.choice] : []) : value.choices);
+  const usedOther = value.kind === "choice" ? value.choice === OTHER : value.choices.includes(OTHER);
   return {
     ...question,
     choices: ids.map((id) => ({ id, label: choiceLabel(question, answer, id) })),
-    allowOther: value.kind === "rank" ? usedOther : question.allowOther || usedOther,
+    allowOther: question.allowOther || usedOther,
   };
+}
+
+/** The frozen control's state. A ranking keeps Other in the order, where the public control's draft leaves it out. */
+function frozenDraft(shown: Question, value: Exclude<AnswerValue, { kind: "text" }>): Draft {
+  return value.kind === "rank" ? { kind: "rank", ranked: rankedOrder(value), other: "" } : toDraft(shown, value);
 }
 
 /** The answer in words, for screen readers: the frozen controls are hidden from them. */
@@ -305,7 +313,7 @@ function spokenAnswer(question: Question, answer: Answer, value: Exclude<AnswerV
     case "choices":
       return `Picked: ${value.choices.map((id) => choiceLabel(question, answer, id, value.other)).join(", ")}`;
     case "rank": {
-      const rows = [...value.ranked.filter((id) => id !== OTHER).map((id) => choiceLabel(question, answer, id)), ...(value.other ? [`Other: ${value.other}`] : [])];
+      const rows = rankedOrder(value).map((id) => choiceLabel(question, answer, id, value.other));
       return `Ranked: ${rows.map((text, i) => `${i + 1}. ${text}`).join(", ")}`;
     }
   }
@@ -343,7 +351,7 @@ function AnswerBody({ question, answer, headingId }: { question: Question; answe
     <>
       <Frozen inert>
         <ReadOnlyAnswers>
-          <QuestionInput question={shown} draft={toDraft(shown, value)} onChange={() => {}} headingId={headingId} />
+          <QuestionInput question={shown} draft={frozenDraft(shown, value)} onChange={() => {}} headingId={headingId} />
         </ReadOnlyAnswers>
       </Frozen>
       <VisuallyHidden>{spokenAnswer(question, answer, value)}</VisuallyHidden>

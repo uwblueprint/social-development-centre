@@ -153,6 +153,7 @@ export function ResponsesTab({
   questions = [],
   filtered: filteredByShell,
   nothingPublished = false,
+  answeredVersion,
 }: {
   data: ResponsesData;
   filters: Omit<ResponseFilters, "tag">;
@@ -164,6 +165,8 @@ export function ResponsesTab({
   filtered?: boolean;
   /** No version has been published, so there's nothing anyone could answer yet. */
   nothingPublished?: boolean;
+  /** An older version that has responses, when the newest has none. */
+  answeredVersion?: number;
 }) {
   const router = useRouter();
   const { view, set, pending } = useSurveyView();
@@ -301,7 +304,20 @@ export function ResponsesTab({
       items="responses"
       filtered={filtered ? "responses match these filters" : undefined}
       onClearFilters={clearFilters}
-      empty={{ icon: MessageSquareText, title: "No responses yet" }}
+      empty={
+        answeredVersion !== undefined && view.version === null
+          ? {
+              icon: MessageSquareText,
+              title: "No responses to the newest version yet",
+              description: `Version ${answeredVersion} has responses`,
+              action: (
+                <Button type="button" $variant="secondary" onClick={() => set({ version: answeredVersion })}>
+                  View version {answeredVersion}
+                </Button>
+              ),
+            }
+          : { icon: MessageSquareText, title: "No responses yet" }
+      }
     />
   );
 

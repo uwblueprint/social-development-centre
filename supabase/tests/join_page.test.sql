@@ -152,4 +152,18 @@ select t.eq('no version given: published, as before', t.code($$select public.pub
 select t.eq('the version function itself is not callable', t.code($$select public.join_page_version()$$), '42501');
 reset role;
 
+-- ---------- the version a publish returns (20261202000800_publish_join_page_returns_version) ----------
+select t.as_user('00000000-0000-0000-0000-0000000000a1', 'authenticated');
+create temp table r as select public.publish_join_page(t.page('Fifth'), null, public.get_join_page() ->> 'version') as got;
+select t.eq('a publish returns its published_at and version', (select array_agg(k order by k) from r, jsonb_object_keys(r.got) k), array['published_at', 'version']);
+select t.eq('the version returned is the current one', (select got ->> 'version' from r), public.get_join_page() ->> 'version');
+select t.eq('published_at returned is the one stored', (select (got ->> 'published_at')::timestamptz from r), (public.get_join_page() ->> 'published_at')::timestamptz);
+select t.eq('publishing with the version returned', t.code(format($$select public.publish_join_page(t.page('Sixth'), null, %L)$$, (select got ->> 'version' from r))), 'none');
+select t.eq('an older returned version: refused', t.code(format($$select public.publish_join_page(t.page('Seventh'), null, %L)$$, (select got ->> 'version' from r))), '55000');
+reset role;
+select t.eq('only signed-in users may call it, as before (anon includes public)',
+  array[has_function_privilege('anon', 'public.publish_join_page(jsonb, jsonb, text)', 'execute'),
+        has_function_privilege('authenticated', 'public.publish_join_page(jsonb, jsonb, text)', 'execute')],
+  array[false, true]);
+
 select 'ALL JOIN PAGE TESTS PASSED';

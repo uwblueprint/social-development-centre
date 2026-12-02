@@ -366,6 +366,7 @@ export type Database = {
       }
       email_runs: {
         Row: {
+          error: string | null
           failed: number | null
           finished_at: string | null
           forced: boolean
@@ -376,6 +377,7 @@ export type Database = {
           started_at: string
         }
         Insert: {
+          error?: string | null
           failed?: number | null
           finished_at?: string | null
           forced?: boolean
@@ -386,6 +388,7 @@ export type Database = {
           started_at?: string
         }
         Update: {
+          error?: string | null
           failed?: number | null
           finished_at?: string | null
           forced?: boolean
@@ -404,6 +407,7 @@ export type Database = {
           attempts: number
           automatic_email_id: string
           body_override: Json | null
+          claimed_at: string | null
           created_at: string
           due_on: string
           edited_at: string | null
@@ -425,6 +429,7 @@ export type Database = {
           attempts?: number
           automatic_email_id: string
           body_override?: Json | null
+          claimed_at?: string | null
           created_at?: string
           due_on: string
           edited_at?: string | null
@@ -446,6 +451,7 @@ export type Database = {
           attempts?: number
           automatic_email_id?: string
           body_override?: Json | null
+          claimed_at?: string | null
           created_at?: string
           due_on?: string
           edited_at?: string | null
@@ -794,6 +800,7 @@ export type Database = {
           cancelled_by: string | null
           email_claimed_at: string | null
           email_settled_at: string | null
+          email_superseded: boolean
           id: string
           joined_at: string
           person_id: string
@@ -806,6 +813,7 @@ export type Database = {
           cancelled_by?: string | null
           email_claimed_at?: string | null
           email_settled_at?: string | null
+          email_superseded?: boolean
           id?: string
           joined_at: string
           person_id: string
@@ -818,6 +826,7 @@ export type Database = {
           cancelled_by?: string | null
           email_claimed_at?: string | null
           email_settled_at?: string | null
+          email_superseded?: boolean
           id?: string
           joined_at?: string
           person_id?: string
@@ -1223,6 +1232,7 @@ export type Database = {
           person_id: string | null
           status: string
           tier_id: string | null
+          update_token: string
           updated_at: string
         }
         Insert: {
@@ -1239,6 +1249,7 @@ export type Database = {
           person_id?: string | null
           status?: string
           tier_id?: string | null
+          update_token?: string
           updated_at?: string
         }
         Update: {
@@ -1255,6 +1266,7 @@ export type Database = {
           person_id?: string | null
           status?: string
           tier_id?: string | null
+          update_token?: string
           updated_at?: string
         }
         Relationships: [
@@ -1933,6 +1945,7 @@ export type Database = {
           first_name: string | null
           notifications: Json
           person_id: string
+          since: string
           through: string
         }[]
       }
@@ -2027,9 +2040,11 @@ export type Database = {
       add_member: {
         Args: {
           p_email: string
+          p_first_name?: string
           p_full_name: string
           p_join_emails?: boolean
           p_joined_at?: string
+          p_last_name?: string
         }
         Returns: string
       }
@@ -2055,6 +2070,10 @@ export type Database = {
         Args: { p_email: string; p_portal: string }
         Returns: boolean
       }
+      cancellation_email_covered: {
+        Args: { p_cancellation_id: string }
+        Returns: boolean
+      }
       create_signup_link: {
         Args: { p_name: string; p_slug: string }
         Returns: {
@@ -2065,6 +2084,7 @@ export type Database = {
           slug: string
         }
       }
+      create_new_tag: { Args: { p_name: string }; Returns: string | null }
       create_tag: { Args: { p_name: string }; Returns: string }
       current_person_id: { Args: never; Returns: string }
       delete_note: { Args: { p_note_id: string }; Returns: undefined }
@@ -2093,7 +2113,7 @@ export type Database = {
       }
       publish_join_page: {
         Args: { p_content: Json; p_tiers?: Json; p_version?: string }
-        Returns: string
+        Returns: Json
       }
       recheck_member: { Args: { p_person_id: string }; Returns: undefined }
       record_email_event: {
@@ -2166,6 +2186,10 @@ export type Database = {
       rename_tag: {
         Args: { p_name: string; p_tag_id: string }
         Returns: string
+      }
+      renew_membership: {
+        Args: { p_ends_at: string; p_person_id: string }
+        Returns: undefined
       }
       resubscribe_by_token: { Args: { p_token: string }; Returns: string }
       set_tag_color: { Args: { p_color: string; p_tag_id: string }; Returns: string }
@@ -2274,6 +2298,19 @@ export type Database = {
           unsubscribe_token: string
         }[]
       }
+      claim_sends: {
+        Args: { p_limit: number }
+        Returns: {
+          body: Json
+          can_refer: boolean
+          fields: Json
+          send_id: string
+          subject: string
+          subject_doc: Json
+          to_email: string
+          unsubscribe_token: string
+        }[]
+      }
       email_doc_is_empty: { Args: { p_doc: Json }; Returns: boolean }
       email_field_available: {
         Args: { p_id: string; p_trigger: string }
@@ -2283,6 +2320,16 @@ export type Database = {
       finish_split: { Args: { p_id: string }; Returns: string }
       finish_email_run: {
         Args: { p_failed: number; p_id: number; p_ready: number; p_sent: number }
+        Returns: undefined
+      }
+      fail_email_run: {
+        Args: {
+          p_error: string
+          p_failed?: number
+          p_id: number
+          p_ready?: number
+          p_sent?: number
+        }
         Returns: undefined
       }
       outbox_calendar: {

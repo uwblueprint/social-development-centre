@@ -6,6 +6,11 @@ const origin = `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: "tests",
+  // CI tests against `pnpm dev`, which builds each page on its first visit; on GitHub's runners that can take
+  // longer than the default 5s, so whichever test opens a cold page times out at random. Local runs are unchanged.
+  expect: { timeout: process.env.CI ? 15_000 : 5_000 },
+  // One retry on CI for a one-off slow load. A test that passes on the retry is reported as "flaky", not hidden.
+  retries: process.env.CI ? 1 : 0,
   use: {
     baseURL: origin,
     // Developer mode (Settings) gates the State lab (?lab=) and the notifications lab; tests rely on them. It also

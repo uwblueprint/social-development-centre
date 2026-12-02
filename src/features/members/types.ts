@@ -141,13 +141,18 @@ export interface DirectoryPerson {
   tier: { id: string; name: string } | null;
   /** When they cancelled, for someone who isn't a member now. */
   cancelledAt: string | null;
+  /**
+   * Set when their PayPal payment failed: "payment_problem" (PayPal is retrying) or "suspended" (paused after two
+   * failures), with the token for the link they use to fix it (/update-payment/<token>). Null otherwise.
+   */
+  paymentProblem: { status: "payment_problem" | "suspended"; updateToken: string } | null;
 }
 
 /** A payment matched to a person (PayPal). */
 export interface PersonPayment {
   id: string;
   personId: string;
-  /** Negative for money taken back: "reversal" is a chargeback; "refund" is shown the same way (SDC never refunds). */
+  /** Negative for money taken back: "reversal" is a chargeback; "refund" is a payment reversed in PayPal (SDC doesn't refund, but PayPal can still send one). */
   kind: "payment" | "refund" | "reversal";
   amountCents: number;
   currency: string;
