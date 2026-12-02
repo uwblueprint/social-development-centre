@@ -236,7 +236,7 @@ export function EmailPreviewDialog({
           </MailFooter>
         </Mail>
         <DialogActions>
-          <Button $variant="outline" onClick={() => void sendTest()} disabled={sending} aria-busy={sending || undefined}>
+          <Button $variant="outline" onClick={() => void sendTest()} aria-disabled={sending || undefined} aria-busy={sending || undefined}>
             <Icon icon={Send} size={14} />
             Send test to my inbox
           </Button>
