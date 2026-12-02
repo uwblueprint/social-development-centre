@@ -30,6 +30,7 @@ const TO_DESIGN: Record<DbTrigger, Trigger> = {
   referral_joins: "ref_joins",
   tag_added: "tag",
   on_date: "on_date",
+  cancelled: "cancelled",
 };
 const TO_DB = Object.fromEntries(Object.entries(TO_DESIGN).map(([db, design]) => [design, db])) as Record<Trigger, DbTrigger>;
 
@@ -97,6 +98,8 @@ export function toDesign(e: DbEmail, tags: TagCatalog): AutomaticEmail {
     subject: e.subject,
     subjectDoc: e.subjectDoc,
     body: e.body,
+    attachments: e.attachments?.length ?? 0,
+    files: e.attachments ?? [],
     edited: e.edited,
     approved: e.approved,
     waiting: e.waiting,
