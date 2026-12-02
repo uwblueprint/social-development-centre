@@ -33,6 +33,12 @@ export const ALERTS: Alert[] = [
   { key: "referralJoins", group: "Members", label: "Referral joins", when: "someone joins from a referral" },
 ];
 
+/**
+ * The digest's To do, in its order: listed every day while still open, however old. Every other kind is listed once,
+ * under New notifications. admin_alert_digests() has the same list (20261202001300_alert_digest_todo.sql).
+ */
+export const TODO_TYPES = ["outboxWaiting", "outboxPastDue", "outboxFailed", "paymentsStopped", "paymentUnmatched"] as const satisfies readonly NotificationType[];
+
 export const ALERT_GROUPS: AlertGroup[] = ["Outbox", "Payments", "Members"];
 
 /** Each group is its own section on the page. */

@@ -156,15 +156,16 @@ event; recipients per type in Settings, not per automatic email, so `automatic_e
 | `admin_alert_sent` | One row per recipient: `sent_through`, the newest notification their last email covered. Set to now when they're first put on an alert (no history), dropped when they're off every alert (put back on, they start again from then) |
 | `admin_alert_settings()` | Admin: `{type: [person ids]}` for all 13 types |
 | `set_admin_alerts(p_alerts)` | Admin: replaces the recipients of each type given, all or nothing; 22023 if someone isn't an admin |
-| `admin_alert_digests()` | Service role: per admin, the notifications of their types newer than `sent_through` and not done, oldest first, and `through` |
+| `admin_alert_digests()` | Service role: per admin with something of their types newer than `sent_through`, those notifications plus their To do types still open however old (each flagged `new` or not; payments stopped with the person's `contact`), not done, oldest first; `since` (`sent_through`) and `through` (the newest new one). Changed in `20261202001300_alert_digest_todo.sql` |
 | `record_admin_alert_sent(person, through)` | Service role, after the email goes; never moves back |
 
 - **Sending** is `sendAlertEmails()` in `src/app/api/automatic-emails/run/route.ts`, after
   `refresh_outbox_notifications()` so the Outbox counts are today's. Same sender as member emails
   (`createSender()`: outside production only `EMAIL_TEST_ALLOWLIST` gets real mail). No unsubscribe link
   or header: admins change their alerts in Settings, which the email links to.
-- **The email** (`src/features/notifications/digest.ts`) uses the panel's words (`copy.ts`), grouped Outbox,
-  Payments, People, each line linked to the page where the next step happens.
+- **The email** (`src/features/notifications/digest.ts`), from Potluck, is the design in
+  [system-emails.md](system-emails.md), section 3: To do (`TODO_TYPES` in `alerts.ts`, every one still open,
+  with a button each) and New notifications (one bullet per kind, new since their last email).
 - **Done means dealt with.** A notification checked off in the panel before the run isn't emailed.
 - **Nothing twice.** Each admin is recorded once their email goes. A failed send isn't recorded, so the
   next day's email includes it.

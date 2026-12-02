@@ -147,8 +147,9 @@ export async function GET(request: NextRequest) {
 }
 
 /**
- * Email alerts: each admin on any alert in Settings gets one email listing what's new for theirs since
- * their last one (after the Outbox notifications above, so those are current). Nothing new, no email.
+ * The notifications digest: each admin on any alert in Settings gets one email from Potluck with what's new for
+ * theirs since their last one, and their To do still open (after the Outbox notifications above, so those are
+ * current). Nothing new, no email.
  * Recorded per admin once sent, so a second run sends nothing twice; a failed one is tried again tomorrow
  * with anything newer added. Never fails the run: member emails have already gone.
  */
