@@ -167,7 +167,7 @@ export function validate(content: JoinPageContent): Issue[] {
 /** The tier rules publish_join_page applies, in the same order. */
 export function validateTiers(tiers: TierDraft[]): Issue[] {
   const issues: Issue[] = [];
-  const names = tiers.map((t) => t.name.trim().toLowerCase().replace(/s+/g, " "));
+  const names = tiers.map((t) => t.name.trim().toLowerCase().replace(/\s+/g, " "));
   tiers.forEach((t, i) => {
     const name = t.name.trim();
     if (!name || name.length > LIMITS.tierName) issues.push({ field: `tiers.${t.key}.name`, message: TIER_NAME_ERROR });
