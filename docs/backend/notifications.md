@@ -76,7 +76,7 @@ panel loads it once, then again on a page change or when the window regains focu
 |---|---|---|---|
 | `memberJoins` | `member_events.joined` with no referral and "Send join emails" on. Timed when recorded, so a backdated member still shows as new | `memberJoins:<event id>` | Built |
 | `referralJoins` | `member_events.joined` with a referral (instead of `memberJoins`) | `referralJoins:<event id>` | Built |
-| `unsubscribes` | `subscription_events.unsubscribed`, except imports | `unsubscribes:<event id>` | Built |
+| `unsubscribes` | `subscription_events.unsubscribed`: the member's own unsubscribe or a spam complaint. Not imports or an admin's unsubscribe | `unsubscribes:<event id>` | Built |
 | `outboxWaiting` | Daily run: any review email due within 2 days. `count` is every email waiting | one open row; see below | Built |
 | `outboxPastDue` | Daily run: review emails whose day passed unapproved | one open row | Built |
 | `outboxFailed` | Daily run: sends that failed their third try today | `outboxFailed:<date>` | Built |
@@ -96,7 +96,7 @@ Cancels come from `end_membership()` (`supabase/migrations/20261129000000_cancel
 calls `notify_admins()` inside its own error handler, so a failed notification never stops the cancel.
 
 Not notified on purpose: members added with "Send join emails" off (backfills and spreadsheet imports;
-the same rule that stops their join emails), imported unsubscribes, and cancels made by an admin. Admins doing a bulk import don't
+the same rule that stops their join emails), imported unsubscribes, unsubscribes and cancels made by an admin. Admins doing a bulk import don't
 need hundreds of notifications about their own work.
 
 **The Outbox rows** (`refresh_outbox_notifications`, called at the end of
