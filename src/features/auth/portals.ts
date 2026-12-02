@@ -16,10 +16,19 @@ export function isPortal(value: unknown): value is Portal {
  * paths, so a crafted link can't send someone to another site.
  */
 export function safeAdminPath(path: string | null | undefined): string | undefined {
-  if (!path || !(path === "/admin" || path.startsWith("/admin/")) || path.includes("//") || path.includes("\\")) {
+  if (!path || !path.startsWith("/admin") || path.includes("\\")) return undefined;
+  // Checked as the browser will read it: ".." segments resolved, and the tabs and newlines a URL drops removed.
+  let url: URL;
+  try {
+    url = new URL(path, "http://site.invalid");
+  } catch {
     return undefined;
   }
-  return path;
+  const { pathname } = url;
+  if (url.origin !== "http://site.invalid" || !(pathname === "/admin" || pathname.startsWith("/admin/")) || pathname.includes("//") || pathname.includes("..")) {
+    return undefined;
+  }
+  return pathname + url.search + url.hash;
 }
 
 /**
