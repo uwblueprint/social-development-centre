@@ -2086,12 +2086,13 @@ export type Database = {
       is_admin: { Args: never; Returns: boolean }
       get_join_page: { Args: never; Returns: Json }
       join_page_content_valid: { Args: { p_content: Json }; Returns: boolean }
+      join_page_version: { Args: never; Returns: string }
       join_page_item_valid: {
         Args: { p_description_max: number; p_item: Json }
         Returns: boolean
       }
       publish_join_page: {
-        Args: { p_content: Json; p_tiers?: Json }
+        Args: { p_content: Json; p_tiers?: Json; p_version?: string }
         Returns: string
       }
       recheck_member: { Args: { p_person_id: string }; Returns: undefined }

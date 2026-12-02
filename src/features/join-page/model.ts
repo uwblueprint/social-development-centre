@@ -65,7 +65,7 @@ export const DEFAULT_JOIN_PAGE: JoinPageContent = {
 };
 
 /** What publishing returns (src/lib/forms.ts). */
-export type ActionResult = ActionState<{ publishedAt?: string }>;
+export type ActionResult = ActionState<{ publishedAt?: string; version?: string | null }>;
 
 /* ---------- Tiers ---------- */
 
