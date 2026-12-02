@@ -22,6 +22,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/RadioGroup";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { NO_TIER, TODAY, fullName, methodLabel, parseAmount, type Member, type PaymentMethod, type TagColor, type TierRef } from "./data";
+import { validEmail } from "./csv";
 import { TagPicker } from "./TagPicker";
 import { sortTagNames } from "@/lib/sortTags";
 import { useStateLab } from "@/app/design/_state-lab/useStateLab";
@@ -125,8 +126,6 @@ const tierOf = (tiers: TierRef[], id: string): TierRef | undefined => {
   const t = tiers.find((x) => x.id === id);
   return t ? { id: t.id, name: t.name } : undefined;
 };
-
-const validEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.trim());
 
 interface DialogBase {
   open: boolean;

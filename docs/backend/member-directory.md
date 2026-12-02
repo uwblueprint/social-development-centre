@@ -15,6 +15,11 @@ function.
 ## People and memberships
 - `people.first_name`, `people.last_name` are stored; `full_name` is generated from them. `add_member` and
   `add_members` take one name and split it at the first space ("Mary Ann" "Smith" becomes "Mary" "Ann Smith").
+- `add_member` and `add_members` only store an address `usable_email` accepts (`20261202000500_usable_email.sql`): one
+  plain address of at most 254 characters, with no spaces, separators, quotes, brackets or colon, and a domain of
+  letters, digits and hyphens joined by single dots. Anything else returns `invalid_email` and nothing changes.
+  `usableEmail` in `src/lib/email.ts` is the same rule, used by the import's review step, Add person and Invite admin.
+  `add_admin` itself doesn't check.
 - A `memberships` row means "a member now". `joined_at` defaults to now; `add_member(..., p_joined_at)` backdates a
   new member. `tier_id` is the tier they joined on ([tiers.md](./tiers.md)).
 - `memberships.join_emails`: the admin's "Send join emails" choice when adding (default true). Automatic emails skip
