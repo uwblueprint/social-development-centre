@@ -74,6 +74,7 @@ const Layer = styled.div`
   position: absolute;
   inset: 0 0 auto;
   height: 260px;
+  overflow: hidden;
   pointer-events: none;
   color: var(--color-border-strong);
 
@@ -85,6 +86,16 @@ const Layer = styled.div`
   }
   :root[data-theme="dark"] & {
     color: var(--taupe-50);
+  }
+
+  /* "edges": stretch past the page's padding to the content area's edges, so the clouds drift off the sides. */
+  &[data-edges] {
+    inset: calc(-1 * var(--space-5)) calc(-1 * var(--space-6)) auto;
+  }
+  @media (max-width: 767px) {
+    &[data-edges] {
+      inset: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) auto;
+    }
   }
 
   /* Phones: the card fills the width, so only the small cloud at the top right stays. */
@@ -99,13 +110,17 @@ const Placed = styled(Cloud)`
   position: absolute;
 `;
 
-/** Three clouds near the top: one large at the left, a small one beside it, a medium one at the right. */
-export function Clouds() {
+/**
+ * Three clouds near the top: one large at the left, a small one beside it, a medium one at the right. "edges" (the
+ * Documentation page) pushes the big ones partly off the sides, clipped by the layer, so they drift off the page.
+ */
+export function Clouds({ placement = "page" }: { placement?: "page" | "edges" }) {
+  const edges = placement === "edges";
   return (
-    <Layer aria-hidden="true">
-      <Placed bumps={[30, 46, 58, 40, 26]} seed={7} style={{ top: 48, left: "7%" }} />
-      <Placed bumps={[18, 26, 20]} seed={19} style={{ top: 138, left: "21%" }} />
-      <Placed bumps={[24, 40, 46, 30]} seed={31} style={{ top: 80, right: "8%" }} data-keep="" />
+    <Layer aria-hidden="true" data-edges={edges || undefined}>
+      <Placed bumps={[30, 46, 58, 40, 26]} seed={7} style={edges ? { top: 40, left: -80 } : { top: 48, left: "7%" }} />
+      <Placed bumps={[18, 26, 20]} seed={19} style={edges ? { top: 120, left: "16%" } : { top: 138, left: "21%" }} />
+      <Placed bumps={[24, 40, 46, 30]} seed={31} style={edges ? { top: 70, right: -70 } : { top: 80, right: "8%" }} data-keep="" />
     </Layer>
   );
 }

@@ -44,6 +44,10 @@ export const surveyCopy = {
     heading: "This link has closed",
     body: "This survey link is no longer active. Thank you for being part of SDC.",
   },
+  loadFailed: {
+    heading: "We couldn't load the survey",
+    body: "Check your connection, then try again.",
+  },
   notFound: {
     heading: "We couldn't find that link",
     body: "Check that you copied the whole address from your email.",
