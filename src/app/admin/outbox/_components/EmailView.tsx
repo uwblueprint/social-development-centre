@@ -490,7 +490,7 @@ export function EmailView({ send, open, onChange, onBack, onSave, onApprove, onR
                 </Button>
               </OfflineGate>
             </>
-          ) : (
+          ) : send.status === "couldnt" && send.fail !== "admin" ? null : (
             <OfflineGate reason={why("edit")}>
               <Button
                 $variant="outline"

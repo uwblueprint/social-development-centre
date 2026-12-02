@@ -53,12 +53,12 @@ type ConfirmResult = string | true | null;
 function clone<T>(x: T): T {
   return JSON.parse(JSON.stringify(x)) as T;
 }
-/** Comparable form of a field: empty docs, "", 0 and missing all count as blank. */
+/** Comparable form of a field: empty docs, empty lists, "", 0 and missing all count as blank. */
 function norm(v: unknown) {
   const json = JSON.stringify(v ?? null);
   // Only rich-text docs can be blank; other objects (like the audience) always count.
   const blankDoc = typeof v === "object" && v !== null && json.includes('"type":"doc"') && !/"type":"(text|personalizedText|emailImage|image)"/.test(json);
-  return v == null || v === "" || v === 0 || blankDoc ? "" : json;
+  return v == null || v === "" || v === 0 || blankDoc || (Array.isArray(v) && v.length === 0) ? "" : json;
 }
 
 /** A new email on real data has a local id until its first save creates it in the database. */
