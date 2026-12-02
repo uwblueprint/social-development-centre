@@ -1,12 +1,14 @@
 import "server-only";
 import { dayKey, SDC_TIME_ZONE } from "@/lib/date";
 import { createClient } from "@/lib/supabase/server";
+import { isRecordedByAdmin } from "@/features/payments/editRules";
+import { isBilling } from "@/features/payments/types";
 import type { Payment, PaymentsData, Person, Status, Tier } from "./data";
 
 /*
  * The real Payments page data, mapped into the design's shapes. Reads only what exists today: `payments`,
  * `subscriptions`, `memberships`, `people` and `tiers`. What the design shows that the backend can't answer yet
- * (a tier on each payment, signup links, gifted memberships, declined cards) is left out here and hidden on the
+ * (signup links, gifted memberships, declined cards) is left out here and hidden on the
  * page; docs/launch/backend-needed.md, section 6 lists each one.
  */
 
@@ -33,6 +35,10 @@ async function allPages<T>(read: (from: number, to: number) => PromiseLike<{ dat
   }
 }
 
+type Method = NonNullable<Payment["method"]>;
+
+const dayAfter = (day: string) => new Date(Date.parse(`${day}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
 const timeFormat = new Intl.DateTimeFormat("en-CA", { timeZone: SDC_TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 async function loadTiers(db: Db): Promise<Tier[]> {
@@ -44,27 +50,35 @@ async function loadTiers(db: Db): Promise<Tier[]> {
     .map((t) => ({ id: t.id, name: t.name, price: t.price_cad, ...(t.archived_at ? { archived: true } : {}) }));
 }
 
-async function loadCore(db: Db, tiers: Tier[]) {
-  const [payments, subscriptions, members] = await Promise.all([
+async function loadCore(db: Db, tiers: Tier[], today: string) {
+  const [payments, subscriptions, members, cancellations] = await Promise.all([
     allPages((from, to) =>
       db
         .from("payments")
-        .select("id, kind, person_id, subscription_id, amount_cents, fee_cents, currency, paid_at, paypal_transaction_id, payer_email")
+        .select("id, kind, person_id, subscription_id, tier_id, amount_cents, fee_cents, currency, paid_at, paypal_transaction_id, payer_email, method, created_at")
         .order("paid_at")
+        .order("created_at")
         .order("id")
         .range(from, to),
     ),
     allPages((from, to) =>
       db
         .from("subscriptions")
-        .select("id, person_id, status, created_at, cancelled_at, next_billing_at, person:people!person_id(full_name, email, deleted_at)")
+        .select("id, person_id, status, created_at, cancelled_at, cancel_at, next_billing_at, person:people!person_id(full_name, email, deleted_at)")
         .not("person_id", "is", null)
         .order("created_at", { ascending: false })
         .order("id")
         .range(from, to),
     ),
     allPages((from, to) =>
-      db.from("memberships").select("person_id, tier_id, person:people!person_id(full_name, email, deleted_at)").order("person_id").range(from, to),
+      db
+        .from("memberships")
+        .select("person_id, tier_id, ends_at, joined_at, person:people!person_id(full_name, email, deleted_at)")
+        .order("person_id")
+        .range(from, to),
+    ),
+    allPages((from, to) =>
+      db.from("membership_cancellations").select("id, person_id, tier_id, joined_at, cancelled_at").order("cancelled_at", { ascending: false }).order("id").range(from, to),
     ),
   ]);
 
@@ -86,6 +100,10 @@ async function loadCore(db: Db, tiers: Tier[]) {
 
   const tierPrice = new Map(tiers.map((t) => [t.id, t.price]));
   const tierOf = new Map(members.map((m) => [m.person_id, m.tier_id]));
+  const membershipOf = new Map(members.map((m) => [m.person_id, m]));
+  // Their latest cancellation (read newest first).
+  const cancellationOf = new Map<string, (typeof cancellations)[number]>();
+  for (const c of cancellations) if (!cancellationOf.has(c.person_id)) cancellationOf.set(c.person_id, c);
   const memberIds = new Set(members.map((m) => m.person_id));
 
   // A live subscription wins; otherwise the newest one (they're read newest first).
@@ -98,8 +116,11 @@ async function loadCore(db: Db, tiers: Tier[]) {
   const cad = payments.filter((p) => p.currency === CURRENCY);
   const firstPaidOn = new Map<string, string>();
   const lastPaidOn = new Map<string, string>();
+  // When each person's manual payments were recorded: a membership counts only the ones recorded during it.
+  const recordedByHand = new Map<string, string[]>();
   for (const p of cad) {
     if (p.kind !== "payment") continue;
+    if (p.person_id && isRecordedByAdmin(p.method as Method)) recordedByHand.set(p.person_id, [...(recordedByHand.get(p.person_id) ?? []), p.created_at]);
     if (p.subscription_id && !firstPaidOn.has(p.subscription_id)) firstPaidOn.set(p.subscription_id, dayKey(p.paid_at));
     if (p.person_id) lastPaidOn.set(p.person_id, dayKey(p.paid_at));
   }
@@ -118,6 +139,41 @@ async function loadCore(db: Db, tiers: Tier[]) {
       const subStatus = sub?.status === "cancelling" ? "cancelled" : sub?.status;
       const status: Status = !sub || (subStatus === "cancelled" && !started) ? "pending" : (subStatus as Status);
       const tierId = tierOf.get(id) ?? "";
+      // Someone who pays by hand (cash, cheque or e-transfer) and isn't billed by PayPal counts from the day their
+      // membership started: a member until memberships.ends_at, someone who cancelled until the day they cancelled.
+      const recorded = recordedByHand.get(id) ?? [];
+      const billed = !!sub && isBilling(sub);
+      const membership = membershipOf.get(id);
+      const cancellation = cancellationOf.get(id);
+      const byHand = (from: string, until?: string) => recorded.some((at) => Date.parse(at) >= Date.parse(from) && (!until || Date.parse(at) <= Date.parse(until)));
+      const manual = { id, name: who.name, email: who.email, giftsMembership: false, sourceId: null, lastPaidAt: lastPaidOn.get(id) ?? null };
+      // A payment belongs to the current membership when it was recorded after their last cancellation (as in SQL).
+      if (!billed && membership && byHand(cancellation?.cancelled_at ?? "1970-01-01T00:00:00Z")) {
+        const active = membership.ends_at >= today;
+        return {
+          ...manual,
+          tierId,
+          pays: tierPrice.get(tierId) ?? 0,
+          status: active ? "active" : "cancelled",
+          member: true,
+          joinedAt: dayKey(membership.joined_at),
+          nextPaymentAt: active ? membership.ends_at : null,
+          cancelledAt: active ? null : dayAfter(membership.ends_at),
+        };
+      }
+      if (!billed && !membership && cancellation && byHand(cancellation.joined_at, cancellation.cancelled_at)) {
+        const cancelledTier = cancellation.tier_id ?? "";
+        return {
+          ...manual,
+          tierId: cancelledTier,
+          pays: tierPrice.get(cancelledTier) ?? 0,
+          status: "cancelled",
+          member: false,
+          joinedAt: dayKey(cancellation.joined_at),
+          nextPaymentAt: null,
+          cancelledAt: dayKey(cancellation.cancelled_at),
+        };
+      }
       return {
         id,
         name: who.name,
@@ -128,6 +184,7 @@ async function loadCore(db: Db, tiers: Tier[]) {
         sourceId: null,
         status,
         member: memberIds.has(id),
+        payPalLive: billed,
         joinedAt: started ?? (sub ? dayKey(sub.created_at) : ""),
         lastPaidAt: lastPaidOn.get(id) ?? null,
         // A cancelled or cancelling one has no next payment, whatever PayPal last said.
@@ -139,10 +196,9 @@ async function loadCore(db: Db, tiers: Tier[]) {
   const rows: Payment[] = cad.map((p) => ({
     id: p.id,
     kind: p.kind as Payment["kind"],
-    chargeId: p.paypal_transaction_id,
+    chargeId: p.paypal_transaction_id ?? p.id,
     personId: p.person_id,
-    // No tier is stored on a payment yet.
-    tierId: null,
+    tierId: p.person_id ? p.tier_id : null,
     amount: p.amount_cents / 100,
     // A sale's fee is null until PayPal sends it, and the webhook doesn't back-fill it yet (gaps file). NaN marks
     // it: only a range holding that sale shows Raised as a dash with the reason, and the spreadsheets leave the
@@ -151,7 +207,8 @@ async function loadCore(db: Db, tiers: Tier[]) {
     fee: p.fee_cents !== null ? p.fee_cents / 100 : p.kind === "payment" ? NaN : 0,
     paidAt: dayKey(p.paid_at),
     payerEmail: p.payer_email ?? "",
-    paypalId: p.paypal_transaction_id,
+    paypalId: p.paypal_transaction_id ?? undefined,
+    method: p.method as Method,
     time: timeFormat.format(new Date(p.paid_at)),
     currency: p.currency,
   }));
@@ -177,7 +234,7 @@ export async function loadPayments(): Promise<LoadResult> {
     tiersFailed = true;
   }
   try {
-    const { people, payments } = await loadCore(db, tiers);
+    const { people, payments } = await loadCore(db, tiers, today);
     return { status: "ok", data: { today, tiers, sources: [], people, payments, live: { tiersFailed } } };
   } catch (cause) {
     console.error("[payments] couldn't load payments:", cause);

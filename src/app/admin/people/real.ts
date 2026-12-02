@@ -7,12 +7,14 @@
 
 import type { TagColor as KitTagColor } from "@/components/ui/Tag";
 import type { DirectoryPerson, DirectoryTag, PersonDetail, PersonPayment, SendStatus, TimelineEntry } from "@/features/members/types";
-import { joinedTitle, tagLine, type ActivityItem, type Member, type Payment, type TagColor } from "./data";
+import { joinedTitle, tagLine, type ActivityItem, type Member, type Payment, type TagColor, type TierRef } from "./data";
 
 /** What the server hands the People page. A part that failed to load is null; the screen shows that part's error. */
 export interface PeopleInitial {
   members: Member[] | null;
   tags: DirectoryTag[] | null;
+  /** The tiers still offered, in order, with their yearly price: what Record payment offers. Null when they couldn't load. */
+  tiers: (TierRef & { price: number })[] | null;
   /** Today in Waterloo Region (YYYY-MM-DD), from the request, so server and browser render the same dates. */
   today: string;
 }
@@ -32,7 +34,16 @@ export function tagColorOf(color: string | null): TagColor {
 export const dbTagColor = (color: TagColor): string => color ?? "stone";
 
 function toPayment(p: PersonPayment): Payment {
-  return { id: p.id, amount: p.amountCents / 100, date: localDay(p.paidAt), method: "online", ...(p.kind !== "payment" ? { chargeback: true } : {}), ...(p.kind === "refund" ? { refund: true } : {}) };
+  return {
+    id: p.id,
+    amount: p.amountCents / 100,
+    date: localDay(p.paidAt),
+    method: p.method,
+    ...(p.note ? { note: p.note } : {}),
+    ...(p.tier ? { tier: p.tier } : {}),
+    ...(p.kind !== "payment" ? { chargeback: true } : {}),
+    ...(p.kind === "refund" ? { refund: true } : {}),
+  };
 }
 
 const byNewestDate = (a: Payment, b: Payment) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
@@ -61,6 +72,7 @@ export function toMembers(people: DirectoryPerson[], payments: PersonPayment[]):
     referrals: [],
     tier: p.tier ?? undefined,
     ...(p.paymentProblem ? { paymentProblem: p.paymentProblem } : {}),
+    payPalLive: p.payPalLive,
   }));
 }
 

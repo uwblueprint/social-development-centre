@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { unstable_rethrow } from "next/navigation";
 import "@fontsource/coming-soon/400.css";
 import "@fontsource-variable/nunito/wght.css";
 import { SurveyForm } from "@/features/community-survey/components/SurveyForm";
@@ -11,7 +12,14 @@ export const metadata: Metadata = { title: `${surveyCopy.title} · SDC`, robots:
 /** A personal link from an email: `/survey/<token>`. Outside the admin shell; anyone with the link can answer, so it says as little as it can. */
 export default async function SurveyPage({ params }: PageProps<"/survey/[token]">) {
   const { token } = await params;
-  const invite = await openInvite(token);
+  const invite = await openInvite(token).catch((error: unknown) => {
+    unstable_rethrow(error);
+    console.error("[survey] survey_open failed:", (error as { message?: string } | null)?.message ?? error);
+    return null;
+  });
+  if (!invite) {
+    return <SurveyMessage heading={surveyCopy.loadFailed.heading} body={surveyCopy.loadFailed.body} retry={surveyCopy.tryAgain} />;
+  }
 
   switch (invite.status) {
     case "open":

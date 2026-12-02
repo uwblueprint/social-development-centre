@@ -273,7 +273,7 @@ Cancelling ends the membership at once (decided 27 Nov, confirmed 29 Nov, built 
 
 **Missing backend**
 
-1. **Join page content and tiers.** BUILT (`20261128000400_join_page.sql`, tests in `supabase/tests/join_page.test.sql`). Spec: `get_join_page()` and `publish_join_page(p_content, p_tiers)` in the migration; the field rules are `LIMITS` in `src/features/join-page/model.ts`. Left: a rename that swaps two tiers' names in one publish fails with "Another tier already has this name" (`update_tier` hits the unique index mid-way); publish twice instead.
+1. **Join page content and tiers.** BUILT (`20261128000400_join_page.sql`, tests in `supabase/tests/join_page.test.sql`). Spec: `get_join_page()` and `publish_join_page(p_content, p_tiers)` in the migration; the field rules are `LIMITS` in `src/features/join-page/model.ts`. Swapping or rotating tiers' names in one publish works since `20261202002010_swap_tier_names.sql`.
 2. **Joining without signing in.** BUILT (#106): `startJoin` (`src/features/join/actions.ts`) makes the tier's yearly plan the first time it's picked (`tier_plans`), creates the subscription and saves who's joining (`begin_join`, `join_requests`); `complete_join` (from the webhook or `/join/thank-you`, whichever comes first) finds or adds the person, sets the tier, links early payments, counts the signup link's join and credits the referral. Tests: `supabase/tests/join.test.sql`. Left:
    - **Never run against PayPal.** `createYearlyPlan`, `createSubscription` and the webhook path are typechecked only. Do one sandbox join before live keys. BLOCKER, S.
    - **`memberships.ends_at` isn't moved by payments** (section 15). BLOCKER, S.
