@@ -794,6 +794,7 @@ export type Database = {
           cancelled_by: string | null
           email_claimed_at: string | null
           email_settled_at: string | null
+          email_superseded: boolean
           id: string
           joined_at: string
           person_id: string
@@ -806,6 +807,7 @@ export type Database = {
           cancelled_by?: string | null
           email_claimed_at?: string | null
           email_settled_at?: string | null
+          email_superseded?: boolean
           id?: string
           joined_at: string
           person_id: string
@@ -818,6 +820,7 @@ export type Database = {
           cancelled_by?: string | null
           email_claimed_at?: string | null
           email_settled_at?: string | null
+          email_superseded?: boolean
           id?: string
           joined_at?: string
           person_id?: string
@@ -2056,6 +2059,10 @@ export type Database = {
       can_email: { Args: { p_person_id: string }; Returns: boolean }
       can_sign_in: {
         Args: { p_email: string; p_portal: string }
+        Returns: boolean
+      }
+      cancellation_email_covered: {
+        Args: { p_cancellation_id: string }
         Returns: boolean
       }
       create_signup_link: {
