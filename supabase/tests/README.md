@@ -22,5 +22,6 @@ A test file raises on the first failed check and prints each check that passes. 
 | `join.test.sql` | `begin_join`, `complete_join`, `tier_plans` |
 | `add_members.test.sql` | Which addresses `add_member` and `add_members` store |
 | `tag_readd.test.sql` | A tag removed and added again queues its tag-added email once |
+| `tag_two_admins.test.sql` | `create_new_tag`, and `rename_tag` on a deleted tag |
 
 Not in CI yet.

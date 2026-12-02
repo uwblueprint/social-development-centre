@@ -177,6 +177,18 @@ export async function createTag(name: string): Promise<ActionState<{ tagId: stri
   return { status: "success", data: { tagId: data } };
 }
 
+/** The Tags page's New tag: never takes over a tag that exists. `message: "taken"` when another tag has the name. */
+export async function createNewTag(name: string): Promise<ActionState<{ tagId: string }>> {
+  await requireAdmin();
+  if (!name.trim()) return { status: "error", fieldErrors: { name: "Enter a tag name." } };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("create_new_tag", { p_name: name });
+  if (error) return failed("create_new_tag", error);
+  refresh();
+  if (!data) return { status: "error", message: "taken" };
+  return { status: "success", data: { tagId: data } };
+}
+
 export async function renameTag(tagId: string, name: string): Promise<ActionState> {
   await requireAdmin();
   if (!name.trim()) return { status: "error", fieldErrors: { name: "Enter a tag name." } };
@@ -185,6 +197,7 @@ export async function renameTag(tagId: string, name: string): Promise<ActionStat
   if (error) return failed("rename_tag", error);
   if (data === "taken") return { status: "error", fieldErrors: { name: "Another tag already has this name." } };
   refresh();
+  if (data === "gone") return { status: "error", message: "gone" };
   return { status: "success" };
 }
 
