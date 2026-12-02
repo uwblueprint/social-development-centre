@@ -23,7 +23,7 @@ export default async function JoinPageRoute() {
   const result = await loadJoinPage();
   return (
     <ListPage>
-      {result.status === "ok" ? <JoinPageLive published={result.data.content} tiers={result.data.tiers} /> : <JoinPageLive failed />}
+      {result.status === "ok" ? <JoinPageLive published={result.data.content} tiers={result.data.tiers} version={result.data.version} /> : <JoinPageLive failed />}
     </ListPage>
   );
 }
