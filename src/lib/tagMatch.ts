@@ -29,5 +29,11 @@ export function matchTag(name: string, known: string[]): string | undefined {
   return close.length === 1 ? close[0] : undefined;
 }
 
+/** The existing tag that is the same tag as `name`, ignoring case, spaces and punctuation (no typo allowance). */
+export function existingTag(name: string, known: string[]): string | undefined {
+  const key = tagKey(name);
+  return key ? known.find((k) => tagKey(k) === key) : undefined;
+}
+
 /** True when `name` is the same tag as one in `known`, ignoring case, spaces and punctuation (no typo allowance). */
 export const sameTag = (name: string, known: string[]) => known.some((k) => tagKey(k) === tagKey(name));
