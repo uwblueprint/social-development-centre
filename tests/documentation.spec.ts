@@ -42,7 +42,13 @@ test("search puts the right section first", async ({ page }) => {
 test("selecting a heading copies a link to it", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/admin/documentation?guide=people");
-  await page.locator("a.doc-anchor", { hasText: "Add a person" }).click();
+  // Wait for the guide to settle: its screenshots and diagrams load in and push the headings down, and a heading that
+  // moves between the press and the release never gets the click.
+  await page.waitForLoadState("networkidle");
+  const heading = page.locator("a.doc-anchor", { hasText: "Add a person" });
+  await heading.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  await heading.click();
   await expect(page).toHaveURL(/guide=people#people-add-a-person$/);
   await expect(page.getByText("Link copied").first()).toBeVisible();
 });
