@@ -22,9 +22,9 @@ export const cancelCopy = {
   },
 
 
-  /* "You're still a member.": after "Keep membership" (with confetti). */
+  /* "You're still a member": after "Keep membership" (with confetti). */
   active: {
-    heading: "You're still a member.",
+    heading: "You're still a member",
     thanks: "Thank you for your support!", // Shallot.
   },
 
