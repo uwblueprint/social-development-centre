@@ -803,7 +803,11 @@ export function DatePicker({
    * the field to lose focus or Enter. Text that isn't a usable date clears the value, and the field too once it loses
    * focus or Enter is pressed, so the field always shows what the form will save.
    */
+  /** The text was typed or pasted since the field got focus: a value that came from the form is never cleared here. */
+  const typed = React.useRef(false);
+
   function handleTextChange(raw: string) {
+    typed.current = true;
     setText(raw);
     if (raw.trim() === "") {
       commit("");
@@ -814,7 +818,7 @@ export function DatePicker({
     else if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(raw.trim()) && currentValue !== "") commit("");
   }
 
-  const unusable = () => text.trim() !== "" && dateFromText(text) === null;
+  const unusable = () => typed.current && text.trim() !== "" && dateFromText(text) === null;
   function clearUnusable() {
     setText("");
     if (currentValue !== "") commit("");
@@ -932,6 +936,7 @@ export function DatePicker({
           onChange={(e) => handleTextChange(e.target.value)}
           onBlur={() => {
             if (unusable()) clearUnusable();
+            typed.current = false;
           }}
           onKeyDown={(e) => {
             // Enter submits the form before a re-render, so the cleared value has to land first.

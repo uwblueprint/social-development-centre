@@ -15,7 +15,7 @@ import { DatePicker } from "@/components/ui/DatePicker";
 - `onValueChange?: (value: string) => void`.
 - `placeholder?` (default `"YYYY-MM-DD"`), `disabled?`, `required?`.
 - `min?` / `max?: string` — ISO bounds for typing and the calendar.
-- Text that isn't a usable date (not a real date, or outside `min`/`max`) sets the value to `""` once it's typed in full; when the field loses focus or Enter is pressed, the text is cleared too. The form's own check for an empty date then shows its message, so the field always shows what the form will save. Half-typed text doesn't change the value until then.
+- Text that isn't a usable date (not a real date, or outside `min`/`max`) sets the value to `""` once it's typed in full; when the field loses focus or Enter is pressed, the text is cleared too. Only text that was typed or pasted is cleared: a value the form supplied stays, even when it's outside `min`/`max`. The form's own check for an empty date then shows its message, so the field always shows what the form will save. Half-typed text doesn't change the value until then.
 - `aria-invalid?`, `aria-describedby?`, `aria-label?` — set via `Field`, not by hand.
 
 ## Example
