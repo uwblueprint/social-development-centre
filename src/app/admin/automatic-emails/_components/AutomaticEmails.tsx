@@ -20,6 +20,7 @@ import {
   loadEmailOutbox,
   publishAutomaticEmail,
   saveAutomaticEmail,
+  sendAutomaticEmailTest,
   setEmailFallback,
   unpublishAutomaticEmail,
 } from "@/features/automatic-emails/actions";
@@ -652,6 +653,29 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
     goTo(null);
   }
 
+  /** Real data: what's saved is what the test sends, so the latest edits go first, as for Publish. */
+  async function sendTest(key: string, personId: string | null): Promise<boolean> {
+    clearTimeout(saveTimers.current.get(key));
+    saveTimers.current.delete(key);
+    const gen = bumpGen(key);
+    setStatus(key, "saving");
+    const ok = await enqueue(() => persistSafe(key));
+    if (gen === saveGens.current.get(key)) setStatus(key, ok ? "saved" : "error");
+    const id = byKey(emailsRef.current, key)?.id;
+    if (!ok || !id || isNew(id)) {
+      toast({ title: "Your latest changes didn't save." });
+      return false;
+    }
+    try {
+      const result = await sendAutomaticEmailTest(id, personId);
+      if (result.status === "success") return true;
+    } catch (error) {
+      console.error("Sending the test failed:", error);
+    }
+    toast({ title: SOMETHING_WRONG });
+    return false;
+  }
+
   async function confirm(): Promise<ConfirmResult> {
     if (!modal) return null;
     const e = byKey(emails, modal.id);
@@ -719,6 +743,8 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
           fallbacks,
           onFallbackChange: changeFallback,
           footer: initial?.footer ? <FooterContent doc={initial.footer} /> : null,
+          replyTo: initial?.replyTo ?? null,
+          sendTest: (personId) => sendTest(stableKey(cur), personId),
           uploadImage: uploadMessageImage,
           uploadAttachment: async (file, onProgress) => {
             const start = await startAttachmentUpload(file.name);

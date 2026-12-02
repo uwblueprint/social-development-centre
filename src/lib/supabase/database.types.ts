@@ -172,6 +172,32 @@ export type Database = {
           },
         ]
       }
+      automatic_email_test_sends: {
+        Row: {
+          created_at: string
+          id: number
+          person_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: never
+          person_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: never
+          person_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "automatic_email_test_sends_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       automatic_emails: {
         Row: {
           alert_enabled: boolean
@@ -2288,6 +2314,7 @@ export type Database = {
         Args: { p_occurrence_id: string; p_person_id: string }
         Returns: undefined
       }
+      automatic_email_test_allowed: { Args: never; Returns: boolean }
       automatic_email_due_on: {
         Args: { p_amount: number; p_event_at: string; p_unit: string }
         Returns: string
