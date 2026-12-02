@@ -7,13 +7,6 @@ export interface Tier {
   memberCount: number;
 }
 
-/** What a member sees when choosing. */
-export interface OfferedTier {
-  id: string;
-  name: string;
-  priceCad: number;
-}
-
 export interface TierMember {
   personId: string;
   name: string | null;

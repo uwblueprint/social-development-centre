@@ -61,6 +61,7 @@ import {
   editNote,
   importPeople as importPeopleAction,
   loadPerson,
+  removeMember,
   tagMembers,
   cancelMemberships as cancelMembershipsAction,
   unsubscribeMembers,
@@ -1452,7 +1453,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     return run;
   }
   /**
-   * Real data: a bulk unsubscribe or delete, already on screen, sent BULK_BATCH people per call, one call after another.
+   * Real data: a bulk unsubscribe or cancel, already on screen, sent BULK_BATCH people per call, one call after another.
    * It stops at the first failure. People in batches never sent go back on screen; the rest is read again from the
    * server, because a call that failed or timed out may still have changed some of its people. Resolves true when
    * every batch saved.
@@ -2595,9 +2596,29 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     setMembers((list) => list.filter((m) => !ids.has(m.id)));
     setSelected((s) => new Set([...s].filter((id) => !ids.has(id))));
     if (openId && ids.has(openId)) closePanel();
-    /* Real data: no Undo yet (docs/launch/gaps/people.md). A delete that failed part way reads the list again. */
+    /* Real data: no Undo yet (docs/launch/gaps/people.md). Anyone not deleted goes back on screen, and the list is read again. */
     if (real) {
-      void commitInBatches([...ids], snap, (batch) => deletePeopleAction(batch)).then((ok) => ok && toast({ title: `Deleted ${whom(people)}` }));
+      const all = [...ids];
+      queue.current = queue.current.then(async () => {
+        const removed = new Set<string>();
+        const admins = new Set<string>();
+        for (let i = 0; i < all.length; i += BULK_BATCH) {
+          const result = await deletePeopleAction(all.slice(i, i + BULK_BATCH)).catch(() => null);
+          result?.data?.removed.forEach((id) => removed.add(id));
+          result?.data?.admins.forEach((id) => admins.add(id));
+          if (!result?.data) break;
+        }
+        const gone = people.filter((p) => removed.has(p.id));
+        const kept = people.filter((p) => !removed.has(p.id));
+        if (gone.length) toast({ title: `Deleted ${whom(gone)}` });
+        if (!kept.length) return;
+        setMembers((list) => restore(list, { before: snap.before.filter((b) => !removed.has(b.member.id)) }));
+        router.refresh();
+        const keptAdmins = kept.filter((p) => admins.has(p.id));
+        const others = kept.filter((p) => !admins.has(p.id));
+        if (keptAdmins.length) toast({ title: `${whom(keptAdmins)} ${keptAdmins.length === 1 ? "is an admin" : "are admins"}, so they can't be deleted`, tone: "danger" });
+        if (others.length) toast({ title: `Couldn't delete ${whom(others)}`, tone: "danger" });
+      });
       return;
     }
     // Stopping someone's payments can't be taken back, so a delete that includes anyone who pays has no Undo.
@@ -3201,7 +3222,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 };
                 setMembers((list) => (list.some((x) => x.id === id) ? list : [m, ...list]));
                 setOpenId(id);
-                const undo = () => deletePeopleAction([id]);
+                /* Not a delete: the address may be someone SDC already knew (a past member, or intake answers), and a delete would take their history too. Only the membership the add made comes off. */
+                const undo = () => removeMember(id);
                 const opened = () => setOpenId((o) => (o === id ? null : o));
                 if (!d.tags.length) return undoable(`Added ${nameOf(m)}`, { before: [], created: [id] }, `Removed ${nameOf(m)}`, opened, undo);
                 /* The person is added; their tags are a second save. If it fails, the toast says so and the tags come off. */

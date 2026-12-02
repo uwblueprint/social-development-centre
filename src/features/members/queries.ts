@@ -65,6 +65,7 @@ export async function getMember(personId: string): Promise<MemberDetail | null> 
         "id, email, first_name, last_name, full_name, first_signed_in_at, unsubscribed_at, unsubscribe_reason, bounced_at, bounce_detail, memberships(joined_at, ends_at, join_emails), membership_cancellations!membership_cancellations_person_id_fkey(joined_at, cancelled_at), member_tags!member_tags_person_id_fkey(tag:tags(id, name))",
       )
       .eq("id", personId)
+      .is("deleted_at", null)
       .maybeSingle(),
     supabase.from("member_timeline").select("*").eq("person_id", personId).order("at", { ascending: false }),
     supabase.from("member_email_history").select("*").eq("person_id", personId).order("send_at", { ascending: false }),
@@ -186,7 +187,7 @@ export async function getNoteRevisions(noteId: string): Promise<NoteRevision[]> 
 
 async function namesById(supabase: Awaited<ReturnType<typeof createClient>>, ids: string[]) {
   if (ids.length === 0) return new Map<string, string>();
-  const { data, error } = await supabase.from("people").select("id, email, full_name").in("id", ids);
+  const { data, error } = await supabase.from("people").select("id, email, full_name").in("id", ids).is("deleted_at", null);
   if (error) throw error;
   return new Map(data.map((p) => [p.id, p.full_name ?? p.email]));
 }
@@ -213,8 +214,8 @@ async function everyRow<T>(
 export async function listDirectory(): Promise<{ people: DirectoryPerson[]; payments: PersonPayment[] }> {
   const supabase = await createClient();
   const personColumns =
-    "id, email, first_name, last_name, unsubscribed_at, member_tags!member_tags_person_id_fkey(added_at, tag:tags(id, name))";
-  const [members, cancellations, payments, referrals] = await Promise.all([
+    "id, email, first_name, last_name, unsubscribed_at, deleted_at, member_tags!member_tags_person_id_fkey(added_at, tag:tags(id, name))";
+  const [members, cancellations, payments, referrals, failing] = await Promise.all([
     everyRow((from, to) =>
       supabase
         .from("memberships")
@@ -239,7 +240,21 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
         .order("id")
         .range(from, to),
     ),
+    // Failed PayPal payments, for the link that fixes them (People → Payments).
+    everyRow((from, to) =>
+      supabase
+        .from("subscriptions")
+        .select("id, person_id, status, update_token")
+        .in("status", ["payment_problem", "suspended"])
+        .order("id")
+        .range(from, to),
+    ),
   ]);
+  const problemOf = new Map(
+    failing.flatMap((s) =>
+      s.person_id ? [[s.person_id, { status: s.status as "payment_problem" | "suspended", updateToken: s.update_token }] as const] : [],
+    ),
+  );
 
   const referrerOf = new Map<string, string>();
   for (const r of referrals) {
@@ -251,13 +266,13 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
   // Cancelled people are listed once, by their latest cancellation, unless they've rejoined.
   const listed = new Set(members.map((m) => m.person_id));
   const left = cancellations.filter(({ person }) => {
-    if (listed.has(person.id)) return false;
+    if (listed.has(person.id) || person.deleted_at) return false;
     listed.add(person.id);
     return true;
   });
 
   return {
-    people: [...members.map((m) => ({ ...m, cancelled_at: null })), ...left].map(({ joined_at, cancelled_at, tier, person }) => ({
+    people: [...members.filter((m) => !m.person.deleted_at).map((m) => ({ ...m, cancelled_at: null })), ...left].map(({ joined_at, cancelled_at, tier, person }) => ({
       id: person.id,
       firstName: person.first_name,
       lastName: person.last_name,
@@ -270,6 +285,7 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
       referredBy: referrerOf.get(person.id) ?? null,
       tier: tier ? { id: tier.id, name: tier.name } : null,
       cancelledAt: cancelled_at,
+      paymentProblem: problemOf.get(person.id) ?? null,
     })),
     payments,
   };

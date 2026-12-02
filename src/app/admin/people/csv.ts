@@ -3,6 +3,7 @@
  * Frontend only. The real import validates again on the server (docs/backend/member-directory.md, "Bulk import").
  */
 
+import { usableEmail } from "@/lib/email";
 import { matchTag, tagKey } from "@/lib/tagMatch";
 
 export type ImportField = "email" | "firstName" | "lastName" | "tags" | "tier" | "skip";
@@ -98,7 +99,7 @@ export function detectFields(headers: string[], withTier = true): ImportField[] 
   });
 }
 
-export const validEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.trim());
+export const validEmail = (s: string) => usableEmail(s) !== null;
 
 /** Tags are separated by ; or |. Blanks and repeats are dropped; a name that matches a known tag takes that tag's spelling. */
 export function splitTags(raw: string, known: string[]): string[] {

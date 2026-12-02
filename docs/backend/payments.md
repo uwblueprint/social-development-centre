@@ -54,6 +54,35 @@ PayPal retries a failed charge every 5 days, twice. We count each failed attempt
 cycles. **Verify in the sandbox that PayPal sends `PAYMENT.FAILED` for each retry**, not only the first;
 if it doesn't, suspension happens at PayPal's own threshold instead.
 
+### Fixing a failed payment: the update link
+
+Members don't sign in, and PayPal keeps their card, so they fix a failed payment in PayPal. When a member's
+subscription is `payment_problem` or `suspended`, their Payments tab in **People** shows a warning with
+**Copy link**. The admin sends them that link: `/update-payment/<token>`.
+
+- **The token** is the subscription's own `update_token` (`20261202000400_payment_update_links.sql`), not
+  the person's `unsubscribe_token`, which also opens the cancel and unsubscribe pages. A new subscription
+  gets a new token, so an old link stops showing anything to fix.
+- **The page** (`src/app/update-payment/[token]`, `UpdatePayment.tsx`) needs no sign-in (`portals.ts`) and
+  changes nothing when opened. It says what went wrong and links to PayPal's automatic payments
+  (`paypalManagePaymentsUrl()`), where they change the card for SDC. PayPal then retries on its own.
+- **Paused after two failures:** PayPal stops retrying, so the page also has **Resume membership**
+  (`resumeByToken`), which reactivates the subscription in PayPal once they've updated the card.
+- **Other states:** "up to date" (active), "nothing to update" (cancelled), "this link doesn't work" (no
+  such token).
+
+- **Pay again (no PayPal account):** someone who paid as a guest has no PayPal account to change the card in.
+  The page offers **Pay again with PayPal** with the memberships on the join page (theirs chosen first).
+  `payAgainByToken` marks the failing subscription cancelled here first (so PayPal's `CANCELLED` webhook
+  doesn't end the membership), cancels it in PayPal, then starts a new yearly subscription through the join
+  flow (`begin_join`). When PayPal confirms, `complete_join` matches them by email and puts the new
+  subscription on their **existing** membership: same person, same join date, no join emails. A new year
+  starts the day they pay. If they back out on PayPal, they return to the link, which now offers the
+  memberships again (they're a member with no subscription). Each tier's yearly plan comes from `planFor`
+  (`plans.ts`), shared with the join page.
+
+Not built yet: emailing this link automatically when the webhook sees a failed payment.
+
 ## Code
 
 | Where | What |

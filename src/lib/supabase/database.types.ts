@@ -1029,6 +1029,7 @@ export type Database = {
           bounce_detail: string | null
           bounced_at: string | null
           created_at: string
+          deleted_at: string | null
           email: string
           first_name: string | null
           first_signed_in_at: string | null
@@ -1045,6 +1046,7 @@ export type Database = {
           bounce_detail?: string | null
           bounced_at?: string | null
           created_at?: string
+          deleted_at?: string | null
           email: string
           first_name?: string | null
           first_signed_in_at?: string | null
@@ -1061,6 +1063,7 @@ export type Database = {
           bounce_detail?: string | null
           bounced_at?: string | null
           created_at?: string
+          deleted_at?: string | null
           email?: string
           first_name?: string | null
           first_signed_in_at?: string | null
@@ -1079,6 +1082,7 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          invite_asked_at: string | null
           invite_requested_at: string | null
           invite_claimed_at: string | null
           invite_sent_at: string | null
@@ -1093,6 +1097,7 @@ export type Database = {
         Insert: {
           created_at?: string
           id?: string
+          invite_asked_at?: string | null
           invite_requested_at?: string | null
           invite_claimed_at?: string | null
           invite_sent_at?: string | null
@@ -1107,6 +1112,7 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
+          invite_asked_at?: string | null
           invite_requested_at?: string | null
           invite_claimed_at?: string | null
           invite_sent_at?: string | null
@@ -1217,6 +1223,7 @@ export type Database = {
           person_id: string | null
           status: string
           tier_id: string | null
+          update_token: string
           updated_at: string
         }
         Insert: {
@@ -1233,6 +1240,7 @@ export type Database = {
           person_id?: string | null
           status?: string
           tier_id?: string | null
+          update_token?: string
           updated_at?: string
         }
         Update: {
@@ -1249,6 +1257,7 @@ export type Database = {
           person_id?: string | null
           status?: string
           tier_id?: string | null
+          update_token?: string
           updated_at?: string
         }
         Relationships: [
@@ -2062,6 +2071,7 @@ export type Database = {
       create_tag: { Args: { p_name: string }; Returns: string }
       current_person_id: { Args: never; Returns: string }
       delete_note: { Args: { p_note_id: string }; Returns: undefined }
+      delete_people: { Args: { p_person_ids: string[] }; Returns: number }
       delete_tag: { Args: { p_tag_id: string }; Returns: string }
       edit_note: {
         Args: { p_body: string; p_note_id: string }
@@ -2079,12 +2089,13 @@ export type Database = {
       is_admin: { Args: never; Returns: boolean }
       get_join_page: { Args: never; Returns: Json }
       join_page_content_valid: { Args: { p_content: Json }; Returns: boolean }
+      join_page_version: { Args: never; Returns: string }
       join_page_item_valid: {
         Args: { p_description_max: number; p_item: Json }
         Returns: boolean
       }
       publish_join_page: {
-        Args: { p_content: Json; p_tiers?: Json }
+        Args: { p_content: Json; p_tiers?: Json; p_version?: string }
         Returns: string
       }
       recheck_member: { Args: { p_person_id: string }; Returns: undefined }
@@ -2203,6 +2214,7 @@ export type Database = {
         Args: { p_first_name: string; p_last_name: string }
         Returns: undefined
       }
+      usable_email: { Args: { p_email: string }; Returns: boolean }
       assign_payment: {
         Args: { p_payment_id: string; p_person_id: string }
         Returns: undefined

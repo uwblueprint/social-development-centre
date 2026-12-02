@@ -72,11 +72,10 @@ select t.eq('repeat: message', (select status from r2), 'message');
 select t.eq('repeat: same referral', (select referral_id from r2), (select referral_id from r1));
 select t.eq('repeat: has referred_on', (select referred_on is not null from r2), true);
 
--- New referral, send it myself; then asking for an email still sends none
+-- New referral, send it myself (asking for an email afterwards: "link copied, then Send invite" below)
 create temp table r3 as select * from public.refer_friend(:amara, 'Priya', 'priya@example.org', false);
 select t.eq('new + self: message', (select status from r3), 'message');
 select t.eq('new + self: no referred_on', (select referred_on from r3), null::timestamptz);
-select t.eq('self then email: still message', (select status from public.refer_friend(:amara, 'Priya', 'priya@example.org', true)), 'message');
 
 -- Can't be emailed: same answer, no invite
 select t.eq('already a member: emailed', (select status from public.refer_friend(:amara, 'Lee', 'lee@example.org', true)), 'emailed');
@@ -295,6 +294,96 @@ set role anon;
 select t.eq('a deleted address can''t be resubscribed from an invite', public.resubscribe_by_token(:'tom'), null::text);
 reset role;
 select t.eq('and stays suppressed', (select reason from public.suppressed_emails where email_hash = public.email_hash('tom@example.org')), 'deleted');
+
+-- ---------- link copied, then Send invite (20261202000400_refer_invite_after_link) ----------
+insert into public.people (id, email, first_name, unsubscribe_token) values
+  ('00000000-0000-0000-0000-000000000070', 'cora@example.org', 'Cora', '10000000-0000-0000-0000-000000000070');
+insert into public.memberships (person_id, joined_at, join_emails) values ('00000000-0000-0000-0000-000000000070', now() - interval '1 year', false);
+\set cora '''10000000-0000-0000-0000-000000000070'''
+-- Invites requested for an address (by anyone), and by Cora.
+create function t.invites(p_email text) returns bigint language sql security definer as $$
+  select count(invite_requested_at) from public.referrals where referred_email = p_email $$;
+create function t.coras(p_email text) returns bigint language sql security definer as $$
+  select count(invite_requested_at) from public.referrals
+  where referred_email = p_email and referrer_id = '00000000-0000-0000-0000-000000000070' $$;
+grant execute on all functions in schema t to anon;
+select t.eq('nothing waiting to be sent', (select count(*) from public.claim_referral_invites(1000)), 0::bigint);
+
+set role anon;
+create temp table c1 as select * from public.refer_friend(:cora, 'Kai Moss', 'kai@example.org', false);
+select t.eq('copy: message', (select status from c1), 'message');
+select t.eq('copy: no invite', t.invites('kai@example.org'), 0::bigint);
+create temp table c2 as select * from public.refer_friend(:cora, 'Kai Moss', 'KAI@example.org', true);
+select t.eq('copy then send: emailed', (select status from c2), 'emailed');
+select t.eq('copy then send: the same referral', (select referral_id from c2), (select referral_id from c1));
+select t.eq('copy then send: first name', (select friend_name from c2), 'Kai');
+select t.eq('copy then send: no referred_on', (select referred_on from c2), null::timestamptz);
+select t.eq('copy then send: invite requested', t.invites('kai@example.org'), 1::bigint);
+create temp table c3 as select * from public.refer_friend(:cora, 'Kai Moss', 'kai@example.org', true);
+select t.eq('send again: message', (select status from c3), 'message');
+select t.eq('send again: the same referral, with referred_on', (select referral_id = (select referral_id from c1) and referred_on is not null from c3), true);
+select t.eq('copy again: message', (select status from public.refer_friend(:cora, 'Kai Moss', 'kai@example.org', false)), 'message');
+select t.eq('still one invite', t.invites('kai@example.org'), 1::bigint);
+reset role;
+select t.eq('handed out once', (select string_agg(friend_email || '|' || referrer_first_name, ',') from public.claim_referral_invites()), 'kai@example.org|Cora');
+select public.mark_referral_invite_sent(referral_id) from c1;
+update public.referrals set invite_claimed_at = now() - interval '1 hour' where referred_email = 'kai@example.org';
+select t.eq('and never again', (select count(*) from public.claim_referral_invites()), 0::bigint);
+set role anon;
+select t.eq('send after it went: message', (select status from public.refer_friend(:cora, 'Kai Moss', 'kai@example.org', true)), 'message');
+
+-- Send, then copy: a repeat, as before.
+select t.eq('send first: emailed', (select status from public.refer_friend(:cora, 'Nia', 'nia@example.org', true)), 'emailed');
+select t.eq('send then copy: message', (select status from public.refer_friend(:cora, 'Nia', 'nia@example.org', false)), 'message');
+select t.eq('send twice: message', (select status from public.refer_friend(:cora, 'Nia', 'nia@example.org', true)), 'message');
+select t.eq('send then copy: one invite', t.invites('nia@example.org'), 1::bigint);
+
+-- A friend who can't be emailed: the first Send and every repeat answer as they would for anyone.
+select t.eq('send to a bounced address: emailed', (select status from public.refer_friend(:bea, 'Bo', 'bounce@example.org', true)), 'emailed');
+select t.eq('send to it again: message', (select status from public.refer_friend(:bea, 'Bo', 'bounce@example.org', true)), 'message');
+select t.eq('and nothing to send', t.invites('bounce@example.org'), 0::bigint);
+
+-- Another member's invite is waiting (pat) or has gone (zed): the same answer, and no second email.
+select t.eq('another member invites pat', (select status from public.refer_friend(:bea, 'Pat', 'pat@example.org', true)), 'emailed');
+select t.eq('copy pat', (select status from public.refer_friend(:cora, 'Pat', 'pat@example.org', false)), 'message');
+select t.eq('copy then send, invite waiting from another member: emailed', (select status from public.refer_friend(:cora, 'Pat', 'pat@example.org', true)), 'emailed');
+select t.eq('but only the first member''s invite', t.invites('pat@example.org') || '|' || t.coras('pat@example.org'), '1|0');
+select t.eq('copy zed', (select status from public.refer_friend(:cora, 'Zed', 'zed@example.org', false)), 'message');
+select t.eq('copy then send, already emailed by another member: emailed', (select status from public.refer_friend(:cora, 'Zed', 'zed@example.org', true)), 'emailed');
+select t.eq('and nothing new requested', t.invites('zed@example.org') || '|' || t.coras('zed@example.org'), '1|0');
+
+-- A friend who can't be emailed: the same answer, nothing requested, and asking again is a repeat
+-- (so asking twice doesn't show who can't be emailed).
+select t.eq('copy: member, unsubscribed, bounced, suppressed', (select count(*) from unnest(array['lee', 'unsub', 'bounce', 'gone']) e, public.refer_friend(:cora, 'Friend', e || '@example.org', false) r where r.status = 'message'), 4::bigint);
+select t.eq('copy then send, a member: emailed', (select status from public.refer_friend(:cora, 'Friend', 'lee@example.org', true)), 'emailed');
+select t.eq('copy then send, unsubscribed: emailed', (select status from public.refer_friend(:cora, 'Friend', 'unsub@example.org', true)), 'emailed');
+select t.eq('copy then send, bounced: emailed', (select status from public.refer_friend(:cora, 'Friend', 'bounce@example.org', true)), 'emailed');
+select t.eq('copy then send, suppressed: emailed', (select status from public.refer_friend(:cora, 'Friend', 'gone@example.org', true)), 'emailed');
+select t.eq('none of them requested', t.invites('lee@example.org') + t.invites('unsub@example.org') + t.invites('bounce@example.org') + t.invites('gone@example.org'), 0::bigint);
+select t.eq('send again to one who can''t be emailed: message, like one who can', (select status from public.refer_friend(:cora, 'Friend', 'lee@example.org', true)), 'message');
+select t.eq('still none requested', t.invites('lee@example.org'), 0::bigint);
+
+-- Not a new referral, so it works at the daily limit. Cora has made eight.
+select t.eq('ninth and tenth, links copied', (select count(*) from generate_series(9, 10) i, public.refer_friend(:cora, 'Q' || i, 'q' || i || '@example.org', false) r where r.status = 'message'), 2::bigint);
+select t.eq('eleventh refused', (select status from public.refer_friend(:cora, 'Q11', 'q11@example.org', true)), 'limit');
+select t.eq('copy then send at the limit: emailed', (select status from public.refer_friend(:cora, 'Q10', 'q10@example.org', true)), 'emailed');
+select t.eq('and requested', t.invites('q10@example.org'), 1::bigint);
+select t.eq('own address, as before', (select status from public.refer_friend(:cora, 'Me', 'cora@example.org', true)), 'own_email');
+select t.eq('bad address, as before', (select status from public.refer_friend(:cora, 'Q9', 'q9@example', true)), 'invalid_email');
+select t.eq('bad name, as before', (select status from public.refer_friend(:cora, 'q9@example.org', 'q9@example.org', true)), 'invalid_name');
+reset role;
+
+-- A request withdrawn after three days: this member's second ask is a repeat; another member can ask.
+update public.referrals set invite_requested_at = now() - interval '4 days' where referred_email = 'q10@example.org';
+select public.withdraw_referral_invites();
+set role anon;
+select t.eq('withdrawn', t.invites('q10@example.org'), 0::bigint);
+select t.eq('asking again after a withdrawal: message', (select status from public.refer_friend(:cora, 'Q10', 'q10@example.org', true)), 'message');
+select t.eq('and not requested again', t.invites('q10@example.org'), 0::bigint);
+select t.eq('another member can ask', (select status from public.refer_friend(:bea, 'Q10', 'q10@example.org', true)), 'emailed');
+select t.eq('and theirs is requested', t.invites('q10@example.org') || '|' || t.coras('q10@example.org'), '1|0');
+reset role;
+select public.mark_referral_invite_sent(referral_id) from public.claim_referral_invites(1000);
 
 -- ---------- names as typed (20261123000100_referral_names) ----------
 set role anon;
