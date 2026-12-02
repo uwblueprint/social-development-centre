@@ -9,7 +9,7 @@ import { ADMIN_FROM_NAME, type OutgoingEmail } from "@/features/automatic-emails
 import { usableEmail } from "@/lib/email";
 import { outboxHref, paymentsHref } from "@/lib/links";
 import { TODO_TYPES } from "./alerts";
-import { money } from "./copy";
+import { describe, money } from "./copy";
 import { parseNotification, type NotificationRow } from "./parse";
 import type { AdminNotification, NotificationType, PersonRef } from "./types";
 
@@ -198,9 +198,9 @@ function newBullets(items: AdminNotification[]): Bullet[] {
 
   const reversed = of("refunds");
   if (reversed.length === 1) {
-    const r = reversed[0].data;
-    // A refund (SDC gave it back) wasn't through their bank, so only a reversal says where it went.
-    add(`${name(r.person)}'s ${money(r.amount)} payment was reversed${r.kind === "reversal" ? " through PayPal or their bank" : ""}`);
+    const r = reversed[0];
+    // A refund isn't in the design: it reads as the panel words it.
+    add(r.data.kind === "reversal" ? `${name(r.data.person)}'s ${money(r.data.amount)} payment was reversed through PayPal or their bank` : oneLine(describe(r).title));
   } else if (reversed.length > 1) {
     const head = `${reversed.length} payments were reversed`;
     add(`${head}: ${names(reversed.map((r) => name(r.data.person)))}`, head);
