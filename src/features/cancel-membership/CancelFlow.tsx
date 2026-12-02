@@ -59,8 +59,8 @@ function Flow({ lookup, onCancel }: CancelFlowProps) {
   switch (step) {
     case "broken":
       return (
-        <Template screenKey={step} order={ORDER[step]} heading={shared.brokenLink.heading} line={shared.brokenLink.line}>
-          <Note>{shared.brokenLink.help}</Note>
+        <Template screenKey={step} order={ORDER[step]} heading={shared.brokenLink.heading} line={copy.brokenLink.line}>
+          <Note>{copy.brokenLink.help}</Note>
         </Template>
       );
 

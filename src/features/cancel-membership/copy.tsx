@@ -22,9 +22,9 @@ export const cancelCopy = {
   },
 
 
-  /* "Your membership is active again": after "Keep membership" (with confetti). */
+  /* "You're still a member.": after "Keep membership" (with confetti). */
   active: {
-    heading: "Your membership is active again", // Not in doc.
+    heading: "You're still a member.",
     thanks: "Thank you for your support!", // Shallot.
   },
 
@@ -123,6 +123,12 @@ export const cancelCopy = {
     whatEnds: "Your voting rights and member benefits end immediately, and you won't be charged again.",
     confirm: "Confirm cancellation", // Shallot.
     failed: "We couldn't cancel your membership. Check your connection and try again.", // Not in doc.
+  },
+
+  /* A link that isn't anyone's. The heading is the unsubscribe page's. */
+  brokenLink: {
+    line: "Open Cancel membership from your latest SDC email.",
+    help: "Still stuck? Email sdcwr@waterlooregion.org and we'll cancel it for you.",
   },
 
   cancelled: {
