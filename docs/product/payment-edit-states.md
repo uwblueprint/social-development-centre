@@ -10,16 +10,16 @@ SDC never refunds, so nothing here gives money back, and deleting a payment is n
 The rule lives in one place, `src/features/payments/editRules.ts`, and both screens read it.
 
 Editing manual payments works on demo data only. The backend it needs (`record_payment`, `update_payment`,
-`delete_payment`, `payments.method`, `tier_id`, `note`) is specified in [gaps/people.md](../launch/gaps/people.md) and
-[gaps/payments.md](../launch/gaps/payments.md); none of it exists yet.
+`delete_payment`, `payments.method`, `tier_id`, `note`) is specified in [backend-needed.md](../launch/backend-needed.md#2-people-adminpeople) and
+[backend-needed.md](../launch/backend-needed.md#6-payments-adminpayments); none of it exists yet.
 
 | State | What an admin can change | Why | Backend needed |
 | --- | --- | --- | --- |
 | Manual payment (cash, cheque or e-transfer) for their own membership | Amount, date, method (cash, cheque or e-transfer), tier, note. Delete | An admin typed it, so an admin can fix a typo | `update_payment`, `delete_payment`; `payments.method`, `tier_id`, `note`, `recorded_by` |
 | Manual gifted membership (an admin picks "A gifted membership" when recording) | Amount, date, method, note. Delete. No tier: a gift goes into the pot, not a tier | Same as above | Same, plus `payments.gift` |
 | PayPal payment | Nothing. The pencil is shown off, with "Paid through PayPal, so it can't be edited here" | PayPal holds the record; changing it here would make SDC's totals disagree with PayPal | None |
-| Gift portion of a PayPal payment | Nothing. Activity shows it as its own line, "Gifted $25", right under the payment's "Paid $25" (PM, 1 Dec) | It's part of the same PayPal charge | `payments.kind = 'gift'` ([gifted memberships](../launch/gaps/gifted-memberships.md)) |
-| Declined card | Nothing, and no pencil | It moved no money, so there's nothing to fix, and hiding it would hide a real problem | Declined rows in `payments` ([gaps/payments.md](../launch/gaps/payments.md)) |
+| Gift portion of a PayPal payment | Nothing. Activity shows it as its own line, "Gifted $25", right under the payment's "Paid $25" (PM, 1 Dec) | It's part of the same PayPal charge | `payments.kind = 'gift'` ([gifted memberships](../launch/backend-needed.md#gifted-memberships)) |
+| Declined card | Nothing, and no pencil | It moved no money, so there's nothing to fix, and hiding it would hide a real problem | Declined rows in `payments` ([backend-needed.md](../launch/backend-needed.md#6-payments-adminpayments)) |
 | PayPal retrying / payments stopped | Nothing, and no pencil. These are about the subscription, not a payment | Nothing was paid | `subscriptions.status`, `last_failed_at` read by `loadPerson` |
 | Chargeback (their bank took a payment back) | Nothing, and no pencil. The payment it took back can't be edited either | The bank and PayPal decided it; SDC can't undo it | `listPayments` reads `kind = 'reversal'` (done) |
 | Payment from before a tier change | Manual: as any manual payment. The Tier list still offers the tier it was for, even a deleted one. Changing it never moves their current tier unless it's their latest payment | A correction to an old payment isn't a tier change today | `update_payment` takes `p_tier_id`; deleted tiers stay in `tiers` |

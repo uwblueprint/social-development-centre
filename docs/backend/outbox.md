@@ -3,7 +3,7 @@
 The Outbox is `/admin/outbox` (`src/app/admin/outbox/`). It reads through `loadOutbox()`
 (`src/features/outbox/queries.ts`) and saves through `POST /api/outbox/commit`. The storage, the functions it calls
 and the daily run are in [automatic-emails.md](./automatic-emails.md). What is wired and what is hidden in production,
-read by read: [Outbox launch gaps](../launch/gaps/outbox.md).
+read by read: [backend-needed.md](../launch/backend-needed.md#4-outbox-adminoutbox).
 
 ## The screen
 - **Left panel:** tabs **For review**, **All** and, only when something failed, **Couldn't send** (`?tab=all`,
@@ -35,7 +35,7 @@ read by read: [Outbox launch gaps](../launch/gaps/outbox.md).
 | Delete email, one or many | `remove_sends(items)`: Not sent, reason `removed`. The automatic email is untouched. |
 | Save edits | `edit_send(occurrence, person, subject, body)`. `null` for a field that matches the template again. |
 | Reset to original template | `edit_send(…, null, null)` |
-| Resend (a bounce) | Not built, and hidden. Spec in [Outbox launch gaps](../launch/gaps/outbox.md). |
+| Resend (a bounce) | Not built, and hidden, demo included. |
 | Undo | In the browser: a change is held for 9 seconds while its toast is open, then sent. Leaving the page sends held changes at once; closing the tab sends them with `keepalive` (`src/features/outbox/commit.ts`). |
 
 The commit route answers "saved", "gone" (it had already left the Outbox) or an error.

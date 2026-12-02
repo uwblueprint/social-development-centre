@@ -42,7 +42,7 @@ docs/                See below.
 
 ## Docs
 
-- `docs/launch/`: start with [docs/launch/README.md](docs/launch/README.md). Everything needed to take the admin portal live.
+- `docs/launch/`: start with [docs/launch/checklist.md](docs/launch/checklist.md). Everything needed to take the admin portal live: the checklist, the backend list and the QA plan.
 - `docs/components/`: one doc per kit component ([index](docs/components/README.md)).
 - `docs/patterns/`: the layout patterns (SidebarLayout, ListPage, PageLoading, SkipLinks).
 - `docs/design/`: design principles, motion, the State lab and per-screen copy.

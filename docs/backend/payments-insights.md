@@ -5,7 +5,7 @@ and the State lab; otherwise `load.ts` reads Supabase and hides what the backend
 `subscriptions`, `payments` and `paypal_events` ([payments.md](./payments.md)) and `tiers` ([tiers.md](./tiers.md)).
 
 This is the design's full spec. What is wired today, and what the backend still owes, is in
-[gaps/payments.md](../launch/gaps/payments.md).
+[backend-needed.md](../launch/backend-needed.md#6-payments-adminpayments).
 
 Every amount on the page is what SDC keeps: payments minus PayPal's fees, net of any refunds and chargebacks (see "When things go wrong").
 
@@ -40,7 +40,7 @@ building around it.
        - **Active members:** people whose subscription is active (or has a payment problem) at the end of the range.
        - **Gifted memberships:** money kept in the range for gifted memberships, in dollars (client meeting, 27 Nov).
          Gifts go into one pot that covers free memberships; a gift is never tied to a person. Demo data only: real
-         data records no gifts yet ([gaps/gifted-memberships.md](../launch/gaps/gifted-memberships.md)).
+         data records no gifts yet ([backend-needed.md](../launch/backend-needed.md#gifted-memberships)).
        - Raised and Active members have a change mark (a filled triangle and the amount, with the full sentence in a
          tooltip). The mark is hidden when there is no previous period, no change, or the comparison isn't real: the
          previous period starts before the first payment (Raised), or the date is before the first person joined
@@ -130,7 +130,7 @@ Buckets are weeks, months, quarters or years in SDC's time zone.
   they join, kept if the link is later deleted), so Raised by signup link and the signup links page can add up
   what each link raised.
 - **Gifted memberships.** Real data records no gifts yet; the full list is in
-  [gaps/gifted-memberships.md](../launch/gaps/gifted-memberships.md). Gifting is a choice made at sign-up ("Gift a membership"), stored on the subscription (`gifts_membership`) together
+  [backend-needed.md](../launch/backend-needed.md#gifted-memberships). Gifting is a choice made at sign-up ("Gift a membership"), stored on the subscription (`gifts_membership`) together
   with the subscription's own contracted amount, stored at join and never changed when a tier's cost changes. Each
   monthly charge from that person is then twice their own amount and the page shows it as two rows with the same
   PayPal transaction id: their membership (with their tier), then "Gifted membership" bought by them (no tier). Split
@@ -247,7 +247,7 @@ params, so the first load already has the right numbers and page of rows.
 
 Tiers are edited on the Join page (`/admin/join-page`), not here: they publish with the page's content in one
 `publish_join_page` call (`20261128000400_join_page.sql`), which applies `add_tier`, `update_tier` and
-`archive_tier`. See [tiers.md](./tiers.md) and [gaps/join-page.md](../launch/gaps/join-page.md).
+`archive_tier`. See [tiers.md](./tiers.md) and [backend-needed.md](../launch/backend-needed.md#8-join-page-adminjoin-page-and-the-public-join-flow).
 
 What this page still relies on:
 
