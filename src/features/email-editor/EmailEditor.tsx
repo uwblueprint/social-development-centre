@@ -39,8 +39,13 @@ export interface EmailEditorProps {
   onPreview?: () => void;
   /** Uploads an image placed in the message and returns its public URL. Without it, images use a local preview URL. */
   uploadImage?: (file: File) => Promise<string>;
-  /** Uploads an attachment, reporting progress from 0 to 1. Without it, files are kept locally. */
-  uploadAttachment?: (file: File, onProgress: (progress: number) => void) => Promise<void>;
+  /**
+   * Uploads an attachment, reporting progress from 0 to 1, and returns the host's id for it (kept as
+   * `storedId`). Without it, files are kept locally.
+   */
+  uploadAttachment?: (file: File, onProgress: (progress: number) => void) => Promise<string | void>;
+  /** Called when a stored attachment is removed, including one removed while it was still uploading. */
+  onRemoveAttachment?: (item: AttachmentItem) => void;
   /** Shows the email without editing controls, e.g. a published automatic email. */
   readOnly?: boolean;
   /** Puts the subject in its own box above the message instead of as the message card's top row. */
@@ -93,6 +98,7 @@ export function EmailEditor({
   onPreview,
   uploadImage,
   uploadAttachment,
+  onRemoveAttachment,
   readOnly = false,
   subjectApart = false,
   hidePreview = false,
@@ -139,6 +145,8 @@ export function EmailEditor({
   const [attachments, setAttachments] = React.useState<AttachmentItem[]>(initialAttachments);
   const [attachErrors, setAttachErrors] = React.useState<string[]>([]);
   const filesById = React.useRef(new Map<string, File>());
+  // Removed before their upload finished: once stored, they're removed again on the host's side.
+  const removedWhileUploading = React.useRef(new Set<string>());
 
   const emit = () => onChange?.({ ...draft.current });
 
@@ -160,8 +168,17 @@ export function EmailEditor({
       return;
     }
     uploadAttachment(file, (progress) => patchAttachment(item.id, { progress })).then(
-      () => patchAttachment(item.id, { status: "done", progress: 1 }),
-      () => patchAttachment(item.id, { status: "failed" }),
+      (storedId) => {
+        if (removedWhileUploading.current.delete(item.id)) {
+          if (storedId) onRemoveAttachment?.({ ...item, storedId });
+          return;
+        }
+        patchAttachment(item.id, { status: "done", progress: 1, storedId: storedId || undefined });
+      },
+      () => {
+        removedWhileUploading.current.delete(item.id);
+        patchAttachment(item.id, { status: "failed" });
+      },
     );
   };
 
@@ -215,6 +232,8 @@ export function EmailEditor({
     const item = attachments.find((a) => a.id === id);
     if (item?.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(item.previewUrl);
     filesById.current.delete(id);
+    if (item?.status === "uploading") removedWhileUploading.current.add(id);
+    else if (item?.storedId) onRemoveAttachment?.(item);
     setAttachErrors([]);
     setAttachments((list) => list.filter((a) => a.id !== id));
   };
