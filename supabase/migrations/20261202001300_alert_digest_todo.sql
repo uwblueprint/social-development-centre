@@ -8,6 +8,7 @@
 --   paymentsStopped also carries `contact`: the person's address and first name, for "Email {first name}"
 --   `since` is the last digest's sent_through, for "New notifications since …"
 --   `through` is the newest new notification, as before (an old To do never moves it)
+--   an old To do about someone since deleted isn't repeated
 --
 -- The To do types match TODO_TYPES in src/features/notifications/alerts.ts.
 
@@ -25,7 +26,9 @@ as $$
     join public.admin_notifications n
       on n.done_at is null and n.occurred_at <= now()
      and (n.occurred_at > s.sent_through
-          or n.type in ('outboxWaiting', 'outboxPastDue', 'outboxFailed', 'paymentsStopped', 'paymentUnmatched'))
+          or (n.type in ('outboxWaiting', 'outboxPastDue', 'outboxFailed', 'paymentsStopped', 'paymentUnmatched')
+              and not exists (select 1 from public.people d
+                              where d.id::text = n.data -> 'person' ->> 'id' and d.deleted_at is not null)))
     where exists (select 1 from public.admin_alert_recipients r where r.person_id = s.person_id and r.type = n.type)
   )
   select p.id, p.email, p.first_name,

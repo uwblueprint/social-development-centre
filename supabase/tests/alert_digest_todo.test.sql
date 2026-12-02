@@ -55,7 +55,9 @@ create temp table rows as
 select t.ok('a digest for each admin with something new', (select count(*) = 2 from d));
 select t.ok('To do still open is listed however old, alongside the new',
   (select array_agg(row ->> 'type' order by row ->> 'occurred_at', row ->> 'id') from rows where email = 'suhanya@example.org')
-  = array['outboxFailed', 'paymentsStopped', 'paymentsStopped', 'paymentsStopped', 'memberJoins']);
+  = array['outboxFailed', 'paymentsStopped', 'paymentsStopped', 'memberJoins']);
+select t.ok('an old To do about a deleted person isn''t repeated',
+  (select count(*) = 0 from rows where row -> 'data' -> 'person' ->> 'id' = '10000000-0000-0000-0000-0000000000d1'));
 select t.ok('old To do are not new; the join is',
   (select bool_and(not (row ->> 'new')::boolean) from rows where email = 'suhanya@example.org' and row ->> 'type' <> 'memberJoins')
   and (select bool_and((row ->> 'new')::boolean) from rows where row ->> 'type' = 'memberJoins'));
@@ -70,8 +72,13 @@ select t.ok('payments stopped carries the person''s address and first name',
 select t.ok('no first name: the address still comes, with a null first name',
   (select row -> 'contact' = '{"email": "nofirst@example.org", "first_name": null}'::jsonb
    from rows where row ->> 'type' = 'paymentsStopped' and row -> 'data' -> 'person' ->> 'id' = '10000000-0000-0000-0000-0000000000c2'));
-select t.ok('a deleted person has no address to email',
-  (select not (row ? 'contact') from rows where row -> 'data' -> 'person' ->> 'id' = '10000000-0000-0000-0000-0000000000d1'));
+select public.notify_admins('paymentsStopped', 'paymentsStopped:deleted-new',
+  jsonb_build_object('person', public.notification_person('10000000-0000-0000-0000-0000000000d1')), now() - interval '30 seconds');
+select t.ok('a new one about a deleted person is listed once, with no address to email',
+  (select count(*) = 1 and bool_and(not (r.value ? 'contact'))
+   from public.admin_alert_digests() d, jsonb_array_elements(d.notifications) r
+   where r.value -> 'data' -> 'person' ->> 'id' = '10000000-0000-0000-0000-0000000000d1'));
+update public.admin_notifications set done_at = now() where group_key = 'paymentsStopped:deleted-new';
 select t.ok('only payments stopped carries an address',
   (select count(*) = 0 from rows where row ->> 'type' <> 'paymentsStopped' and row ? 'contact'));
 select t.ok('since is the last digest; through is the newest new notification, not an old To do',
@@ -85,7 +92,7 @@ select t.ok('once recorded, the still-open To do alone sends nothing', (select c
 -- A new To do is new by itself.
 select public.notify_admins('paymentUnmatched', 'paymentUnmatched:new', '{"amount": 2500, "paymentId": "p2"}', now() - interval '1 second');
 select t.ok('a new To do sends to whoever is on it, with the other open To do',
-  (select count(*) = 1 and min(email) = 'suhanya@example.org' and min(jsonb_array_length(notifications)) = 5
+  (select count(*) = 1 and min(email) = 'suhanya@example.org' and min(jsonb_array_length(notifications)) = 4
    from public.admin_alert_digests()));
 
 select t.ok('the public can''t run it', not has_function_privilege('public', 'public.admin_alert_digests()', 'execute'));
