@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { sendCancellationEmails } from "@/features/cancel-membership/email";
 import { requireAdmin, requireMember } from "@/features/auth/session";
 import type { ActionState } from "@/lib/forms";
 import { requestOrigin } from "@/lib/requestOrigin";
@@ -296,6 +298,8 @@ export async function cancelByToken(token: string, reason?: string): Promise<"ca
   }
   revalidatePath("/admin/payments");
   revalidatePath("/admin/people");
+  const origin = await requestOrigin();
+  after(() => sendCancellationEmails(origin));
   return "cancelled";
 }
 

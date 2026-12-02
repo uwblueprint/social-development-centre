@@ -1,6 +1,11 @@
+import { after } from "next/server";
+import { sendCancellationEmails } from "@/features/cancel-membership/email";
 import { isPayPalConfigured, verifyWebhook } from "@/features/payments/paypal";
 import { handleEvent, type PayPalEvent } from "@/features/payments/webhook";
 import { createSecretClient } from "@/lib/supabase/secret";
+
+// Room for the cancellation emails sent once the response has gone.
+export const maxDuration = 60;
 
 /**
  * PayPal calls this, server to server, whenever something happens to a subscription or payment in
@@ -70,5 +75,8 @@ export async function POST(request: Request) {
   }
 
   await db.from("paypal_events").update({ processed_at: new Date().toISOString(), error: null }).eq("id", event.id);
+  // A cancel made in PayPal ends the membership here: the member is told.
+  const origin = new URL(request.url).origin;
+  after(() => sendCancellationEmails(origin));
   return Response.json({ ok: true });
 }

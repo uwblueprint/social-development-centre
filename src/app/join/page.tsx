@@ -27,7 +27,7 @@ export default async function Join({ searchParams }: PageProps<"/join">) {
         channel={referrer ? "referral" : "website"}
         referrer={referrer}
         cancelled={paypal === "cancelled"}
-        start={startJoin.bind(null, { referralId: referrer ? referralId : undefined, source: slug, visit })}
+        start={startJoin.bind(null, { referralId, source: slug, visit })}
       />
     </>
   );
