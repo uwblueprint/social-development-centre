@@ -328,3 +328,32 @@ test.describe("however the daily run ends", () => {
     expect(db.called("finish_email_run")[0].args).toEqual({ p_id: 7, p_ready: 1, p_sent: 1, p_failed: 0 });
   });
 });
+
+test.describe("whether sending had begun when the run stopped (the route still sends its other emails if so)", () => {
+  const begun = async (db: ReturnType<typeof fakeDb>, extra: Partial<DailyRunDeps> = {}) => {
+    const result = await runDailyEmails(deps(db, fakeSender(), extra));
+    expect(result.error).not.toBeNull();
+    return result.begun;
+  };
+
+  test("not when prepare, the fallbacks, the footer, the first claim or the first files fail", async () => {
+    expect(await begun(fakeDb([delivery("a")], { prepare_due_sends: () => ({ error: { message: "x" } }) }))).toBe(false);
+    expect(await begun(fakeDb([delivery("a")], {}, { email_fallbacks: { error: { message: "x" } } }))).toBe(false);
+    expect(await begun(fakeDb([delivery("a")], {}, { email_footer: { error: { message: "x" } } }))).toBe(false);
+    expect(await begun(fakeDb([delivery("a")], { claim_sends: () => ({ error: { message: "x" } }) }))).toBe(false);
+    expect(await begun(fakeDb([delivery("a")]), { loadFiles: async () => Promise.reject(new Error("x")) })).toBe(false);
+  });
+
+  test("yes when a later claim fails or recording stops the run", async () => {
+    const queue = Array.from({ length: CLAIM_BATCH }, (_, i) => delivery(`s${i}`));
+    expect(
+      await begun(fakeDb(queue, { claim_sends: (args, n) => (n === 1 ? { data: queue.slice(0, Number(args?.p_limit)) } : { error: { message: "x" } }) })),
+    ).toBe(true);
+    expect(await begun(fakeDb([delivery("a")], { record_send_result: () => ({ error: { message: "x" } }) }))).toBe(true);
+  });
+
+  test("a run that ends normally has begun", async () => {
+    const result = await runDailyEmails(deps(fakeDb([delivery("a")]), fakeSender()));
+    expect(result).toMatchObject({ error: null, begun: true });
+  });
+});

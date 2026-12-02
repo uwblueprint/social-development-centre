@@ -45,7 +45,8 @@ export async function GET(request: NextRequest) {
     budgetMs: TIME_BUDGET_MS,
     loadFiles: deliveryFiles,
   });
-  if (run.error) return Response.json({ error: run.error }, { status: 500 });
+  // Stopped before sending began: as before, nothing else is sent either.
+  if (run.error && !run.begun) return Response.json({ error: run.error }, { status: 500 });
   const { ready, sent, failed, held, left } = run;
 
   const alerts = await sendAlertEmails(supabase, sender, request.nextUrl.origin);
@@ -56,7 +57,8 @@ export async function GET(request: NextRequest) {
   const remaining = run.deadline - Date.now();
   const cancellations = await sendCancellationEmails(request.nextUrl.origin, supabase, sender, remaining);
 
-  return Response.json({ ready, sent, failed, held, left, alerts, invites, cancellations });
+  const body = { ready, sent, failed, held, left, alerts, invites, cancellations };
+  return run.error ? Response.json({ error: run.error, ...body }, { status: 500 }) : Response.json(body);
 }
 
 /**

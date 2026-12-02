@@ -35,6 +35,8 @@ export type DailyRunResult = {
   left: number;
   /** When sending had to stop; the route's other emails use what's left of it. */
   deadline: number;
+  /** Sending got under way: the first sends were claimed with their files. */
+  begun: boolean;
 };
 
 /**
@@ -44,7 +46,7 @@ export type DailyRunResult = {
  */
 export async function runDailyEmails(deps: DailyRunDeps): Promise<DailyRunResult> {
   const { supabase, forced, budgetMs, now = Date.now } = deps;
-  const result: DailyRunResult = { error: null, ready: null, sent: 0, failed: 0, held: 0, left: 0, deadline: now() + budgetMs };
+  const result: DailyRunResult = { error: null, ready: null, sent: 0, failed: 0, held: 0, left: 0, deadline: now() + budgetMs, begun: false };
 
   // The Outbox reads this to know whether today's emails have gone out. Not being able to record it
   // shouldn't stop the sending.
@@ -125,6 +127,7 @@ async function sendDue(deps: DailyRunDeps, result: DailyRunResult): Promise<Stop
       result.left += batch.length;
       return { error: "Couldn't load sends", detail: `loading attachments failed: ${error instanceof Error ? error.message : String(error)}` };
     }
+    result.begun = true;
 
     for (const [i, delivery] of batch.entries()) {
       if (now() > result.deadline) {
