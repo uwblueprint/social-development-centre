@@ -95,7 +95,8 @@ export function describe(n: AdminNotification): NotificationCopy {
         title: `${n.data.person.name}'s card was declined`,
         people: [n.data.person],
         body: "PayPal will try again.",
-        href: paymentsHref({ type: ["declined"] }),
+        // Real data has no declined rows, so the type=declined filter doesn't exist there (payments/url.ts).
+        href: paymentsOf(n.data.person),
       };
     case "paymentsStopped":
       return {
