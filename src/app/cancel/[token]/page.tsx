@@ -3,7 +3,8 @@ import { CancelFlow } from "@/features/cancel-membership/CancelFlow";
 import { cancelCopy as copy } from "@/features/cancel-membership/copy";
 import { lookUpCancel } from "@/features/cancel-membership/load";
 import { cancelByToken } from "@/features/payments/actions";
-import { parseToken } from "@/features/unsubscribe/load";
+import { resubscribe, unsubscribe } from "@/features/unsubscribe/actions";
+import { lookUpUnsubscribe, parseToken } from "@/features/unsubscribe/load";
 import { LightOnly } from "@/features/unsubscribe/parts";
 
 export const metadata: Metadata = { title: copy.pageTitle, robots: { index: false } };
@@ -14,14 +15,21 @@ export const maxDuration = 60;
 /**
  * The page behind the Cancel membership link in SDC's emails and on the unsubscribe page. No sign-in:
  * the token is the person's `people.unsubscribe_token`. Opening it changes nothing (email scanners open
- * links); Confirm cancellation does.
+ * links); Confirm cancellation, or Unsubscribe from emails on the "too many emails" offer, does.
  */
 export default async function CancelPage({ params }: { params: Promise<{ token: string }> }) {
   const token = parseToken((await params).token);
+  const [lookup, emails] = await Promise.all([lookUpCancel(token), lookUpUnsubscribe(token)]);
   return (
     <>
       <LightOnly />
-      <CancelFlow lookup={await lookUpCancel(token)} onCancel={cancelByToken.bind(null, token ?? "")} />
+      <CancelFlow
+        lookup={lookup}
+        person={emails.status === "found" ? emails.person : null}
+        onCancel={cancelByToken.bind(null, token ?? "")}
+        onUnsubscribe={unsubscribe.bind(null, token ?? "")}
+        onResubscribe={resubscribe.bind(null, token ?? "")}
+      />
     </>
   );
 }
