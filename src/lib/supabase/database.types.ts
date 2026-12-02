@@ -1939,6 +1939,7 @@ export type Database = {
           first_name: string | null
           notifications: Json
           person_id: string
+          since: string
           through: string
         }[]
       }
