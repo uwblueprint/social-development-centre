@@ -29,10 +29,11 @@ Which types have a backend trigger today:
 | `unsubscribes` | DB trigger `notify_subscription_event` (not for imports) |
 | `outboxWaiting`, `outboxPastDue`, `outboxFailed` | `refresh_outbox_notifications()`, called by `src/app/api/automatic-emails/run/route.ts` in the daily run |
 | `paymentDeclined`, `paymentsStopped`, `paymentUnmatched`, `refunds`, `paymentReceived` | DB triggers on `subscriptions` and `payments` (`20261128000100_payment_notifications`, #102), so the PayPal webhook didn't change |
-| `cancels`, `pausesOrTierChanges` | Design only. The cancel and tier-change flows must call `notifyAdmins()` (`notify.ts`). Membership has no pause (27 Nov), so `pausesOrTierChanges` (name kept: it's the backend's `notification_type` value) is only ever `{ change: "tier", tier }`; a `"paused"` row is dropped by `parse.ts`. Its label is now "Tier changed" |
+| `cancels` | `end_membership()` (`20261129000000_cancel_membership`, #104), when a member cancels by link or in PayPal. An admin's own cancel from People doesn't notify. Key `cancels:<person id>:<joined_at>`, so a cancel and PayPal's echo make one |
+| `pausesOrTierChanges` | Design only. A tier-change flow must call `notifyAdmins()` (`notify.ts`). Membership has no pause (27 Nov), so `pausesOrTierChanges` (name kept: it's the backend's `notification_type` value) is only ever `{ change: "tier", tier }`; a `"paused"` row is dropped by `parse.ts`. Its label is "Tier changed" |
 
 ## Needs backend
-- The two design-only types above, `cancels` and `pausesOrTierChanges` (nothing in production creates them, so they never appear). Their email alerts show on Settings on demo data only until they do.
+- `pausesOrTierChanges` (nothing in production creates it, so it never appears). Its email alert shows on Settings on demo data only until it does. Spec: [backend-needed.md](../backend-needed.md), section 18.
 
 ## Email alerts
 Built in #102 (`20261128000200_admin_alerts`): Settings saves who gets each alert (`getAlertSettings`, `saveAlerts`) and the daily run emails each admin one digest (`digest.ts`, `sendAlertEmails` in the run route). The bell's settings link opens `/admin/settings#alerts` on real data too.
@@ -47,13 +48,13 @@ The panel header has a filter (icon button beside Email alerts). It's the same s
   - People reads `q=` and `person=` (opens the member sheet), but has no `?download=members`. Person links are `/admin/people?q=<name>&person=<id>`. Cancels and tier changes link to the person instead of `?download=members`.
   - Outbox reads `?tab=`, so "couldn't send" links to `/admin/outbox?tab=couldnt-send`. A bell link clicked while already on the Outbox switches the tab too.
 - Fixed `NotificationsPanel.tsx`: a failed count load reset the once-a-minute throttle, so every navigation retried. It now waits the full interval.
-- The count and list stay empty until `20261128000000_admin_notifications` is applied (sdc-dev lacks it).
+- The count and list stay empty until `20261128000000_admin_notifications` is applied.
 
 ## Migrations this section needs
-`20261128000000_admin_notifications` (in sdc-dev: missing), `20261128000100_payment_notifications` and `20261128000200_admin_alerts`, all main's from #102.
+`20261128000000_admin_notifications`, `20261128000100_payment_notifications` and `20261128000200_admin_alerts` (#102), and `20261129000000_cancel_membership` (#104) for `cancels`.
 
 ## Copy to confirm
 - "Load older" (button after 5 filtered-out pages in a row; from the review, no earlier wording).
-- "Tier changed" (filter and Settings alert label) and "someone changes tier" (alert hint). A leftover demo "paused" item reads "<name> changed tier". The demo (`_components/notifications/demo.ts` n11) and State lab (`lab.ts` t11) still hold a `change: "paused"` item; remove it there (outside this lane).
+- "Tier changed" (filter and Settings alert label) and "someone changes tier" (alert hint).
 - Filter: "Filter notifications" (button), "Filter" (tooltip), "No notifications match your filter", "Clear filters". Kind labels reuse Settings' alert labels.
 - `outboxFailed` body: "We tried it 3 times and won't try again." / "We tried each one 3 times and won't try again."

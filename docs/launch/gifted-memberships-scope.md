@@ -1,19 +1,17 @@
 # Gifted memberships and unlinked payments: scope
 
-Built 28 Nov: the checkbox on the design join page, behind `giftEnabled`. The backend checklist is [../backend/launch-gaps/gifted-memberships.md](../backend/launch-gaps/gifted-memberships.md).
-
-Status: researched 28 Nov 2026 against `gaurav/admin-launch` with Icema's #91 merged. Nothing here is built.
+The research behind [gaps/gifted-memberships.md](./gaps/gifted-memberships.md), the backend checklist. Researched 28 Nov 2026 against `gaurav/admin-launch` with Icema's #91 merged.
 
 Decided by the PM on 28 Nov:
 - The gift is always double the tier price. A $5 tier becomes $10 a year, a $25 tier $50.
-- It ships at handoff (Wed 2 Dec).
+- The checkbox ships at handoff (Wed 2 Dec), switched off on real pages.
 
 Still open: the questions at the end.
 
 What exists today:
-- **Join page front end.** Justin's design (`src/app/design/membership/JoinPage.tsx`) reads the published tiers from `get_join_page()` and shows the total in `OrderSummary` (`JoinPage.tsx:408`).
-- **`/join` itself.** It's placeholder steps (`src/app/join/details/page.tsx`, `payment/page.tsx`).
-- **Join backend.** There's none yet. `startJoin` and the tier plans are specified but not built (`docs/backend/BACKEND-NEEDED.md` section 8, item 2, and section 17, item 1).
+- **The checkbox.** On Justin's join page (`src/app/design/membership/JoinPage.tsx`), behind `giftEnabled`, which only the design page turns on. The total is in `OrderSummary`.
+- **`/join`** takes real payments (#106): `startJoin` makes the tier's yearly plan the first time it's picked (`tier_plans`), saves the pending subscription with who is joining (`join_requests`), and `complete_join` makes them a member once PayPal confirms. Gifts stay off: nothing records one.
+- **Cancelling** ends the membership at once and cancels at PayPal, pending subscriptions included (#104). Nothing creates a `cancelling` subscription any more.
 
 PayPal facts below are marked **documented** (PayPal's developer docs), **unofficial** (community answers) or **unknown** (test in the sandbox before relying on them).
 
@@ -23,27 +21,27 @@ PayPal facts below are marked **documented** (PayPal's developer docs), **unoffi
 
 ### How a payment ends up unlinked today
 
-The webhook ties a payment to a person in one way: through our own `subscriptions` row. A sale names its subscription in `billing_agreement_id`, and the webhook looks up our row by that id. If there is a row with a person, the payment gets that person. Otherwise it's saved with `person_id` null (`src/features/payments/webhook.ts:182-199`). It never matches by email.
+The webhook ties a payment to a person in one way: through our own `subscriptions` row. A sale names its subscription in `billing_agreement_id`, and the webhook looks up our row by that id. If there is a row with a person, the payment gets that person. Otherwise it's saved with `person_id` null (`src/features/payments/webhook.ts`). It never matches by email.
 
 That leaves five ways a payment ends up unlinked:
 
 1. **We have no row for the subscription when the sale arrives.** Possible reasons:
    - It was started outside our site.
-   - Our insert after creating it at PayPal failed (`src/features/payments/actions.ts:107-116`).
-   - #91's `settlePending` deleted a pending row (`actions.ts:233`). It cancels at PayPal only when PayPal says APPROVED (`actions.ts:223-231`), so an older PayPal tab can still be approved later and charge.
+   - Our insert after creating it at PayPal failed (`src/features/payments/actions.ts`).
+   - #91's `settlePending` deleted a pending row (`actions.ts`). It cancels at PayPal only when PayPal says APPROVED (`actions.ts`), so an older PayPal tab can still be approved later and charge.
    - The sale arrived before `ACTIVATED`. PayPal doesn't promise any order (documented: no ordering guarantee).
 
    Nothing links these payments later.
-2. **We have a row, but no person on it.** When `ACTIVATED` arrives for a subscription we don't have, the webhook makes a row. It takes the person from `custom_id` only when that is a **current member** (`webhook.ts:92`, `memberIdFrom` at `webhook.ts:261-266`). A second live subscription for the same person is also saved with no person (`webhook.ts:93-105`). Once a row has no person, every yearly renewal on it lands unlinked too.
-3. **A refund or chargeback can't find its sale.** It looks up the sale only by `sale_id` (`webhook.ts:226-254`). If that's missing, or the refund arrives first, it gets no person.
-4. **Any other PayPal sale on SDC's account.** `saleCompleted` doesn't require a subscription: every `PAYMENT.SALE.COMPLETED` is saved, unlinked when it isn't ours (`webhook.ts:182-199`). If SDC's PayPal account sells anything else (a donate button, event tickets), it shows up here. Plain "Send money" probably isn't a sale event (unknown).
-5. **A hard-deleted person.** `person_id` is `on delete set null` (`supabase/migrations/20261124000100_payments.sql:16,48`). The page labels these "Deleted person", but in the data they look the same as unlinked payments.
+2. **We have a row, but no person on it.** When `ACTIVATED` arrives for a subscription we don't have, the webhook makes a row. It takes the person from `custom_id` only when that is a **current member** (`webhook.ts`, `memberIdFrom` at `webhook.ts`). A second live subscription for the same person is also saved with no person (`webhook.ts`). Once a row has no person, every yearly renewal on it lands unlinked too.
+3. **A refund or chargeback can't find its sale.** It looks up the sale only by `sale_id` (`webhook.ts`). If that's missing, or the refund arrives first, it gets no person.
+4. **Any other PayPal sale on SDC's account.** `saleCompleted` doesn't require a subscription: every `PAYMENT.SALE.COMPLETED` is saved, unlinked when it isn't ours (`webhook.ts`). If SDC's PayPal account sells anything else (a donate button, event tickets), it shows up here. Plain "Send money" probably isn't a sale event (unknown).
+5. **A hard-deleted person.** `person_id` is `on delete set null` (`supabase/migrations/20261124000100_payments.sql`). The page labels these "Deleted person", but in the data they look the same as unlinked payments.
 
-**What doesn't cause it:** a payer email that differs from ours. Matching doesn't use email, and `payer_email` is never written (`payments.sql:58`). The 27 Nov meeting notes describe this case as "couldn't match by email", which isn't how it works.
+**What doesn't cause it:** a payer email that differs from ours. Matching doesn't use email, and `payer_email` is never written (`payments.sql`). The 27 Nov meeting notes describe this case as "couldn't match by email", which isn't how it works.
 
 ### What the admin does today
 
-They go to Payments → Transactions, filter by "Not linked to a person", and use Match. `matchPayment` (`src/app/admin/payments/actions.ts:34-46`) calls `assign_payment` (`payments.sql:107-124`). The rules:
+They go to Payments → Transactions, filter by "Not linked to a person", and use Match. `matchPayment` (`src/app/admin/payments/actions.ts`) calls `assign_payment` (`payments.sql`). The rules:
 
 - Admins only.
 - The person must be a current member.
@@ -58,23 +56,23 @@ The function's comment shows Match was meant for one-off payments ("someone who 
 - **Someone can pay and not be a member.** Matching doesn't make anyone a member, and Match only offers current members, so they can't be picked.
 - **Admins guess.** There's no payer email to go on, and no Undo.
 - **No tier.** A matched payment counts as "No tier".
-- **Nobody is told.** `paymentUnmatched` has no trigger yet.
+- **Admins are told, once.** `paymentUnmatched` is written by a trigger on `payments` (#102).
 
 ### The four proposed fixes, reviewed
 
 The PM asked whether these add vulnerabilities or undo choices made for a reason. Findings, from the code:
 
 **Two facts matter for all four.**
-- **Our server is the only thing in our code that sets `custom_id`** (`src/features/payments/paypal.ts:128`). Nothing stops someone else from setting it. If anyone can create a subscription on SDC's plan with PayPal's buttons, they choose `custom_id` (unknown whether PayPal allows that without our secret; assume it does). So `custom_id` is a hint, never proof.
-- **`deletePeople` cancels PayPal subscriptions by `person_id`** (`src/features/members/actions.ts:396-413`). Whoever a subscription is linked to can, by being deleted, cancel it. A wrong link isn't just a reporting error.
+- **Our server is the only thing in our code that sets `custom_id`** (`src/features/payments/paypal.ts`). Nothing stops someone else from setting it. If anyone can create a subscription on SDC's plan with PayPal's buttons, they choose `custom_id` (unknown whether PayPal allows that without our secret; assume it does). So `custom_id` is a hint, never proof.
+- **`deletePeople` cancels PayPal subscriptions by `person_id`** (`src/features/members/actions.ts`). Whoever a subscription is linked to can, by being deleted, cancel it. A wrong link isn't just a reporting error.
 
 #### Fix 1. Match on our row first, then `custom_id` for any person
 
-- **Why it's like this.** "Our row first" already exists (`webhook.ts:73-89`). The current-member rule (`webhook.ts:260`) has been there since the first payments commit, with no reason given. It does two useful things:
+- **Why it's like this.** "Our row first" already exists (`webhook.ts`). The current-member rule (`webhook.ts`) has been there since the first payments commit, with no reason given. It does two useful things:
   - It never trusts a stranger's id.
   - It avoids a foreign-key error on an id that doesn't exist. That error would make the webhook fail on every retry, 25 times over 3 days (documented).
 
-  It made sense when only signed-in members could start a subscription. It breaks the coming join flow, because the joiner isn't a member yet when `ACTIVATED` arrives.
+  It made sense when only signed-in members could start a subscription. The join flow (#106) doesn't need it: a joiner is linked through our own pending row (`join_requests`), and `startJoin` sets no `custom_id`.
 - **Risks if loosened naively:**
   - A forged `custom_id` attaches a payer's subscription to someone else. It takes that person's one live subscription slot, and could even give them a membership.
   - A deleted person still matches, because there's no `people.deleted_at` yet.
@@ -93,7 +91,7 @@ The PM asked whether these add vulnerabilities or undo choices made for a reason
 
 #### Fix 2. A sale for an unknown subscription: ask PayPal, create the row, keep the subscription id on the payment
 
-- **Why it's like this.** It's an unfinished case, not a deliberate choice. It's already planned (`BACKEND-NEEDED.md` section 17, item 6).
+- **Why it's like this.** It's an unfinished case, not a deliberate choice. It's already planned (`backend-needed.md` section 17, item 6).
 - **Risks:**
   - Without a plan check, it sweeps other PayPal products into memberships.
   - It races with `ACTIVATED` on the same unique key.
@@ -126,10 +124,10 @@ The PM asked whether these add vulnerabilities or undo choices made for a reason
 
 #### Fix 4. Store the payer's email
 
-- **Why it's like this.** The column was created up front and the UI already reads it (`src/app/admin/payments/load.ts:52,152`). It was staged on purpose, for Match suggestions.
+- **Why it's like this.** The column was created up front and the UI already reads it (`src/app/admin/payments/load.ts`). It was staged on purpose, for Match suggestions.
 - **Risks:**
   - It's new personal data. Admins only, which is fine.
-  - The tombstone spec doesn't clear it (`BACKEND-NEEDED.md:76`).
+  - The tombstone spec doesn't clear it (`backend-needed.md`).
   - PayPal's email can belong to someone else, so it must never link anything automatically.
 - **Safe version.**
   - Only suggest a person from it, never link automatically.
@@ -141,9 +139,9 @@ The PM asked whether these add vulnerabilities or undo choices made for a reason
 #### A fifth fix the review found, more important than 3 and 4
 
 **Never leave a subscription at PayPal that we have no row for.**
-- If our insert fails after creating the subscription (`actions.ts:107-116`), cancel it at PayPal straight away.
-- When we replace a pending row, cancel the old one at PayPal whatever its status, not only APPROVED (`actions.ts:223-233`).
-- When `ACTIVATED` arrives for a row we cancelled, cancel it at PayPal (`BACKEND-NEEDED.md` section 17, item 2).
+- If our insert fails after creating the subscription (`actions.ts`), cancel it at PayPal straight away.
+- When we replace a pending row, cancel the old one at PayPal whatever its status, not only APPROVED (`actions.ts`).
+- When `ACTIVATED` arrives for a row we cancelled, cancel it at PayPal (`backend-needed.md` section 17, item 2).
 
 This closes case 1 at the source. For the gift it matters more: it's how a $50 subscription would end up with nobody on it.
 
@@ -155,12 +153,10 @@ This closes case 1 at the source. For the gift it matters more: it's how a $50 s
 
 **Question: if an admin changes a tier, do they also have to change something in PayPal?**
 
-**Today: nothing is connected, and that's a gap rather than a safety feature.**
-- There's one hard-coded PayPal plan (`src/features/payments/config.ts:19`, `PAYPAL_PLAN_ID_INDIVIDUAL`). The old member area reads its price from PayPal (`queries.ts:19-41`).
-- Tiers have no plan id, and subscriptions have no tier (`payments.sql:18`).
-- `update_tier` changes the price in place (`supabase/migrations/20261117000000_membership_tiers.sql:84-95`), and `publish_join_page` calls it (`20261128000400_join_page.sql:118-140`).
-
-So an admin can publish $30 while PayPal would charge $25. Nobody can pay through the join page yet, so no one has been charged wrongly. But the moment `startJoin` is built, every tier edit needs a PayPal step.
+**Today (#106): a price is connected, a rename and a delete aren't.**
+- `startJoin` reads the tier's current price on the server and makes a yearly plan for (tier, price) the first time it's picked (`planFor`, `tier_plans`). A new price gets a new plan; people already paying keep theirs. Nothing is made on Publish.
+- `update_tier` still changes the tier in place, and `publish_join_page` calls it. A rename doesn't rename the PayPal plan, and deleting a tier leaves its plan active (no new join can pick it: `startJoin` refuses archived tiers).
+- The old member area still uses one hard-coded plan (`PLANS`, `PAYPAL_PLAN_ID_INDIVIDUAL` in `src/features/payments/config.ts`) until it's retired.
 
 **The PayPal fact that decides it (documented).** Changing a plan's price in PayPal (`update-pricing-schemes`) changes it **for everyone already on that plan**, after a 10-day notice email. That breaks "a new price applies to new members only". So a price change must create a **new** plan and leave the old one for existing members. Never use the change-price call.
 
@@ -173,11 +169,11 @@ So an admin can publish $30 while PayPal would charge $25. Nobody can pay throug
 | Reorder | Nothing | n/a | n/a |
 | Change one member's tier | Switch their plan with `revise`. It applies from the next yearly charge, and PayPal-balance payers must approve or nothing changes (documented). Today it's disabled for PayPal payers in Edit person, which is correct | Automatic, with payer approval | Our records change but PayPal charges the old amount |
 
-**Recommendation: automatic, inside Publish.**
+**Recommendation (written before #106, which made plans on first pick instead): automatic, inside Publish.**
 - Before saving, the server creates any plans the new tier list needs. If PayPal fails, Publish fails with "Couldn't reach PayPal. Nothing was published", and any plans already made stay unused.
 - Doing it by hand means an admin has to remember a PayPal step on every price change, with nobody to call after 2 Dec.
-- Store plans in `tier_plans` (tier, price, gift or not, PayPal plan id, active), as `BACKEND-NEEDED.md` section 15 has it. The older `tiers.paypal_plan_id` idea in `payments-connections.md:157,224` is out of date.
-- The Join page editor should tell admins what happens. Today its only note is "A new cost applies to new members only. People on a removed tier keep it" (`src/features/join-page/JoinPageEditor.tsx:423`). Wording to be agreed.
+- Plans live in `tier_plans` (tier, price, live or sandbox, PayPal plan id). Gifts add `includes_gift` to it.
+- The Join page editor should tell admins what happens. Today its only note is "A new cost applies to new members only. People on a removed tier keep it" (`src/features/join-page/JoinPageEditor.tsx`). Wording to be agreed.
 
 ---
 
@@ -199,7 +195,7 @@ Why a second plan, rather than quantity 2 or a custom price per subscription:
 The checkbox is safe only while the Pay button behind it can't charge the wrong amount.
 
 - **Front end.** Add the checkbox and the gift line in the summary on Justin's join page. It ships behind a flag (`giftEnabled`) that is off on any real page until gift plans exist.
-- **The contract for the backend engineer**, added to `BACKEND-NEEDED.md` sections 8 and 17:
+- **The contract for the backend engineer**, added to `backend-needed.md` sections 8 and 17:
   - `startJoin` takes `gift: boolean`.
   - If `gift` is true and the tier has no active gift plan at exactly 2x, refuse with an error. **Never fall back to the single plan.**
   - The thank-you page and welcome email read the amount from our stored subscription, not from the form.
@@ -215,33 +211,32 @@ The checkbox is safe only while the Pay button behind it can't charge the wrong 
   - It refuses if `published_at` isn't the current one. The tier may have been repriced since the page loaded, so it reloads the page with the new price rather than charge an amount the person didn't see.
   - It picks the active plan for (tier, price, gift).
   - It saves the pending row with `tier_id`, `gifts_membership`, `price_cad` (their own share) and `expected_amount_cents`.
-- **PayPal-Request-Id** must be one id per join attempt, made from the person, tier and gift choice. Today it's random on every call (`paypal.ts:139`), which doesn't stop a double submit. And it must not be reused after the person changes the checkbox, or PayPal replays the old subscription.
+- **PayPal-Request-Id** must be one id per join attempt, made from the person, tier and gift choice. Today it's random on every call (`paypal.ts`), which doesn't stop a double submit. And it must not be reused after the person changes the checkbox, or PayPal replays the old subscription.
 - **On every sale, check the amount against our row.**
-  - The sale has no `plan_id` (`webhook.ts:166-172`). So compare `amount.total` and the currency with `expected_amount_cents` on our row, before writing anything.
+  - The sale has no `plan_id` (`webhook.ts`). So compare `amount.total` and the currency with `expected_amount_cents` on our row, before writing anything.
   - On a mismatch: record the money as it came in, as one row, unsplit, and flag it.
   - There's no admin notification for this yet, and nobody can build one after 2 Dec, so for launch it shows under the existing "Not linked to a person" filter. Never guess a split.
 
 ### Data model: use the design Payments is already built on
 
 The Payments page already expects gifts as their own rows:
-- `PaymentKind` includes `gift` (`src/app/admin/payments/data.ts:65`)
-- `splitFee` exists (`data.ts:187`)
-- so does `giftedRaised` (`data.ts:595`)
-- the planned backend is in `BACKEND-NEEDED.md` section 6, item 11, and `payments-connections.md:390`
+- `PaymentKind` includes `gift` (`src/app/admin/payments/data.ts`)
+- `splitFee` exists (`data.ts`)
+- so does `giftedRaised` (`data.ts`)
+- the planned backend is in [gaps/gifted-memberships.md](./gaps/gifted-memberships.md), section 3
 
 So:
 - **On `subscriptions`:** `gifts_membership`, `price_cad` and `expected_amount_cents`.
 - **The sale becomes two `payments` rows** with the same PayPal transaction id: `payment` (own share, with their tier) and `gift` (no tier). The unique key moves to (`paypal_transaction_id`, `kind`). Both rows are written in one database call, so a retry can't leave half.
 - **The fee splits in proportion,** to the cent, as `splitFee` already does.
-- **Refunds and chargebacks split the same way.** `moneyBack` must find the sale by transaction id plus kind (`webhook.ts:230-239`).
-- **Remove the front-end fallback** that treats a charge of exactly twice the price as a gift (`data.ts:128-135`). Use the stored flag only.
+- **Refunds and chargebacks split the same way.** `moneyBack` must find the sale by transaction id plus kind (`webhook.ts`).
+- **Remove the front-end fallback** that treats a charge of exactly twice the price as a gift (`data.ts`). Use the stored flag only.
 - **Tax receipts:** flag for SDC finance. Memberships with benefits generally can't be receipted. The gift share might be, only if SDC is a registered charity. Until finance answers, the copy avoids "donation" and "tax-deductible".
 
 ### Edge cases
 
-- **Resubscribe before `cancel_at`** (#91): this reactivates the paused subscription with no PayPal page (`actions.ts:80-86`), so it keeps its old plan, gift included. The page must say what they'll pay ("You'll keep paying $50 a year, including your gift") instead of showing a fresh unticked choice.
-- **Rejoin after `cancel_at`:** a new subscription, and the checkbox starts unticked.
-- **Already a member on the join page:** a neutral message. Never say whether the email is known (`BACKEND-NEEDED.md` section 8).
+- **Rejoin after a cancel:** a new subscription, and the checkbox starts unticked. (Cancelling ends the membership at once since #104, so there's no paused subscription to resume.)
+- **Already a member on the join page:** a neutral message. Never say whether the email is known (`backend-needed.md` section 8).
 - **Turning the gift on or off for a paying member:** cut from launch.
   - `revise` takes effect only from the next yearly charge.
   - PayPal-balance payers must approve it, or nothing changes.
@@ -259,7 +254,7 @@ So:
 
 ### UX
 
-The total already lives in one place: `OrderSummary`, in the right column (`JoinPage.tsx:408-432`, with `aria-live="polite"`). Extend it rather than add a second summary:
+The total already lives in one place: `OrderSummary`, in the right column (`JoinPage.tsx`, with `aria-live="polite"`). Extend it rather than add a second summary:
 
 ```
 Member, 1 year          $25
@@ -268,9 +263,9 @@ Total (CAD)             $50
 Renews every year
 ```
 
-- **The checkbox.** It sits under the tier select: kit `Checkbox` with its label inline, not inside `Field` (`docs/components/Field.md:7`). The label is "Support gifted memberships". Under it, a hint tied with `aria-describedby`: "Adds $25 a year, so you pay $50 a year". Before a tier is chosen, the hint reads "Doubles what you pay each year".
-- **The info icon.** A separate icon `Button` with `aria-label="About gifted memberships"` and a kit `Tooltip`, which opens on keyboard focus and on tap (`docs/components/Tooltip.md:35`). It goes outside the label, so tapping it doesn't tick the box. Suggested text: "Your extra amount goes into a fund that pays for memberships for people who can't afford one."
-- **The button** keeps its current form, "Pay $50 with PayPal" (`JoinPage.tsx:650`).
+- **The checkbox.** It sits under the tier select: kit `Checkbox` with its label inline, not inside `Field` (`docs/components/Field.md`). The label is "Support gifted memberships". Under it, a hint tied with `aria-describedby`: "Adds $25 a year, so you pay $50 a year". Before a tier is chosen, the hint reads "Doubles what you pay each year".
+- **The info icon.** A separate icon `Button` with `aria-label="About gifted memberships"` and a kit `Tooltip`, which opens on keyboard focus and on tap (`docs/components/Tooltip.md`). It goes outside the label, so tapping it doesn't tick the box. Suggested text: "Your extra amount goes into a fund that pays for memberships for people who can't afford one."
+- **The button** keeps its current form, "Pay $50 with PayPal" (`JoinPage.tsx`).
 - **The summary box** gets a role (`role="status"`), because an `aria-label` on a plain `div` isn't reliable. Keep one live region, so a change is announced once.
 - **No dark patterns:**
   - Unticked by default, including after going back from PayPal and when restored from `sessionStorage` (`checkout.ts`).
@@ -281,16 +276,16 @@ Renews every year
 ### Security
 
 - **Amount tampering:** the browser chooses only a tier and yes or no. The server picks the plan, PayPal caps the amount, and the webhook checks it.
-- **Signatures:** every webhook is verified with PayPal before anything is trusted (`src/app/api/webhooks/paypal/route.ts:29-37`).
+- **Signatures:** every webhook is verified with PayPal before anything is trusted (`src/app/api/webhooks/paypal/route.ts`).
   - PayPal's simulator events can't be verified this way (documented), so don't loosen verification to make them pass.
   - PayPal documents no replay protection beyond the signed time, so also reject events whose transmission time is far off.
-- **Replays and idempotency:** events are skipped once processed (`route.ts:45-61`). Both gift rows are written in one call.
-  - `PAYMENT.FAILED` still counts a replay twice (`BACKEND-NEEDED.md` section 17, item 10).
+- **Replays and idempotency:** events are skipped once processed (`route.ts`). Both gift rows are written in one call.
+  - `PAYMENT.FAILED` still counts a replay twice (`backend-needed.md` section 17, item 10).
 - **`custom_id` isn't proof:** see Part 1.
 - **Least privilege:** use a dedicated PayPal app for Potluck, with separate sandbox and live credentials, kept server-side only. PayPal documents no way to limit an app to subscriptions only. Check the app's feature boxes in the dashboard and switch off what isn't used.
-- **Logs without personal data:** today failures log PayPal's response body (`src/features/payments/actions.ts:374`, `webhook.ts:127`), which can contain names or emails. Log the status, PayPal's `debug_id` and our ids instead.
+- **Logs without personal data:** today failures log PayPal's response body (`src/features/payments/actions.ts`, `webhook.ts`), which can contain names or emails. Log the status, PayPal's `debug_id` and our ids instead.
   - `paypal_events.payload` keeps payer details. It's readable with the secret key only, which is fine, but it needs a retention period.
-- **Rate limits:** `startJoin` is public. Limit it per IP and per email.
+- **Rate limits:** `startJoin` is public. Per address is built (`begin_join`: five joins an hour); add per IP.
 
 ### Rollout
 
@@ -299,7 +294,7 @@ Renews every year
   - the gift line in `OrderSummary`
   - the button amount
   - all behind `giftEnabled`, off on real pages
-- **Docs, at handoff:** this contract added to `BACKEND-NEEDED.md` sections 6, 8 and 17.
+- **Docs, at handoff:** this contract added to `backend-needed.md` sections 6, 8 and 17.
 - **Backend, after handoff, by the backend engineer (about 3 to 5 days, on top of the join flow):**
   - plan pairs created on Publish
   - `startJoin` with `gift`
@@ -313,7 +308,7 @@ Renews every year
 - Opening a dispute in the sandbox is undocumented. Try it, and fall back to a replayed reversal event.
 - Check that PayPal's approval page and receipt show $50 and the plan name.
 - Check what deactivating a plan does to someone already on it.
-- Try tampering with the form, a double click, an abandoned checkout, and resubscribing before `cancel_at`.
+- Try tampering with the form, a double click and an abandoned checkout.
 
 ### Open questions
 
@@ -333,5 +328,5 @@ For SDC finance:
 
 ### Side notes
 
-- `src/app/design/membership/checkout.ts:5-11` describes a one-time PayPal order. The backend uses yearly subscriptions.
+- `src/app/design/membership/checkout.ts` describes a one-time PayPal order. The backend uses yearly subscriptions.
 - The 27 Nov meeting notes say an unlinked payment "couldn't match by email". Matching never uses email (Part 1).

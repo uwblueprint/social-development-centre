@@ -27,7 +27,9 @@ import { Tag, type TagColor } from "@/components/ui/Tag";
 import { DateRulePicker, formatDateRule, monthOf, type DateRule } from "@/components/ui/DateRulePicker";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { EmailEditor as MessageEditor } from "@/app/design/email-editor";
-import { EmailEditor as ProductMessageEditor } from "@/features/email-editor";
+import { EmailEditor as ProductMessageEditor, type AttachmentItem } from "@/features/email-editor";
+import { attachmentKindOf } from "@/features/email-editor/components/Attachments";
+import type { StoredAttachment } from "@/features/automatic-emails/files";
 import { REFER_LINK_DEMO_TEXT } from "@/features/email-footer/doc";
 import { DEMO_DATA } from "@/lib/demoData";
 import { peopleHref } from "@/lib/links";
@@ -71,6 +73,11 @@ export interface RealEditor {
   onFallbackChange: (id: string, value: string) => void;
   /** The footer saved in Settings, drawn; null when it couldn't load. */
   footer: React.ReactNode;
+  /** Stores an image placed in the message and returns its public URL. */
+  uploadImage: (file: File) => Promise<string>;
+  /** Stores an attachment on this email (saving a new email first) and returns its id. */
+  uploadAttachment: (file: File, onProgress: (progress: number) => void) => Promise<string>;
+  removeAttachment: (id: string) => void;
 }
 
 export const EMAIL_FOOTER = {
@@ -719,7 +726,7 @@ export function EmailEditor({
       setRowOrder({ id: ek, base, added });
     }
   }
-  // Tiers have no backend yet: only the demo offers them (docs/backend/launch-gaps/automatic-emails.md).
+  // Tiers have no backend yet: only the demo offers them (docs/launch/gaps/automatic-emails.md).
   const tiersOn = DEMO_DATA && !real;
   // Tiers have no rows of their own: "tier" is shown in Send to, "notTier" in the Exclude row.
   const shownRows = [...(["joined", "require", "never", "tier", "notTier"] as CondKind[]).filter((k) => rowOrder.base.includes(k)), ...rowOrder.added]
@@ -1195,30 +1202,36 @@ export function EmailEditor({
     </div>
   );
 
-  function onMessageChange(subjectDoc: AutomaticEmail["subjectDoc"], body: AutomaticEmail["body"], attachments: number) {
+  function onMessageChange(subjectDoc: AutomaticEmail["subjectDoc"], body: AutomaticEmail["body"], items: AttachmentItem[]) {
+    const attachments = items.length;
+    // Real data: the stored files, so reopening the email shows them.
+    const files = real && items.flatMap((a) => (a.storedId ? [{ id: a.storedId, name: a.name, size: a.size }] : []));
     const subject = docToText(subjectDoc);
     // Until the admin names the email, the title follows the subject. Renaming it never touches the subject.
     // A half-typed "@First" isn't copied until it becomes a tag, so the title doesn't flicker while picking.
     const titleFrom = (text: string) => text.replace(/@\S*$/, "").trim();
     const follow = !e.name.trim() || e.name === titleFrom(e.subject);
-    onUpdate({ subjectDoc, subject, body, attachments, ...(follow && { name: titleFrom(subject) }) });
+    onUpdate({ subjectDoc, subject, body, attachments, ...(files && { files }), ...(follow && { name: titleFrom(subject) }) });
   }
 
   const email = (
       <div>
         {/* Shallot's Email Editor. Keyed by email so switching emails loads that email's content. */}
         {real ? (
-          // Real data: the product editor, with the footer saved in Settings. No images or attachments: nothing stores them yet.
+          // Real data: the product editor, with the footer saved in Settings. Images and attachments go to Storage.
           <ProductMessageEditor
             key={ek}
             moment={momentFor(e.trigger)}
             initialSubject={e.subjectDoc ?? (e.subject ? textToDoc(e.subject) : undefined)}
             initialBody={e.body}
+            initialAttachments={(e.files ?? []).map(storedItem)}
             footer={real.footer}
-            files={false}
+            uploadImage={real.uploadImage}
+            uploadAttachment={real.uploadAttachment}
+            onRemoveAttachment={(item) => item.storedId && real.removeAttachment(item.storedId)}
             fallbacks={fallbacks}
             onFallbackChange={changeFallback}
-            onChange={(d) => onMessageChange(d.subject, d.body, d.attachments.length)}
+            onChange={(d) => onMessageChange(d.subject, d.body, d.attachments)}
             onPreview={() => setPreviewOpen(true)}
             readOnly={ro}
             subjectApart
@@ -1233,7 +1246,7 @@ export function EmailEditor({
           footer={EMAIL_FOOTER}
           fallbacks={fallbacks}
           onFallbackChange={changeFallback}
-          onChange={(d) => onMessageChange(d.subject, d.body, d.attachments.length)}
+          onChange={(d) => onMessageChange(d.subject, d.body, d.attachments)}
           onPreview={() => setPreviewOpen(true)}
           readOnly={ro}
           subjectApart
@@ -1647,3 +1660,8 @@ function PickValue({
 }
 
 /* The Before / After / Between switcher spans the calendar's width, each option an equal share. */
+
+/** A saved attachment as the editor's tile. Images show their kind's icon: the bucket is private, so there's no preview URL. */
+function storedItem(a: StoredAttachment): AttachmentItem {
+  return { id: a.id, storedId: a.id, name: a.name, size: a.size, kind: attachmentKindOf(a.name) ?? "doc", status: "done", progress: 1 };
+}

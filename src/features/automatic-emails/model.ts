@@ -6,6 +6,7 @@
 
 import type { JSONContent } from "@tiptap/react";
 import { VARIABLES, isAvailable, variableById, type EmailMoment } from "@/features/email-editor/variables";
+import type { StoredAttachment } from "./files";
 
 export type Trigger = "join_any" | "join_no_referral" | "join_referral" | "refers" | "referral_joins" | "tag_added" | "on_date" | "cancelled";
 export type Delay = "same" | "days";
@@ -63,6 +64,8 @@ export interface AutomaticEmail {
   subject: string;
   subjectDoc?: JSONContent;
   body?: JSONContent;
+  /** Files attached to every send, oldest first. */
+  attachments?: StoredAttachment[];
   /** Outbox sends someone edited or approved, or that are waiting for review. Drive the unpublish warning. */
   edited: number;
   approved: number;

@@ -1,36 +1,40 @@
 # Membership payments (PayPal)
 
-Members pay for their membership with a PayPal subscription from the members' area. PayPal charges them
-automatically each period and tells our server about every payment, failure and cancellation through
-webhooks. Admins see it all on **Payments** (`/admin/payments`).
+People pay for their membership with a yearly PayPal subscription, started from the public join page
+(`/join`, [join.md](./join.md)). PayPal charges them automatically each year and tells our server about every
+payment, failure and cancellation through webhooks. Admins see it all on **Payments** (`/admin/payments`,
+[payments-insights.md](./payments-insights.md)).
 
 Decisions (19 Nov 2026): subscriptions only, no one-time payments. Two failed payment attempts suspend
 the subscription. **Updated 29 Nov 2026:** cancelling ends the subscription and the membership at once.
-Rejoining is a new subscription and a new membership.
+Rejoining is a new subscription and a new membership. SDC never refunds.
+
+Cash, cheque and e-transfer are recorded by an admin in People, as separate methods. That's demo data only:
+`payments` has no `method` column yet ([gaps/payments-connections.md](../launch/gaps/payments-connections.md)).
 
 ## How it works
 
-1. A signed-in member clicks **Pay membership** (`startSubscription` in `src/features/payments/actions.ts`).
-2. Our server creates the subscription in PayPal with `custom_id` = the member's person id, saves it as
-   `pending`, and redirects the member to PayPal's approval page. No PayPal script runs in the browser.
-3. The member approves on paypal.com. PayPal sends them back to `/membership/thanks`, which asks PayPal
-   for the subscription's status and shows "active" as soon as PayPal says so.
-4. PayPal's webhooks (`/api/webhooks/paypal`) record every payment and status change. The thanks page is
-   never proof of payment; only a verified webhook writes a payment.
+1. **Pay with PayPal** on `/join` calls `startJoin` (`src/features/join/actions.ts`). The server creates the
+   subscription in PayPal on the tier's plan and saves it as `pending` with `begin_join`. No PayPal script runs
+   in the browser.
+2. They approve on paypal.com. PayPal sends them back to `/join/thank-you`, which asks PayPal for the
+   subscription's status and runs `complete_join` once PayPal says it's active.
+3. PayPal's webhooks (`/api/webhooks/paypal`) record every payment and status change. `BILLING.SUBSCRIPTION.ACTIVATED`
+   on a `pending` subscription runs the same `complete_join`. Only a verified webhook writes a payment.
 
-| Status | Set by | Member sees |
+| Status | Set by | Meaning |
 | --- | --- | --- |
-| `none` (no row) | default | **Pay membership** |
-| `pending` | `startSubscription` | Same as `none`: nothing has been paid. See "Paying twice" below |
-| `active` | `BILLING.SUBSCRIPTION.ACTIVATED`, a completed payment, or the thanks page | next payment date, **Cancel membership payments** |
-| `payment_problem` | first `BILLING.SUBSCRIPTION.PAYMENT.FAILED` | warning, link to update payment in PayPal, **Cancel** |
-| `suspended` | second failed attempt (we suspend it in PayPal), or `BILLING.SUBSCRIPTION.SUSPENDED` | link to PayPal, **Resume membership**, **Cancel** |
-| `cancelling` | legacy (27 to 29 Nov 2026): paused in PayPal until `cancel_at`. Nothing sets it any more | "Resubscribe before {date}", **Resubscribe** |
-| `cancelled` | any cancel, or `BILLING.SUBSCRIPTION.CANCELLED` / `EXPIRED` | Same as `none`. No longer a member |
+| `pending` | `begin_join` | Gone to PayPal; nothing paid yet |
+| `active` | `complete_join` (thank-you page or `BILLING.SUBSCRIPTION.ACTIVATED`), or a completed payment | Paying |
+| `payment_problem` | first `BILLING.SUBSCRIPTION.PAYMENT.FAILED` | PayPal is retrying |
+| `suspended` | second failed attempt (we suspend it in PayPal), or `BILLING.SUBSCRIPTION.SUSPENDED` | Payments stopped |
+| `cancelling` | legacy (27 to 29 Nov 2026): paused in PayPal until `cancel_at`. Nothing sets it any more | |
+| `cancelled` | any cancel, or `BILLING.SUBSCRIPTION.CANCELLED` / `EXPIRED` | No longer a member |
 
 ### Cancelling
 
-A cancel from the member's email link (`/cancel/<token>`), from an admin (People, Payments) or from PayPal
+A cancel from the member's email link (`/cancel/<token>`, `cancelByToken`), from an admin in People
+(`cancelMemberships` in `src/features/members/actions.ts`, which calls `cancelMemberSubscription`) or from PayPal
 itself all end the same way: the subscription is cancelled in PayPal for good, then `end_paid_membership`
 marks it `cancelled` and ends the membership (`end_membership`), which records it in
 `membership_cancellations`, adds "Cancelled membership" to their timeline and, unless an admin did it,
@@ -39,14 +43,11 @@ restarted. If a subscription we cancelled goes live in PayPal afterwards, the we
 
 ### Paying twice
 
-A `pending` subscription means the member went to PayPal and we haven't heard back. Before starting a new
-one, `startSubscription` asks PayPal for its status:
+Someone who already pays can't start a second subscription, and if two joins for one person both go active,
+the second is cancelled in PayPal. See [join.md](./join.md), "Rules". The unique index (one live subscription
+per person) stops two saves at once.
 
-- `ACTIVE`: they did pay. We mark it `active` and create nothing.
-- `APPROVED` (approved, not started): we cancel it in PayPal so it never charges, then start a new one.
-- `APPROVAL_PENDING` or gone: we drop our row and start a new one.
-
-The unique index (one live subscription per member) stops two tabs from saving two at once.
+### Failed payments
 
 PayPal retries a failed charge every 5 days, twice. We count each failed attempt ourselves
 (`FAILED_ATTEMPTS_BEFORE_SUSPEND` in `config.ts`) because PayPal's own threshold counts whole billing
@@ -58,36 +59,41 @@ if it doesn't, suspension happens at PayPal's own threshold instead.
 | Where | What |
 | --- | --- |
 | `supabase/migrations/20261124000100_payments.sql` | `subscriptions`, `payments`, `paypal_events`; `end_paid_membership()`, `assign_payment()`; row-level security |
-| `src/features/payments/config.ts` | Plans (by PayPal Plan id), the failure limit, PayPal URLs |
+| `supabase/migrations/20261130000000_join.sql` | `tier_plans`, `subscriptions.tier_id`, `join_requests`; `begin_join()`, `complete_join()` |
+| `src/features/payments/config.ts` | The failure limit, PayPal environment and URLs |
 | `src/features/payments/copy.ts` | Every string members and admins see |
-| `src/features/payments/paypal.ts` | PayPal REST calls (server only) |
+| `src/features/payments/paypal.ts` | PayPal REST calls (server only), including `createYearlyPlan` and `createSubscription` |
 | `src/features/payments/webhook.ts` | What each webhook event does |
 | `src/app/api/webhooks/paypal/route.ts` | Verifies, de-duplicates and dispatches webhooks; exempt from sign-in in `portals.ts` |
-| `src/features/payments/actions.ts` | Start, cancel and resume (member); cancel and assign (admin) |
-| `src/features/payments/MembershipCard.tsx` | The card in the members' area (`src/app/page.tsx`) |
-| `src/app/membership/thanks` | Return page from PayPal |
+| `src/features/join/` | `startJoin`, `completeJoin` and the signup link click |
+| `src/app/join/thank-you` | Return page from PayPal |
+| `src/features/payments/actions.ts` | `cancelByToken` (the cancel link), `cancelMemberSubscription` (an admin, from People) |
+| `src/app/admin/payments/actions.ts` | `matchPayment` (Match on Payments, `assign_payment`) |
 | `supabase/migrations/20261127000000_payments_cancel_at_period_end.sql` | `cancelling`, `cancel_at`; superseded by the next row |
 | `supabase/migrations/20261129000000_cancel_membership.sql` | Cancelling ends the membership: `end_membership`, `membership_cancellations` |
 | `src/app/admin/payments` | Admin → Payments |
 
-Writes to the payment tables only happen on the server with the secret key, after checking who is
-signed in. Admins read everything; a member reads only their own subscription. `paypal_events` keeps
+Writes to the payment tables only happen on the server with the secret key. Admins read everything. `paypal_events` keeps
 every webhook (de-duplicated by PayPal's event id) with its error, if processing failed.
 
 Not included yet: a nightly sync from PayPal's Transaction Search API (catches payments made outside
-our button), member reminder emails on a failed payment, and showing payments on a member's timeline.
+our button) and member reminder emails on a failed payment.
+
+**Left over from the members' area.** Members don't sign in any more, so nothing reaches these:
+`startSubscription`, `cancelMyMembership` and `resumeMyMembership` (`actions.ts`), `MembershipCard.tsx`
+(`src/app/page.tsx`), `/membership/thanks`, and `PLANS` with `PAYPAL_PLAN_ID_INDIVIDUAL` (`config.ts`).
 
 ## Before launch
 
-- [ ] Set the env vars below: sandbox in `.env.local` (and Vercel Preview), live in Vercel Production.
-- [ ] One entry in `PLANS` (`config.ts`) per membership price. The name and price members see come from
-      the Plan in PayPal, so set them there.
-- [ ] Review the wording in `copy.ts` with SDC (AGENTS.md: user-facing copy comes from the product owner).
-- [ ] Regenerate `src/lib/supabase/database.types.ts` after running the migration (the new tables were
-      added by hand).
-- [ ] Check webhook payloads against real sandbox events, especially that PayPal sends
-      `BILLING.SUBSCRIPTION.PAYMENT.FAILED` for each retry, and that the "update payment method" link
-      (`paypalManagePaymentsUrl()` in `config.ts`) opens the right PayPal page.
+Launch status, the PayPal fixes still owed and the go-live steps with SDC are in
+[checklist.md](../launch/checklist.md) and [backend-needed.md](../launch/backend-needed.md), section 17. Two
+things to check against real sandbox events:
+
+- PayPal sends `BILLING.SUBSCRIPTION.PAYMENT.FAILED` for each retry, not only the first.
+- The "update payment method" link (`paypalManagePaymentsUrl()` in `config.ts`) opens the right PayPal page.
+
+The join flow (#106) has never run against PayPal sandbox: `createYearlyPlan`, `createSubscription` and the
+webhook are only typechecked. Do one sandbox join before live keys.
 
 ## Environment variables
 
@@ -119,18 +125,18 @@ our button), member reminder emails on a failed payment, and showing payments on
    and a row on Admin → Payments.
 2. PayPal's dashboard → *Webhooks events* shows each event PayPal sent and what our route answered.
    `paypal_events` has the same events with any processing error.
-3. Cancel from People or the email link: they should leave Admin → Members' current list and show under
-   Cancelled, Admin → Payments should say "Not paying", and PayPal should show it cancelled.
-4. Paying twice: approve on PayPal, then (before the thanks page or webhook confirms) open the members'
-   area and click **Pay membership**: you should see "Your payment went through" and only one
-   subscription in PayPal.
+3. Cancel from People or the email link (`/cancel/<token>`): they should leave People's list and show under
+   the Cancelled view, and PayPal should show the subscription cancelled.
+4. Paying twice: join again with the same email while the first subscription is active. The page should
+   show the general error and PayPal should have no second live subscription.
 5. Failed payments: in the sandbox, make the buyer's funding fail (e.g. a sandbox card set to decline)
    and wait for the next billing date, or use PayPal's webhook simulator to send
    `BILLING.SUBSCRIPTION.PAYMENT.FAILED`. Simulator events may fail signature verification; a real
    sandbox subscription is the true end-to-end test.
-6. Refunds: refund a sandbox payment from the Business account; a negative row should appear.
+6. Chargebacks and refunds: SDC never refunds, but a refund made in PayPal still arrives. Refund a sandbox
+   payment from the Business account; a negative row should appear.
 
-Without a tunnel, steps 1, 3 and 5 still work locally (the thanks page asks PayPal directly), but no
+Without a tunnel, steps 1 and 3 still work locally (the thank-you page asks PayPal directly), but no
 payments are recorded.
 
 ## Going live
@@ -138,6 +144,7 @@ payments are recorded.
 1. SDC's PayPal Business account must be verified. Someone from SDC signs in to developer.paypal.com
    with it, switches to **Live**, and creates an app (no application or review).
 2. In that Live app, add the webhook pointing at the production URL with the same events.
-3. Recreate the Product and Plans in SDC's live account; plan ids differ from sandbox.
-4. In Vercel production, set `PAYPAL_ENV=live` and the live Client ID, Secret, Webhook ID and plan ids.
-5. Make one small real payment, check it on Admin → Payments, then refund it.
+3. Nothing to create in PayPal: with `PAYPAL_ENV=live`, the first live join per tier makes its live plan
+   (`tier_plans.live`).
+4. In Vercel production, set `PAYPAL_ENV=live` and the live Client ID, Secret and Webhook ID.
+5. Join once with a small real payment, check it on Admin → Payments, then cancel it from People.

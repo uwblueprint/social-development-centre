@@ -3,10 +3,11 @@
 The bell in the admin sidebar and the panel it opens. 13 kinds of notification, the same 13 keys as the
 email alerts in Settings.
 
-**Built:** storage, the writers (joins, referred joins, unsubscribes, the Outbox, payments), reading, seen
-and done, paging, the panel wired to server actions in the admin portal, [email alerts](#email-alerts),
-and tests (`supabase/tests/admin_notifications.test.sql`, `supabase/tests/admin_alerts.test.sql`).
-**Waiting on other features:** cancels, pauses and tier changes (see
+**Built:** storage, the writers (joins, referred joins, unsubscribes, cancels, the Outbox, payments),
+reading, seen and done, paging, the panel wired to server actions in the admin portal,
+[email alerts](#email-alerts), and tests (`supabase/tests/admin_notifications.test.sql`,
+`supabase/tests/admin_alerts.test.sql`, `supabase/tests/cancel_membership.test.sql`).
+**Not written by anything:** tier changes (see
 [Requirements from other features](#requirements-from-other-features)).
 
 The panel finds the sidebar by `data-sidebar-panel` to sit beside it, and holds a collapsed sidebar open
@@ -21,7 +22,7 @@ a member joins (any way)          trigger on member_events ──┐
 someone unsubscribes              trigger on subscription_events ──┤
 daily run, 10:30 Toronto          refresh_outbox_notifications() ──┼──▶ admin_notifications
 payments, subscriptions           triggers on payments tables ─────┤
-cancel flow (later)               notifyAdmins() (server) ─────────┘         │
+a member or PayPal cancels        end_membership() ────────────────┘         │
                                                                            │ reads
 the bell                          admin_notifications_new_count() ◀────────┤
 opening the panel                 open_admin_notifications(): first page + marks it seen
@@ -84,15 +85,18 @@ panel loads it once, then again on a page change or when the window regains focu
 | `paymentUnmatched` | A payment saved with no `person_id`. Closed (done, by nobody) when an admin assigns it | `paymentUnmatched:<payment id>` | Built |
 | `refunds` | A `refund` or `reversal` row in `payments` for a known person; `amount` is positive | `refunds:<payment id>` | Built |
 | `paymentReceived` | A `payment` row in `payments` for a known person | `paymentReceived:<payment id>` | Built |
-| `cancels` | A membership is cancelled | `cancels:<member event id>` | Not written yet |
-| `pausesOrTierChanges` | A pause or a tier change | `pausesOrTierChanges:<member event id>` | Not written yet |
+| `cancels` | `end_membership()` ends a membership cancelled by the member (their link) or by PayPal. Not when an admin cancels from People. `data.reason` is the member's reason, if they gave one | `cancels:<person id>:<joined_at>` | Built |
+| `pausesOrTierChanges` | A tier change (there is no pause) | `pausesOrTierChanges:<member event id>` | Not written yet |
 
 The payment ones come from triggers on `payments` and `subscriptions`
 (`supabase/migrations/20261128000100_payment_notifications.sql`), so the PayPal webhook didn't change. A
 repeated webhook adds no payment row (PayPal's id is unique), so it adds no notification either.
 
+Cancels come from `end_membership()` (`supabase/migrations/20261129000000_cancel_membership.sql`), which
+calls `notify_admins()` inside its own error handler, so a failed notification never stops the cancel.
+
 Not notified on purpose: members added with "Send join emails" off (backfills and spreadsheet imports;
-the same rule that stops their join emails) and imported unsubscribes. Admins doing a bulk import don't
+the same rule that stops their join emails), imported unsubscribes, and cancels made by an admin. Admins doing a bulk import don't
 need hundreds of notifications about their own work.
 
 **The Outbox rows** (`refresh_outbox_notifications`, called at the end of
@@ -114,7 +118,7 @@ need hundreds of notifications about their own work.
 | `actions.ts` | Server actions: `loadNewCount`, `openPanel` (first page, marks it seen), `loadPage(cursor)` (pages of 15), `setDone(id, done)`. One database call each. The admin check is the database's (`is_admin()` in every function, which also ends admin sessions after 7 days); a refusal (42501) sends the person to sign in, as `requireAdmin()` would, so the check isn't repeated in the app |
 | `source.ts` | The actions as a `NotificationsSource`, for the admin portal |
 | `parse.ts` | Rows into `AdminNotification`; a row missing a required fact is left out (logged), not shown broken. Cursors |
-| `notify.ts` | `notifyAdmins(type, groupKey, data)`, server only, for webhooks and flows that run without an admin signed in. Always timed now, never at the provider's event time, which could fall behind admins' "seen" and never show as new |
+| `notify.ts` | `notifyAdmins(type, groupKey, data)`, server only, for webhooks and flows that run without an admin signed in. Always timed now, never at the provider's event time, which could fall behind admins' "seen" and never show as new. Nothing calls it yet: every writer today is in the database |
 | `copy.ts` | The words, icon area and link for each type |
 | `NotificationsPanel.tsx` | The bell and the panel. Takes a `source` and the Settings link |
 
@@ -134,10 +138,8 @@ save puts the row back and says so in a toast.
 ## Requirements from other features
 
 Built with those features, not here:
-- **Cancels.** Since 27 Nov 2026 cancelling stops payment and keeps the membership, so "cancelled their
-  membership" no longer says what happened. Once the wording is decided, notify `cancels` from the move to
-  `cancelling` (a trigger like `notify_subscription`). Until then Settings shows its alert on demo data only.
-- **Pause and tier change events.** Write a `member_events` row for each and notify `pausesOrTierChanges`.
+- **Tier changes.** Members can't change tier yet. When they can, write a `member_events` row and notify
+  `pausesOrTierChanges` (the key keeps its old name; there is no pause).
 
 ## Email alerts
 
@@ -167,8 +169,10 @@ event; recipients per type in Settings, not per automatic email, so `automatic_e
 - **Nothing twice.** Each admin is recorded once their email goes. A failed send isn't recorded, so the
   next day's email includes it.
 - **Settings** (`src/app/admin/settings/SettingsPage.tsx`) shows each alert's admins by email and saves
-  their person ids. On real data it lists the 11 alerts in `ALERTS` (`src/features/notifications/alerts.ts`):
-  `cancels` and `pausesOrTierChanges` show on demo data only until something writes them.
+  their person ids (`saveAlerts()` in `alertActions.ts`, read by `getAlertSettings()` in
+  `alertQueries.ts`). On real data it lists the 12 alerts in `ALERTS`
+  (`src/features/notifications/alerts.ts`): `pausesOrTierChanges` shows on demo data only until something
+  writes it.
 
 ## Next
 

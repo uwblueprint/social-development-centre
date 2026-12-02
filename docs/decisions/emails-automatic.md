@@ -1,5 +1,7 @@
 # Automatic emails: decision log (prototype)
 
+Superseded on 17 Nov 2026: this was the prototype; the built page, `/admin/automatic-emails` (#59), has Published, Drafts and Trash tabs and trashed emails can't be restored, see [../backend/automatic-emails.md](../backend/automatic-emails.md).
+
 Assumptions made while building the flow from the Automatic Emails PRD. Each can be revisited.
 
 ## 0. Rewrite: step cards, inline title, counts-only dialogs

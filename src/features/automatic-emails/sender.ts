@@ -8,6 +8,8 @@ export type OutgoingEmail = {
   html: string;
   /** Member emails only. Admin alert emails have none: admins change their alerts in Settings. */
   unsubscribeUrl?: string;
+  /** The automatic email's files, downloaded from Storage. */
+  attachments?: { filename: string; content: Buffer; contentType: string }[];
 };
 
 export type SendResult = { ok: true; messageId: string } | { ok: false; error: string };
@@ -72,6 +74,7 @@ function smtpFromEnv(): Sender | null {
           subject: email.subject,
           text: email.text,
           html: email.html,
+          attachments: email.attachments,
           headers: email.unsubscribeUrl ? { "List-Unsubscribe": `<${email.unsubscribeUrl}>` } : undefined,
         });
         return { ok: true, messageId: info.messageId };

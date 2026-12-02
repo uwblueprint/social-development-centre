@@ -20,10 +20,11 @@ export interface AutomaticEmailRow {
   subject_doc: Json;
   body: Json;
   published_at: string | null;
+  automatic_email_attachments?: { id: string; name: string; size: number; created_at: string }[];
 }
 
 export const AUTOMATIC_EMAIL_COLUMNS =
-  "id, name, description, state, trigger, trigger_tag_id, delay_amount, delay_unit, send_on, conditions, mode, send_to_unsubscribed, subject, subject_doc, body, published_at";
+  "id, name, description, state, trigger, trigger_tag_id, delay_amount, delay_unit, send_on, conditions, mode, send_to_unsubscribed, subject, subject_doc, body, published_at, automatic_email_attachments(id, name, size, created_at)";
 
 type Counts = Pick<AutomaticEmail, "edited" | "approved" | "waiting">;
 const NO_COUNTS: Counts = { edited: 0, approved: 0, waiting: 0 };
@@ -67,6 +68,9 @@ export function emailFromRow(row: AutomaticEmailRow, counts: Counts = NO_COUNTS)
     subject: row.subject,
     subjectDoc: isDoc(row.subject_doc) ? row.subject_doc : undefined,
     body: isDoc(row.body) ? row.body : undefined,
+    attachments: [...(row.automatic_email_attachments ?? [])]
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+      .map((a) => ({ id: a.id, name: a.name, size: a.size })),
     wasPublished: row.state === "draft" && row.published_at !== null,
     ...counts,
   };

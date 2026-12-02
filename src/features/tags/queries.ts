@@ -7,7 +7,7 @@ const PAGE = 1000;
 /**
  * How many people on the People list have each tag, by tag id. Counts the same people People counts (everyone with a
  * membership row), so the two pages agree. Reads every membership's tags page by page and counts here; a count RPC
- * would be cheaper at scale (docs/backend/launch-gaps/tags.md).
+ * would be cheaper at scale (docs/launch/gaps/tags.md).
  */
 export async function countPeopleByTag(): Promise<Record<string, number>> {
   const supabase = await createClient();

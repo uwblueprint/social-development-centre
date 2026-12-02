@@ -5,10 +5,17 @@ check-in a month later. Every email starts from an event plus a delay, or sends 
 date; there are no recurring emails (PM, 9 Nov 2026). Design references: the "Automatic Emails
 Prototype" and the conditions prototype (Oct 2026).
 
-**Built:** storage, the draft / published / trash lifecycle, conditions, the Outbox, and the database
-half of the daily run (`supabase/migrations/20261111000000_automatic_emails.sql`).
-**Also built:** the daily run route and the sender (see [Sending](#sending)).
-**Not built yet:** the unsubscribe page, review alerts and the admin UI (see [Next](#next)).
+**Built:** storage, the draft / published / trash lifecycle, conditions, the daily run and the sender, the admin page
+(`/admin/automatic-emails`), the Outbox (`/admin/outbox`, [outbox.md](./outbox.md)) and the unsubscribe page
+([unsubscribe.md](./unsubscribe.md)). What the page still hides in production, and what it needs:
+[Automatic emails launch gaps](../launch/gaps/automatic-emails.md).
+
+Migrations: `20261111000000_automatic_emails.sql`, `20261112000000_automatic_emails_editor.sql` (Must have, the
+subject as editor JSON, backup text, member details for sending), `20261119000000_outbox.sql`,
+`20261121000100_automatic_email_description.sql`, `20261121000200_send_to_unsubscribed.sql`,
+`20261121000300_split_automatic_email.sql`, `20261128000300_automatic_email_date_trigger.sql`. The footer, refer link
+and survey link change `email_deliveries()` too (`20261124000000`, `20261127000100`, `20261126000000`,
+`20261128000500`).
 
 ## The model: facts are stored, eligibility is checked live
 
@@ -64,15 +71,19 @@ Stored on `automatic_emails.conditions` and validated on save (`22023` if malfor
 
 ```json
 { "version": 2,
-  "only":  ["<tag id>", "…"],
-  "never": ["<tag id>", "…"],
-  "joined": { "op": "between", "from": "2025-01-01", "to": "2025-06-30" } }
+  "rows":    ["only", "joined"],
+  "only":    ["<tag id>", "…"],
+  "require": ["<tag id>", "…"],
+  "never":   ["<tag id>", "…"],
+  "joined":  { "op": "between", "from": "2025-01-01", "to": "2025-06-30" } }
 ```
 
 | Rule | Meaning |
 |---|---|
 | `only` (Has tag) | Has **any** of these tags. Empty = no rule. |
+| `require` (Must have) | Has **every** one of these tags. |
 | `never` (Doesn't have tag) | Has **none** of these tags. Always wins over `only`. |
+| `rows` | The editor's own list of which conditions the admin added, in order. The database doesn't read it. |
 | `joined.op` | `any`; `before` / `after` `from` (exclusive); `between` `from` and `to` (inclusive, either order; with one end it means on or after / on or before). A rule missing its date counts as every member, as the editor shows it. |
 
 - The rules combine with AND. With none set, the email goes to every member. Only members match.
@@ -81,14 +92,15 @@ Stored on `automatic_emails.conditions` and validated on save (`22023` if malfor
   if it's removed before send day, they drop out of the Outbox and are recorded `no_longer_matched`.
 - `delete_tag` returns `'in_use'` while a draft or published email starts from the tag or lists it.
   Emails in trash just lose it from their conditions.
-- Roles aren't a condition yet. If they become one, they belong in `automatic_email_matches()`.
+- Roles and tiers aren't conditions yet. The editor's Tier and Exclude tier work on demo data only; the spec to connect them is in [Automatic emails launch gaps](../launch/gaps/automatic-emails.md). They belong in `validate_conditions()` and `automatic_email_matches()`.
 
 ## Storage
 
 ### `automatic_emails`
 | Column | Notes |
 |---|---|
-| `name`, `subject` | Blank allowed while a draft is set up; publishing requires both. |
+| `name`, `subject` | Blank allowed while a draft is set up; publishing requires both. `subject` is a plain-text copy ("Welcome, [First name]") for the list and search. |
+| `subject_doc`, `body` | Email Editor JSON ([email-editor.md](./email-editor.md)). Publishing requires a message and refuses personalized text the trigger can't fill. |
 | `description` | One line (≤ 80 characters) saying what the email is, shown under its name on the list. Blank by default; publishing doesn't require it. Duplicates keep it (`20261121000100_automatic_email_description.sql`). |
 | `state` | `draft`, `published`, `trash`. Only drafts can be edited. |
 | `trigger` | Events: `join_any`, `join_no_referral`, `join_referral`, `refers`, `referral_joins` (both referral triggers send to the referrer), `tag_added` (with `trigger_tag_id`). `on_date`: once, on `send_on`, to every member who matches then (Gaurav, 27 Nov 2026). `cancelled`: when someone's membership is cancelled (by them, an admin or PayPal), to them, while they're still not a member; tag conditions apply as usual and Joined and @Join date use the cancelled membership. Everything else stops at the cancel: sends are checked on their day and non-members are recorded Not sent (`not_a_member`) (Gaurav, 1 Dec 2026; `20261201000100_cancellation_trigger.sql`). |
@@ -96,15 +108,15 @@ Stored on `automatic_emails.conditions` and validated on save (`22023` if malfor
 | `delay_amount`, `delay_unit` | `days` ≤ 365, `weeks` ≤ 52, `months` ≤ 24, `years` ≤ 5. Calendar months and years: 31 Jan + 1 month = 28 Feb. |
 | `conditions` | See above. |
 | `mode` | `auto`, or `review` (each send waits in the Outbox for approval). |
-| `split_from_id`, `split_tag_id` | Set on a copy made by `split_automatic_email(email, tag)`: same rule plus "must have" the tag, named `<name> (<tag>)`. People with the tag keep getting the original until the copy is published; then `finish_split(copy)` (called by `publishAutomaticEmail`) adds the tag to the original's `never` list, even if it's published, so nobody gets both (`20261121000300_split_automatic_email.sql`). |
+| `split_from_id`, `split_tag_id` | **Split by a tag was removed from the product (PM, 28 Nov 2026).** Nothing in the app calls these functions or reads these columns; an email split earlier shows as a normal email. They were set on a copy made by `split_automatic_email(email, tag)`: same rule plus "must have" the tag, named `<name> (<tag>)`. People with the tag keep getting the original until the copy is published; then `finish_split(copy)` adds the tag to the original's `never` list, even if it's published, so nobody gets both (`20261121000300_split_automatic_email.sql`). |
 | `send_to_unsubscribed` | Off by default. On, the email also reaches members who unsubscribed (they're still members), for emails SDC is legally required to send. Bounced addresses are still skipped. `email_candidate_state.emailable` applies it, so the Outbox, approving and the daily run all agree (`20261121000200_send_to_unsubscribed.sql`). |
-| `alert_enabled`, `alert_to`, `alert_when` | Review mode only. `alert_to` defaults to suhanya@waterlooregion.org (PM, 3 Nov 2026). `alert_when`: `waiting`, `due_soon`, `past_due`. |
-| `body` | Opaque JSON from the Email Editor (its own PRD). |
+| `alert_enabled`, `alert_to`, `alert_when` | Unused. Planned per-email review alerts; admin notifications and email alerts replaced them ([notifications.md](./notifications.md)). |
+| `published_at` | Set on each publish and kept by unpublish. A draft without it has never been published, so the list offers Discard instead of Move to trash. |
 
 ### `email_occurrences`
 One per (email, `key`), so an event that fires twice still queues once. Keys:
 `join:<person>:<joined epoch>`, `tag:<tag event id>`, `refers:<referral id>`,
-`referral_joins:<referral id>`.
+`referral_joins:<referral id>`, `date:<person>`.
 
 Each row stores `person_id` (who it goes to), `event_at`, `context` (`tag_id`, `referral_id`, …),
 `due_on`, `missed`, and `status`: `pending`, `resolved`, `paused` or `cancelled`.
@@ -180,9 +192,15 @@ Undo is held in the browser (design decision, Nov 2026), so nothing here undoes 
 ## Sending
 
 **The daily run:** `src/app/api/automatic-emails/run/route.ts`, at **10:30 am in Waterloo Region** (PM,
-3 Nov 2026). It records the run (`start_email_run`), runs `prepare_due_sends()`, sends each
-`email_deliveries()` row one at a time, reports back with `record_send_result()`, and finishes the run
-record (`finish_email_run`).
+3 Nov 2026). In order:
+1. Records the run (`start_email_run`) and runs `prepare_due_sends()`.
+2. Makes survey links (`create_survey_invites()`, [community-survey.md](./community-survey.md)).
+3. Sends each `email_deliveries()` row one at a time and reports back with `record_send_result()`. A send whose
+   message has the survey link but no token is held for the next run, never sent without it.
+4. Finishes the run record (`finish_email_run`).
+5. Refreshes the Outbox notifications (`refresh_outbox_notifications()`) and sends each admin's email alerts
+   (`admin_alert_digests()`, `record_admin_alert_sent()`; [notifications.md](./notifications.md)). Neither can fail
+   the run.
 - **Cron:** `vercel.json` calls it at 14:30 and 15:30 UTC, because 10:30 Toronto is one or the other
   depending on daylight saving time. The call outside the 10 o'clock Toronto hour does nothing. On
   Vercel's Hobby plan a cron can start anywhere in its hour, so "10:30" can be 10:00–10:59.
@@ -200,10 +218,11 @@ sdcentre@uwblueprint.org, the same Gmail account Supabase Auth uses for sign-in 
 - **Outside production** (`VERCEL_ENV` isn't `production`), only addresses in `EMAIL_TEST_ALLOWLIST`
   really receive mail; everyone else is logged. Previews and local runs read the dev database, so
   this is what keeps them from emailing members.
-- **Rendering** (`render.ts`): until the Email Editor defines the body, a body is `{ "text": "..." }`.
-  `[First name]` fills in, or "there" when the member has no first name. Every email ends with the
-  footer saved in Settings, read when the email goes out so waiting emails get the latest one
-  ([settings.md](./settings.md)), with its unsubscribe link and a `List-Unsubscribe` header.
+- **Rendering** (`render.ts`): the Email Editor JSON becomes HTML and plain text, with each personalized field
+  filled from `fields`, or its backup text from `email_fallbacks` ([email-editor.md](./email-editor.md)). Every
+  email ends with the footer saved in Settings, read when the email goes out so waiting emails get the latest one
+  ([settings.md](./settings.md)), with its unsubscribe link, a refer link for current members (`can_refer`) and a
+  `List-Unsubscribe` header.
 - SMTP has no idempotency key. If the run dies between sending and recording, that one email can
   go again the next day.
 
@@ -221,12 +240,57 @@ sdcentre@uwblueprint.org, the same Gmail account Supabase Auth uses for sign-in 
 sdcentre inbox. Until we move to a sending service with webhooks, someone has to unsubscribe dead
 addresses by hand.
 
-## Next
-1. **The unsubscribe page**, `/unsubscribe/<token>`, calling `unsubscribe_by_token` and
-   `resubscribe_by_token`. Every email links to it already, so it has to exist before production
-   sending.
-2. **Review alerts** (`alert_when`), sent from the same run.
-3. **The Outbox page** (`/admin/outbox`), from the design in #64, on the functions above.
+## The admin page
+`/admin/automatic-emails`, one page: an email opens with `?email=<id>` (`/admin/automatic-emails/<id>` redirects
+there). Reads in `src/features/automatic-emails/queries.ts`, writes in `actions.ts`.
+- **Tabs:** Published, Drafts and Trash, each counting its total. Emails are grouped by what starts them, then by timing.
+  Tag chips filter the list: picked tags show the journey of someone with exactly those tags, and a double-clicked tag
+  shows only the emails that exclude it. The tab, the tag filter and the open email are in the URL.
+- **Discard or Move to trash:** a draft that was never published (`published_at` is null) offers Discard; anything
+  published at least once offers Move to trash. Both call `trash_automatic_email` through
+  `POST /api/automatic-emails/trash`, after a 5-second Undo. A route, not a server action, so a trash still held when
+  the tab closes goes with `keepalive`.
+- **No restore.** `restore_automatic_email` exists but nothing calls it: Undo would bring an email back as a draft
+  without the sends trash cancelled.
+- **Duplicate** opens the copy (`duplicate_automatic_email`).
+- **Description** and **Also send to unsubscribed members** are saved with the draft.
+
+## Images and attachments
+
+`20261201000000_email_files.sql`, in Supabase Storage. Limits are the editor's
+(`src/features/email-editor/copy.ts`), checked again in the database.
+
+| Bucket | Access | Holds |
+| --- | --- | --- |
+| `email-images` | Public (5 MB, PNG/JPG/GIF/WebP) | Images placed in a message. Mail apps load them by URL, so the path is a random id. |
+| `email-attachments` | Private (10 MB a file; PDF, image, TXT, CSV, DOCX) | Files attached to an email. |
+
+- **Uploading** (`fileActions.ts`): a server action makes a signed upload URL with the admin's own
+  session (admin-only Storage policies apply), and the browser PUTs the file straight to Storage, so
+  the editor shows real progress. An attachment is then recorded with
+  `add_automatic_email_attachment(email, path, name)`, which reads its size and type from Storage and
+  refuses an 11th file or more than 20 MB in all. A new email is saved first so the file has an email.
+- **`automatic_email_attachments`**: the files on each email. Like the subject and message, only
+  drafts change them, and every send of a published email carries the same files. A duplicate shares
+  its original's files (same paths); `remove_automatic_email_attachment(id)` returns the path once no
+  email uses it, and the app deletes the file through the Storage API.
+- **Sending** (`deliveryFiles.ts`): the daily run downloads each email's files once and attaches them
+  to its sends. A file it can't read fails that send (tried again next run, three tries in all), so an
+  email never goes out without its attachment.
+- **Not handled yet:** images removed from a message stay in `email-images` (nothing tracks which
+  messages use an image), and Outbox edits to one send can't change its attachments.
+
+## Not built
+- **A draft's audience** ("N members will get this" for a draft): `automatic_email_preview(p_patch jsonb)`.
+- **Members missed while unpublished** (the republish dialog): `automatic_email_missed(p_id uuid)`.
+- **Send test to my inbox** and **tiers as a condition**: specs in
+  [Automatic emails launch gaps](../launch/gaps/automatic-emails.md).
+- **One email's recipients**, past and future, if another page wants it. `outbox_upcoming()` stops at the days asked
+  for, and nothing lists past sends per email. Proposal: `automatic_email_recipients(p_email_id)` →
+  `{ person_id, first_name, last_name, due_on, status }`, admins only.
+- **Bounces and spam complaints** from a provider webhook (`record_email_event` exists; Gmail sends none).
+- **Insights** per email.
 
 ## Open questions
 - **Roles as a condition:** mentioned in discussion, not in the conditions prototype.
+- **A monthly member email** can't be built: there's no recurring trigger (PM, 9 Nov 2026).

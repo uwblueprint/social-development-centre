@@ -98,6 +98,8 @@ export function toDesign(e: DbEmail, tags: TagCatalog): AutomaticEmail {
     subject: e.subject,
     subjectDoc: e.subjectDoc,
     body: e.body,
+    attachments: e.attachments?.length ?? 0,
+    files: e.attachments ?? [],
     edited: e.edited,
     approved: e.approved,
     waiting: e.waiting,

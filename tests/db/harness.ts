@@ -5,8 +5,8 @@ import { PGlite } from "@electric-sql/pglite";
 /*
  * The database in memory, for tests that run SQL without Supabase or Docker. PGlite is real Postgres
  * compiled to WebAssembly: one connection, no extensions beyond the built-ins. What Supabase provides
- * (the anon / authenticated / service_role roles, auth.users, auth.uid(), auth.jwt() and its default
- * grants) is stubbed below, then every migration is applied in filename order.
+ * (the anon / authenticated / service_role roles, auth.users, auth.uid(), auth.jwt(), its default grants,
+ * and storage.buckets / storage.objects) is stubbed below, then every migration is applied in filename order.
  */
 
 export const MIGRATIONS = path.resolve(__dirname, "../../supabase/migrations");
@@ -27,6 +27,10 @@ grant usage on schema public to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+create schema storage;
+create table storage.buckets (id text primary key, name text not null, public boolean default false, file_size_limit bigint, allowed_mime_types text[]);
+create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets (id), name text, owner uuid, metadata jsonb, created_at timestamptz default now(), unique (bucket_id, name));
+alter table storage.objects enable row level security;
 `;
 
 export type Row = Record<string, unknown>;
