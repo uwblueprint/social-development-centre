@@ -141,6 +141,11 @@ export interface DirectoryPerson {
   tier: { id: string; name: string } | null;
   /** When they cancelled, for someone who isn't a member now. */
   cancelledAt: string | null;
+  /**
+   * Set when their PayPal payment failed: "payment_problem" (PayPal is retrying) or "suspended" (paused after two
+   * failures), with the token for the link they use to fix it (/update-payment/<token>). Null otherwise.
+   */
+  paymentProblem: { status: "payment_problem" | "suspended"; updateToken: string } | null;
 }
 
 /** A payment matched to a person (PayPal). */

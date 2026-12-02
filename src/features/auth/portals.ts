@@ -16,10 +16,19 @@ export function isPortal(value: unknown): value is Portal {
  * paths, so a crafted link can't send someone to another site.
  */
 export function safeAdminPath(path: string | null | undefined): string | undefined {
-  if (!path || !(path === "/admin" || path.startsWith("/admin/")) || path.includes("//") || path.includes("\\")) {
+  if (!path || !path.startsWith("/admin") || path.includes("\\")) return undefined;
+  // Checked as the browser will read it: ".." segments resolved, and the tabs and newlines a URL drops removed.
+  let url: URL;
+  try {
+    url = new URL(path, "http://site.invalid");
+  } catch {
     return undefined;
   }
-  return path;
+  const { pathname } = url;
+  if (url.origin !== "http://site.invalid" || !(pathname === "/admin" || pathname.startsWith("/admin/")) || pathname.includes("//") || pathname.includes("..")) {
+    return undefined;
+  }
+  return pathname + url.search + url.hash;
 }
 
 /**
@@ -30,7 +39,7 @@ export function safeAdminPath(path: string | null | undefined): string | undefin
 const PUBLIC_ASSETS = ["/brand/", "/illustrations/"];
 
 /**
- * Every page needs an admin session except the sign-in pages, /auth, /goodbye, /refer, /survey, /unsubscribe, /cancel, public assets, the intake form and the join steps,
+ * Every page needs an admin session except the sign-in pages, /auth, /goodbye, /refer, /survey, /unsubscribe, /cancel, /update-payment, public assets, the intake form and the join steps,
  * which are deliberately open to anyone with the link (docs/decisions/intake-form.md).
  */
 export function signInPathFor(pathname: string): string | null {
@@ -51,6 +60,8 @@ export function signInPathFor(pathname: string): string | null {
   if (pathname.startsWith("/unsubscribe/")) return null;
   // The Cancel membership link, on the same person token.
   if (pathname.startsWith("/cancel/")) return null;
+  // The payment update link an admin sends after a failed payment: the subscription's update_token is the proof.
+  if (pathname.startsWith("/update-payment/")) return null;
   if (pathname === "/join" || pathname.startsWith("/join/")) return null;
   if (PUBLIC_ASSETS.some((prefix) => pathname.startsWith(prefix))) return null;
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return portals.admin.signInPath;

@@ -215,7 +215,7 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
   const supabase = await createClient();
   const personColumns =
     "id, email, first_name, last_name, unsubscribed_at, deleted_at, member_tags!member_tags_person_id_fkey(added_at, tag:tags(id, name))";
-  const [members, cancellations, payments, referrals] = await Promise.all([
+  const [members, cancellations, payments, referrals, failing] = await Promise.all([
     everyRow((from, to) =>
       supabase
         .from("memberships")
@@ -240,7 +240,21 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
         .order("id")
         .range(from, to),
     ),
+    // Failed PayPal payments, for the link that fixes them (People → Payments).
+    everyRow((from, to) =>
+      supabase
+        .from("subscriptions")
+        .select("id, person_id, status, update_token")
+        .in("status", ["payment_problem", "suspended"])
+        .order("id")
+        .range(from, to),
+    ),
   ]);
+  const problemOf = new Map(
+    failing.flatMap((s) =>
+      s.person_id ? [[s.person_id, { status: s.status as "payment_problem" | "suspended", updateToken: s.update_token }] as const] : [],
+    ),
+  );
 
   const referrerOf = new Map<string, string>();
   for (const r of referrals) {
@@ -271,6 +285,7 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
       referredBy: referrerOf.get(person.id) ?? null,
       tier: tier ? { id: tier.id, name: tier.name } : null,
       cancelledAt: cancelled_at,
+      paymentProblem: problemOf.get(person.id) ?? null,
     })),
     payments,
   };

@@ -92,3 +92,58 @@ export const adminCopy = {
     paypalDown: "We couldn’t reach PayPal, so nothing changed. Try again in a few minutes.",
   },
 };
+
+/**
+ * The payment update link (/update-payment/<token>) and the People panel line that copies it. Drafts:
+ * confirm the wording with SDC (AGENTS.md: user-facing copy comes from the product owner).
+ */
+export const updatePaymentCopy = {
+  pageTitle: "Update your payment",
+  greeting: (firstName: string | null) => (firstName ? `Hi ${firstName},` : "Hi,"),
+  problem: {
+    title: "Your membership payment didn’t go through",
+    description:
+      "PayPal will try again in a few days. To make sure it works, update the card or bank account PayPal uses for your SDC membership.",
+  },
+  suspended: {
+    title: "Your membership payments are paused",
+    description:
+      "Two payments didn’t go through, so PayPal stopped trying. Update your payment method in PayPal, then come back here and resume your membership.",
+  },
+  active: { title: "Your payments are up to date", description: "There’s nothing to fix. Thank you for supporting SDC." },
+  ended: { title: "There’s nothing to update", description: "These membership payments have ended. Contact SDC if you have questions." },
+  unknown: { title: "This link doesn’t work", description: "Ask SDC for a new link to update your payment." },
+  unread: { title: "We couldn’t load this page", description: "Try again in a few minutes." },
+  openPayPal: "Update your payment method in PayPal",
+  payPalHint: "Opens PayPal. Find Social Development Centre under your automatic payments and change the payment method.",
+  resume: "Resume membership",
+  resumed: { title: "Your membership is active again", description: "PayPal will charge your updated payment method on your next billing date." },
+  /* "Pay again": for someone who paid without a PayPal account, so has nowhere to change their card. */
+  payAgain: {
+    heading: "Paid without a PayPal account?",
+    description:
+      "You can pay again with a new card instead. This replaces your current membership payments and starts a new year from today. You stay a member the whole time.",
+    tierLabel: "Membership",
+    perYear: (amount: string) => `${amount} a year`,
+    submit: "Pay again with PayPal",
+  },
+  /* The page for someone whose payments ended (back from PayPal without paying, after "pay again"). */
+  choose: {
+    title: "Pay for your membership",
+    description: "Choose your membership and pay on PayPal’s page. You stay a member while you do.",
+    submit: "Pay with PayPal",
+  },
+  errors: {
+    chooseTier: "Choose a membership.",
+    cantPayAgain: "This link can't be used to pay again. Ask SDC for a new link.",
+  },
+  /* People → a person → Payments. */
+  admin: {
+    problemTitle: "Last payment didn’t go through.",
+    suspendedTitle: "Payments paused after two failed payments.",
+    description: "Send them this link to update their payment method in PayPal. It works without signing in.",
+    copy: "Copy link",
+    copied: "Link copied",
+    copyFailed: "Couldn't copy. Select it below to copy it yourself",
+  },
+};

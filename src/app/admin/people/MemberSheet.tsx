@@ -24,6 +24,7 @@ import {
   ClipboardList,
   Clock,
   Copy,
+  CreditCard,
   LoaderCircle,
   Mail,
   MailX,
@@ -81,6 +82,8 @@ import {
   type StateLab,
 } from "@/app/design/_state-lab/useStateLab";
 import { ConnectionBanner, InlineAlert, SectionFailed, SectionSkeleton, Skeleton, VisuallyHidden } from "./SheetStates";
+import { useToast } from "@/components/ui/Toast";
+import { updatePaymentCopy } from "@/features/payments/copy";
 
 /* Slow loading: how long each fetch in the panel takes (ms). A member's sections, an email's body, and the next older year of history. */
 const MEMBER_LOAD_FOR = 1000;
@@ -1730,6 +1733,38 @@ const MoreSpinner = styled.span`
   }
 `;
 
+/**
+ * A failed PayPal payment: members don't sign in, so the admin copies the link that fixes it
+ * (/update-payment/<token>, no sign-in) and sends it to them. PayPal keeps the card; the page sends them there.
+ */
+function PaymentLinkAlert({ problem }: { problem: NonNullable<Member["paymentProblem"]> }) {
+  const { toast } = useToast();
+  const text = updatePaymentCopy.admin;
+  function copyLink() {
+    const link = `${window.location.origin}/update-payment/${problem.updateToken}`;
+    navigator.clipboard?.writeText(link).then(
+      () => toast({ title: text.copied }),
+      () => toast({ title: text.copyFailed, description: link }),
+    );
+  }
+  return (
+    <PaymentAlertGap>
+      <InlineAlert
+        tone="warning"
+        icon={CreditCard}
+        title={problem.status === "suspended" ? text.suspendedTitle : text.problemTitle}
+        actions={[{ label: text.copy, onClick: copyLink }]}
+      >
+        {text.description}
+      </InlineAlert>
+    </PaymentAlertGap>
+  );
+}
+
+const PaymentAlertGap = styled.div`
+  margin-bottom: var(--space-4);
+`;
+
 /* Lifetime contribution and Record payment share the first line; the gift line, when there is one, wraps under the value. */
 const PaymentsHead = styled(SectionHead)`
   align-items: baseline;
@@ -1863,6 +1898,7 @@ function MemberTabs({
         {DEMO_DATA && <TabsTrigger value="survey">Community survey</TabsTrigger>}
       </DetailTabs>
       <TabPanel value="payments">
+        {m.paymentProblem && <PaymentLinkAlert problem={m.paymentProblem} />}
         <PaymentsHead>
           <Value>
             {gifts.length > 0 && (
