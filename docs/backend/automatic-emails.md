@@ -184,8 +184,8 @@ Undo is held in the browser (design decision, Nov 2026), so nothing here undoes 
 ### Daily run (service role)
 | Function | Effect |
 |---|---|
-| `prepare_due_sends(today = toronto_today())` → ready count | For each occurrence due on or before today, checks its member again: if they match and can be emailed it becomes `sending` (in review mode, only once approved); otherwise it's recorded `not_sent` with a reason. An occurrence resolves unless it's waiting for approval. Running it twice does nothing new. |
-| `email_deliveries()` | For each `sending` row of a published email: address, first name, subject and body (with overrides), unsubscribe token. |
+| `prepare_due_sends(today = toronto_today())` → ready count | For each occurrence due on or before today, checks its member again: if they match and can be emailed it becomes `sending` (in review mode, only once approved); otherwise it's recorded `not_sent` with a reason. An occurrence resolves unless it's waiting for approval. A send still `sending` from an earlier run (a failed try, or one the run didn't reach) is checked the same way first, and recorded `not_sent` with the same reasons if it no longer qualifies (`20261202000900_recheck_retried_sends.sql`). Running it twice does nothing new. |
+| `email_deliveries()` | For each `sending` row of a published email that still qualifies: address, first name, subject and body (with overrides), unsubscribe token. |
 | `start_email_run(forced)` → id, `finish_email_run(id, ready, sent, failed)` | Record the run in `email_runs`. |
 | `record_send_result(send_id, provider_message_id, error)` | `error` null = `sent`. Otherwise it counts the attempt, and the third failure is `not_sent` / `failed`. |
 
