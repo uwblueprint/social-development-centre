@@ -297,7 +297,7 @@ const choiceQ = (id: string, type: Question["type"], labels: string[], extra: Pa
   ...extra,
 });
 const textQ = (id: string, prompt = `Question ${id}`): Question => ({ id, type: "short_text", prompt, required: false, choices: [], allowOther: false });
-const versionOf = (questions: Question[], number = 1): SurveyVersion => ({ id: `v${number}`, number, publishedAt: "2026-11-04T15:00:00.000Z", questions });
+const versionOf = (questions: Question[], number = 1): SurveyVersion => ({ id: `v${number}`, number, publishedAt: "2026-11-04T15:00:00.000Z", intro: "Hello", questions });
 
 test.describe("editor: making and changing questions", () => {
   test("a new question is empty, optional and of the type asked for, with a fresh id each time", () => {
