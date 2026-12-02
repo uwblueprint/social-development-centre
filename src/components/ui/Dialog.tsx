@@ -153,6 +153,8 @@ const CloseButton = styled(DialogPrimitive.Close)`
 `;
 
 const Title = styled(DialogPrimitive.Title)`
+  /* A name with no spaces (a long link, an email address) wraps instead of running under the close button. */
+  overflow-wrap: anywhere;
   /* 16px to whatever follows; 8px when a description follows (owner, Nov 2026). */
   margin: 0 0 var(--space-4);
   &:has(+ p) {

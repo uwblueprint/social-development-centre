@@ -4,7 +4,16 @@ import * as React from "react";
 import { styled } from "next-yak";
 import { CircleAlert, Info, Plus, RotateCw, Trash2 } from "lucide-react";
 import { ListPageHeader } from "@/components/patterns/ListPage";
-import { Button } from "@/components/ui/Button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogActions,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from "@/components/ui/AlertDialog";
+import { Button, CancelButton } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
@@ -326,6 +335,14 @@ const Alert = styled.div`
   }
 `;
 
+const WrapTitle = styled(AlertDialogTitle)`
+  overflow-wrap: anywhere;
+`;
+
+const WrapDescription = styled(AlertDialogDescription)`
+  overflow-wrap: anywhere;
+`;
+
 const VisuallyHidden = styled.span`
   position: absolute;
   width: 1px;
@@ -541,6 +558,27 @@ async function attempt(run: () => Promise<ActionResult>): Promise<ActionResult> 
   }
 }
 
+/** What publishing does to the tiers it removes, or null when it removes none. */
+function removalCopy(removed: TierDraft[], counts: Record<string, number> | null | undefined) {
+  if (removed.length === 0) return null;
+  const one = removed.length === 1;
+  const these = one ? "this tier" : "these tiers";
+  const known = removed.every((t) => t.id && counts && typeof counts[t.id] === "number");
+  const total = known ? removed.reduce((sum, t) => sum + (counts?.[t.id ?? ""] ?? 0), 0) : null;
+  const keep = "They keep it and keep paying its price, but nobody new can choose it.";
+  const who =
+    total === null
+      ? keep
+      : total === 0
+        ? `Nobody is on ${these}.`
+        : `${total} ${total === 1 ? "member is" : "members are"} on ${these}. ${keep}`;
+  return {
+    title: one ? `Remove ${removed[0].name}?` : `Remove ${removed.length} tiers?`,
+    names: one ? null : removed.map((t) => t.name).join(", "),
+    body: `${who} This can't be undone.`,
+  };
+}
+
 /** A row's Remove: the trash icon with a "Remove" tooltip. */
 function RemoveButton({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
@@ -557,6 +595,8 @@ export interface JoinPageEditorProps {
   published: JoinPageContent;
   /** The tiers offered now, in order. */
   tiers: OfferedTier[];
+  /** Current members on each offered tier, by id; null when they couldn't be counted. */
+  memberCounts?: Record<string, number> | null;
   publish: (content: JoinPageContent, tiers: TierDraft[]) => Promise<ActionResult>;
   /** Called after a publish works, e.g. to load the new content into the page. */
   onPublished?: () => void;
@@ -572,7 +612,14 @@ const PHOTO = {
   hint: "The photo at the top of the referral page",
 };
 
-export function JoinPageEditor({ published: initialContent, tiers: initialTiers, publish, onPublished, photo: photoSection }: JoinPageEditorProps) {
+export function JoinPageEditor({
+  published: initialContent,
+  tiers: initialTiers,
+  memberCounts,
+  publish,
+  onPublished,
+  photo: photoSection,
+}: JoinPageEditorProps) {
   const { toast } = useToast();
   const [published, setPublished] = React.useState<JoinPageDraft>(() => ({
     content: initialContent,
@@ -585,6 +632,7 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
   const [tried, setTried] = React.useState(false);
   const [publishing, setPublishing] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [stale, setStale] = React.useState(false);
   const { content, tiers } = draft;
 
   const photoChanged = !!photoSection && !samePhoto(draft.photo ?? null, published.photo ?? null);
@@ -653,7 +701,7 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
       const redo = key === "y" || (key === "z" && event.shiftKey);
       if (key !== "z" && !redo) return;
       // Not while something else is open on top (the icon picker, a dialog).
-      if ((event.target as Element | null)?.closest?.("[role=dialog]")) return;
+      if ((event.target as Element | null)?.closest?.("[role=dialog], [role=alertdialog]")) return;
       event.preventDefault();
       stepRef.current(redo ? "redo" : "undo");
     }
@@ -709,13 +757,30 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
   /* ---------- Publishing ---------- */
 
   const publishingRef = React.useRef(false);
+  const [confirming, setConfirming] = React.useState<ReturnType<typeof removalCopy>>(null);
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
+  const confirmed = React.useRef(false);
 
-  async function requestPublish() {
+  function requestPublish() {
+    if (publishingRef.current || upload.uploading) return;
+    const removed = published.tiers.filter((t) => t.id && !tiers.some((d) => d.id === t.id));
+    const copy = removalCopy(removed, memberCounts);
+    if (!copy) {
+      void publishNow();
+      return;
+    }
+    confirmed.current = false;
+    setConfirming(copy);
+    setConfirmOpen(true);
+  }
+
+  async function publishNow() {
     // Publish waits for a photo that's still uploading (the button is hidden meanwhile).
     if (publishingRef.current || upload.uploading) return;
     if (document.activeElement?.id === RETRY_ID) document.getElementById(PUBLISH_ID)?.focus();
     setTried(true);
     setError(null);
+    setStale(false);
     const found = [...validate(content), ...validateTiers(tiers)];
     if (found.length > 0) {
       document.getElementById(fieldId(found[0].field))?.focus();
@@ -744,6 +809,7 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
     setPublishing(false);
     if (result.status === "error") {
       setError(result.message || "Couldn't publish. Your changes are still here");
+      setStale(!!result.data?.stale);
       return;
     }
     setPublished(snapshot);
@@ -775,7 +841,7 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
             <Button
               id={PUBLISH_ID}
               type="button"
-              onClick={() => void requestPublish()}
+              onClick={requestPublish}
               aria-busy={publishing || undefined}
               aria-disabled={publishing || undefined}
             >
@@ -792,12 +858,60 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
         <Alert role="alert">
           <Icon icon={CircleAlert} size={14} />
           {error}
-          <Button id={RETRY_ID} type="button" $variant="outline" $size="sm" onClick={() => void requestPublish()}>
-            <Icon icon={RotateCw} size={16} />
-            Try again
-          </Button>
+          {/* Publishing this copy again would be refused again. */}
+          {stale ? (
+            <Button type="button" $variant="outline" $size="sm" onClick={() => window.location.reload()}>
+              <Icon icon={RotateCw} size={16} />
+              Reload
+            </Button>
+          ) : (
+            <Button id={RETRY_ID} type="button" $variant="outline" $size="sm" onClick={requestPublish}>
+              <Icon icon={RotateCw} size={16} />
+              Try again
+            </Button>
+          )}
         </Alert>
       )}
+
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        {confirming && (
+          <AlertDialogContent
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              (event.currentTarget as HTMLElement).focus();
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              document.getElementById(PUBLISH_ID)?.focus();
+              if (confirmed.current) {
+                confirmed.current = false;
+                void publishNow();
+              }
+            }}
+          >
+            <WrapTitle>{confirming.title}</WrapTitle>
+            <WrapDescription>
+              {confirming.names && (
+                <>
+                  {confirming.names}
+                  <br />
+                </>
+              )}
+              {confirming.body}
+            </WrapDescription>
+            <AlertDialogActions>
+              <AlertDialogCancel asChild>
+                <CancelButton />
+              </AlertDialogCancel>
+              <AlertDialogAction asChild>
+                <Button type="button" $variant="danger" onClick={() => (confirmed.current = true)}>
+                  Publish
+                </Button>
+              </AlertDialogAction>
+            </AlertDialogActions>
+          </AlertDialogContent>
+        )}
+      </AlertDialog>
 
       {/* While publishing, the form holds still: what's being published is what's on screen. */}
       <Sections inert={publishing} aria-busy={publishing || undefined}>

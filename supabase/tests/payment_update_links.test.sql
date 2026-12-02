@@ -1,4 +1,4 @@
--- Tests for 20261202000400_payment_update_links.sql. Each check raises if it fails.
+-- Tests for 20261202000450_payment_update_links.sql. Each check raises if it fails.
 
 insert into public.people (id, email, first_name, last_name) values
   ('10000000-0000-0000-0000-0000000000c1', 'one@example.org', 'One', 'Member'),

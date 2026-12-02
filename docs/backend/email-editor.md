@@ -62,8 +62,8 @@ The editor enforces these; the server doesn't yet.
 - Highlights go out as inline `<span style="background-color:#fef08a">`, not `<mark>` (Outlook desktop doesn't style
   it reliably).
 - The footer from Settings is added when the email goes out, with the unsubscribe link, the refer link for current
-  members, and a `List-Unsubscribe` header ([settings.md](./settings.md)). There is no one-click
-  `List-Unsubscribe-Post` header yet.
+  members, and the one-click `List-Unsubscribe` and `List-Unsubscribe-Post` headers ([settings.md](./settings.md),
+  [unsubscribe.md](./unsubscribe.md)).
 - Test images, headings and quotes in Gmail, Outlook and Apple Mail, light and dark: dark modes may invert colours.
 - Every link counts as a call to action, named by its link text (PRD). No click tracking is built.
 

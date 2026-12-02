@@ -72,7 +72,15 @@ function atLimits(c: JoinPageContent, long: boolean): JoinPageContent {
 
 const RETRY_FOR = 800;
 
-export function JoinPageDemo({ published, tiers }: { published: JoinPageContent; tiers: OfferedTier[] }) {
+export function JoinPageDemo({
+  published,
+  tiers,
+  memberCounts,
+}: {
+  published: JoinPageContent;
+  tiers: OfferedTier[];
+  memberCounts: Record<string, number> | null;
+}) {
   const router = useRouter();
   const lab = useStateLab(JOIN_PAGE_LAB);
   const load = useLabLoad(lab);
@@ -113,6 +121,7 @@ export function JoinPageDemo({ published, tiers }: { published: JoinPageContent;
       key={key}
       published={content}
       tiers={offered}
+      memberCounts={memberCounts}
       publish={publish}
       onPublished={() => router.refresh()}
       // The community photo: demo only (kept in this browser) until it has storage.

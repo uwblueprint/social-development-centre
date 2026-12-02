@@ -60,7 +60,7 @@ Members don't sign in, and PayPal keeps their card, so they fix a failed payment
 subscription is `payment_problem` or `suspended`, their Payments tab in **People** shows a warning with
 **Copy link**. The admin sends them that link: `/update-payment/<token>`.
 
-- **The token** is the subscription's own `update_token` (`20261202000400_payment_update_links.sql`), not
+- **The token** is the subscription's own `update_token` (`20261202000450_payment_update_links.sql`), not
   the person's `unsubscribe_token`, which also opens the cancel and unsubscribe pages. A new subscription
   gets a new token, so an old link stops showing anything to fix.
 - **The page** (`src/app/update-payment/[token]`, `UpdatePayment.tsx`) needs no sign-in (`portals.ts`) and
