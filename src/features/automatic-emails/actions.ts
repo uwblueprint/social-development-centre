@@ -2,9 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/features/auth/session";
+import type { ActionState } from "@/lib/forms";
+import { requestOrigin } from "@/lib/requestOrigin";
 import type { Json } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
+import { createSecretClient } from "@/lib/supabase/secret";
+import { emailAttachments } from "./deliveryFiles";
 import { getEmailOutbox, type EmailOutbox } from "./queries";
+import { savedReplyTo } from "./replyTo";
+import { canSend, createSender } from "./sender";
+import { sendTestEmail } from "./testSend";
 
 /*
  * The automatic emails page's writes. Each checks the admin here and again in the database. They
@@ -92,4 +99,32 @@ async function run(fn: "unpublish_automatic_email" | "trash_automatic_email", id
   if (error) return failed(fn, error);
   revalidatePath(LIST);
   return { ok: true };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * "Send test to my inbox": the saved email, as the preview shows it for `personId` (null: the sample member), to the
+ * signed-in admin only (sendTestEmail). Success only when it really went: logged instead of sent is an error too.
+ */
+export async function sendAutomaticEmailTest(emailId: string, personId: string | null): Promise<ActionState> {
+  const admin = await requireAdmin();
+  if (typeof emailId !== "string" || !UUID.test(emailId) || (personId !== null && (typeof personId !== "string" || !UUID.test(personId)))) {
+    return { status: "error" };
+  }
+  if (!canSend()) {
+    console.error("[automatic-emails] test send: SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASSWORD are not all set");
+    return { status: "error" };
+  }
+  const result = await sendTestEmail({
+    supabase: await createClient(),
+    sender: createSender(await savedReplyTo(createSecretClient())),
+    origin: await requestOrigin(),
+    to: admin.email,
+    emailId,
+    personId,
+    loadFiles: emailAttachments,
+  });
+  if (result !== "sent") console.error("[automatic-emails] test send not sent:", result);
+  return { status: result === "sent" ? "success" : "error" };
 }

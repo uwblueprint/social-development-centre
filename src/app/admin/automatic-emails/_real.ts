@@ -20,6 +20,7 @@ export interface RealInitial {
   tags: TagOption[] | null;
   fallbacks: Record<string, string> | null;
   footer: FooterDoc | null;
+  replyTo: string | null;
 }
 
 const TO_DESIGN: Record<DbTrigger, Trigger> = {
