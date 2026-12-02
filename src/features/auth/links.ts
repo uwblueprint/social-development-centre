@@ -1,6 +1,9 @@
 import "server-only";
 import { headers } from "next/headers";
+import { renderAdminInvite, type Adder } from "@/features/admins/inviteEmail";
+import { canSend, createSender } from "@/features/automatic-emails/sender";
 import { normalizeEmail } from "@/lib/email";
+import { requestOrigin } from "@/lib/requestOrigin";
 import { createClient } from "@/lib/supabase/server";
 import { createSecretClient } from "@/lib/supabase/secret";
 import type { Portal } from "./portals";
@@ -15,16 +18,50 @@ export async function emailSignInLink(email: string, portal: Portal, next?: stri
 }
 
 /**
- * An admin sends another admin their sign-in link. Whether it really sent: the caller is an admin, so
- * unlike the public sign-in form there's nothing to hide. Only sends to someone who is an admin.
+ * "You're now a Potluck admin" (docs/backend/system-emails.md, section 2), from Add admin and Resend invite. No
+ * sign-in link: an invite can sit unread for days, so it sends them to the sign-in page instead. Whether it really
+ * sent: the caller is an admin, so unlike the public sign-in form there's nothing to hide. Only sends to someone
+ * who is an admin. Named as from whoever added them; `sentBy` when that isn't known.
  */
-export async function sendAdminInvite(input: string): Promise<boolean> {
+export async function sendAdminInvite(input: string, sentBy: { id: string }): Promise<boolean> {
   const email = normalizeEmail(input);
   if (!email) return false;
+  if (!canSend()) {
+    console.error("Admin invite not sent: SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASSWORD are not all set");
+    return false;
+  }
   const db = createSecretClient() ?? (await createClient());
   const { data: allowed, error } = await db.rpc("can_sign_in", { p_email: email, p_portal: "admin" });
   if (error || !allowed) return false;
-  const { error: sendError } = await emailSignInLink(email, "admin");
-  if (sendError) console.error("Admin invite failed:", sendError.code ?? sendError.message);
-  return !sendError;
+
+  try {
+    const adder = await whoAdded(db, email, sentBy.id);
+    if (!adder) return false;
+    const result = await createSender().send(renderAdminInvite(email, adder, await requestOrigin()));
+    if (!result.ok) console.error("Admin invite failed:", result.error);
+    return result.ok;
+  } catch (thrown) {
+    console.error("Admin invite failed:", thrown instanceof Error ? thrown.message : thrown);
+    return false;
+  }
+}
+
+type Db = NonNullable<ReturnType<typeof createSecretClient>> | Awaited<ReturnType<typeof createClient>>;
+
+async function whoAdded(db: Db, email: string, fallbackId: string): Promise<Adder | null> {
+  const { data: invited } = await db.from("people").select("id").eq("email", email).maybeSingle();
+  const { data: admin } = invited
+    ? await db.from("admins").select("added_by").eq("person_id", invited.id).maybeSingle()
+    : { data: null };
+  for (const id of new Set([admin?.added_by, fallbackId])) {
+    if (!id) continue;
+    const { data: person, error } = await db
+      .from("people")
+      .select("email, first_name, full_name, deleted_at")
+      .eq("id", id)
+      .maybeSingle();
+    if (error) console.error("Admin invite: couldn't read who added them:", error.message);
+    if (person && !person.deleted_at) return { email: person.email, firstName: person.first_name, fullName: person.full_name };
+  }
+  return null;
 }
