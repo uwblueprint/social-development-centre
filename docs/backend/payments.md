@@ -71,6 +71,16 @@ subscription is `payment_problem` or `suspended`, their Payments tab in **People
 - **Other states:** "up to date" (active), "nothing to update" (cancelled), "this link doesn't work" (no
   such token).
 
+- **Pay again (no PayPal account):** someone who paid as a guest has no PayPal account to change the card in.
+  The page offers **Pay again with PayPal** with the memberships on the join page (theirs chosen first).
+  `payAgainByToken` marks the failing subscription cancelled here first (so PayPal's `CANCELLED` webhook
+  doesn't end the membership), cancels it in PayPal, then starts a new yearly subscription through the join
+  flow (`begin_join`). When PayPal confirms, `complete_join` matches them by email and puts the new
+  subscription on their **existing** membership: same person, same join date, no join emails. A new year
+  starts the day they pay. If they back out on PayPal, they return to the link, which now offers the
+  memberships again (they're a member with no subscription). Each tier's yearly plan comes from `planFor`
+  (`plans.ts`), shared with the join page.
+
 Not built yet: emailing this link automatically when the webhook sees a failed payment.
 
 ## Code

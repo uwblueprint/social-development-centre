@@ -10,7 +10,7 @@ import { requestOrigin } from "@/lib/requestOrigin";
 import { createClient } from "@/lib/supabase/server";
 import { createSecretClient } from "@/lib/supabase/secret";
 import { findPlan } from "./config";
-import { adminCopy, memberCopy } from "./copy";
+import { adminCopy, memberCopy, updatePaymentCopy } from "./copy";
 import {
   activateSubscription,
   cancelSubscription,
@@ -20,6 +20,7 @@ import {
   PayPalError,
   stopSubscription,
 } from "./paypal";
+import { planFor } from "./plans";
 import { LIVE_STATUSES as LIVE } from "./types";
 
 /** Subscriptions a member can cancel: they're paying, or trying to. */
@@ -336,6 +337,102 @@ export async function resumeByToken(token: string): Promise<ActionState> {
   const resumed = await resume(db, live);
   if (resumed.status === "success") revalidatePath(`/update-payment/${token}`);
   return resumed;
+}
+
+/**
+ * "Pay again" on the payment update link (/update-payment/<token>), for someone who can't change their card in
+ * PayPal (they paid without a PayPal account). Form field: `tier`. Ends the failing subscription, then starts a
+ * new yearly one on the chosen tier through the join flow and sends them to PayPal. They stay a member the whole
+ * time: complete_join finds them by email and puts the new subscription on their existing membership, so their
+ * join date and history carry on and no join emails go out. A new year starts the day they pay.
+ */
+export async function payAgainByToken(token: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
+  const errors = updatePaymentCopy.errors;
+  if (!UUID.test(token)) return { status: "error", message: errors.cantPayAgain };
+  if (!isPayPalConfigured()) return { status: "error", message: memberCopy.errors.notConfigured };
+  const tierId = String(formData.get("tier") ?? "");
+  if (!UUID.test(tierId)) return { status: "error", message: errors.chooseTier };
+
+  const db = secretClient();
+  const { data: sub, error } = await db
+    .from("subscriptions")
+    .select("id, status, paypal_subscription_id, person_id, person:people!subscriptions_person_id_fkey(email, first_name, last_name, deleted_at, memberships(person_id))")
+    .eq("update_token", token)
+    .maybeSingle();
+  if (error) return failed("payAgainByToken lookup", error);
+  const person = sub?.person;
+  const failing = sub?.status === "payment_problem" || sub?.status === "suspended";
+  if (!sub || !person || person.deleted_at || !person.memberships || !(failing || sub.status === "cancelled")) {
+    return { status: "error", message: errors.cantPayAgain };
+  }
+
+  const { data: tier, error: tierError } = await db
+    .from("tiers")
+    .select("id, name, price_cad")
+    .eq("id", tierId)
+    .is("archived_at", null)
+    .maybeSingle();
+  if (tierError) return failed("payAgainByToken tier", tierError);
+  if (!tier) return { status: "error", message: errors.chooseTier };
+
+  const { count, error: liveError } = await db
+    .from("subscriptions")
+    .select("id", { count: "exact", head: true })
+    .eq("person_id", sub.person_id!)
+    .neq("id", sub.id)
+    .in("status", LIVE);
+  if (liveError) return failed("payAgainByToken live", liveError);
+  if (count) return { status: "error", message: memberCopy.errors.alreadyPaying };
+
+  if (failing) {
+    // Here first, so PayPal's CANCELLED webhook finds it already cancelled and leaves the membership alone
+    // (end_paid_membership only acts on one that isn't cancelled yet).
+    const ended = await db
+      .from("subscriptions")
+      .update({ status: "cancelled", cancelled_at: now(), updated_at: now() })
+      .eq("id", sub.id)
+      .eq("status", sub.status);
+    if (ended.error) return failed("payAgainByToken end", ended.error);
+    try {
+      await stopSubscription(sub.paypal_subscription_id, "Replaced: paying again with a new payment method");
+    } catch (cause) {
+      await db.from("subscriptions").update({ status: sub.status, cancelled_at: null, updated_at: now() }).eq("id", sub.id);
+      return paypalFailed("payAgainByToken stop", cause, memberCopy.errors.paypalDown);
+    }
+    revalidatePath("/admin/payments");
+    revalidatePath("/admin/people");
+  }
+
+  const origin = await requestOrigin();
+  let approveUrl: string;
+  try {
+    const planId = await planFor(db, tier);
+    const created = await createSubscription({
+      planId,
+      email: person.email,
+      returnUrl: `${origin}/join/thank-you`,
+      cancelUrl: `${origin}/update-payment/${token}`,
+    });
+    // The join flow's own save: complete_join matches them by email when PayPal confirms. The names are only used
+    // for someone new, never to rename an existing person, so a missing one gets a stand-in.
+    const saved = await db.rpc("begin_join", {
+      p_paypal_subscription_id: created.id,
+      p_paypal_plan_id: planId,
+      p_tier_id: tier.id,
+      p_first_name: person.first_name?.trim() || "Member",
+      p_last_name: person.last_name?.trim() || "Member",
+      p_email: person.email,
+    });
+    if (!saved.data) {
+      if (saved.error) console.error("[payments] payAgainByToken begin_join failed:", saved.error.message);
+      await stopSubscription(created.id, "Not started");
+      return { status: "error", message: memberCopy.errors.generic };
+    }
+    approveUrl = created.approveUrl;
+  } catch (cause) {
+    return paypalFailed("payAgainByToken start", cause, memberCopy.errors.paypalDown);
+  }
+  redirect(approveUrl);
 }
 
 /** Turns a suspended subscription back on in PayPal, then here. */
