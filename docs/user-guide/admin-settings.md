@@ -22,20 +22,28 @@ Email alerts tell admins about important things by email, so nobody has to keep 
 
 ![The email alerts, each with the admins who get it](img/admin-settings/choose-your-email-alerts.png "Each alert lists the admins who get it.")
 
-| Alert | Sent when |
-|---|---|
-| **Email waiting for review** | An email is waiting for approval in the Outbox. |
-| **Email past due** | An email waiting for approval has passed its day. It won't send until someone approves it. |
-| **Emails couldn't send** | An email failed 3 times. |
-| **Card declined** | A member's card was declined at renewal. |
-| **Payments stopped** | PayPal stopped someone's membership after 2 declined cards. |
-| **Payment not matched** | A payment came in that Potluck couldn't link to a person. |
-| **Chargeback** | A member's bank took a payment back. |
-| **Payment received** | Any payment comes in. |
-| **Someone joins** | Someone becomes a member. |
-| **Membership cancelled** | Someone cancels. |
-| **Unsubscribes from emails** | Someone unsubscribes. |
-| **Referral joins** | Someone joins from a member's invite. |
+Each alert below says what it means, who should get it, and why.
+
+**Emails**
+
+- **Email waiting for review.** An automatic email set to need approval is waiting in the Outbox. Whoever approves emails should get this, because the email won't go out until someone approves it.
+- **Email past due.** An email waiting for approval has passed its send day and still won't go out until someone approves it. Give this to the same people as **Email waiting for review**, plus a backup. It means that alert was missed.
+- **Emails couldn't send.** An email failed 3 times, often because the address is wrong or the email account has a problem. The person who looks after Potluck should get this, because the email won't retry by itself after that.
+
+**Payments**
+
+- **Card declined.** A member's card was declined when their membership renewed. PayPal tries again, but a quick note from SDC asking them to update their card often saves the membership. Give this to whoever looks after members.
+- **Payments stopped.** PayPal ended someone's membership after their card was declined twice, so they're no longer a member and can't vote. Whoever looks after members should get this, so they can invite the person to join again.
+- **Payment not matched.** A payment came in that Potluck couldn't link to a person, usually because they paid from a different email. Until someone links it in **Payments**, it doesn't count toward that person's membership or lifetime contribution. Give this to whoever handles payments.
+- **Chargeback.** A member's bank took a payment back, usually because the member disputed the charge. Whoever handles finance should get this, because the money is gone and it may need a conversation with the member.
+- **Payment received.** Any payment comes in. Most admins don't need this. It suits someone who reconciles every payment for finance.
+
+**Members**
+
+- **Someone joins.** Someone becomes a member. Give this to whoever welcomes new members, so they can say hello personally on top of any automatic email.
+- **Membership cancelled.** Someone cancels. Whoever looks after members should get this, so they can thank the person and, if it fits, ask why.
+- **Unsubscribes from emails.** Someone stops getting SDC's emails, but they're still a member. A few now and then is normal. Give this to whoever writes the automatic emails, because several in a row can mean emails are going out too often.
+- **Referral joins.** Someone joins from a member's invite. Give this to whoever looks after members, so they can thank the member who invited them.
 
 > **Good to know:** Alerts only go to admins. When you go on holiday, add the admin covering for you; see [Cover for someone who's away](./admin-common-jobs.md#cover-for-someone-whos-away).
 
