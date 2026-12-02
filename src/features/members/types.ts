@@ -146,6 +146,8 @@ export interface DirectoryPerson {
    * failures), with the token for the link they use to fix it (/update-payment/<token>). Null otherwise.
    */
   paymentProblem: { status: "payment_problem" | "suspended"; updateToken: string } | null;
+  /** PayPal holds a subscription of theirs it can bill (not pending, not cancelled): their tier is PayPal's. */
+  payPalLive: boolean;
 }
 
 /** A payment matched to a person (PayPal). */

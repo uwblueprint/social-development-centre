@@ -72,6 +72,7 @@ export function toMembers(people: DirectoryPerson[], payments: PersonPayment[]):
     referrals: [],
     tier: p.tier ?? undefined,
     ...(p.paymentProblem ? { paymentProblem: p.paymentProblem } : {}),
+    payPalLive: p.payPalLive,
   }));
 }
 

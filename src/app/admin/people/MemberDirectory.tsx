@@ -69,7 +69,15 @@ import {
   untagMembers,
 } from "@/features/members/actions";
 import { tagColorOf, withDetail, type PeopleInitial } from "./real";
-import { deleteManualPayment, recordManualPayment, updateManualPayment, type ManualMethod, type ManualPaymentInput } from "@/features/payments/manual";
+import {
+  deleteManualPayment,
+  recordManualPayment,
+  updateManualPayment,
+  type ManualMethod,
+  type ManualPaymentInput,
+  type ManualPaymentResult,
+} from "@/features/payments/manual";
+import { SAVE_FAILED as DIALOG_SAVE_FAILED, SESSION_EXPIRED as DIALOG_SESSION_EXPIRED } from "./DialogStates";
 import { MemberSheet } from "./MemberSheet";
 import { QuickSearch, quickCopy } from "./QuickSearch";
 import { plainSearch, readView, writeView, type QuickResult, type Vocabulary } from "./quickFilters";
@@ -92,6 +100,7 @@ import {
   EditDetailsDialog,
   PaymentDialog,
   UnsubscribePeopleDialog,
+  type PaymentSaveResult,
 } from "./dialogs";
 
 /* ---------- layout ---------- */
@@ -1828,13 +1837,25 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     for (const t of [m.tier, payment?.tier]) if (t && !list.some((x) => x.id === t.id)) list.push({ id: t.id, name: t.name });
     return list;
   };
-  /** Real data: after a payment save, the panel and the list are read again; a failure says so. */
-  const savedPayment = (personId: string, result: { status: string } | null) => {
+  /**
+   * Real data: after a payment save the panel and the list are read again. A refusal the dialog can show comes back
+   * for it; a payment changed or deleted by someone else closes the dialog with a toast, now that the panel is fresh.
+   */
+  const paymentRefused = (personId: string, result: ManualPaymentResult | null): PaymentSaveResult | null => {
     void fetchDetail(personId);
     router.refresh();
-    if (result?.status === "success") return true;
-    toast({ title: SAVE_FAILED, tone: "danger" });
-    return false;
+    if (result?.status === "success") return null;
+    const code = result?.data?.code;
+    if (code === "amount") return { fields: { amount: "Enter an amount, for example 25" } };
+    if (code === "date") return { fields: { date: "Choose today or an earlier date" } };
+    if (code === "note") return { fields: { note: "We couldn't accept this note. Shorten it and try again." } };
+    if (code === "session") return { message: DIALOG_SESSION_EXPIRED };
+    if (code === "conflict" || code === "not_found" || code === "not_manual") {
+      close();
+      toast({ title: SAVE_FAILED, tone: "danger" });
+      return {};
+    }
+    return { message: DIALOG_SAVE_FAILED };
   };
   const afterPaymentUndo = (personId: string, work: Promise<{ status: string }>) =>
     work
@@ -1958,6 +1979,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
         /* Real data stores no tier yet (docs/launch/gaps/people.md), and the dialog is given none then. */
         tier: real ? undefined : d.tier,
         payments: prior?.payments ?? [],
+        ...(real ? { payPalLive: prior?.payPalLive ?? false } : {}),
         activity: [{ id: newId("a"), kind: "joined", title: joinedTitle({ howJoined: "Imported" }), at: real ? today : d.joinedAt }, ...(prior?.activity ?? [])],
         howJoined: d.howJoined,
         referrals: prior?.referrals ?? [],
@@ -3328,6 +3350,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                   activity: [],
                   howJoined: "",
                   referrals: [],
+                  payPalLive: false,
                 };
                 const prior = members.find((x) => x.id === id);
                 const newOnThem = d.tags.filter((t) => !prior?.tags.includes(t));
@@ -3439,8 +3462,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
             const editing = dialog.payment;
             const snap = snapshotOf(members, [open.id]);
             if (real) {
-              close();
               const id = open.id;
+              const who = nameOf(open);
               const input: ManualPaymentInput = {
                 amount: d.amount,
                 date: d.date,
@@ -3448,24 +3471,30 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 tierId: d.tier ? d.tier.id : initial?.tiers ? null : (editing?.tier?.id ?? null),
                 note: d.note,
               };
-              void (async () => {
+              return (async (): Promise<PaymentSaveResult> => {
                 if (editing) {
                   const before = manualInput(editing);
-                  const result = await updateManualPayment(editing.id, input).catch(() => null);
-                  if (!savedPayment(id, result)) return;
-                  undoable(`Updated ${nameOf(open)}'s payment`, snap, `Restored the ${cad(editing.amount)} payment`, undefined, () =>
-                    afterPaymentUndo(id, updateManualPayment(editing.id, before)),
+                  const result = await updateManualPayment(editing.id, input, before).catch(() => null);
+                  const refused = paymentRefused(id, result);
+                  if (refused) return refused;
+                  close();
+                  undoable(`Updated ${who}'s payment`, snap, `Restored the ${cad(editing.amount)} payment`, undefined, () =>
+                    afterPaymentUndo(id, updateManualPayment(editing.id, before, input)),
+                    false,
                   );
                 } else {
                   const result = await recordManualPayment(id, input).catch(() => null);
+                  const refused = paymentRefused(id, result);
+                  if (refused) return refused;
+                  close();
                   const paymentId = result?.data?.paymentId;
-                  if (!savedPayment(id, result) || !paymentId) return;
+                  if (!paymentId) return;
                   undoable(`Recorded ${cad(d.amount)}`, snap, `Removed the ${cad(d.amount)} payment`, undefined, () =>
                     afterPaymentUndo(id, deleteManualPayment(paymentId)),
+                    false,
                   );
                 }
               })();
-              return;
             }
             if (editing) {
               update(open.id, (m) => {
@@ -3505,8 +3534,9 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
               const id = open.id;
               void (async () => {
                 const result = await deleteManualPayment(gone.id).catch(() => null);
-                if (!savedPayment(id, result)) return;
-                undoable(`Deleted the ${cad(gone.amount)} payment`, snap, undone, undefined, () => afterPaymentUndo(id, recordManualPayment(id, manualInput(gone))));
+                void fetchDetail(id);
+                router.refresh();
+                toast(result?.status === "success" ? { title: `Deleted the ${cad(gone.amount)} payment` } : { title: SAVE_FAILED, tone: "danger" });
               })();
               return;
             }

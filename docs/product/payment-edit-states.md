@@ -28,9 +28,11 @@ gifted memberships are not built yet: on real data Record payment doesn't offer 
 **Each field, on a manual payment**
 
 - Amount: any amount over 0. Picking a tier fills in that tier's yearly cost, which the admin can still change.
-- Tier: changes which tier Payments counts it under. On their latest payment it also becomes their tier (both
-  screens do this, so People and Payments agree).
-- Date: today or earlier.
+- Tier: changes which tier Payments counts it under. The tier of their newest manual payment (by date paid) becomes
+  their tier, so an older payment entered late doesn't change it; with no manual payment left they go back to the tier
+  they had before. While PayPal bills them their tier is PayPal's and the field is off.
+- Date: today or earlier. A payment covers 12 months from the day it was paid: the membership's end date is the latest
+  of 12 months after joining, 12 months after each manual payment, and PayPal's next billing date (owner, 2 Dec).
 - Method: cash, cheque or e-transfer only. A payment can't be turned into a PayPal one, or the other way round.
 - Note: free text, People only.
 - Payments' details sheet edits the tier and the amount of a manual payment for their own membership, the two things
@@ -38,7 +40,8 @@ gifted memberships are not built yet: on real data Record payment doesn't offer 
   through the sheet's Person link.
 
 **Deleting a manual payment recorded by mistake:** Delete payment in the edit dialog, then a confirmation ("Delete
-the $25 payment?", their lifetime contribution goes down). Undo in the toast. It removes a mistake; no money moves.
+the $25 payment?", their lifetime contribution goes down). No Undo on real data (owner, 2 Dec). It removes a mistake;
+no money moves.
 PayPal payments, declined cards and chargebacks can't be deleted.
 
 **What Activity shows after an edit:** the row simply updates (a deleted payment's row goes away). There's no "edited"

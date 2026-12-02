@@ -24,6 +24,9 @@ export type PaymentStatus =
  */
 export const LIVE_STATUSES = ["pending", "active", "payment_problem", "suspended", "cancelling"];
 
+/** A subscription PayPal holds and can bill: live without a checkout nobody finished (has_live_subscription in SQL). */
+export const BILLING_STATUSES = ["active", "payment_problem", "suspended", "cancelling"];
+
 /** A plan as the members' area shows it (no PayPal ids). */
 export interface PlanOption {
   key: string;

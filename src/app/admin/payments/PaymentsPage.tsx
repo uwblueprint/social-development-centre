@@ -158,8 +158,8 @@ function Screen({ data, pl }: { data: PaymentsData; pl: PaymentsLab }) {
     const label = (t: string | null, a: number) => `${view.data.tiers.find((x) => x.id === t)?.name ?? NO_TIER}, ${formatMoney(a)}`;
     /* Real data: update_payment decides whose tier moves; the page is read again either way. */
     if (view.data.live) {
-      const save = (next: { tierId: string | null; amount: number }) =>
-        updateManualPaymentTierAndAmount(payment.id, next.tierId, next.amount)
+      const save = (next: { tierId: string | null; amount: number }, was: { tierId: string | null; amount: number }) =>
+        updateManualPaymentTierAndAmount(payment.id, next.tierId, next.amount, was)
           .catch(() => null)
           .then((result) => {
             router.refresh();
@@ -167,12 +167,17 @@ function Screen({ data, pl }: { data: PaymentsData; pl: PaymentsLab }) {
             toast({ title: "Couldn't save the payment. Try again" });
             return false;
           });
-      void save({ tierId, amount }).then((ok) => {
+      void save({ tierId, amount }, before).then((ok) => {
         if (!ok) return set(before, personTier);
-        record(`Changed payment to ${label(tierId, amount)}`, `Changed payment back to ${label(before.tierId, before.amount)}`, () => {
-          set(before, personTier);
-          void save(before);
-        });
+        record(
+          `Changed payment to ${label(tierId, amount)}`,
+          `Changed payment back to ${label(before.tierId, before.amount)}`,
+          () => {
+            set(before, personTier);
+            void save(before, { tierId, amount });
+          },
+          false,
+        );
       });
       return;
     }

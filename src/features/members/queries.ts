@@ -1,6 +1,7 @@
 import "server-only";
 import { displayName } from "@/features/people/person";
 import { createClient } from "@/lib/supabase/server";
+import { BILLING_STATUSES } from "@/features/payments/types";
 import type {
   DirectoryPerson,
   DirectoryTag,
@@ -215,7 +216,7 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
   const supabase = await createClient();
   const personColumns =
     "id, email, first_name, last_name, unsubscribed_at, deleted_at, member_tags!member_tags_person_id_fkey(added_at, tag:tags(id, name))";
-  const [members, cancellations, payments, referrals, failing] = await Promise.all([
+  const [members, cancellations, payments, referrals, failing, live] = await Promise.all([
     everyRow((from, to) =>
       supabase
         .from("memberships")
@@ -249,7 +250,9 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
         .order("id")
         .range(from, to),
     ),
+    everyRow((from, to) => supabase.from("subscriptions").select("person_id").in("status", BILLING_STATUSES).order("id").range(from, to)),
   ]);
+  const billed = new Set(live.map((s) => s.person_id));
   const problemOf = new Map(
     failing.flatMap((s) =>
       s.person_id ? [[s.person_id, { status: s.status as "payment_problem" | "suspended", updateToken: s.update_token }] as const] : [],
@@ -286,6 +289,7 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
       tier: tier ? { id: tier.id, name: tier.name } : null,
       cancelledAt: cancelled_at,
       paymentProblem: problemOf.get(person.id) ?? null,
+      payPalLive: billed.has(person.id),
     })),
     payments,
   };
@@ -303,7 +307,8 @@ export async function listPayments(personId?: string): Promise<PersonPayment[]> 
       .select("id, person_id, kind, amount_cents, currency, paid_at, method, note, tier:tiers(id, name)")
       .not("person_id", "is", null);
     if (personId) query = query.eq("person_id", personId);
-    return query.order("id").range(from, to);
+    // Newest first, and on the same day the one recorded last first: People keeps this order within a day.
+    return query.order("paid_at", { ascending: false }).order("created_at", { ascending: false }).order("id").range(from, to);
   });
   return rows.map((p) => ({
     id: p.id,

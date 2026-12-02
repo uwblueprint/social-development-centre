@@ -37,6 +37,7 @@ import {
   giftedRaised,
   isManual,
   NO_TIER,
+  NO_TIER_VALUE,
   NOT_LINKED,
   isMoneyBack,
   kept,
@@ -58,7 +59,7 @@ import {
 } from "./data";
 import { CheckFilter, DateFilter, FilterArea, FilterToolbar } from "./filters";
 import { DisabledReason } from "@/components/ui/DisabledReason";
-import { PAYPAL_LOCK } from "@/features/payments/editRules";
+import { PAYPAL_LOCK, PAYPAL_TIER_REASON } from "@/features/payments/editRules";
 import { peopleHref } from "@/lib/links";
 import { methodLabel, parseAmount } from "../people/data";
 import {
@@ -241,15 +242,16 @@ export function useUndo(expired = false) {
   React.useEffect(() => {
     expiredRef.current = expired;
   }, [expired]);
-  const stack = React.useRef<{ undo: () => void; restored: string }[]>([]);
+  const stack = React.useRef<{ undo: () => void; restored: string; keyboard: boolean }[]>([]);
 
   React.useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.key.toLowerCase() !== "z") return;
       const target = event.target;
       if (target instanceof Element && target.closest("input, textarea, [contenteditable=true], [role=dialog]")) return;
-      const last = stack.current.pop();
+      const last = stack.current.findLast((e) => e.keyboard);
       if (!last) return;
+      stack.current = stack.current.filter((e) => e !== last);
       event.preventDefault();
       if (expiredRef.current) return toast({ title: "Couldn't undo because the change was already saved" });
       last.undo();
@@ -260,8 +262,9 @@ export function useUndo(expired = false) {
   }, [toast]);
 
   return React.useCallback(
-    (done: string, restored: string, undo: () => void) => {
-      const entry = { undo, restored };
+    /** `keyboard` false: only the toast's own button undoes it, so it can't be undone once the toast has gone. */
+    (done: string, restored: string, undo: () => void, keyboard = true) => {
+      const entry = { undo, restored, keyboard };
       stack.current.push(entry);
       toast({
         title: done,
@@ -773,6 +776,10 @@ const PhoneText = styled.span`
   }
 `;
 
+/** Linked to a person but counted under no tier: the Tier filter's "No tier", as Earned by tier's "No tier" row. */
+const hasNoTier = (p: Payment, known: Set<string>) =>
+  !!p.personId && (p.kind === "payment" || isMoneyBack(p)) && (!p.tierId || !known.has(p.tierId));
+
 type TransactionFilters = Pick<PaymentsView, "data" | "query" | "tierFilter" | "typeFilter" | "statusFilter" | "methodFilter">;
 
 /** The Transactions search and filters on the payments in a range, newest first: `all` is what the list shows. */
@@ -783,7 +790,8 @@ function transactionFilter({ data, query, tierFilter: tiers, typeFilter: types, 
     const person = p.personId ? byId.get(p.personId) : undefined;
     return !q || `${person?.name ?? ""} ${person?.email ?? ""} ${p.payerEmail}`.toLowerCase().includes(q);
   });
-  const tierOk = (p: Payment) => tiers.length === 0 || (p.tierId !== null && tiers.includes(p.tierId));
+  const known = new Set(data.tiers.map((t) => t.id));
+  const tierOk = (p: Payment) => tiers.length === 0 || (p.tierId !== null && tiers.includes(p.tierId)) || (tiers.includes(NO_TIER_VALUE) && hasNoTier(p, known));
   const typeOk = (p: Payment) => types.length === 0 || types.includes(typeOf(p));
   const statusOk = (p: Payment) => statuses.length === 0 || statuses.includes(statusOf(p));
   const methodOk = (p: Payment) => methods.length === 0 || methods.includes(p.method ?? "online");
@@ -828,7 +836,12 @@ export function Transactions({
     );
     // Each option's count leaves its own filter out, so it says what ticking it would find.
     const tierCounts = new Map<string, number>();
-    for (const p of searched) if (typeOk(p) && statusOk(p) && methodOk(p) && p.tierId) tierCounts.set(p.tierId, (tierCounts.get(p.tierId) ?? 0) + 1);
+    const known = new Set(data.tiers.map((t) => t.id));
+    for (const p of searched) {
+      if (!typeOk(p) || !statusOk(p) || !methodOk(p)) continue;
+      if (p.tierId) tierCounts.set(p.tierId, (tierCounts.get(p.tierId) ?? 0) + 1);
+      if (hasNoTier(p, known)) tierCounts.set(NO_TIER_VALUE, (tierCounts.get(NO_TIER_VALUE) ?? 0) + 1);
+    }
     const typeCounts: Record<RowType, number> = { membership: 0, gifted: 0, declined: 0, chargeback: 0 };
     for (const p of searched) if (tierOk(p) && statusOk(p) && methodOk(p)) typeCounts[typeOf(p)] += 1;
     const statusCounts: Record<RowStatus, number> = { matched: 0, unmatched: 0 };
@@ -915,11 +928,14 @@ export function Transactions({
       render: (p) => (p.kind === "declined" ? <Zero>{formatMoney(0)}</Zero> : <Num>{formatMoney(p.amount)}</Num>),
     },
   ];
-  const tierOptions = data.tiers.map((t) => ({
-    value: t.id,
-    label: t.archived ? `${t.name} (deleted)` : t.name,
-    count: tierCounts.get(t.id) ?? 0,
-  }));
+  const tierOptions = [
+    ...data.tiers.map((t) => ({
+      value: t.id,
+      label: t.archived ? `${t.name} (deleted)` : t.name,
+      count: tierCounts.get(t.id) ?? 0,
+    })),
+    { value: NO_TIER_VALUE, label: NO_TIER, count: tierCounts.get(NO_TIER_VALUE) ?? 0 },
+  ];
   const typeOptions = [
     { value: "membership", label: "Membership", count: typeCounts.membership },
     { value: "gifted", label: GIFTED, count: typeCounts.gifted },
@@ -1096,12 +1112,14 @@ function PaymentEditor({
   const options = [{ value: NONE, label: NO_TIER }, ...tiers.map((t) => ({ value: t.id, label: t.name }))];
   const manual = isManual(payment);
   const lock = manual ? {} : ({ disabled: true, disabledReason: PAYPAL_LOCK } as const);
+  const payPalLive = !!view.data.people.find((p) => p.id === payment.personId)?.payPalLive;
+  const tierLock = manual && payPalLive ? ({ disabled: true, disabledReason: PAYPAL_TIER_REASON } as const) : lock;
   const dirty = tierId !== saved.tierId || parseAmount(amount) !== payment.amount;
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
     const paid = parseAmount(amount);
-    if (paid === null) return setError("Enter an amount, for example 25");
+    if (paid === null || Math.round(paid * 100) > 2_147_483_647) return setError("Enter an amount, for example 25");
     setError(null);
     setAmount(String(paid));
     onSave(tierId === NONE ? null : tierId, paid);
@@ -1110,7 +1128,7 @@ function PaymentEditor({
   return (
     <form onSubmit={submit} noValidate>
       <EditFields>
-        <Field label="Tier" {...lock}>
+        <Field label="Tier" {...tierLock}>
           {(props) => (
             <Select
               {...props}

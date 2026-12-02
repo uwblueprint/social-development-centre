@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { flushSync } from "react-dom";
 import { css, styled } from "next-yak";
 import { isInvalid, keepOpenForBugBash, overlayMotion } from "./internal";
 import { Popover as PopoverPrimitive } from "radix-ui";
@@ -789,17 +790,31 @@ export function DatePicker({
     onValueChange?.(next);
   }
 
+  /** The ISO date the text stands for, or null when it isn't a whole date within min and max. */
+  function dateFromText(raw: string): string | null {
+    const parsed = parseISODate(raw);
+    if (!parsed) return null;
+    if ((minDate && parsed < minDate) || (maxDate && parsed > maxDate)) return null;
+    return formatISODate(parsed);
+  }
+
+  /*
+   * A whole date, or text typed in full (YYYY-MM-DD) that isn't one, takes effect at once; half-typed text waits for
+   * the field to lose focus or Enter. Text that isn't a usable date clears the value, so what the form checks is
+   * never a date the field no longer shows.
+   */
   function handleTextChange(raw: string) {
     setText(raw);
     if (raw.trim() === "") {
       commit("");
       return;
     }
-    const parsed = parseISODate(raw);
-    if (!parsed) return;
-    if ((minDate && parsed < minDate) || (maxDate && parsed > maxDate)) return;
-    commit(formatISODate(parsed));
+    const next = dateFromText(raw);
+    if (next) commit(next);
+    else if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(raw.trim()) && currentValue !== "") commit("");
   }
+
+  const unsettled = () => text.trim() !== "" && dateFromText(text) === null && currentValue !== "";
 
   function handleSelect(date: Date | undefined) {
     if (!date) return;
@@ -911,6 +926,13 @@ export function DatePicker({
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledby}
           onChange={(e) => handleTextChange(e.target.value)}
+          onBlur={() => {
+            if (unsettled()) commit("");
+          }}
+          onKeyDown={(e) => {
+            // Enter submits the form before a re-render, so the cleared value has to land first.
+            if (e.key === "Enter" && unsettled()) flushSync(() => commit(""));
+          }}
         />
         <IconGroup>
           {invalid && (
