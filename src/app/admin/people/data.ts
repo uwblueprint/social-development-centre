@@ -163,6 +163,8 @@ export interface Member {
   cancelledAt?: string;
   /** Their PayPal payment failed (real data): the status and the token for the link that fixes it. */
   paymentProblem?: { status: "payment_problem" | "suspended"; updateToken: string };
+  /** Real data: PayPal holds a subscription it can bill, so their tier is PayPal's. Unset on demo data. */
+  payPalLive?: boolean;
   /** Their membership tier; none for people added by hand without one (prospects). */
   tier?: TierRef;
   /** False once they unsubscribe from member emails. They are still a member. */

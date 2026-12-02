@@ -1,16 +1,18 @@
 "use client";
 
 import * as React from "react";
-import type { EmailHit, Loaded, PersonHit, SearchIndex } from "./types";
+import type { DocHit, EmailHit, Loaded, PersonHit, SearchIndex } from "./types";
 
 export type Remote<T> = Loaded<T> | { status: "loading" } | { status: "offline" };
 
 export interface RemoteIndex {
   people: Remote<PersonHit>;
   emails: Remote<EmailHit>;
+  /** Documentation: never shown loading or failed, it just appears once it is there. */
+  docs: Remote<DocHit>;
 }
 
-const LOADING: RemoteIndex = { people: { status: "loading" }, emails: { status: "loading" } };
+const LOADING: RemoteIndex = { people: { status: "loading" }, emails: { status: "loading" }, docs: { status: "loading" } };
 
 /** The last list that loaded, kept for the rest of the visit so reopening the palette is instant. */
 let cached: SearchIndex | null = null;
@@ -44,7 +46,7 @@ export function useSearchIndex(open: boolean): { index: RemoteIndex; retry: () =
       // A stale list beats an error: keep what loaded last time.
       if (cached) return setIndex(cached);
       const status = navigator.onLine ? "error" : "offline";
-      setIndex({ people: { status }, emails: { status } });
+      setIndex({ people: { status }, emails: { status }, docs: { status } });
     };
 
     const request = navigator.onLine
@@ -57,6 +59,7 @@ export function useSearchIndex(open: boolean): { index: RemoteIndex; retry: () =
         const merged: SearchIndex = {
           people: fresh.people.status === "ok" || !cached ? fresh.people : cached.people,
           emails: fresh.emails.status === "ok" || !cached ? fresh.emails : cached.emails,
+          docs: fresh.docs?.status === "ok" || !cached ? (fresh.docs ?? { status: "error" }) : cached.docs,
         };
         if (merged.people.status === "ok" && merged.emails.status === "ok") cached = merged;
         if (!controller.signal.aborted) setIndex(merged);

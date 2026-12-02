@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { AppToastProvider, useToast } from "@/components/ui/Toast";
 import { BSF_SUPPORT_EMAIL } from "@/lib/contact";
 import { matchPayment } from "./actions";
+import { updateManualPaymentTierAndAmount } from "@/features/payments/manual";
 import { EarnedCard, SourcesCard, TierEarnedCard } from "./Chart";
 import { formatMoney, NO_TIER, type Bucket, type Payment, type PaymentsData, type Person } from "./data";
 import {
@@ -138,10 +139,6 @@ function Screen({ data, pl }: { data: PaymentsData; pl: PaymentsLab }) {
     record(`Matched ${amount} to ${person.name}`, `Unmatched ${amount} from ${person.name}`, () => set(null));
   }
 
-  /**
-   * Demo data: a manual payment's new tier and amount show at once (the row, the totals, Earned by tier), then roll
-   * back with a toast if the save fails. Real data has no update_payment RPC yet, so the sheet stays read-only there.
-   */
   /*
    * One rule with People (docs/product/payment-edit-states.md): a manual payment's tier and amount can change. The
    * new tier becomes the person's only when this is their latest payment for their own membership.
@@ -159,6 +156,31 @@ function Screen({ data, pl }: { data: PaymentsData; pl: PaymentsLab }) {
     const before = { tierId: payment.tierId, amount: payment.amount };
     set({ tierId, amount }, tierId ?? "");
     const label = (t: string | null, a: number) => `${view.data.tiers.find((x) => x.id === t)?.name ?? NO_TIER}, ${formatMoney(a)}`;
+    /* Real data: update_payment decides whose tier moves; the page is read again either way. */
+    if (view.data.live) {
+      const save = (next: { tierId: string | null; amount: number }, was: { tierId: string | null; amount: number }) =>
+        updateManualPaymentTierAndAmount(payment.id, next.tierId, next.amount, was)
+          .catch(() => null)
+          .then((result) => {
+            router.refresh();
+            if (result?.status === "success") return true;
+            toast({ title: "Couldn't save the payment. Try again" });
+            return false;
+          });
+      void save({ tierId, amount }, before).then((ok) => {
+        if (!ok) return set(before, personTier);
+        record(
+          `Changed payment to ${label(tierId, amount)}`,
+          `Changed payment back to ${label(before.tierId, before.amount)}`,
+          () => {
+            set(before, personTier);
+            void save(before, { tierId, amount });
+          },
+          false,
+        );
+      });
+      return;
+    }
     window.setTimeout(() => {
       if (pl.lab.saveFailed) {
         set(before, personTier);
@@ -252,7 +274,7 @@ function Screen({ data, pl }: { data: PaymentsData; pl: PaymentsLab }) {
         view={view}
         payment={opened}
         onClose={view.closePayment}
-        onEdit={view.data.live ? undefined : edit}
+        onEdit={edit}
         locked={lockReason(pl.lab, "save changes")}
       />
     </ListPage>
@@ -295,8 +317,7 @@ function Overview({ view, pl, refreshing, onPick }: { view: PaymentsView; pl: Pa
   const ready = useLoadedOnce(`chart:${view.current.from}:${view.current.to}`) && !pl.loading;
   const charts = { data: view.data, period: view.period, current: view.current, ready, pl, refreshing };
   // An organisation with no tiers or no signup links has nothing to chart there: that card isn't drawn at all.
-  // Real data has no tier on a payment yet, so Earned by tier isn't drawn (docs/launch/backend-needed.md, section 6).
-  const showTiers = view.data.tiers.length > 0 && !view.data.live;
+  const showTiers = view.data.tiers.length > 0;
   const showLinks = view.data.sources.length > 0;
   return (
     <OverviewSection aria-label="Overview">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import Image, { type StaticImageData } from "next/image";
 import { ArrowLeft, Check } from "lucide-react";
 import { css, keyframes, styled } from "next-yak";
@@ -12,6 +12,7 @@ import { Progress } from "@/components/ui/Progress";
 import { RadioGroup, RadioGroupOption } from "@/components/ui/RadioGroup";
 import { Separator } from "@/components/ui/Separator";
 import { AuthActions, SdcLogo } from "@/features/auth/AuthScreen";
+import { celebrate } from "@/lib/celebrate";
 
 /*
  * Pieces shared by the email flow (/unsubscribe/<token>, designed at /design/unsubscribe) and the
@@ -188,10 +189,10 @@ export const InfoPanel = styled.p`
   line-height: var(--leading-ui);
 `;
 
+/** One column (Shallot): two left a hole with an odd count and wrapped long items into ragged rows. */
 const Benefits = styled.ul`
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: var(--space-2) var(--space-4);
+  gap: var(--space-2);
   width: 100%;
   margin: 0;
   padding: 0;
@@ -468,8 +469,7 @@ export const InlineLink = styled.a`
 /*
  * The same frame as the sign-in and "Check your inbox" pages (SignInParts.tsx on
  * gaurav/sign-in-magic-link): the logo centred at the top and one left-aligned column. Differences
- * (Shallot): an emoji over the heading only after an offer is accepted (the space is always kept), no
- * skyline along the bottom, the heading at --text-xl, and the
+ * (Shallot): an emoji over the heading only after an offer is accepted (the space is always kept), the heading at --text-xl, and the
  * column starts at a fixed height instead of being centred, so the heading stays put between steps.
  * For devs: once that branch is merged, both should use one shared frame.
  */
@@ -477,7 +477,7 @@ export const InlineLink = styled.a`
 const Page = styled.main`
   position: relative;
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto 1fr auto;
   /* One column no wider than the screen. */
   grid-template-columns: minmax(0, 1fr);
   min-height: 100dvh;
@@ -485,6 +485,21 @@ const Page = styled.main`
   background: var(--color-bg);
   /* A screen sliding in starts 32px to the side: clip it so a phone doesn't scroll sideways mid-slide. */
   overflow-x: clip;
+`;
+
+/**
+ * Waterloo Region's skyline along the bottom, as on the sign-in pages: a mask over a token colour, so
+ * it's a quiet line drawing (public/illustrations/waterloo-skyline.png, 1600×182, from the sign-in
+ * branch). Decorative, so screen readers skip it.
+ */
+const Skyline = styled.div`
+  width: 100%;
+  max-width: var(--skyline-width);
+  margin: 0 auto;
+  aspect-ratio: 1600 / 182;
+  background-color: var(--color-border-strong);
+  mask: url("/illustrations/waterloo-skyline.png") center bottom / contain no-repeat;
+  -webkit-mask: url("/illustrations/waterloo-skyline.png") center bottom / contain no-repeat;
 `;
 
 const LogoSlot = styled.div`
@@ -665,14 +680,24 @@ function DrawnCheck() {
   );
 }
 
-/** The heading's words only (as wide as the longest line), so confetti bursts from the middle of them. */
-const TitleWords = styled.span`
-  position: relative;
-  display: inline-block;
-`;
+/** A duration token in milliseconds, read at runtime (timers can't use CSS variables). */
+function tokenMs(name: string) {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value.endsWith("ms") ? parseFloat(value) : parseFloat(value) * 1000 || 0;
+}
 
-/** The drawn check takes the length of the draw plus the fill. */
-const AFTER_CHECK = "calc(var(--duration-enter) + var(--duration-slow))";
+/**
+ * The app's confetti (`celebrate()`, the intake form's "done" burst), once on arrival: after the
+ * drawn check has drawn and filled, when there is one. Skipped with reduced motion.
+ */
+function useCelebrate(on: boolean, afterCheck: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    const wait = afterCheck ? tokenMs("--duration-enter") + tokenMs("--duration-slow") : 0;
+    const timer = window.setTimeout(celebrate, wait);
+    return () => window.clearTimeout(timer);
+  }, [on, afterCheck]);
+}
 
 function PageHeading({
   title,
@@ -688,6 +713,7 @@ function PageHeading({
   /** Keep the emoji's space when there's no emoji. Off in the flow card: no step in it has one. */
   emojiSpace?: boolean;
 }) {
+  useCelebrate(Boolean(confetti), Boolean(check));
   const emojiRef = useRef<HTMLSpanElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
@@ -707,11 +733,7 @@ function PageHeading({
         </EmojiSlot>
       )}
       <Title ref={titleRef} tabIndex={-1}>
-        <TitleWords>
-          {title}
-          {/* After the check has drawn and filled, when there is one. */}
-          {confetti && <Confetti start={check ? AFTER_CHECK : "0ms"} />}
-        </TitleWords>
+        {title}
       </Title>
     </HeadingGroup>
   );
@@ -739,7 +761,7 @@ const FramedMiddle = styled.div`
 
 /**
  * One height for every step (Shallot), so the buttons stay in the same place and well apart from the
- * content: 592px fits the tallest step ("Pause membership instead?", 589px at desktop). A step that
+ * content: 584px fits the tallest step ("Cancel your membership?", 581px at desktop). A step that
  * grows taller makes the card taller. On phones the steps are taller than the screen anyway, so the
  * card follows its content there and the footer sticks to the bottom.
  */
@@ -748,7 +770,7 @@ const FlowCard = styled(Card)`
   flex-direction: column;
   width: 100%;
   max-width: 624px;
-  min-height: 592px;
+  min-height: 584px;
 
   @media (max-width: 480px) {
     min-height: 0;
@@ -925,9 +947,9 @@ export function Template({
   emoji?: string;
   /** Leave it out when something in `children` is the page's h1 (the cancelled page's photo card). */
   heading?: string;
-  /** The drawn check in the emoji's place ("Your membership is active again"). */
+  /** The drawn check in the emoji's place ("Your membership is kept active"). */
   check?: boolean;
-  /** A confetti burst from the middle of the heading's words (after the check, if there is one). */
+  /** The app's confetti burst (`celebrate()`), after the check if there is one. */
   confetti?: boolean;
   line?: ReactNode;
   /** A button that belongs to `line`: right under it, close, at its natural width on the left. */
@@ -996,6 +1018,7 @@ export function Template({
             )}
           </FlowCard>
         </FramedMiddle>
+        <Skyline aria-hidden="true" />
       </Page>
     );
   }
@@ -1012,111 +1035,8 @@ export function Template({
           {body(false)}
         </Column>
       </Middle>
+      <Skyline aria-hidden="true" />
     </Page>
-  );
-}
-
-/* ---- Confetti ---- */
-
-/*
- * A small burst for "Keep membership" and "Rejoin SDC" (Shallot): 28 paper pieces shoot up out of
- * the thank-you line, hang for a moment, then flutter down and fade.
- *
- * Exempt from docs/design/motion.md (Shallot: "allow confetti to bypass rules"): its own duration and
- * curves, chosen to read as paper under gravity, not UI. Still decorative, so hidden from screen
- * readers and never in the way of a click; reduced motion is still honoured (handled globally: the
- * pieces finish at once, invisible), because that's accessibility, not style.
- */
-
-const burst = keyframes`
-  0% {
-    opacity: 1;
-    transform: translate(0, 0) rotate(0deg) rotateY(0deg);
-    /* Shot upward: fast out, slowing to the top of the arc. */
-    animation-timing-function: cubic-bezier(0.15, 0.7, 0.3, 1);
-  }
-  30% {
-    opacity: 1;
-    transform: translate(calc(var(--x) * 0.6), var(--rise)) rotate(calc(var(--spin) * 0.3)) rotateY(180deg);
-    /* Falling: picks up speed, but paper never falls hard. */
-    animation-timing-function: cubic-bezier(0.45, 0, 0.75, 0.6);
-  }
-  80% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--x), var(--fall)) rotate(var(--spin)) rotateY(900deg);
-  }
-`;
-
-/** The middle of whatever it's placed in (the heading's words). */
-const ConfettiOrigin = styled.span`
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 0;
-  height: 0;
-  overflow: visible;
-  pointer-events: none;
-`;
-
-const Piece = styled.span`
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: var(--space-2);
-  height: var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--piece-color);
-  opacity: 0;
-  /* Its own length (exempt from the motion tokens): long enough to see the pieces land. Hidden until
-     it starts (forwards, not both), so a delayed burst doesn't sit in a pile first. */
-  animation: ${burst} 1.6s forwards;
-  animation-delay: calc(var(--start) + var(--delay));
-`;
-
-const pieceColors = ["var(--sdc-300)", "var(--sdc-500)", "var(--sdc-700)", "var(--color-accent)", "var(--color-warning)", "var(--color-info)"];
-
-/** The same "random" numbers on the server and in the browser, so the page hydrates cleanly. */
-function seeded(n: number) {
-  const v = Math.sin(n * 12.9898) * 43758.5453;
-  return v - Math.floor(v);
-}
-
-/** Each piece's path, in multiples of --space-1 (4px). */
-const pieces = Array.from({ length: 28 }, (_, i) => {
-  const spread = (i / 27) * 2 - 1; // -1 (far left) to 1 (far right)
-  return {
-    color: pieceColors[i % pieceColors.length],
-    x: Math.round(spread * 40 + (seeded(i) - 0.5) * 16), // up to 160px out to each side
-    rise: -Math.round(14 + seeded(i + 50) * 14), // 56 to 112px up
-    fall: Math.round(20 + seeded(i + 100) * 20), // ends 80 to 160px below the line
-    spin: Math.round((seeded(i + 150) - 0.5) * 1440),
-    delay: Math.round(seeded(i + 200) * 120),
-  };
-});
-
-/** `start`: when the burst begins, e.g. after the drawn check (a CSS time). */
-export function Confetti({ start = "0ms" }: { start?: string }) {
-  return (
-    <ConfettiOrigin aria-hidden="true" style={{ "--start": start } as CSSProperties}>
-      {pieces.map((p, i) => (
-        <Piece
-          key={i}
-          style={
-            {
-              "--piece-color": p.color,
-              "--x": `calc(${p.x} * var(--space-1))`,
-              "--rise": `calc(${p.rise} * var(--space-1))`,
-              "--fall": `calc(${p.fall} * var(--space-1))`,
-              "--spin": `${p.spin}deg`,
-              "--delay": `${p.delay}ms`,
-            } as CSSProperties
-          }
-        />
-      ))}
-    </ConfettiOrigin>
   );
 }
 

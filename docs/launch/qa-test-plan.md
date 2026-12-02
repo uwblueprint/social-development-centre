@@ -496,7 +496,7 @@ Tiers are edited on the Join page and go live with Publish; `/admin/payments?tab
 | PAY-40 | Join page: add a tier with name and yearly amount; Publish | Appears on `/join` | happy path | P0 | demo + real |
 | PAY-41 | Two tiers with the same name | Error on the Name field; nothing published | edge case | P1 | demo + real |
 | PAY-42 | Amount typed as "$25", "25", "25.00", "$25.00", "1,000" | All accepted (meeting decision) | edge case | P0 | demo + real |
-| PAY-43 | Swap two tiers' names in one publish | Fails with "Another tier already has this name" (known); publishing twice works | edge case | P2 | real |
+| PAY-43 | Swap two tiers' names in one publish | Publishes; each tier keeps its id and price and has the other's name | edge case | P2 | real |
 | PAY-44 | Remove a tier people are on; Publish | Gone from `/join`; existing members keep it; no Restore | happy path | P0 | real |
 | PAY-45 | Two admins publish at once | The last publish wins | edge case | P1 | real |
 | PAY-46 | Change a tier's amount; join on it | PayPal charges the new amount; people already paying keep theirs | happy path | P0 | real (PayPal sandbox) |

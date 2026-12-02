@@ -2,7 +2,6 @@
 export {
   BenefitList,
   ChoiceText,
-  Confetti,
   InfoPanel,
   InlineLink,
   Lead,
