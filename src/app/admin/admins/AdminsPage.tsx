@@ -114,6 +114,7 @@ const EmailCopy = styled(Button)`
   }
   & > span:first-child {
     min-width: 0;
+    white-space: normal;
     overflow-wrap: anywhere;
   }
   &:is(:hover, :focus-visible) > ${CopyHint} {
