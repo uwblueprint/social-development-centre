@@ -57,20 +57,21 @@ async function loadCore(db: Db, tiers: Tier[]) {
     allPages((from, to) =>
       db
         .from("subscriptions")
-        .select("id, person_id, status, created_at, cancelled_at, next_billing_at, person:people!person_id(full_name, email)")
+        .select("id, person_id, status, created_at, cancelled_at, next_billing_at, person:people!person_id(full_name, email, deleted_at)")
         .not("person_id", "is", null)
         .order("created_at", { ascending: false })
         .order("id")
         .range(from, to),
     ),
     allPages((from, to) =>
-      db.from("memberships").select("person_id, tier_id, person:people!person_id(full_name, email)").order("person_id").range(from, to),
+      db.from("memberships").select("person_id, tier_id, person:people!person_id(full_name, email, deleted_at)").order("person_id").range(from, to),
     ),
   ]);
 
+  // A deleted person is left out, so their payments show as from a deleted person.
   const named = new Map<string, { name: string; email: string }>();
-  const remember = (id: string | null, person: { full_name: string | null; email: string } | null) => {
-    if (id && person) named.set(id, { name: person.full_name ?? "", email: person.email });
+  const remember = (id: string | null, person: { full_name: string | null; email: string; deleted_at: string | null } | null) => {
+    if (id && person && !person.deleted_at) named.set(id, { name: person.full_name ?? "", email: person.email });
   };
   for (const s of subscriptions) remember(s.person_id, s.person);
   for (const m of members) remember(m.person_id, m.person);
@@ -78,7 +79,7 @@ async function loadCore(db: Db, tiers: Tier[]) {
   // People with payments but no membership or subscription (someone matched by hand who has since left).
   const missing = [...new Set(payments.map((p) => p.person_id).filter((id): id is string => id !== null && !named.has(id)))];
   for (let i = 0; i < missing.length; i += CHUNK) {
-    const { data, error } = await db.from("people").select("id, full_name, email").in("id", missing.slice(i, i + CHUNK));
+    const { data, error } = await db.from("people").select("id, full_name, email").in("id", missing.slice(i, i + CHUNK)).is("deleted_at", null);
     if (error) throw new Error(error.message);
     for (const p of data) named.set(p.id, { name: p.full_name ?? "", email: p.email });
   }

@@ -1029,6 +1029,7 @@ export type Database = {
           bounce_detail: string | null
           bounced_at: string | null
           created_at: string
+          deleted_at: string | null
           email: string
           first_name: string | null
           first_signed_in_at: string | null
@@ -1045,6 +1046,7 @@ export type Database = {
           bounce_detail?: string | null
           bounced_at?: string | null
           created_at?: string
+          deleted_at?: string | null
           email: string
           first_name?: string | null
           first_signed_in_at?: string | null
@@ -1061,6 +1063,7 @@ export type Database = {
           bounce_detail?: string | null
           bounced_at?: string | null
           created_at?: string
+          deleted_at?: string | null
           email?: string
           first_name?: string | null
           first_signed_in_at?: string | null
@@ -2065,6 +2068,7 @@ export type Database = {
       create_tag: { Args: { p_name: string }; Returns: string }
       current_person_id: { Args: never; Returns: string }
       delete_note: { Args: { p_note_id: string }; Returns: undefined }
+      delete_people: { Args: { p_person_ids: string[] }; Returns: number }
       delete_tag: { Args: { p_tag_id: string }; Returns: string }
       edit_note: {
         Args: { p_body: string; p_note_id: string }
