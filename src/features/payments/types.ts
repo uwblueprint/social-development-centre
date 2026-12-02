@@ -24,6 +24,12 @@ export type PaymentStatus =
  */
 export const LIVE_STATUSES = ["pending", "active", "payment_problem", "suspended", "cancelling"];
 
+/** Statuses of a subscription PayPal holds and can bill: live without a checkout nobody finished. */
+export const BILLING_STATUSES = ["active", "payment_problem", "suspended", "cancelling"];
+
+/** PayPal is billing it (has_live_subscription in SQL): a billing status, and not a cancelling one past its cancel_at. */
+export const isBilling = (row: { status: string; cancel_at: string | null }) => BILLING_STATUSES.includes(row.status) && !isPastCancelDate(row);
+
 /** A plan as the members' area shows it (no PayPal ids). */
 export interface PlanOption {
   key: string;
@@ -68,7 +74,7 @@ export interface UnmatchedPayment {
   amountCents: number;
   currency: string;
   payerEmail: string | null;
-  paypalTransactionId: string;
+  paypalTransactionId: string | null;
 }
 
 /** A cancelling subscription whose billing date has passed: they're not paying, and Pay starts anew. */

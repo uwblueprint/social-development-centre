@@ -6,11 +6,11 @@
  *            tab=tiers links redirect to /admin/join-page, where tiers are now (page.tsx).
  *   on       2026-11-08 (a week) | 2026-03 (a month or quarter) | 2025   the chart column opened in Transactions
  *   q        search text (Transactions)
- *   tier     friend,supporter (Transactions)
+ *   tier     friend,supporter,none (Transactions; none = No tier)
  *   type     membership | gifted | declined | chargeback   what the row is (Transactions)
  *   status   matched | unmatched   linked to a person or not (Transactions). Old links with
  *            status=declined or status=gifted open as the matching type.
- *   method   online | etransfer | cash | cheque   how it was paid (Transactions, demo data only)
+ *   method   online | etransfer | cash | cheque   how it was paid (Transactions)
  *   page     2 and up (Transactions; 1 is left out)
  *   payment  the payment whose details are open (Transactions)
  *
@@ -19,7 +19,7 @@
  */
 import { writePaymentsParams } from "@/lib/links";
 import type { Period, PaymentsData } from "./data";
-import { defaultPeriod, periodBuckets } from "./data";
+import { defaultPeriod, NO_TIER_VALUE, periodBuckets } from "./data";
 
 export type Tab = "overview" | "transactions";
 
@@ -72,9 +72,9 @@ export function parseUrl(params: URLSearchParams, data: PaymentsData): PaymentsU
   // Search, filters, page and details belong to Transactions; on another tab they don't apply.
   if (tab !== "transactions") return base;
 
-  // Real data has no tier on a payment, gifted memberships, declined rows or manual payments yet, so those filters don't exist there.
-  const methodValues: readonly string[] = data.live ? [] : METHOD_VALUES;
-  const tierIds = new Set(data.live ? [] : data.tiers.map((t) => t.id));
+  // Real data has no gifted memberships or declined rows yet, so those filters don't exist there.
+  const methodValues: readonly string[] = METHOD_VALUES;
+  const tierIds = new Set([...data.tiers.map((t) => t.id), NO_TIER_VALUE]);
   const typeValues = data.live ? TYPE_VALUES.filter((t) => t !== "gifted" && t !== "declined") : TYPE_VALUES;
   const pageNumber = Number(params.get("page"));
   const statusList = (params.get("status") ?? "").split(",");

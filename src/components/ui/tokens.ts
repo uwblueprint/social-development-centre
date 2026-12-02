@@ -104,6 +104,14 @@ globalStyle`
     --chart-neutral: var(--taupe-500);
     /* The one bar to notice (the period still filling up): SDC green, so it reads as ours. */
     --chart-highlight: var(--color-primary);
+    /* Documentation illustrations: the Open House deck's bright palette (PM, 2 Dec), brighter than the product's own. */
+    --illo-orange: #ff6b3d;
+    --illo-yellow: #ffd23f;
+    --illo-green: #7bd389;
+    --illo-blue: #6fa8ff;
+    --illo-lilac: #c9b6ff;
+    --illo-cream: #f6f2e6;
+    --illo-ink: #11100e;
     /* Member tag colours: five calm Tailwind hues. bg = 50, bg-strong = 100 (selected), text = 800 (4.5:1 or better on both). */
     --tag-stone-bg: #fafaf9;
     --tag-stone-bg-strong: #f5f5f4;
@@ -276,6 +284,8 @@ globalStyle`
     --toast-width-max: 600px;
     /* The desktop sidebar's width; the design zone's nav placeholder uses it too, so swapping in the real sidebar doesn't shift screens. */
     --sidebar-width: 264px;
+    /* The decorative skyline along the bottom of member pages (unsubscribe, cancel): stops growing past a wide laptop so it stays a quiet line. */
+    --skyline-width: 1200px;
     /* Narrow dialogs (a signup link's QR code and actions): a phone-sized column, so the code scans at a glance. */
     --dialog-width-narrow: 364px;
     /* Full-page flows (an email, a form): one readable column, matching the People page (owner). */

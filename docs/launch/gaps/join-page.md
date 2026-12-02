@@ -80,7 +80,7 @@ Icons are lucide-react names. The database only checks the format; the publish a
 - Removing a tier archives it: new members can't choose it; people on it keep it.
 - A new name or amount applies to new members only. `update_tier` changes the price in place; the join flow makes a new PayPal plan the first time someone picks the new price (`tier_plans`), and existing subscribers keep paying what their plan charges. A rename doesn't rename the PayPal plan, and a removed tier's plan stays active in PayPal ([backend-needed.md](../backend-needed.md), section 8, item 2). Price history for Payments' breakdowns is section 6, item 8 there.
 - There's no way to bring back a removed tier yet (no `unarchive_tier`).
-- Swapping two tiers' names in one publish fails with the name-clash message (`update_tier` meets the unique index half-way); publish twice instead.
+- Swapping or rotating tiers' names in one publish works (`20261202002010_swap_tier_names.sql`): tiers being renamed take a stand-in name first, inside the same transaction.
 
 ## Community photo (demo data only)
 
