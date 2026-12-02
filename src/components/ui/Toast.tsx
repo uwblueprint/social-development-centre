@@ -114,6 +114,7 @@ const Title = styled(ToastPrimitive.Title)`
   line-height: var(--leading-ui);
   color: inherit;
   margin: 0;
+  overflow-wrap: anywhere;
 `;
 
 const Description = styled(ToastPrimitive.Description)`
