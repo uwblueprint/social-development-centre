@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { deliveryFiles } from "@/features/automatic-emails/deliveryFiles";
 import { runDailyEmails } from "@/features/automatic-emails/run";
@@ -20,7 +21,7 @@ const TIME_BUDGET_MS = 50_000;
  */
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET;
-  if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
+  if (!secret || !matches(request.headers.get("authorization"), `Bearer ${secret}`)) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   const forced = request.nextUrl.searchParams.get("force") === "1";
@@ -60,6 +61,12 @@ export async function GET(request: NextRequest) {
 
   const body = { ready, sent, failed, held, left, alerts, invites, cancellations };
   return run.error ? Response.json({ error: run.error, ...body }, { status: 500 }) : Response.json(body);
+}
+
+function matches(given: string | null, expected: string) {
+  const a = Buffer.from(given ?? "");
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 function torontoHour() {

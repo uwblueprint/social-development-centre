@@ -46,8 +46,10 @@ import {
   type Member,
   type Payment,
   type TagColor,
+  type TierRef,
 } from "./data";
 import { restore, snapshotOf, useUndoableUpdate, type Snapshot } from "./undo";
+import { closePushedPanel, openPanelEntry, type PanelEntry } from "@/lib/panelHistory";
 import { DEMO_DATA } from "@/lib/demoData";
 import { GIFTED_MEMBERSHIP } from "@/features/tiers/gifted";
 import type { ActionState } from "@/lib/forms";
@@ -67,7 +69,16 @@ import {
   unsubscribeMembers,
   untagMembers,
 } from "@/features/members/actions";
-import { tagColorOf, withDetail, type PeopleInitial } from "./real";
+import { localDay, tagColorOf, withDetail, type PeopleInitial } from "./real";
+import {
+  deleteManualPayment,
+  recordManualPayment,
+  updateManualPayment,
+  type ManualMethod,
+  type ManualPaymentInput,
+  type ManualPaymentResult,
+} from "@/features/payments/manual";
+import { SAVE_FAILED as DIALOG_SAVE_FAILED, SESSION_EXPIRED as DIALOG_SESSION_EXPIRED } from "./DialogStates";
 import { MemberSheet } from "./MemberSheet";
 import { QuickSearch, quickCopy } from "./QuickSearch";
 import { plainSearch, readView, writeView, type QuickResult, type Vocabulary } from "./quickFilters";
@@ -90,6 +101,7 @@ import {
   EditDetailsDialog,
   PaymentDialog,
   UnsubscribePeopleDialog,
+  type PaymentSaveResult,
 } from "./dialogs";
 
 /* ---------- layout ---------- */
@@ -827,12 +839,11 @@ function valuesOf(m: Member, key: CheckKey): string[] {
 
 /**
  * The Tier filter's values: the tiers in their order (the demo's list; real data has no tier list here), any other
- * tier someone has, "Gifted membership" (demo only: real data records no gifts yet), then "No tier".
+ * tier someone has, "Gifted membership", then "No tier".
  */
 function tierValues(pool: Member[]): string[] {
   const known = DEMO_DATA ? demoTiers.map((t) => t.name) : [];
-  // On real data a tier SDC names "Gifted membership" is a tier like any other, so it stays in the list.
-  const gifted = DEMO_DATA ? [GIFTED_MEMBERSHIP] : [];
+  const gifted = [GIFTED_MEMBERSHIP];
   const others = [...new Set(pool.flatMap((m) => (m.tier ? [m.tier.name] : [])))].filter((n) => !known.includes(n) && !gifted.includes(n)).sort((a, b) => a.localeCompare(b));
   return [...known, ...others, ...gifted, NO_TIER];
 }
@@ -1252,6 +1263,15 @@ const whom = (people: Member[]) => (people.length === 1 ? nameOf(people[0]) : pl
 
 /** An amount in Canadian dollars with cents, as the toasts and payment confirmation show it: "$25.00". */
 const cad = (n: number) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(n);
+
+/** A recorded payment as the server takes it back (Undo). */
+const manualInput = (p: Payment): ManualPaymentInput => ({
+  amount: p.amount,
+  date: p.date,
+  method: p.method as ManualMethod,
+  tierId: p.tier?.id ?? null,
+  note: p.note ?? "",
+});
 
 /* ---------- state lab: demo data for the edge cases ---------- */
 
@@ -1759,7 +1779,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     urlView.current = { q: plainSearch(q), filters, sort, page, person: openId };
   });
   /** The panel was opened from the list in this tab, with a history entry of its own: closing it goes Back to the list's URL. */
-  const pushedPanel = React.useRef(false);
+  const pushedPanel = React.useRef<PanelEntry | null>(null);
   /** Closing went Back; nothing is written until the list's URL is showing again. */
   const awaitingBack = React.useRef(false);
   const writeUrl = React.useCallback(() => {
@@ -1771,7 +1791,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     const href = withQuery(pathname, params);
     if (href === withQuery(pathname, new URLSearchParams(window.location.search))) return;
     if (opening) {
-      pushedPanel.current = true;
+      pushedPanel.current = openPanelEntry();
       router.push(href, { scroll: false });
     } else router.replace(href, { scroll: false });
   }, [router, pathname]);
@@ -1785,7 +1805,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   React.useEffect(() => {
     if (urlPerson) return;
     /* Back (ours or the browser's) reached the list's URL: write anything that changed while the panel was open. */
-    pushedPanel.current = false;
+    pushedPanel.current = null;
     if (!awaitingBack.current) return;
     awaitingBack.current = false;
     writeUrl();
@@ -1793,10 +1813,11 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   /** Closes the panel and puts the list's URL back: Back when the panel has its own history entry, else a replace. */
   const closePanel = React.useCallback(() => {
     setOpenId(null);
-    if (!pushedPanel.current) return;
-    pushedPanel.current = false;
-    awaitingBack.current = true;
-    router.back();
+    const entry = pushedPanel.current;
+    if (!entry) return;
+    pushedPanel.current = null;
+    /* Back only when the panel's own entry is showing; otherwise the URL effect replaces ?person away. */
+    if (closePushedPanel(router, "person", entry)) awaitingBack.current = true;
   }, [router]);
   const scrollOnLand = React.useRef(false);
   const pendingFocus = React.useRef<string | null>(null);
@@ -1810,6 +1831,43 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   const copyLabel = chosen.length ? `Copy email addresses of ${plural(chosen.length, "selected person", "selected people")}` : `Copy ${plural(rows.length, "email address", "email addresses")}`;
 
   const update = (id: string, change: (m: Member) => Member) => setMembers((list) => list.map((m) => (m.id === id ? change(m) : m)));
+  /** Real data: payments deleted here, so an earlier Record or Edit toast's Undo does nothing for them. */
+  const deletedPayments = React.useRef(new Set<string>());
+  /** Real data: the tiers Record payment offers, plus a deleted tier the person or the payment is already on. Undefined hides the field. */
+  const paymentTiers = (m: Member, payment?: Payment) => {
+    if (!initial?.tiers) return undefined;
+    const list: (TierRef & { price?: number })[] = [...initial.tiers];
+    for (const t of [m.tier, payment?.tier]) if (t && !list.some((x) => x.id === t.id)) list.push({ id: t.id, name: t.name });
+    return list;
+  };
+  /**
+   * Real data: after a payment save the panel and the list are read again. A refusal the dialog can show comes back
+   * for it; a payment changed or deleted by someone else closes the dialog with a toast, now that the panel is fresh.
+   */
+  const paymentRefused = (personId: string, result: ManualPaymentResult | null): PaymentSaveResult | null => {
+    void fetchDetail(personId);
+    router.refresh();
+    if (result?.status === "success") return null;
+    const code = result?.data?.code;
+    if (code === "amount") return { fields: { amount: "Enter an amount, for example 25" } };
+    if (code === "date") return { fields: { date: "Choose today or an earlier date" } };
+    if (code === "note") return { fields: { note: "We couldn't accept this note. Shorten it and try again." } };
+    if (code === "session") return { message: DIALOG_SESSION_EXPIRED };
+    if (code === "conflict" || code === "not_found" || code === "not_manual") {
+      close();
+      toast({ title: SAVE_FAILED, tone: "danger" });
+      return {};
+    }
+    return { message: DIALOG_SAVE_FAILED };
+  };
+  const afterPaymentUndo = (personId: string, work: Promise<{ status: string }>) =>
+    work
+      .catch(() => ({ status: "error" }))
+      .then((result) => {
+        void fetchDetail(personId);
+        router.refresh();
+        return result;
+      });
   const emailTaken = (email: string, except?: string) => members.some((m) => m.id !== except && m.email.toLowerCase() === email.trim().toLowerCase());
   /* Someone who cancelled can be added again: add_member gives them a new membership. */
   const cancelledWith = (email: string) => members.find((m) => m.cancelledAt && m.email.toLowerCase() === email.trim().toLowerCase());
@@ -1924,6 +1982,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
         /* Real data stores no tier yet (docs/launch/gaps/people.md), and the dialog is given none then. */
         tier: real ? undefined : d.tier,
         payments: prior?.payments ?? [],
+        ...(real ? { payPalLive: prior?.payPalLive ?? false } : {}),
         activity: [{ id: newId("a"), kind: "joined", title: joinedTitle({ howJoined: "Imported" }), at: real ? today : d.joinedAt }, ...(prior?.activity ?? [])],
         howJoined: d.howJoined,
         referrals: prior?.referrals ?? [],
@@ -3230,12 +3289,13 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
               void fetchDetail(id);
             });
           },
-          /* Real data: editing details, cancelling and payments have no backend yet (docs/launch/gaps/people.md). */
+          /* Real data: editing details has no backend yet (docs/launch/gaps/people.md). */
           onEditDetails: real ? undefined : () => setDialog({ kind: "details" }),
           onUnsubscribe: () => open && askUnsubscribe([open]),
           onCancelMembership: () => open && askCancel([open]),
-          onRecordPayment: real ? undefined : () => setDialog({ kind: "payment" }),
-          onEditPayment: real ? undefined : (payment) => setDialog({ kind: "payment", payment }),
+          /* Real data: only a member can be recorded for; a cancelled person's past manual payments can still be fixed. */
+          onRecordPayment: real && open?.cancelledAt ? undefined : () => setDialog({ kind: "payment" }),
+          onEditPayment: (payment) => setDialog({ kind: "payment", payment }),
           onDelete: () => setDialog({ kind: "deletePerson" }),
           onSetTags: (tags) => {
             if (!open) return;
@@ -3293,6 +3353,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                   activity: [],
                   howJoined: "",
                   referrals: [],
+                  payPalLive: false,
                 };
                 const prior = members.find((x) => x.id === id);
                 const newOnThem = d.tags.filter((t) => !prior?.tags.includes(t));
@@ -3396,13 +3457,59 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
           open
           onOpenChange={close}
           member={open}
-          /* Recording a payment is demo only (no RPC yet), and so is its tier. */
-          tiers={real ? undefined : demoTiers}
+          tiers={real ? paymentTiers(open, dialog.payment) : demoTiers}
+          gifts={!real}
+          today={real ? localDay(new Date().toISOString()) : TODAY}
           initial={dialog.payment ? { ...dialog.payment, note: dialog.payment.note ?? "" } : undefined}
           onDelete={() => dialog.payment && setDialog({ kind: "deletePayment", payment: dialog.payment })}
           onSave={(d) => {
             const editing = dialog.payment;
             const snap = snapshotOf(members, [open.id]);
+            if (real) {
+              const id = open.id;
+              const who = nameOf(open);
+              const input: ManualPaymentInput = {
+                amount: d.amount,
+                date: d.date,
+                method: d.method as ManualMethod,
+                tierId: d.tier ? d.tier.id : initial?.tiers ? null : (editing?.tier?.id ?? null),
+                note: d.note,
+              };
+              return (async (): Promise<PaymentSaveResult> => {
+                if (editing) {
+                  const before = manualInput(editing);
+                  const result = await updateManualPayment(editing.id, input, before).catch(() => null);
+                  const refused = paymentRefused(id, result);
+                  if (refused) return refused;
+                  close();
+                  undoable(
+                    `Updated ${who}'s payment`,
+                    snap,
+                    `Restored the ${cad(editing.amount)} payment`,
+                    undefined,
+                    () => afterPaymentUndo(id, updateManualPayment(editing.id, before, input)),
+                    false,
+                    () => !deletedPayments.current.has(editing.id),
+                  );
+                } else {
+                  const result = await recordManualPayment(id, input).catch(() => null);
+                  const refused = paymentRefused(id, result);
+                  if (refused) return refused;
+                  close();
+                  const paymentId = result?.data?.paymentId;
+                  if (!paymentId) return;
+                  undoable(
+                    `Recorded ${cad(d.amount)}`,
+                    snap,
+                    `Removed the ${cad(d.amount)} payment`,
+                    undefined,
+                    () => afterPaymentUndo(id, deleteManualPayment(paymentId)),
+                    false,
+                    () => !deletedPayments.current.has(paymentId),
+                  );
+                }
+              })();
+            }
             if (editing) {
               update(open.id, (m) => {
                 /* A gift has no tier. The row in Activity simply updates: no separate "edited" line. */
@@ -3430,13 +3537,27 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
           open
           onOpenChange={close}
           title={`Delete the ${cad(dialog.payment.amount)} payment?`}
-          description={`${nameOf(open)}'s lifetime contribution goes down by ${cad(dialog.payment.amount)}`}
+          /* Real data has no Undo for this, so it says so in the words the Join page uses. */
+          description={`${nameOf(open)}'s lifetime contribution goes down by ${cad(dialog.payment.amount)}${real ? ". This can't be undone." : ""}`}
           confirm="Delete payment"
           onConfirm={() => {
             const snap = snapshotOf(members, [open.id]);
-            update(open.id, (m) => ({ ...m, payments: m.payments.filter((p) => p.id !== dialog.payment.id) }));
+            const gone = dialog.payment;
             close();
-            undoable(`Deleted the ${cad(dialog.payment.amount)} payment`, snap, `Restored the ${cad(dialog.payment.amount)} payment`);
+            const undone = `Restored the ${cad(gone.amount)} payment`;
+            if (real) {
+              const id = open.id;
+              void (async () => {
+                const result = await deleteManualPayment(gone.id).catch(() => null);
+                if (result?.status === "success") deletedPayments.current.add(gone.id);
+                void fetchDetail(id);
+                router.refresh();
+                toast(result?.status === "success" ? { title: `Deleted the ${cad(gone.amount)} payment` } : { title: SAVE_FAILED, tone: "danger" });
+              })();
+              return;
+            }
+            update(open.id, (m) => ({ ...m, payments: m.payments.filter((p) => p.id !== gone.id) }));
+            undoable(`Deleted the ${cad(gone.amount)} payment`, snap, undone);
           }}
         />
       )}
