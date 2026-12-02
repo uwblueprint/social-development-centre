@@ -16,7 +16,7 @@ import { celebrate } from "@/lib/celebrate";
 import { Lanyard } from "./Lanyard";
 import { MemberCard } from "./MemberCard";
 import { useSavedDetails } from "../checkout";
-import { offeredTiers, type JoinTier } from "../plans";
+import { dollars, offeredTiers, type JoinTier } from "../plans";
 
 /*
  * The thank-you page PayPal returns them to once they've paid: welcome, what they paid, what happens
@@ -292,11 +292,11 @@ function WelcomeBody({ planId, gift = false, steps, tiers: published, renews = "
           {gift && (
             <>
               <dt>Gifted memberships</dt>
-              <dd>${plan.price}</dd>
+              <dd>{dollars(plan.price)}</dd>
             </>
           )}
           <dt>Paid with PayPal</dt>
-          <dd>${gift ? plan.price * 2 : plan.price}</dd>
+          <dd>{dollars(gift ? plan.price * 2 : plan.price)}</dd>
           <dt>Renews</dt>
           <dd>{renews}</dd>
         </Summary>

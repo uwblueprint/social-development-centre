@@ -20,7 +20,7 @@ import { capitalizeField } from "./typing";
 import { saveDetails, useSavedDetails, withChannel, type JoinDetails } from "./checkout";
 import { memberCopy } from "@/features/payments/copy";
 import { usableEmail } from "@/lib/email";
-import { offeredTiers, referralWelcome, WELCOME, type Channel, type JoinTier } from "./plans";
+import { dollars, offeredTiers, referralWelcome, WELCOME, type Channel, type JoinTier } from "./plans";
 
 /**
  * The welcome's heading and opening line. The website's are the join page's content; social keeps its
@@ -211,7 +211,7 @@ const PayPalMark = styled(Image)`
   flex: none;
 `;
 
-const tierOptions = (tiers: JoinTier[]) => tiers.map((p) => ({ value: p.id, label: `${p.name}: $${p.price} a year` }));
+const tierOptions = (tiers: JoinTier[]) => tiers.map((p) => ({ value: p.id, label: `${p.name}: ${dollars(p.price)} a year` }));
 
 type Errors = Partial<Record<keyof JoinDetails, string>>;
 
@@ -471,7 +471,7 @@ function OrderSummary({ plan, gift }: { plan: JoinTier; gift: boolean }) {
           {/* The PayPal subscription renews every year (PM, 1 Dec). */}
           <small>1 year · Auto-renews</small>
         </span>
-        <span>${plan.price}</span>
+        <span>{dollars(plan.price)}</span>
       </SummaryLine>
       {gift && (
         <SummaryLine>
@@ -479,13 +479,14 @@ function OrderSummary({ plan, gift }: { plan: JoinTier; gift: boolean }) {
             <strong>Gifted memberships</strong>
             <small>1 year</small>
           </span>
-          <span>${plan.price}</span>
+          <span>{dollars(plan.price)}</span>
         </SummaryLine>
       )}
       <SummaryLine data-total="">
         <span>Total</span>
         <span>
-          <Currency>CAD</Currency>${yearly(plan, gift)}
+          <Currency>CAD</Currency>
+          {dollars(yearly(plan, gift))}
         </span>
       </SummaryLine>
     </SummaryBox>
@@ -636,8 +637,8 @@ export function JoinPage({
                 {welcome.lede.split("{range}")[0]}
                 <strong>
                   {Math.min(...prices) === Math.max(...prices)
-                    ? `$${Math.min(...prices)} a year`
-                    : `$${Math.min(...prices)} to $${Math.max(...prices)} a year`}
+                    ? `${dollars(Math.min(...prices))} a year`
+                    : `${dollars(Math.min(...prices))} to ${dollars(Math.max(...prices))} a year`}
                 </strong>
                 {welcome.lede.split("{range}")[1]}
               </>
@@ -766,7 +767,7 @@ export function JoinPage({
                 onCheckedChange={(v) => set("gift", v === true)}
               />
               <GiftHint id="join-gift-hint">
-                Adds ${plan.price} a year, so you pay ${plan.price * 2} a year.
+                Adds {dollars(plan.price)} a year, so you pay {dollars(plan.price * 2)} a year.
               </GiftHint>
             </Gift>
           )}
@@ -774,7 +775,7 @@ export function JoinPage({
           <Pay>
             <Button type="submit" $size="lg" disabled={leaving}>
               <PayPalMark src={paypalMark} alt="" width={20} height={20} />
-              {plan ? `Pay $${yearly(plan, gift)} with PayPal` : "Pay with PayPal"}
+              {plan ? `Pay ${dollars(yearly(plan, gift))} with PayPal` : "Pay with PayPal"}
             </Button>
           </Pay>
         </DetailsForm>
