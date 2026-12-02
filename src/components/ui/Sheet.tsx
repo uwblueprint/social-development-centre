@@ -7,6 +7,7 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Icon } from "./Icon";
+import { keepOpenForBugBash } from "./internal";
 import { keepEscapeForTagSelection } from "./TagInput";
 
 // Calm: the sheet slides from its edge (shows where it lives); exit is faster. See docs/design/motion.md.
@@ -55,7 +56,8 @@ const Content = styled(DialogPrimitive.Content)<{ $size?: SheetSize }>`
   --sheet-inset: var(--space-6);
   display: flex;
   flex-direction: column;
-  width: ${({ $size }) => ($size === "wide" ? "min(720px, 100vw)" : "480px")};
+  /* One standard width for every side panel; wide only for content with its own width. Never overridden per sheet. */
+  width: ${({ $size }) => ($size === "wide" ? "var(--panel-width-wide)" : "var(--panel-width)")};
   max-width: 100vw;
   background: var(--color-surface-raised);
   box-shadow: var(--shadow-lg);
@@ -243,7 +245,8 @@ export const SheetFooter = Footer;
 
 /**
  * Focuses the panel itself on open (not its first field), so typing can't overwrite a value by accident.
- * `size="wide"` is `min(720px, 100vw)`, for content with its own width, such as a 600px email.
+ * Every sheet is `--panel-width` (576px). `size="wide"` is `--panel-width-wide` (720px), only for content with its
+ * own width, such as a 600px email. Both go full width below 640px. Don't override the width per sheet.
  */
 export function SheetContent({
   children,
@@ -271,7 +274,7 @@ export function SheetContent({
           keepEscapeForTagSelection(event);
           if (!event.defaultPrevented) onEscapeKeyDown?.(event);
         }}
-        {...props}
+        {...keepOpenForBugBash(props)}
       >
         <InlineCloseContext.Provider value={setInlineClose}>{children}</InlineCloseContext.Provider>
         {!inlineClose && (

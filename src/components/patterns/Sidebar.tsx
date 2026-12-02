@@ -8,6 +8,7 @@ import type { LucideIcon } from "lucide-react";
 import { BookOpen, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Pin, Search, X } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { MAIN_CONTENT_ID, ShellSkipLinks } from "@/components/patterns/SkipLinks";
 import { applySidebarCollapsed, readSidebarCollapsed, syncSidebarCollapsed } from "@/lib/sidebar";
 
 /**
@@ -32,6 +33,8 @@ export type SidebarNavItem = SidebarNavCount & {
    * keyboard focus. Never pinned on click. It replaces a page description, so keep it supplementary.
    */
   description?: string;
+  /** Starts a new group with this heading, under a line like the one above the footer, e.g. "Set up". */
+  groupLabel?: string;
 };
 
 /** Long enough that sweeping the pointer down the nav doesn't flash every description. */
@@ -226,6 +229,11 @@ const PageTransition = styled.div`
 const Main = styled.main`
   flex: 1;
   min-width: 0;
+
+  /* The skip link's target: focus lands here for the screen reader and the next Tab, with no ring on the whole page. */
+  &:focus {
+    outline: none;
+  }
 `;
 
 const MobileBar = styled.div`
@@ -367,6 +375,22 @@ const Nav = styled.nav`
   display: flex;
   flex-direction: column;
   gap: 2px;
+`;
+
+/* Between groups of sections: the footer's line, with the same room above and below. */
+const NavDivider = styled.hr`
+  margin: var(--space-2) 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+`;
+
+/* A group's heading ("Set up"): smaller than the items and further left than their icons (PM, 28 Nov). */
+const NavGroupLabel = styled.p`
+  margin: 0 0 var(--space-1);
+  padding: 0 var(--space-1);
+  font-size: var(--text-xs);
+  line-height: var(--leading-ui);
+  color: var(--color-text-subtle);
 `;
 
 const ItemLink = styled(Link)`
@@ -655,7 +679,7 @@ function SidebarContent({
               ) : null}
             </ItemLink>
           );
-          return item.description ? (
+          const entry = item.description ? (
             <Tooltip
               key={item.href}
               content={item.description}
@@ -667,6 +691,15 @@ function SidebarContent({
             </Tooltip>
           ) : (
             link
+          );
+          return item.groupLabel ? (
+            <React.Fragment key={item.href}>
+              <NavDivider aria-hidden="true" />
+              <NavGroupLabel>{item.groupLabel}</NavGroupLabel>
+              {entry}
+            </React.Fragment>
+          ) : (
+            entry
           );
         })}
       </Nav>
@@ -724,7 +757,8 @@ const FOCUSABLE =
 function focusHeading(container: HTMLElement | null) {
   let frames = 0;
   const tryFocus = () => {
-    const heading = container?.querySelector<HTMLElement>("h1");
+    // Not a loading skeleton's title (inside aria-busy): the real page replaces it and focus would be lost.
+    const heading = [...(container?.querySelectorAll<HTMLElement>("h1") ?? [])].find((h) => !h.closest('[aria-busy="true"]'));
     if (heading) {
       if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
       heading.focus();
@@ -1024,10 +1058,12 @@ export function SidebarLayout({
   const pinned = peek === "pinned";
   return (
     <SidebarContext.Provider value={sidebar}>
+    <ShellSkipLinks>
     <Shell>
       <Aside
         ref={asideRef}
         id={asideId}
+        // Panels that open from the sidebar (notifications) find it by this to sit beside it.
         data-sidebar-panel=""
         $mobileOpen={mobileOpen}
         $overlay={pinned ? "open" : peek === "hint" ? "hint" : "closed"}
@@ -1064,7 +1100,7 @@ export function SidebarLayout({
         />
       )}
       {/* While the drawer (or a clicked-open sidebar) is open the page behind is out of reach, like a dialog. */}
-      <Main ref={mainRef} inert={mobileOpen || pinned}>
+      <Main ref={mainRef} id={MAIN_CONTENT_ID} tabIndex={-1} inert={mobileOpen || pinned}>
         <MobileBar>
           <IconButton
             ref={menuRef}
@@ -1084,6 +1120,7 @@ export function SidebarLayout({
         <PageTransition key={section}>{children}</PageTransition>
       </Main>
     </Shell>
+    </ShellSkipLinks>
     </SidebarContext.Provider>
   );
 }

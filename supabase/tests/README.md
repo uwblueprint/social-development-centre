@@ -8,6 +8,18 @@ supabase/tests/run.sh        # all tests
 supabase/tests/run.sh supabase/tests/referrals.test.sql
 ```
 
-A test file raises on the first failed check (`t.eq(label, got, want)`) and ends by printing `ALL ... TESTS PASSED`. Use `set role anon` / `reset role` to call functions as the public, the way the app's pages do.
+A test file raises on the first failed check and prints each check that passes. Most use `t.eq(label, got, want)` or `t.ok(label, ok)` and end by printing `ALL ... TESTS PASSED`; `admin_notifications.test.sql` and `admin_alerts.test.sql` print a `pass:` row per check instead. Use `set role anon` / `reset role` to call functions as the public, the way the app's pages do.
+
+| File | Covers |
+|---|---|
+| `referrals.test.sql` | `refer_friend`, `referral_page`, crediting a referral, name splitting |
+| `admin_notifications.test.sql` | The bell: every writer, seen and done, paging, the Outbox refresh, permissions |
+| `admin_alerts.test.sql` | Payment notifications and email alerts: recipients, digests, `record_admin_alert_sent` |
+| `date_trigger.test.sql` | Automatic emails sent once on a set date |
+| `join_page.test.sql` | `get_join_page`, `publish_join_page` |
+| `link_survey_responses.test.sql` | Survey answers linked to the person who gave them |
+| `cancel_membership.test.sql` | `end_membership`, `cancel_memberships`, `cancel_by_token`, the `cancels` notification |
+| `join.test.sql` | `begin_join`, `complete_join`, `tier_plans` |
+| `add_members.test.sql` | Which addresses `add_member` and `add_members` store |
 
 Not in CI yet.

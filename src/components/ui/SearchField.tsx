@@ -23,11 +23,12 @@ const Wrapper = styled.span`
   width: 100%;
 `;
 
+/* Top to bottom of the field, not a fixed 40px, so the icon stays centred when a page makes the field shorter. */
 const Leading = styled.span`
   position: absolute;
   top: 0;
+  bottom: 0;
   left: var(--space-3);
-  height: 40px;
   display: inline-flex;
   align-items: center;
   color: var(--color-text-muted);
@@ -107,8 +108,8 @@ const StyledInput = styled.input`
 const Actions = styled.span`
   position: absolute;
   top: 0;
+  bottom: 0;
   right: var(--space-1);
-  height: 40px;
   display: inline-flex;
   align-items: center;
 `;

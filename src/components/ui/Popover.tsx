@@ -1,7 +1,7 @@
 "use client";
 
 import { styled } from "next-yak";
-import { overlayMotion } from "./internal";
+import { keepOpenForBugBash, overlayMotion } from "./internal";
 import { Popover as PopoverPrimitive } from "radix-ui";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
@@ -84,7 +84,7 @@ export function PopoverContent({
 }) {
   return (
     <PopoverPrimitive.Portal>
-      <Content sideOffset={sideOffset} {...props}>
+      <Content sideOffset={sideOffset} {...keepOpenForBugBash(props)}>
         {children}
         {showClose && (
           <CloseButton aria-label="Close">

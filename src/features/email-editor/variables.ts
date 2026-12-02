@@ -3,7 +3,7 @@
  * Each appears in the editor as a chip ("@First name"), never as code. See the Email Editor PRD.
  */
 
-export type EmailMoment = "one_off" | "joins_referral" | "refers" | "referral_joins";
+export type EmailMoment = "one_off" | "joins_referral" | "refers" | "referral_joins" | "cancelled";
 export type VariableGroup = "member" | "referrer" | "referred";
 
 export interface PersonalizationVariable {
@@ -19,6 +19,8 @@ export interface PersonalizationVariable {
   fallback: string;
   /** Every member has one (email, join date), so there is no fallback to edit. */
   alwaysPresent?: boolean;
+  /** A link rather than text: the email shows `example` as the link's words, pointing at the member's own page. */
+  kind?: "link";
 }
 
 /** In order of how often people reach for them: first name almost every time. */
@@ -28,6 +30,17 @@ export const VARIABLES: readonly PersonalizationVariable[] = [
   { id: "last_name", group: "member", shortLabel: "Last name", label: "Last name", example: "Chen", fallback: "" },
   { id: "email", group: "member", shortLabel: "Email", label: "Email", example: "maya@example.com", fallback: "", alwaysPresent: true },
   { id: "join_date", group: "member", shortLabel: "Join date", label: "Join date", example: "March 4, 2026", fallback: "", alwaysPresent: true },
+  // A personal link to /survey/<token>, made when the email sends (docs/backend/community-survey.md).
+  {
+    id: "community_survey_link",
+    group: "member",
+    shortLabel: "Community survey link",
+    label: "Community survey link",
+    example: "Take the community survey",
+    fallback: "",
+    alwaysPresent: true,
+    kind: "link",
+  },
   { id: "referrer_first_name", group: "referrer", shortLabel: "First name", label: "Referrer's first name", example: "Daniel", fallback: "a friend" },
   { id: "referrer_full_name", group: "referrer", shortLabel: "Full name", label: "Referrer's full name", example: "Daniel Osei", fallback: "a friend" },
   { id: "referrer_last_name", group: "referrer", shortLabel: "Last name", label: "Referrer's last name", example: "Osei", fallback: "" },
@@ -55,6 +68,7 @@ export const MOMENT_LABELS: Record<EmailMoment, string> = {
   joins_referral: "Member joins via referral",
   refers: "Member refers someone",
   referral_joins: "Member's referral joins",
+  cancelled: "Member cancels",
 };
 
 /** Which details exist for each email moment. Member details always do. */
@@ -63,6 +77,7 @@ const MOMENT_GROUPS: Record<EmailMoment, readonly VariableGroup[]> = {
   joins_referral: ["member", "referrer"],
   refers: ["member", "referred"],
   referral_joins: ["member", "referred"],
+  cancelled: ["member"],
 };
 
 export function variableById(id: string | null | undefined) {
@@ -71,6 +86,8 @@ export function variableById(id: string | null | undefined) {
 
 export function isAvailable(id: string, moment: EmailMoment) {
   const v = variableById(id);
+  // The survey closes for anyone who isn't a member, so a cancellation email has no survey link to give.
+  if (id === "community_survey_link" && moment === "cancelled") return false;
   return !!v && MOMENT_GROUPS[moment].includes(v.group);
 }
 
@@ -79,7 +96,7 @@ export function variablesFor(moment: EmailMoment, query = "") {
   const q = query.trim().toLowerCase();
   return VARIABLES.filter(
     (v) =>
-      MOMENT_GROUPS[moment].includes(v.group) &&
+      isAvailable(v.id, moment) &&
       (!q || v.label.toLowerCase().includes(q) || v.shortLabel.toLowerCase().includes(q) || GROUP_LABELS[v.group].toLowerCase().includes(q)),
   );
 }

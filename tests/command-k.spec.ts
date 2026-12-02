@@ -2,14 +2,19 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 /*
- * The Ctrl K search palette, on the design Settings screen (demo data, no Supabase needed). People and
- * automatic emails come from /api/admin-search; tests that need it slow, failing or offline intercept it.
+ * The Ctrl K search palette, on the admin Settings screen. A keyless dev server (no .env.local) runs the admin
+ * portal on demo data with no sign-in, so no Supabase is needed. People (src/app/admin/people/data.ts) and
+ * automatic emails (src/lib/demo/world.ts) come from /api/admin-search; tests that need it slow,
+ * failing or offline intercept it.
  */
 
 const SEARCH_API = "**/api/admin-search";
 
+// The demo world's cast (src/lib/demo/world.ts) starts with Dan Petrov, "m1".
+const DAN = { name: /Dan Petrov/, query: "dan petrov", id: "m1" };
+
 async function openSettings(page: Page) {
-  await page.goto("/design/settings");
+  await page.goto("/admin/settings");
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
   // Hydrated and settled, so the page's own load-time focus handling is done before a test moves focus.
   await page.waitForLoadState("networkidle");
@@ -18,6 +23,8 @@ async function openSettings(page: Page) {
 const palette = (page: Page) => page.getByRole("dialog", { name: "Search" });
 const searchBox = (page: Page) => page.getByRole("combobox", { name: "Search" });
 const option = (page: Page, name: string | RegExp) => palette(page).getByRole("option", { name });
+/** The first People result: whoever the search lists, since the generated demo names aren't fixed. */
+const firstPerson = (page: Page) => palette(page).getByRole("group", { name: "People" }).getByRole("option").first();
 
 /** Hovers until the tooltip shows: a hover that lands before the page hydrates opens nothing. */
 async function hoverForTooltip(page: Page, target: Locator) {
@@ -93,7 +100,7 @@ test("a page result opens the page and focuses its heading", async ({ page }) =>
   await page.keyboard.type("admins");
   await expect(option(page, "Admins")).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/design\/admins$/);
+  await expect(page).toHaveURL(/\/admin\/admins$/);
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 });
 
@@ -120,14 +127,13 @@ test("hidden search words find a setting", async ({ page }) => {
   await expect(palette(page).getByRole("group", { name: "Settings" }).getByRole("option")).toHaveCount(5);
 });
 
-test("a person result goes to them on the People page", async ({ page }) => {
+test("a person result opens their panel on the People page", async ({ page }) => {
   await openSettings(page);
   await openWithShortcut(page);
-  // Accents don't matter.
-  await page.keyboard.type("zoe");
-  await expect(option(page, /Zoë Tremblay/)).toBeVisible();
+  await page.keyboard.type(DAN.query);
+  await expect(option(page, DAN.name)).toBeVisible();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/admin\/members#person-demo-zoe$/);
+  await expect(page).toHaveURL(new RegExp("/admin/people\\?person=" + DAN.id + "$"));
 });
 
 test("an automatic email result opens the email", async ({ page }) => {
@@ -135,7 +141,7 @@ test("an automatic email result opens the email", async ({ page }) => {
   await openWithShortcut(page);
   await page.keyboard.type("welcome");
   await option(page, "Welcome to SDC").click();
-  await expect(page).toHaveURL(/\/admin\/automatic-emails\/demo-welcome$/);
+  await expect(page).toHaveURL(/\/admin\/automatic-emails\?email=welcome$/);
 });
 
 test("Ctrl+Enter opens the result in a new tab and keeps the palette open", async ({ page, context }) => {
@@ -144,7 +150,7 @@ test("Ctrl+Enter opens the result in a new tab and keeps the palette open", asyn
   await page.keyboard.type("admins");
   const [tab] = await Promise.all([context.waitForEvent("page"), page.keyboard.press("Control+Enter")]);
   await tab.waitForLoadState();
-  expect(new URL(tab.url()).pathname).toBe("/design/admins");
+  expect(new URL(tab.url()).pathname).toBe("/admin/admins");
   await expect(palette(page)).toBeVisible();
 });
 
@@ -184,7 +190,7 @@ test("people load while pages and settings already show", async ({ page }) => {
   await expect(option(page, "Admins")).toBeVisible();
   await expect(palette(page).getByRole("progressbar", { name: "Finding people…" })).toBeAttached();
   release();
-  await expect(option(page, /Amara Okafor/)).toBeVisible();
+  await expect(firstPerson(page)).toBeVisible();
   await expect(palette(page).getByRole("progressbar")).toHaveCount(0);
 });
 
@@ -199,7 +205,7 @@ test("when the search list fails, pages still show and Try again recovers", asyn
   await expect(option(page, "Admins")).toBeVisible();
   fail = false;
   await option(page, "Try again").click();
-  await expect(option(page, /Amara Okafor/)).toBeVisible();
+  await expect(firstPerson(page)).toBeVisible();
   await expect(palette(page).getByText(/Couldn’t load/)).toHaveCount(0);
 });
 
@@ -226,9 +232,9 @@ test("offline, the palette says pages and settings still work", async ({ page, c
 
   await context.setOffline(false);
   await page.keyboard.press("Control+a");
-  await page.keyboard.type("amara");
+  await page.keyboard.type(DAN.query);
   // Coming back online retries by itself.
-  await expect(option(page, /Amara Okafor/)).toBeVisible();
+  await expect(option(page, DAN.name)).toBeVisible();
 });
 
 test("a recent person who's been removed drops out of Recent", async ({ page }) => {
@@ -253,7 +259,7 @@ for (const query of ["", "a", "zzqx"]) {
     await openSettings(page);
     await openWithShortcut(page);
     await page.keyboard.type(query);
-    if (query === "a") await expect(option(page, /Amara Okafor/)).toBeVisible();
+    if (query === "a") await expect(firstPerson(page)).toBeVisible();
     // Let the entrance animation finish: a fade caught midway reads as low contrast.
     await page.waitForTimeout(400);
     const results = await new AxeBuilder({ page })

@@ -5,17 +5,18 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { keyframes, styled } from "next-yak";
-import { Bell, Check, CheckCircle2, CreditCard, Send, Settings, UsersRound, X } from "lucide-react";
+import { Bell, Check, CheckCircle2, CircleAlert, CreditCard, ListFilter, RotateCw, Send, Settings, UsersRound, X } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
-import { Button } from "@/components/ui/Button";
+import { Button, CancelButton } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { List, ListRow } from "@/components/ui/ListRow";
-import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
+import { Popover, PopoverActions, PopoverAnchor, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
 import { useCloseSidebar, useHoldSidebarOpen } from "@/components/patterns/Sidebar";
 import { useToast } from "@/components/ui/Toast";
-import type { AdminNotification, NotificationsPage, NotificationsSource } from "./types";
-import { describe, fullTime, personHref, relativeTime, titleParts, type NotificationCopy } from "./copy";
+import { NOTIFICATION_TYPES, type AdminNotification, type NotificationType, type NotificationsPage, type NotificationsSource } from "./types";
+import { describe, FILTER_GROUPS, fullTime, personHref, relativeTime, titleParts, type NotificationCopy } from "./copy";
 
 /**
  * The bell in the sidebar header and the panel it opens: full height, against the sidebar's right edge, over
@@ -52,6 +53,8 @@ export function NotificationsButton(props: { source: NotificationsSource; settin
 
 /** The bell's count is refetched on a page change or focus at most this often. */
 const COUNT_REFRESH_MS = 60_000;
+/** A load still going after this long says so (docs/design/state-lab.md, rule 4a). */
+const SLOW_AFTER_MS = 4000;
 /** The check is self-explanatory after one use; its label only shows if you linger on it (owner). */
 const DONE_TOOLTIP_DELAY_MS = 1000;
 /** The beat, the fade, then the gap closing. Only for the reduced-motion fallback. */
@@ -76,7 +79,15 @@ type ListState =
       loadingMore: boolean;
       /** The last "load more" failed; the end of the list offers Try again. */
       moreFailed: boolean;
+      /** Older pages loaded in a row with nothing the filter shows. At MAX_EMPTY_PAGES the list stops loading by itself. */
+      emptyPages: number;
     };
+
+/**
+ * When the filter hides page after page, the list stops loading older ones by itself after this many and offers
+ * "Load older" instead, so a filter that matches nothing doesn't page through the whole history.
+ */
+const MAX_EMPTY_PAGES = 5;
 
 /** Space between the floating sidebar card and the panel (--space-2). */
 const FLOAT_GAP = 8;
@@ -89,6 +100,41 @@ function floatingSize(sidebar: HTMLElement | null) {
 }
 
 const isNew = (n: AdminNotification, since: string | null) => !since || n.occurredAt > since;
+
+/** A toast names the notification, but a long title (long names, a long tier) would fill a phone screen: cut it at a word. */
+const TOAST_NAME_MAX = 60;
+function toastName(n: AdminNotification) {
+  const title = describe(n).title;
+  if (title.length <= TOAST_NAME_MAX) return title;
+  const cut = title.slice(0, TOAST_NAME_MAX);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > TOAST_NAME_MAX / 2 ? cut.slice(0, space) : cut).replace(/[\s,.'’-]+$/, "")}…`;
+}
+
+/**
+ * The kinds the filter shows, kept in this browser. The panel has no URL state (see above), so the filter
+ * lives in localStorage; a blocked or cleared store just means no filter.
+ */
+const FILTER_KEY = "potluck:notifications-filter";
+
+function readFilter(): Set<NotificationType> {
+  try {
+    const saved: unknown = JSON.parse(window.localStorage.getItem(FILTER_KEY) ?? "[]");
+    if (!Array.isArray(saved)) return new Set();
+    return new Set(NOTIFICATION_TYPES.filter((t) => saved.includes(t)));
+  } catch {
+    return new Set();
+  }
+}
+
+function saveFilter(kinds: Set<NotificationType>) {
+  try {
+    if (kinds.size) window.localStorage.setItem(FILTER_KEY, JSON.stringify([...kinds]));
+    else window.localStorage.removeItem(FILTER_KEY);
+  } catch {
+    // Not saved: the filter still applies until the page reloads.
+  }
+}
 
 function Notifications({ source, settingsHref }: { source: NotificationsSource; settingsHref: string }) {
   const router = useRouter();
@@ -103,6 +149,9 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
   const { toast } = useToast();
   // Rows whose exit has finished, so a second end signal (transition end and the fallback timer) is ignored.
   const finished = React.useRef<Set<string>>(new Set());
+  /* Each "mark as done" save: true once it saved, false if it failed. The "marked as done" toast waits for it, so a save
+     that fails only ever says it failed. */
+  const saves = React.useRef<Map<string, Promise<boolean>>>(new Map());
   // A row put back by Undo grows back in; every other row just appears.
   const [restoredId, setRestoredId] = React.useState<string | null>(null);
   const [phone, setPhone] = React.useState(false);
@@ -110,6 +159,9 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
   const [floating, setFloating] = React.useState<{ height: number } | null>(null);
   // Where the sidebar ends: the blurred backdrop covers the page from here, so the sidebar stays sharp.
   const [sidebarRight, setSidebarRight] = React.useState(0);
+  // The backdrop stays mounted once the panel has opened, so closing can fade it out with the panel instead of
+  // snapping it away mid-slide (PM, 24 Nov). Never mounted before the first open, so nothing flashes on load.
+  const [backdropMounted, setBackdropMounted] = React.useState(false);
   const [width, setWidth] = React.useState(0);
   const anchorRef = React.useRef<HTMLElement | null>(null);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
@@ -122,6 +174,23 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const endRef = React.useRef<HTMLDivElement>(null);
 
+  // Empty = every kind. Read straight away: it only shows inside the panel, which never renders on the server, so
+  // the server's HTML can't disagree with it.
+  const [filter, setFilter] = React.useState<Set<NotificationType>>(() =>
+    typeof window === "undefined" ? new Set() : readFilter(),
+  );
+  // The latest filter, for loadMore (which counts pages it hides entirely).
+  const filterRef = React.useRef(filter);
+  React.useEffect(() => {
+    filterRef.current = filter;
+  }, [filter]);
+  const applyFilter = (kinds: Set<NotificationType>) => {
+    setFilter(kinds);
+    saveFilter(kinds);
+    // A new filter gets its own run of empty pages before the list stops loading by itself.
+    setList((l) => (l.status === "ready" ? { ...l, emptyPages: 0 } : l));
+  };
+
   // The bell only needs a count, so the list itself isn't loaded until the panel opens. The count loads
   // once, then again on a page change or when the window regains focus, at most once a minute: a join
   // mid-session shows without a reload, and moving between pages doesn't call the server each time.
@@ -131,7 +200,15 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
   // Only the latest request may set the count; opening the panel also moves this on, so a count fetched
   // before it opened can't bring the badge back.
   const countRequest = React.useRef(0);
+  // A different source (only the design screens' lab swaps it) is a different inbox: load its count now.
+  const countSource = React.useRef(source);
   React.useEffect(() => {
+    if (countSource.current !== source) {
+      countSource.current = source;
+      countLoadedAt.current = 0;
+      countRequest.current++;
+      setNewCount(0);
+    }
     const refresh = () => {
       if (Date.now() - countLoadedAt.current < COUNT_REFRESH_MS) return;
       countLoadedAt.current = Date.now();
@@ -140,13 +217,25 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
         .loadNewCount()
         .then((count) => request === countRequest.current && setNewCount(count))
         .catch(() => {
-          countLoadedAt.current = 0;
+          // Leave the throttle as it is: a failing count is tried again after COUNT_REFRESH_MS, not on every navigation.
         });
     };
     refresh();
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, [source, pathname]);
+
+  // Still loading after SLOW_AFTER_MS: the skeleton adds the kit's "Still loading" line (state-lab rule 4a).
+  const [takingLonger, setTakingLonger] = React.useState(false);
+  const loading = list.status === "loading";
+  React.useEffect(() => {
+    if (!loading) return;
+    const timer = setTimeout(() => setTakingLonger(true), SLOW_AFTER_MS);
+    return () => {
+      clearTimeout(timer);
+      setTakingLonger(false);
+    };
+  }, [loading]);
 
   async function openPanel() {
     setList({ status: "loading" });
@@ -165,6 +254,7 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
       nextCursor: page.nextCursor,
       loadingMore: false,
       moreFailed: false,
+      emptyPages: 0,
     });
     countRequest.current++;
     setNewCount(0);
@@ -184,6 +274,8 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
     setList(listRef.current);
     try {
       const page = await source.loadPage(cursor);
+      const kinds = filterRef.current;
+      const matched = !kinds.size || page.notifications.some((n) => kinds.has(n.type));
       setList((l) =>
         l.status === "ready"
           ? {
@@ -192,6 +284,7 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
               items: [...l.items, ...page.notifications.filter((n) => !l.items.some((m) => m.id === n.id))],
               nextCursor: page.nextCursor,
               loadingMore: false,
+              emptyPages: matched ? 0 : l.emptyPages + 1,
             }
           : l,
       );
@@ -202,15 +295,26 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
 
   // Load the next page when the end of the list scrolls into view.
   const hasMore = list.status === "ready" && !!list.nextCursor && !list.moreFailed;
+  // The filter hid MAX_EMPTY_PAGES pages in a row: wait for "Load older" instead of loading on.
+  const stalled = list.status === "ready" && list.emptyPages >= MAX_EMPTY_PAGES;
+  const loadOlder = () => {
+    // Through the ref: loadMore starts from listRef, so the fresh run of empty pages goes in with its own update.
+    const l = listRef.current;
+    if (l.status === "ready") listRef.current = { ...l, emptyPages: 0 };
+    void loadMore();
+  };
+  // Watched again after every page and every filter change: when the filter hides a whole page the end never
+  // leaves view, so only a fresh observer (which reports at once) notices it's still there and loads the next one.
+  const cursor = list.status === "ready" ? list.nextCursor : null;
   React.useEffect(() => {
-    if (!open || !hasMore || !endRef.current) return;
+    if (!open || !hasMore || stalled || !cursor || !filter || !endRef.current) return;
     const observer = new IntersectionObserver((entries) => entries[0]?.isIntersecting && void loadMore(), {
       root: scrollRef.current,
       rootMargin: "200px",
     });
     observer.observe(endRef.current);
     return () => observer.disconnect();
-  }, [open, hasMore, loadMore]);
+  }, [open, hasMore, stalled, cursor, filter, loadMore]);
 
   // Follow the sidebar while the window resizes; close if the sidebar goes away (e.g. it collapses).
   React.useEffect(() => {
@@ -231,16 +335,27 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
     const l = listRef.current;
     const index = l.status === "ready" ? l.items.findIndex((n) => n.id === id) : -1;
     const item = l.status === "ready" ? l.items[index] : undefined;
-    source.setDone(id, true).catch(() => {
-      // Didn't save: put it back where it was, and say so.
-      setLeaving((s) => {
-        const next = new Set(s);
-        next.delete(id);
-        return next;
-      });
-      if (item) putBack(item, index);
-      toast({ title: item ? `Couldn’t mark “${describe(item).title}” as done. Try again.` : "Couldn’t mark that as done. Try again." });
-    });
+    const save = source.setDone(id, true).then(
+      () => true,
+      () => {
+        // Didn't save: put it back where it was, and say so (and only that: no "marked as done" first).
+        finished.current.delete(id);
+        setLeaving((s) => {
+          const next = new Set(s);
+          next.delete(id);
+          return next;
+        });
+        if (item) putBack(item, index);
+        toast({
+          title: item ? `Couldn’t mark “${toastName(item)}” as done` : "Couldn’t mark it as done",
+          tone: "danger",
+          // Nothing was typed, so a toast is enough; Try again checks it off again from where it was put back.
+          ...(item ? { actionLabel: "Try again", onAction: () => markDone(id, null) } : {}),
+        });
+        return false;
+      },
+    );
+    saves.current.set(id, save);
     // Keep keyboard focus in the list: move it to the next row (or the previous one) before this one goes.
     const next = row?.nextElementSibling ?? row?.previousElementSibling;
     next?.querySelector<HTMLElement>("button")?.focus();
@@ -251,28 +366,41 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
   function finishLeave(id: string) {
     if (finished.current.has(id)) return;
     finished.current.add(id);
-    setLeaving((s) => {
-      const next = new Set(s);
-      next.delete(id);
-      return next;
-    });
     const l = listRef.current;
     if (l.status !== "ready") return;
     const index = l.items.findIndex((n) => n.id === id);
     if (index < 0) return;
     const item = l.items[index];
-    setList((now) => (now.status === "ready" ? { ...now, items: now.items.filter((n) => n.id !== id) } : now));
-    toast({
-      title: `“${describe(item).title}” marked as done`,
-      actionLabel: "Undo",
-      onAction: () => undoDone(item, index),
+    const save = saves.current.get(id) ?? Promise.resolve(true);
+    void save.then((saved) => {
+      saves.current.delete(id);
+      // A failed save already put the row back and said so.
+      if (!saved) return;
+      // The row stays faded out until its save lands, then leaves the list.
+      setLeaving((s) => {
+        const next = new Set(s);
+        next.delete(id);
+        return next;
+      });
+      setList((now) => (now.status === "ready" ? { ...now, items: now.items.filter((n) => n.id !== id) } : now));
+      toast({
+        title: `“${toastName(item)}” marked as done`,
+        actionLabel: "Undo",
+        onAction: () => undoDone(item, index),
+      });
     });
   }
 
   function undoDone(item: AdminNotification, index: number) {
     source.setDone(item.id, false).catch(() => {
+      // Still done on the server: take it back out, say what's true now, and offer the Undo again.
       setList((l) => (l.status === "ready" ? { ...l, items: l.items.filter((n) => n.id !== item.id) } : l));
-      toast({ title: `Couldn’t undo “${describe(item).title}”. Try again.` });
+      toast({
+        title: `Couldn’t undo. “${toastName(item)}” is still marked as done`,
+        tone: "danger",
+        actionLabel: "Try again",
+        onAction: () => undoDone(item, index),
+      });
     });
     putBack(item, index);
   }
@@ -295,6 +423,8 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
    */
   function moveBetweenRows(e: React.KeyboardEvent<HTMLElement>) {
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+    // Keys from the filter's popover reach here through React's tree; they belong to it, not the list.
+    if (!e.currentTarget.contains(e.target as Node)) return;
     const rows = Array.from(scrollRef.current?.querySelectorAll<HTMLElement>("[data-row]:not([inert] *)") ?? []);
     if (rows.length === 0) return;
     const active = document.activeElement;
@@ -318,6 +448,11 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
     if (hash) revealSection(hash);
   }
 
+  const items = list.status === "ready" ? list.items : [];
+  const shown = filter.size ? items.filter((n) => filter.has(n.type)) : items;
+  const searching =
+    list.status === "ready" && shown.length === 0 && !!list.nextCursor && !stalled && !list.moreFailed;
+
   return (
     <Popover
       open={open}
@@ -333,6 +468,7 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
           // Close any tooltip left open behind the panel (a sidebar description, a Settings hint): every
           // Radix tooltip closes itself on this event, the same one it sends when another tooltip opens.
           document.dispatchEvent(new CustomEvent("tooltip.open"));
+          setBackdropMounted(true);
           void openPanel();
         } else {
           setLeaving(new Set());
@@ -342,11 +478,12 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
       }}
     >
       <PopoverAnchor virtualRef={anchorRef as React.RefObject<HTMLElement>} />
-      {open &&
+      {backdropMounted &&
         createPortal(
           // Pointer only: the close button and Escape are the keyboard ways out.
           <Backdrop
             aria-hidden="true"
+            data-state={open ? "open" : "closed"}
             style={{ left: phone ? 0 : sidebarRight }}
             data-floating={!phone && floating ? "" : undefined}
             onClick={() => setOpen(false)}
@@ -386,8 +523,9 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
           (e.currentTarget as HTMLElement | null)?.focus();
         }}
       >
-        <Head>
+        <Head ref={clipAtSidebarEdge}>
           <Title id="notifications-title">Notifications</Title>
+          <KindFilter kinds={filter} onApply={applyFilter} />
           <Tooltip content="Email alerts" side="bottom">
             <HeadButton type="button" $variant="ghost" $size="sm" aria-label="Email alerts" onClick={() => go(settingsHref)}>
               <Icon icon={Settings} size={16} />
@@ -398,17 +536,25 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
           </HeadButton>
         </Head>
 
-        <Scroll ref={scrollRef} aria-busy={list.status === "loading" || (list.status === "ready" && list.loadingMore)}>
+        <Scroll ref={scrollRef} aria-busy={list.status === "loading" || (list.status === "ready" && list.loadingMore) || searching}>
           {list.status === "loading" ? (
-            <Status role="status">Loading notifications…</Status>
+            <LoadingRows label="Loading notifications" rows={6} takingLonger={takingLonger} />
           ) : list.status === "error" ? (
-            <Status role="alert">
-              Notifications couldn’t load. Check your connection, then try again.
-              <Button type="button" $variant="outline" $size="sm" onClick={() => void openPanel()}>
-                Try again
-              </Button>
-            </Status>
-          ) : list.items.length === 0 ? (
+            // The header (filter, Email alerts, Close) keeps working; only the list says it failed.
+            <div role="alert">
+              <EmptyState
+                icon={CircleAlert}
+                title="Couldn’t load notifications"
+                description="Check your connection and try again."
+                action={
+                  <Button type="button" $variant="outline" $size="sm" onClick={() => void openPanel()}>
+                    <Icon icon={RotateCw} size={16} />
+                    Try again
+                  </Button>
+                }
+              />
+            </div>
+          ) : list.items.length === 0 && !list.nextCursor ? (
             <EmptyState
               icon={CheckCircle2}
               title="You’re all caught up"
@@ -416,8 +562,30 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
             />
           ) : (
             <>
+              {/* The filter hides everything loaded and there's nothing older, or it has hidden MAX_EMPTY_PAGES
+                  pages in a row. While older pages remain, the end of the list stays in view, so they keep loading
+                  until one matches or the run of empty pages stops them. */}
+              {shown.length === 0 && (!list.nextCursor || stalled) && !list.moreFailed && (
+                <EmptyState
+                  icon={ListFilter}
+                  title="No notifications match your filter"
+                  action={
+                    <>
+                      <Button type="button" $variant="outline" $size="sm" onClick={() => applyFilter(new Set())}>
+                        Clear filters
+                      </Button>
+                      {/* Older ones haven't been searched yet: the way on sits with the message, not apart from it. */}
+                      {stalled && hasMore && (
+                        <Button type="button" $variant="outline" $size="sm" onClick={loadOlder}>
+                          Load older
+                        </Button>
+                      )}
+                    </>
+                  }
+                />
+              )}
               <List>
-                {list.items.map((n) => (
+                {shown.map((n) => (
                   <Row
                     key={n.id}
                     n={n}
@@ -431,11 +599,26 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
                 ))}
               </List>
               <div ref={endRef} />
-              {list.loadingMore && <Status role="status">Loading more…</Status>}
+              {/* While the filter has hidden everything so far and older pages are still being searched, the loading
+                  rows stay up between pages, so the panel never sits blank or flickers. */}
+              {(list.loadingMore || searching) && (
+                <LoadingRows label={searching ? "Loading notifications" : "Loading more notifications"} rows={searching ? 6 : 2} />
+              )}
+              {stalled && hasMore && !list.loadingMore && shown.length > 0 && (
+                <Status>
+                  <Button type="button" $variant="outline" $size="sm" onClick={loadOlder}>
+                    Load older
+                  </Button>
+                </Status>
+              )}
               {list.moreFailed && (
                 <Status role="alert">
-                  Older notifications couldn’t load.
+                  <FailedLine>
+                    <Icon icon={CircleAlert} size={16} />
+                    Couldn’t load older notifications
+                  </FailedLine>
                   <Button type="button" $variant="outline" $size="sm" onClick={() => void loadMore()}>
+                    <Icon icon={RotateCw} size={16} />
                     Try again
                   </Button>
                 </Status>
@@ -445,6 +628,80 @@ function Notifications({ source, settingsHref }: { source: NotificationsSource; 
         </Scroll>
 
       </Panel>
+    </Popover>
+  );
+}
+
+/**
+ * The filter in the panel's header: which kinds of notification to show, grouped by page. The same staged
+ * checklist as the Outbox's template filter: ticking only stages; Apply applies, Cancel and Escape drop it.
+ */
+function KindFilter({ kinds, onApply }: { kinds: Set<NotificationType>; onApply: (kinds: Set<NotificationType>) => void }) {
+  const [open, setOpen] = React.useState(false);
+  const [staged, setStaged] = React.useState<Set<NotificationType>>(kinds);
+  const apply = (next: Set<NotificationType>) => {
+    onApply(next);
+    setOpen(false);
+  };
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        // Every open starts from what is applied, so a cancelled change never lingers.
+        if (o) setStaged(new Set(kinds));
+        setOpen(o);
+      }}
+    >
+      <Tooltip content="Filter" side="bottom" pinOnClick={false}>
+        <PopoverTrigger asChild>
+          <HeadButton
+            type="button"
+            $variant={kinds.size ? "secondary" : "ghost"}
+            $size="sm"
+            data-active={kinds.size ? "" : undefined}
+            aria-label={kinds.size ? `Filter notifications, ${kinds.size} on` : "Filter notifications"}
+          >
+            <Icon icon={ListFilter} size={16} />
+          </HeadButton>
+        </PopoverTrigger>
+      </Tooltip>
+      {/* Wider than the kit's 280px so Cancel, Clear filters and Apply fit on one row. */}
+      <PopoverContent align="end" showClose={false} style={{ width: 320 }} aria-label="Filter notifications">
+        <FilterGroups>
+          {FILTER_GROUPS.map((g) => (
+            <FilterList key={g.area}>
+              <FilterLegend>
+                <Icon icon={AREA_ICON[g.area]} size={14} />
+                {g.area}
+              </FilterLegend>
+              {g.kinds.map((k) => (
+                <Checkbox
+                  key={k.type}
+                  label={k.label}
+                  checked={staged.has(k.type)}
+                  onCheckedChange={(v) => {
+                    const next = new Set(staged);
+                    if (v === true) next.add(k.type);
+                    else next.delete(k.type);
+                    setStaged(next);
+                  }}
+                />
+              ))}
+            </FilterList>
+          ))}
+        </FilterGroups>
+        <PopoverActions>
+          <PopoverClose asChild>
+            <CancelButton />
+          </PopoverClose>
+          {(staged.size > 0 || kinds.size > 0) && (
+            <Button $variant="secondary" onClick={() => apply(new Set())}>
+              Clear filters
+            </Button>
+          )}
+          <Button onClick={() => apply(staged)}>Apply</Button>
+        </PopoverActions>
+      </PopoverContent>
     </Popover>
   );
 }
@@ -574,44 +831,60 @@ const Count = styled.span`
 `;
 
 /*
- * The panel slides out from behind the sidebar and back behind it when it closes. It moves left while a clip
- * keeps it from showing past the sidebar's edge, so it looks like it's tucking under the sidebar.
+ * A short, gentle slide out from behind the sidebar (PM, 27 Nov): 16px with a fade, like the toasts' slide
+ * (docs/design/motion.md), and back the same way on close. Only transform and opacity move, so the browser runs it
+ * off the main thread and it stays smooth; animating a clip repainted the whole panel every frame and stuttered.
+ * "Behind the sidebar" is a still clip on the panel's positioning wrapper instead (clipAtSidebarEdge).
  */
 const slideFromNav = keyframes`
   from {
-    transform: translateX(-100%);
-    clip-path: inset(0 0 0 100%);
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--space-4)));
   }
   to {
+    opacity: 1;
     transform: translateX(0);
-    clip-path: inset(0 0 0 0);
   }
 `;
 
 const slideBehindNav = keyframes`
   from {
+    opacity: 1;
     transform: translateX(0);
-    clip-path: inset(0 0 0 0);
   }
   to {
-    transform: translateX(-100%);
-    clip-path: inset(0 0 0 100%);
-  }
-`;
-
-const backdropIn = keyframes`
-  from {
-    backdrop-filter: blur(0);
-  }
-  to {
-    backdrop-filter: blur(var(--overlay-blur));
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--space-4)));
   }
 `;
 
 /**
- * Blurs the page beside the sidebar while the panel is open (no dimming, like the sidebar's own overlay).
- * A click on it closes the panel and nothing underneath gets pressed. Beside the floating sidebar the page is
- * already blurred, so this only catches the click.
+ * Clips the panel's positioning wrapper (Radix's, which sits still at the sidebar's edge while the panel slides) on
+ * its left side only, so the part of the panel still behind the sidebar never shows over it. The other sides are
+ * left open for the shadow. The clip doesn't move, so it costs nothing per frame.
+ */
+function clipAtSidebarEdge(head: HTMLElement | null) {
+  // Reached from the panel's header: the kit's PopoverContent takes no ref.
+  const wrapper = head?.closest<HTMLElement>("[data-radix-popper-content-wrapper]");
+  if (wrapper) wrapper.style.clipPath = "inset(-100vh -100vw -100vh 0)";
+}
+
+const backdropIn = keyframes`
+  from {
+    opacity: 0;
+  }
+`;
+
+const backdropOut = keyframes`
+  from {
+    opacity: 1;
+  }
+`;
+
+/**
+ * Dims and blurs the page beside the sidebar while the panel is open, the same scrim as the search palette
+ * and dialogs (PM, 24 Nov). A click on it closes the panel and nothing underneath gets pressed. Beside the
+ * floating sidebar the page is already blurred, so this only dims it and catches the click.
  */
 const Backdrop = styled.div`
   position: fixed;
@@ -619,34 +892,50 @@ const Backdrop = styled.div`
   right: 0;
   bottom: 0;
   z-index: calc(var(--z-popover) - 1);
+  background: var(--color-overlay);
   backdrop-filter: blur(var(--overlay-blur));
+  /* In and out on the panel's own timing, so the dim and the slide move as one. */
   animation: ${backdropIn} var(--duration) var(--ease-out);
+
+  /* Closed: fades out with the panel sliding back, then stays invisible and lets clicks through. */
+  &[data-state="closed"] {
+    /* Invisible by its own style, not by an animation's end state, so it can never be left showing. */
+    opacity: 0;
+    pointer-events: none;
+    animation: ${backdropOut} var(--duration-fast) var(--ease-in);
+  }
 
   &[data-floating] {
     backdrop-filter: none;
-    animation: none;
   }
 `;
 
 /** Full height, square, flush with the sidebar: an edge-to-edge sheet rather than a floating card. */
 const Panel = styled(PopoverContent)`
-  /* One inset for the header and every row (the kit's Sheet does the same). */
-  --inset: var(--space-5);
-  /* The row's icon circle; the title's first line and the time centre on it. */
-  --glyph: 28px;
+  /*
+   * Every rule here is doubled (&&) so it beats the kit popover's own (width 280px, padding, rounded corners, its
+   * fade and nudge) whichever stylesheet loads last. At equal weight the load order decided, and when the kit's came
+   * second the panel shrank to a 280px popover with padding and rounded corners (PM, 27 Nov).
+   */
+  && {
+    /* One inset for the header and every row (the kit's Sheet does the same). */
+    --inset: var(--space-5);
+    /* The row's icon circle; the title's first line and the time centre on it. */
+    --glyph: 28px;
 
-  width: 400px;
-  height: 100dvh;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  border-radius: 0;
-  /* No border or shadow on the left, where it meets the sidebar; a soft shadow onto the page on the right. */
-  border-width: 0 1px 0 0;
-  box-shadow: var(--shadow-edge);
+    width: 400px;
+    height: 100dvh;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    border-radius: 0;
+    /* No border or shadow on the left, where it meets the sidebar; a soft shadow onto the page on the right. */
+    border-width: 0 1px 0 0;
+    box-shadow: var(--shadow-edge);
+  }
 
   /* Beside the floating sidebar card: the same height, outline, corners and shadow, sliding out from it. */
-  &[data-floating] {
+  &&[data-floating] {
     height: var(--panel-height);
     border-width: 1px;
     border-radius: var(--radius-lg);
@@ -654,15 +943,15 @@ const Panel = styled(PopoverContent)`
     overflow: hidden;
   }
 
-  /* Out from behind the sidebar, and back behind it on close (leaving is quicker). */
-  &&[data-state="open"] {
-    animation: ${slideFromNav} var(--duration-slow) var(--ease-out);
+  /* Slides in, and back out on close (leaving is quicker). */
+  &&&[data-state="open"] {
+    animation: ${slideFromNav} var(--duration) var(--ease-out);
   }
-  &&[data-state="closed"] {
-    animation: ${slideBehindNav} var(--duration) var(--ease-in) forwards;
+  &&&[data-state="closed"] {
+    animation: ${slideBehindNav} var(--duration-fast) var(--ease-in) forwards;
   }
 
-  &[data-phone] {
+  &&[data-phone] {
     --inset: var(--space-4);
     width: 100vw;
     border-width: 0;
@@ -704,6 +993,42 @@ const HeadButton = styled(Button)`
   width: 32px;
   padding: 0;
   color: var(--color-text-muted);
+
+  /* Filter on: the secondary fill says so, and the icon is full strength. */
+  &[data-active] {
+    color: var(--color-text);
+  }
+`;
+
+/* One group per page, with more space between groups than between their options. Scrolls on short screens. */
+const FilterGroups = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-height: min(60dvh, 480px);
+  overflow-y: auto;
+`;
+
+const FilterList = styled.fieldset`
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+`;
+
+/* The page's name with its sidebar icon, styled like the Outbox filter's legend. */
+const FilterLegend = styled.legend`
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
 `;
 
 const Scroll = styled.div`
@@ -713,6 +1038,114 @@ const Scroll = styled.div`
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
+`;
+
+/*
+ * Loading: placeholder rows in the shape of a notification (the 28px icon circle, a title and a description
+ * line, the time on the right), breathing slowly so the panel reads as busy rather than empty (PM, 24 Nov:
+ * a skeleton, not "Loading…" text). The words are for screen readers only.
+ */
+function LoadingRows({ label, rows, takingLonger = false }: { label: string; rows: number; takingLonger?: boolean }) {
+  const text = takingLonger ? "Still loading. This is taking longer than usual." : label;
+  return (
+    <div>
+      <ScreenReaderOnly role="status">{text}</ScreenReaderOnly>
+      {takingLonger && <LongerNote aria-hidden="true">{text}</LongerNote>}
+      {Array.from({ length: rows }, (_, i) => (
+        <SkeletonRow key={i} aria-hidden="true">
+          <SkeletonCircle />
+          <SkeletonLines>
+            <SkeletonLine style={{ width: `${[78, 64, 86, 70, 58, 82][i % 6]}%` }} />
+            <SkeletonLine data-short="" style={{ width: `${[52, 44, 60, 48, 40, 56][i % 6]}%` }} />
+          </SkeletonLines>
+          <SkeletonTime />
+        </SkeletonRow>
+      ))}
+    </div>
+  );
+}
+
+const breathe = keyframes`
+  50% {
+    opacity: 0.45;
+  }
+`;
+
+const ScreenReaderOnly = styled.span`
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+`;
+
+/* Same columns and inset as a real row: icon, text, time. */
+const SkeletonRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--inset);
+  border-bottom: 1px solid var(--color-border);
+  /* About 1.4s a breath. ease-in-out, not a motion token: the tokens ease one way, and a loop needs both ends soft. */
+  & > * {
+    animation: ${breathe} calc(var(--duration-slow) * 6) ease-in-out infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    & > * {
+      animation: none;
+    }
+  }
+`;
+
+const SkeletonCircle = styled.span`
+  flex: none;
+  width: var(--glyph);
+  height: var(--glyph);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+`;
+
+const SkeletonLines = styled.span`
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+`;
+
+const SkeletonLine = styled.span`
+  display: block;
+  height: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  &[data-short] {
+    height: var(--space-2);
+  }
+`;
+
+const SkeletonTime = styled.span`
+  flex: none;
+  width: var(--space-8);
+  height: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+`;
+
+/** "Still loading": one muted line above the placeholder rows, on the rows' inset. */
+const LongerNote = styled.p`
+  margin: 0;
+  padding: var(--space-3) var(--inset) 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+  color: var(--color-text-muted);
+`;
+
+/** A small region's failure: danger colour paired with the icon and the words (never colour alone). */
+const FailedLine = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-danger);
 `;
 
 const Status = styled.div`

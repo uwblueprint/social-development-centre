@@ -85,7 +85,7 @@ export const PersonalizeList = React.forwardRef<PersonalizeListHandle, Personali
               }}
             >
               <ItemName>{item.shortLabel}</ItemName>
-              <Example>{item.example}</Example>
+              <Example>{item.kind === "link" ? copy.personalize.linkHint : item.example}</Example>
             </Option>
           </React.Fragment>
         );

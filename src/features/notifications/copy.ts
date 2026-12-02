@@ -1,4 +1,5 @@
-import type { AdminNotification, Cents, PersonRef } from "./types";
+import { outboxHref, paymentsHref, peopleHref } from "@/lib/links";
+import type { AdminNotification, Cents, NotificationType, PersonRef } from "./types";
 
 /*
  * One template per type. Every notification follows the same shape:
@@ -17,16 +18,48 @@ export interface NotificationCopy {
   href: string;
 }
 
-/* Where each action goes: the admin portal's pages. Their filters (?status=, ?person=, ?tab=) get read once
- * Outbox, Payments and People land. */
-const OUTBOX = "/admin/outbox";
-const PAYMENTS = "/admin/payments";
-const PEOPLE = "/admin/members";
-/** A person in the member directory. */
-export const personHref = (p: PersonRef) => `${PEOPLE}?person=${p.id}`;
+/* Where each action goes: pages in the admin portal, through the shared link builders (src/lib/links.ts). */
+/** A person's payments: Transactions searched by their name. */
+const paymentsOf = (p: PersonRef) => paymentsHref({ q: p.name });
+/** A person's panel in the member directory. */
+export const personHref = (p: PersonRef) => peopleHref({ person: p.id });
 const person = personHref;
-/** Cancels and pauses change who counts as a member, so the next step is the updated member list. */
-const MEMBER_LIST = `${PEOPLE}?download=members`;
+
+/**
+ * The panel's filter: every kind, grouped by the page it's about. Labels are Settings' email alert labels
+ * (src/app/admin/settings/data.ts), so the filter and the alerts name each kind the same way.
+ */
+export const FILTER_GROUPS: { area: NotificationCopy["area"]; kinds: { type: NotificationType; label: string }[] }[] = [
+  {
+    area: "People",
+    kinds: [
+      { type: "memberJoins", label: "Someone joins" },
+      { type: "cancels", label: "Membership cancelled" },
+      { type: "pausesOrTierChanges", label: "Tier changed" },
+      { type: "unsubscribes", label: "Unsubscribes from emails" },
+      { type: "referralJoins", label: "Referral joins" },
+    ],
+  },
+  {
+    area: "Payments",
+    kinds: [
+      { type: "paymentDeclined", label: "Card declined" },
+      { type: "paymentsStopped", label: "Payments stopped" },
+      { type: "paymentUnmatched", label: "Payment not matched" },
+      // The type stays "refunds" (the backend's key); SDC never gives money back, so it's about chargebacks.
+      { type: "refunds", label: "Chargeback" },
+      { type: "paymentReceived", label: "Payment received" },
+    ],
+  },
+  {
+    area: "Outbox",
+    kinds: [
+      { type: "outboxWaiting", label: "Email waiting for review" },
+      { type: "outboxPastDue", label: "Email past due" },
+      { type: "outboxFailed", label: "Emails couldn't send" },
+    ],
+  },
+];
 
 export function describe(n: AdminNotification): NotificationCopy {
   switch (n.type) {
@@ -34,7 +67,7 @@ export function describe(n: AdminNotification): NotificationCopy {
       return {
         area: "Outbox",
         title: `${plural(n.data.count, "email is", "emails are")} waiting for your review`,
-        href: OUTBOX,
+        href: outboxHref(),
       };
     case "outboxPastDue": {
       const one = n.data.count === 1;
@@ -42,22 +75,27 @@ export function describe(n: AdminNotification): NotificationCopy {
         area: "Outbox",
         title: `${plural(n.data.count, "email", "emails")} missed ${one ? "its" : "their"} send day`,
         body: `Approve ${one ? "it" : "them"} to send the next morning.`,
-        href: OUTBOX,
+        href: outboxHref(),
       };
     }
-    case "outboxFailed":
+    case "outboxFailed": {
+      // The daily run tries a send once a day; the third failure is final (record_send_result). Bounces aren't
+      // counted here: nothing detects them today (docs/launch/gaps/notifications.md).
+      const one = n.data.count === 1;
       return {
         area: "Outbox",
         title: `${plural(n.data.count, "email", "emails")} couldn't send`,
-        href: `${OUTBOX}?tab=couldnt-send`,
+        body: `We tried ${one ? "it" : "each one"} 3 times and won't try again.`,
+        href: outboxHref({ tab: "couldnt-send" }),
       };
+    }
     case "paymentDeclined":
       return {
         area: "Payments",
         title: `${n.data.person.name}'s card was declined`,
         people: [n.data.person],
         body: "PayPal will try again.",
-        href: `${PAYMENTS}?status=declined`,
+        href: paymentsHref({ type: ["declined"] }),
       };
     case "paymentsStopped":
       return {
@@ -65,30 +103,31 @@ export function describe(n: AdminNotification): NotificationCopy {
         title: `${n.data.person.name}'s payments stopped`,
         people: [n.data.person],
         body: "Their card was declined twice. Ask them to update it in PayPal.",
-        href: `${PAYMENTS}?person=${n.data.person.id}`,
+        href: paymentsOf(n.data.person),
       };
     case "paymentUnmatched":
       return {
         area: "Payments",
         title: `A ${money(n.data.amount)} payment isn't linked to anyone`,
         body: "Choose who it's from so it counts toward their membership.",
-        href: `${PAYMENTS}?payment=${n.data.paymentId}`,
+        href: paymentsHref({ payment: n.data.paymentId }),
       };
     case "refunds":
       return {
         area: "Payments",
-        title: `${n.data.person.name}'s ${money(n.data.amount)} payment was ${n.data.kind === "refund" ? "refunded" : "reversed"}`,
+        // A "refund" from PayPal reads the same way: the word refund never shows.
+        title: `${n.data.person.name}'s ${money(n.data.amount)} payment was reversed`,
         people: [n.data.person],
         body:
           n.data.kind === "reversal" ? "They disputed it with PayPal or their bank, and the money went back to them." : undefined,
-        href: `${PAYMENTS}?person=${n.data.person.id}`,
+        href: paymentsOf(n.data.person),
       };
     case "paymentReceived":
       return {
         area: "Payments",
         title: `${n.data.person.name} paid ${money(n.data.amount)}`,
         people: [n.data.person],
-        href: PAYMENTS,
+        href: paymentsOf(n.data.person),
       };
     case "memberJoins":
       return {
@@ -111,23 +150,18 @@ export function describe(n: AdminNotification): NotificationCopy {
         title: `${n.data.person.name} cancelled their membership`,
         people: [n.data.person],
         body: n.data.reason ? `Their reason: ${n.data.reason}` : undefined,
-        href: MEMBER_LIST,
+        href: person(n.data.person),
       };
     case "pausesOrTierChanges":
-      return n.data.change === "paused"
-        ? {
-            area: "People",
-            title: `${n.data.person.name} paused their membership`,
-            people: [n.data.person],
-            body: `Until ${longDate(n.data.until)}.`,
-            href: MEMBER_LIST,
-          }
-        : {
-            area: "People",
-            title: `${n.data.person.name} moved to ${n.data.tier}`,
-            people: [n.data.person],
-            href: person(n.data.person),
-          };
+      // Membership can't be paused (27 Nov), so this is only ever a tier change. parseNotification drops a leftover
+      // "paused" row; one from demo data says the tier changed without naming it.
+      return {
+        area: "People",
+        title:
+          n.data.change === "tier" ? `${n.data.person.name} moved to ${n.data.tier}` : `${n.data.person.name} changed tier`,
+        people: [n.data.person],
+        href: person(n.data.person),
+      };
     case "unsubscribes":
       return {
         area: "People",
@@ -150,12 +184,6 @@ function money(cents: Cents) {
     currencyDisplay: "narrowSymbol",
     minimumFractionDigits: cents % 100 ? 2 : 0,
   }).format(cents / 100);
-}
-
-/** yyyy-mm-dd → "22 February" */
-function longDate(day: string) {
-  const [y, m, d] = day.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("en-CA", { day: "numeric", month: "long" });
 }
 
 

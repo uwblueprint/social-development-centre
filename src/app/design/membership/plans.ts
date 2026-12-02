@@ -1,6 +1,6 @@
 /*
  * Placeholder plans for the membership join page. Names, prices and features are stand-ins until SDC
- * confirms them; the layout is what's under review. Backend needs: docs/backend/membership.md.
+ * confirms them; the layout is what's under review. Backend needs: docs/backend/join.md.
  */
 
 export type PlanId = "supporter" | "member" | "sustainer";
@@ -20,6 +20,22 @@ export const PLANS: Plan[] = [
   { id: "member", name: "Member", summary: ["Placeholder line", "Placeholder line"], price: 25 },
   { id: "sustainer", name: "Sustainer", summary: ["Placeholder line", "Placeholder line"], price: 60, badge: "Most support" },
 ];
+
+/** A tier the join page offers: published on /admin/join-page (get_join_page). */
+export interface JoinTier {
+  id: string;
+  name: string;
+  /** Whole dollars a year. */
+  price: number;
+}
+
+/**
+ * The published tiers, or these placeholder plans when there are none (nothing set up, or the read failed).
+ * Used by the join form (choices, price range, the total), the PayPal stand-in and the thank-you page.
+ */
+export function offeredTiers(tiers: JoinTier[]): JoinTier[] {
+  return tiers.length > 0 ? tiers : PLANS.map(({ id, name, price }) => ({ id, name, price }));
+}
 
 /** A cell is either included (check), not included, or a short value. */
 export type FeatureValue = boolean | string;
@@ -57,9 +73,17 @@ export function channelFrom(via: string | string[] | undefined): Channel {
 }
 
 /** Demo stand-ins for what the link would look up: the referrer's first name and the event's name. */
-// Matches the member on the referral page (/design/referrals), whose invite link opens this page.
-export const DEMO_REFERRER = "Amara";
-export const DEMO_EVENT = "Housing Forum";
+// The demo world's referrer and a signup link (src/lib/demo/world.ts), as on the referral page (/design/referrals).
+export const DEMO_REFERRER = "Dan";
+export const DEMO_EVENT = "Fall community fair";
+
+/** The referral link's welcome, naming the member who sent it. */
+export function referralWelcome(referrer: string) {
+  return {
+    title: `${referrer} invited you to join SDC`,
+    lede: `Members like ${referrer} help decide what SDC works on in Waterloo Region, from housing and poverty to climate. Join for {range}, whatever you can afford.`,
+  };
+}
 
 /** The welcome screen's heading and opening line for each channel. `{range}` is the price range. */
 export const WELCOME: Record<Channel, { title: string; lede: string }> = {
@@ -67,10 +91,7 @@ export const WELCOME: Record<Channel, { title: string; lede: string }> = {
     title: "Your community, your say",
     lede: "SDC members shape local work on housing, poverty and climate. Join for {range}, whatever you can afford.",
   },
-  referral: {
-    title: `${DEMO_REFERRER} invited you to join SDC`,
-    lede: `Members like ${DEMO_REFERRER} help decide what SDC works on in Waterloo Region, from housing and poverty to climate. Join for {range}, whatever you can afford.`,
-  },
+  referral: referralWelcome(DEMO_REFERRER),
   event: {
     title: `Welcome to the ${DEMO_EVENT}`,
     lede: "Become an SDC member while you're here. Join for {range}, whatever you can afford.",

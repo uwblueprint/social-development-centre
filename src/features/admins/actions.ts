@@ -1,10 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { sendSignInLink } from "@/features/auth/actions";
 import { endSessionAndSayGoodbye } from "@/features/auth/leave";
+import { sendAdminInvite } from "@/features/auth/links";
 import { requireAdmin } from "@/features/auth/session";
-import { normalizeEmail } from "@/lib/email";
+import { usableEmail } from "@/lib/email";
 import type { ActionState } from "@/lib/forms";
 import { createClient } from "@/lib/supabase/server";
 
@@ -16,7 +16,7 @@ export async function addAdmin(_prev: ActionState<NewAdmin>, formData: FormData)
     fullName: String(formData.get("fullName") ?? "").trim(),
     email: String(formData.get("email") ?? ""),
   };
-  const email = normalizeEmail(values.email);
+  const email = usableEmail(values.email);
 
   const fieldErrors: Record<string, string> = {};
   if (!values.fullName) fieldErrors.fullName = "Enter their full name.";
@@ -34,7 +34,7 @@ export async function addAdmin(_prev: ActionState<NewAdmin>, formData: FormData)
   }
   revalidatePath("/admin/admins");
 
-  if ((await sendSignInLink("admin", email)) !== "sent") {
+  if (!(await sendAdminInvite(email))) {
     // They were added, so this is not an error the form can fix: report it and let them use Resend invite.
     return {
       status: "success",

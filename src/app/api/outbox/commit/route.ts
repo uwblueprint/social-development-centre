@@ -13,8 +13,8 @@ export async function POST(request: NextRequest) {
   let changes: OutboxChange[];
   try {
     const body = (await request.json()) as { changes?: unknown };
-    if (!Array.isArray(body.changes)) throw new Error("no changes");
-    changes = body.changes as OutboxChange[];
+    if (!Array.isArray(body.changes) || !body.changes.every(isChange)) throw new Error("malformed changes");
+    changes = body.changes;
   } catch {
     return Response.json({ error: "Expected a list of changes" }, { status: 400 });
   }
@@ -47,6 +47,26 @@ export async function POST(request: NextRequest) {
     }
   }
   return Response.json({ results });
+}
+
+const isId = (v: unknown): v is string => typeof v === "string" && v.length > 0;
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** The shape the screen sends (OutboxChange); anything else is a 400, not a crash further down. */
+function isChange(v: unknown): v is OutboxChange {
+  if (!isObject(v)) return false;
+  if (v.kind === "approve" || v.kind === "remove") {
+    return Array.isArray(v.items) && v.items.every((i) => isObject(i) && isId(i.occurrence_id) && isId(i.person_id));
+  }
+  if (v.kind === "edit") {
+    return (
+      isId(v.occurrence_id) &&
+      isId(v.person_id) &&
+      (v.subject === null || typeof v.subject === "string") &&
+      (v.body === null || isObject(v.body))
+    );
+  }
+  return false;
 }
 
 function failed(error: { code?: string; message: string }) {

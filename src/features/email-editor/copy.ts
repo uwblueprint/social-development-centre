@@ -73,6 +73,8 @@ export const emailEditorCopy = {
     /** Under the menu, for the highlighted detail: what a member without it sees. */
     fallbackLine: (who: string, detail: string, fallback: string, always: boolean) =>
       always ? "Every member has one" : fallback ? `If ${who} has no ${detail}: “${fallback}”` : `If ${who} has no ${detail}: shows nothing`,
+    linkHint: "Personal link, made when it sends",
+    linkChipTip: "A personal link, made when this sends",
     noMatch: (q: string) => `No member detail matches “${q}”.`,
     ifEmpty: (fallback: string) => (fallback ? `Backup text: “${fallback}”` : "No backup text"),
     notAvailable: (moment: string) => `Not available in “${moment}” emails. Remove it or change the email type.`,

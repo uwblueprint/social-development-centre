@@ -7,7 +7,7 @@ The form is **open to anyone with the link** — no sign-in, no session. So ever
 including the person's name and email, comes from the browser and is treated as untrusted.
 
 ## Storage
-`public.intake_submissions`, created by `supabase/migrations/20261022142839_intake_submissions.sql` and extended by `supabase/migrations/20261027000100_intake_form_variants.sql`.
+`public.intake_submissions`, created by `supabase/migrations/20261022142839_intake_submissions.sql` and extended by `supabase/migrations/20261027000100_intake_form_variants.sql` and `20261120000000_referrals.sql`.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -16,6 +16,7 @@ including the person's name and email, comes from the browser and is treated as 
 | `last_name` | `text not null` | Trimmed. |
 | `email` | `text not null` | Trimmed and lowercased. Not unique: the same address may answer twice (a correction, a shared family address), and which one wins is SDC's call, not the form's. |
 | `form_source` | `text` nullable for rows created before the variants | `ride-for-refuage` or `sdc-members`, set from the route that was opened. |
+| `referral_id` | `uuid` nullable, references `referrals` | The friend's referral link that opened the form (`/intake-form/sdc-members?r=<referral id>`). An unknown id is saved as null, never an error. A later join credits this referral even at a different address ([referrals.md](./referrals.md)). |
 | `answers` | `jsonb not null` | The five questions, stored as **labels, not ids**, so a row reads as it was answered. Topic labels include their explicit rank. Also holds the browser's `submittedAt`. |
 | `created_at`, `updated_at` | `timestamptz not null` | `updated_at` moves on a retry. |
 
@@ -43,8 +44,8 @@ Every question can be skipped, so answers may be `[]` or `""`. Dragging or movin
 the full ordered list unique ranks from 1 to 9. Only the three contact fields are required.
 
 ## Writing
-`public.submit_intake(p_submission_id uuid, p_first_name text, p_last_name text, p_email text, p_form_source text, p_answers jsonb)`
-returns `void`. Security definer, executable by `anon` and `authenticated`. The route source is
+`public.submit_intake(p_submission_id uuid, p_first_name text, p_last_name text, p_email text, p_form_source text, p_answers jsonb, p_referral_id uuid default null)`
+returns `void` (current version in `20261120000000_referrals.sql`). Security definer, executable by `anon` and `authenticated`. The route source is
 required, validated, and saved in `form_source`; the function also validates the optional complete
 topic ranking.
 
@@ -54,6 +55,16 @@ empty list rather than an error. Service role (the Supabase dashboard) bypasses 
 
 It upserts on `submission_id`, and raises `22023` if the names are blank or the email isn't an
 address.
+
+Limits, added in `supabase/migrations/20261202000200_join_intake_hardening.sql` because anyone can
+call the function (tests: `supabase/tests/intake_limits.test.sql`):
+
+- Names are at most 100 characters each, the email at most 254 with no separators, quotes or brackets, and `answers` at most 16,000 bytes as JSON text (the form's largest is under
+  7,500). Anything over raises `22023` and stores nothing. The action checks the names and email
+  first, so the person is sent to the details step.
+- Ten new submissions an hour per email address. One over the limit is not stored and does not
+  raise, so the form still ends on its thank-you step; Postgres logs a warning with the submission
+  id. Saving a submission that is already stored (a retry) is never counted or refused.
 
 The details are validated three times, because the form is public: in the browser (so the person
 sees which field is wrong, on the step where they can fix it), in the server action
@@ -75,6 +86,7 @@ the welcome letter, after its privacy notice is visible; the envelope itself is 
 | `total_ms`, `active_ms` | `bigint not null` | Total time on the step, and time while the page is visible. |
 | `first_answer_ms`, `last_answer_ms` | `bigint` nullable | Elapsed time from entering the step to the first and last edit. |
 | `left_via` | `text not null` | `next`, `skip`, `back`, `submit`, `not_interested`, or `exit`. |
+| `referral_id` | `uuid` nullable, references `referrals` | The friend's referral link that opened the form (`/intake-form/sdc-members?r=<referral id>`). An unknown id is saved as null, never an error. A later join credits this referral even at a different address ([referrals.md](./referrals.md)). |
 | `answers` | `jsonb not null` | Array of `{ "field": "...", "value": ... }` entries for non-contact answers on that step. Contact fields are excluded; free-text answers are stored as entered. |
 | `created_at` | `timestamptz not null` | Time the visit was recorded. |
 | `"from"` | `text` | Route source: `ride-for-refuage` or `sdc-members`. No external referrer is collected. |
@@ -96,7 +108,7 @@ the allowed `"from"` values and replaces both public write functions; the old RP
 removed so a write cannot omit its source.
 
 ## Reading
-Nothing in the product reads these rows. SDC can read them in the Supabase dashboard.
+Every submission is copied into the Community survey as a version 1 response, by a trigger and a one-off backfill: see [community-survey.md](./community-survey.md). SDC can also read the rows in the Supabase dashboard.
 
 ## Not built
 - **No spam protection.** `submit_intake` is a public, unauthenticated write with no rate limit,
@@ -106,8 +118,24 @@ Nothing in the product reads these rows. SDC can read them in the Supabase dashb
   treated as identity, and must never grant access to anything.
 - **No way to correct a submission.** Once the page is closed, the `submissionId` is gone and a
   second attempt writes a second row.
-- **No admin screen**, and no link to `people`: an intake submission does not create a person, a
-  membership or a tag. Joining these rows to `public.people` is a later decision.
+- **No person, membership or tag is created** from a submission. The Community survey shows the
+  answers, matched to a person by email when one exists ([community-survey.md](./community-survey.md)).
 - **No suppression.** Choosing **Not interested** is recorded as a page visit, but there is no
   suppression list the mailing-list campaign reads before sending. The button is not an
   unsubscribe; the user guide tells people to reply to SDC's email instead.
+
+## Design: the intake form in the portal's look (`/design/intake-form`)
+A redesign on demo data (`src/app/design/intake-form/`). It needs these from the backend before it
+can replace the live form:
+- **The person from the invitation link.** There is no contact step: the form never asks for a name
+  or email. The link has to identify the contact it was sent to (a signed token, like the referral
+  page's person token), and the answers are saved against that person. The design reads
+  `demoContact` (`firstName` may be missing; the greeting then says "Hi there").
+- **An admin-editable welcome message.** `defaultWelcome` is the default copy. SDC admins replace the
+  heading, greeting and letter; `{firstName}` and `{questionCount}` are filled in when the page is
+  shown. This needs a stored setting and a place in Settings to edit it.
+- **A real unsubscribe.** The design's Unsubscribe confirms and then stops SDC invitations to that
+  contact, so it needs the suppression list described under [Not built](#not-built).
+- **The questions it asks.** Five optional questions (`questions` in `survey.ts`): issues and ways to
+  be involved (any number, plus Other), location and weekly time (one, plus Other), and a free-text
+  answer. These differ from the live form's, so `submit_intake` needs their fields or a new version.

@@ -19,8 +19,9 @@ export function useCopyLink() {
 }
 
 /** The code as a PNG data URL, drawn in the browser. Colors come from the --qr-* tokens. */
-function useQrImage(url: string): string | null {
-  const [image, setImage] = React.useState<{ url: string; data: string } | null>(null);
+function useQrImage(url: string): { image: string | null; failed: boolean; retry: () => void } {
+  const [result, setResult] = React.useState<{ url: string; data: string | null } | null>(null);
+  const [attempt, setAttempt] = React.useState(0);
   React.useEffect(() => {
     let current = true;
     const styles = getComputedStyle(document.documentElement);
@@ -32,21 +33,37 @@ function useQrImage(url: string): string | null {
         dark: styles.getPropertyValue("--qr-ink").trim(),
         light: styles.getPropertyValue("--qr-ground").trim(),
       },
-    }).then((data) => {
-      if (current) setImage({ url, data });
-    });
+    })
+      .then((data) => {
+        if (current) setResult({ url, data });
+      })
+      .catch(() => {
+        // data: null means it failed; the dialog says so and offers Try again.
+        if (current) setResult({ url, data: null });
+      });
     return () => {
       current = false;
     };
-  }, [url]);
-  return image?.url === url ? image.data : null;
+  }, [url, attempt]);
+  const settled = result?.url === url;
+  return {
+    image: settled ? result.data : null,
+    failed: settled && result.data === null,
+    retry: () => {
+      setResult(null);
+      setAttempt((n) => n + 1);
+    },
+  };
 }
 
 export interface LinkActions {
   link: SignupLink;
   url: string;
-  /** The QR code as a PNG data URL, or null while it draws. */
+  /** The QR code as a PNG data URL, or null while it draws or if drawing failed. */
   image: string | null;
+  /** The code couldn't be drawn; `retryImage` draws it again. */
+  imageFailed: boolean;
+  retryImage: () => void;
   copyLink: () => void;
   download: () => void;
 }
@@ -55,7 +72,7 @@ export interface LinkActions {
 export function useLinkActions(link: SignupLink): LinkActions {
   const copy = useCopyLink();
   const url = signupLinkUrl(link.slug);
-  const image = useQrImage(url);
+  const { image, failed, retry } = useQrImage(url);
 
   function download() {
     if (!image) return;
@@ -65,5 +82,5 @@ export function useLinkActions(link: SignupLink): LinkActions {
     anchor.click();
   }
 
-  return { link, url, image, copyLink: () => copy(link), download };
+  return { link, url, image, imageFailed: failed, retryImage: retry, copyLink: () => copy(link), download };
 }

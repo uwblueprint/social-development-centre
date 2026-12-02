@@ -105,7 +105,6 @@ Every piece of user-facing copy on the People design screens, grouped by type. W
 | Add person dialog, email already added (state lab: Email already in use) | — | This person is already added ~~This person is already in the directory.~~ | — | — | Field error | dialogs.tsx:344 |
 | Edit person or Add person dialog, server rejects the email (state lab: Validation error) | — | Same: We couldn't accept this email. Check it and try again. | — | — | Field error | dialogs.tsx:282, dialogs.tsx:345 |
 | Add person dialog, first payment not above zero | — | Enter an amount, for example 25, or leave it blank ~~Enter an amount, for example 25, or leave it blank.~~ | — | — | Field error | dialogs.tsx:346 |
-| Add person dialog opened in gift mode (not opened from this page), amount not above zero | — | Enter an amount, for example 25 ~~Enter an amount, for example 25.~~ | — | — | Field error | dialogs.tsx:346 |
 | Tag manager, renaming a tag to a name that exists | — | Same: A tag with this name already exists. Choose another name. | — | — | Field error | TagManager.tsx:140 |
 | Import step 1, the file has no people or can't be read | — | We couldn't find any people in that file. Check it has a header row and at least one person, then choose it again. ~~We couldn't find any people in that file. Check it's a CSV with a header row and at least one row of data, then choose it again.~~ | CircleAlert | — | Inline error, role alert | ImportMembersDialog.tsx:258 |
 | Import step 1, the file has too many rows | — | That file has {rows} rows. You can import up to {max} at a time, so split it into smaller files. ~~That file has {rows} rows. Import up to {max} at a time: split the file and import it in parts.~~ (max is 1,000) | CircleAlert | — | Inline error, role alert | ImportMembersDialog.tsx:262 |
@@ -135,7 +134,7 @@ Every piece of user-facing copy on the People design screens, grouped by type. W
 
 | When you see it | Heading | Description / body | Icon | Buttons / actions | Variant | Source |
 | --- | --- | --- | --- | --- | --- | --- |
-| Delete payment from the Edit payment dialog | Delete the {amount} payment? ~~Delete this payment?~~ | {name}'s lifetime value goes down by {amount} ~~It's removed from {fullName}'s payments and their total.~~ | — | Same: Cancel; Delete payment | ConfirmDialog, danger | MemberDirectory.tsx:2508, MemberDirectory.tsx:2509, MemberDirectory.tsx:2510 |
+| Delete payment from the Edit payment dialog | Delete the {amount} payment? ~~Delete this payment?~~ | {name}'s lifetime contribution goes down by {amount} ~~It's removed from {fullName}'s payments and their total.~~ | — | Same: Cancel; Delete payment | ConfirmDialog, danger | MemberDirectory.tsx:2508, MemberDirectory.tsx:2509, MemberDirectory.tsx:2510 |
 | Delete one person (panel menu, selection bar or Delete key) | Delete {fullName}? | Their payments, note and activity will be deleted too | — | Cancel, Delete person | Alert dialog, focus on the dialog | dialogs.tsx (DeletePeopleDialog) |
 | Delete several people | Delete {count} people? | {up to 3 names} and {n} more will be deleted with their payments, notes and activity | — | Cancel, Delete {count} people | Alert dialog, focus on the dialog | dialogs.tsx (DeletePeopleDialog) |
 | Every delete, under the description | — | Emails to them stop, including automatic ones / They aren't notified, so tell them yourself if needed | MailX, BellOff | — | Muted list | dialogs.tsx (DeletePeopleDialog) |
@@ -147,13 +146,12 @@ Every piece of user-facing copy on the People design screens, grouped by type. W
 | Any confirm dialog while the action is saving (state lab: Saving) | — | (the confirm button shows a spinner and ignores clicks) | LoaderCircle | — | — | DialogStates.tsx:195, dialogs.tsx:437 |
 | Any confirm dialog with state lab Long text on | — | {description} ({long email address}) | — | — | — | dialogs.tsx:425 |
 | Add person in the header | Add person ~~Add member~~ | — | Plus on the trigger | Cancel; Add person ~~Add member~~ | Dialog | dialogs.tsx:316, dialogs.tsx:317, MemberDirectory.tsx:2146 |
-| Add person dialog fields | — | Same: First name; Last name; Email; First payment (hint: Optional); Paid by (E-transfer, Cash or cheque, Online); Join date; checkbox "Send join emails" | — | — | Fields | dialogs.tsx:364, dialogs.tsx:365, dialogs.tsx:367, dialogs.tsx:369, dialogs.tsx:372, dialogs.tsx:377, dialogs.tsx:381, data.ts:104 |
-| Add person dialog opened in gift mode (not opened from this page): amount field | — | Same: Amount (replaces First payment; the Join date field is hidden) | — | — | Fields | dialogs.tsx:369 |
+| Add person dialog fields | — | First name; Last name; Email; Tags (hint: Optional; pick or create); First payment (hint: Optional); Paid by (E-transfer, Cash, Cheque, Online); Join date; checkbox "Send join emails" | — | — | Fields | dialogs.tsx:364, dialogs.tsx:365, dialogs.tsx:367, dialogs.tsx:369, dialogs.tsx:372, dialogs.tsx:377, dialogs.tsx:381, data.ts:104 |
 | Edit person from the person panel menu | Edit person ~~Edit details~~ | — | — | Same: Cancel; Save changes | Dialog | dialogs.tsx:273, dialogs.tsx:296 |
 | Edit person dialog fields | — | Same: First name; Last name; Email | — | — | Fields | dialogs.tsx:290, dialogs.tsx:291, dialogs.tsx:293 |
 | Record payment in the Payments tab | Same: Record payment | — | — | Same: Cancel; Record payment | Dialog | dialogs.tsx:172, dialogs.tsx:232 |
 | Edit payment from the pencil on a payment row | Same: Edit payment | — | — | Same: Delete payment (ghost, left); Cancel; Save changes | Dialog | dialogs.tsx:172, dialogs.tsx:223, dialogs.tsx:227 |
-| Payment dialog fields | — | Same: Amount; Date; Method (E-transfer, Cash or cheque, Online); This pays for (Their own membership, Someone else's; new payments only); Who it's for (placeholder: Choose a person); Note | — | — | Fields | dialogs.tsx:189, dialogs.tsx:192, dialogs.tsx:197, dialogs.tsx:206, dialogs.tsx:208, dialogs.tsx:209, dialogs.tsx:214, dialogs.tsx:215, dialogs.tsx:218 |
+| Payment dialog fields | — | Amount; Date; Method (E-transfer, Cash, Cheque, Online); This pays for (Their own membership, A gifted membership; new payments only); Note | — | — | Fields | dialogs.tsx:189, dialogs.tsx:192, dialogs.tsx:197, dialogs.tsx:206, dialogs.tsx:208, dialogs.tsx:209, dialogs.tsx:214, dialogs.tsx:215, dialogs.tsx:218 |
 | Add or edit note in a dialog (NoteDialog is exported but not opened from this page) | Same: Edit note / Add note | — | — | Same: Cancel; Save note / Add note | Dialog | dialogs.tsx:91, dialogs.tsx:114 |
 | Edit note dialog field (not opened from this page) | — | Same: Note | — | — | Field | dialogs.tsx:102 |
 | Any dialog with a conflict (state lab: Changed by someone else) | — | — | — | Use their version; Keep my version ~~Use theirs; Keep mine~~ (replace the submit button) | Dialog actions | DialogStates.tsx:285, DialogStates.tsx:288 |
@@ -249,13 +247,13 @@ Every piece of user-facing copy on the People design screens, grouped by type. W
 | Email cell with no email (state lab: Partial data) | — | Same: No email | — | — | Cell | MemberDirectory.tsx:1932 |
 | Column header (shown by default) | Same: Tags | — | ListFilter (filter) | Filter | Filterable | MemberDirectory.tsx:951, MemberDirectory.tsx:1938 |
 | Tags cell with more than two tags | — | Same: +{count} | — | — | Cell | MemberDirectory.tsx:1959 |
-| Column header (shown by default) | Same: Lifetime value | — | — | Sort | Sortable, right aligned | MemberDirectory.tsx:952 |
+| Column header (shown by default) | Same: Lifetime contribution | — | — | Sort | Sortable, right aligned | MemberDirectory.tsx:952 |
 | Column header (off by default) | Same: Joined | — | — | Sort | Sortable | MemberDirectory.tsx:953 |
 | Column header (off by default) | Same: Location | — | — | Sort | Sortable | MemberDirectory.tsx:954 |
 | Column header (off by default) | Same: Referred by | — | — | Sort | Sortable | MemberDirectory.tsx:955 |
 | Location or Referred by cell with no value | — | Same: — | — | — | Cell | MemberDirectory.tsx:1905 |
 | Last column header | — | Same: Show columns (tooltip and aria-label) | Columns3 | Opens the columns menu | Ghost icon button | MemberDirectory.tsx:1981, MemberDirectory.tsx:1983 |
-| Columns menu | — | Same: Name (always checked, disabled); Email; Tags; Lifetime value; Joined; Location; Referred by | — | Show or hide a column | Checkbox items | MemberDirectory.tsx:1991, MemberDirectory.tsx:950 |
+| Columns menu | — | Same: Name (always checked, disabled); Email; Tags; Lifetime contribution; Joined; Location; Referred by | — | Show or hide a column | Checkbox items | MemberDirectory.tsx:1991, MemberDirectory.tsx:950 |
 | Sorting a column header (screen readers) | — | Same: {Column}, sorted ascending. Select to sort descending / {Column}, sorted descending. Select to sort ascending / {Column}. Select to sort | — | — | aria-label | Table.tsx:25, Table.tsx:27 |
 | Below the table | — | Same: Showing {start}–{end} of {total}; Previous; Next; Page {n} (aria-label); Pagination (navigation aria-label) | — | Previous; Next; page numbers | Pagination | Pagination.tsx:105, Pagination.tsx:107, Pagination.tsx:116, Pagination.tsx:129, Pagination.tsx:143 |
 
@@ -287,12 +285,12 @@ Every piece of user-facing copy on the People design screens, grouped by type. W
 | Activity or Emails tab, searching (screen readers) | — | Same: {count} match / {count} matches | — | — | Live region | MemberSheet.tsx:1773 |
 | Activity timeline, group headers | — | Same: {Month} {year} (for example "October 2026"), then {year} for older years | — | — | Group header | MemberSheet.tsx:1494 |
 | Activity timeline, older years collapsed | — | — | LoaderCircle (while loading) | Same: Show {year} | Secondary button | MemberSheet.tsx:1813 |
-| Activity rows (kinds from the demo data) | — | Paid {amount}; {Method} · Gift for {name} · {note}; Joined via {source} (the demo source Referral ~~Member invite~~); Joined with a gift from {name}; Added by an admin; Tagged {tag}; Removed tag {tag}; Cancelled membership; Unsubscribed from emails ~~Unsubscribed from member emails~~; Rejoined SDC; Changed to {amount} a year; Attended {event}; {name} joined from their invite; Gave a membership to {name}; Sent by Suhanya | Banknote, Mail, UserPlus, CalendarCheck, User, Tag, Clock, CircleCheck | — | Timeline | MemberSheet.tsx:1458, MemberSheet.tsx:1460, data.ts:177, data.ts:351, data.ts:353, data.ts:367, data.ts:402, data.ts:407, data.ts:415, data.ts:421, data.ts:423, data.ts:452, data.ts:463, MemberDirectory.tsx:1307, MemberDirectory.tsx:1308 |
+| Activity rows (kinds from the demo data) | — | Paid {amount}; {Method} · Gifted membership · {note}; Joined via {source} (the demo source Referral ~~Member invite~~); Added by an admin; Tagged {tag}; Removed tag {tag}; Cancelled membership; Unsubscribed from emails ~~Unsubscribed from member emails~~; Rejoined SDC; Changed to {amount} a year; Attended {event}; {name} joined from their invite; Sent by Suhanya | Banknote, Mail, UserPlus, CalendarCheck, User, Tag, Clock, CircleCheck | — | Timeline | MemberSheet.tsx:1458, MemberSheet.tsx:1460, data.ts:177, data.ts:351, data.ts:353, data.ts:367, data.ts:402, data.ts:407, data.ts:415, data.ts:421, data.ts:423, data.ts:452, data.ts:463, MemberDirectory.tsx:1307, MemberDirectory.tsx:1308 |
 | Activity row, an email | Same: {email subject} | Same: click to open the body; "Sent by Suhanya" for personal emails | ChevronDown | Open or close the email | Collapsible | MemberSheet.tsx:1891, MemberSheet.tsx:1899, data.ts:415 |
-| Payments tab, top | Same: {amount} lifetime value | Same: Includes {amount} in gifts for {names} | — | Same: Record payment (icon Plus) | Summary | MemberSheet.tsx:1720, MemberSheet.tsx:1721, MemberSheet.tsx:1725, MemberSheet.tsx:1731 |
+| Payments tab, top | Same: {amount} lifetime contribution | Includes {amount} for gifted memberships (gifts go into one pot, never to a person; PM 25 Nov) | — | Same: Record payment (icon Plus) | Summary | MemberSheet.tsx:1720, MemberSheet.tsx:1721, MemberSheet.tsx:1725, MemberSheet.tsx:1731 |
 | Payments tab, list (aria-label) | — | Same: Payments | — | — | aria-label | MemberSheet.tsx:1736 |
 | Payments tab, hover a payment row | — | Same: Edit payment (aria-label) | Pencil | Edit payment | Ghost icon button | MemberSheet.tsx:1915 |
-| Payment method labels | — | Same: E-transfer; Cash or cheque; Online | — | — | Detail line | data.ts:104 |
+| Payment method labels | — | Same: E-transfer; Cash; Cheque; Online | — | — | Detail line | data.ts:104 |
 | Intake form tab | — | Same: Answered {date} | — | — | Muted | MemberSheet.tsx:604 |
 | Intake form tab, question headings | Same: {topics heading}; {ways heading}; {location heading}; {time heading}; {hopes heading} (from the public intake form's copy, features/intake/copy.ts) | — | Check (for ways) | — | Question list | MemberSheet.tsx:607, MemberSheet.tsx:622, MemberSheet.tsx:637, MemberSheet.tsx:641, MemberSheet.tsx:645, copy.ts:98, copy.ts:103, copy.ts:107, copy.ts:110, copy.ts:114 |
 | Intake form tab, a question was skipped | — | Same: Skipped | — | — | Muted | MemberSheet.tsx:601 |
@@ -385,7 +383,7 @@ Every piece of user-facing copy on the People design screens, grouped by type. W
 | When you see it | Heading | Description / body | Icon | Buttons / actions | Variant | Source |
 | --- | --- | --- | --- | --- | --- | --- |
 | Download as spreadsheet, always included | Same: First name; Last name; Email | — | — | — | Column header | MemberDirectory.tsx:1027, MemberDirectory.tsx:1028, MemberDirectory.tsx:1029 |
-| Download as spreadsheet, when the column is shown | Same: Tags (values joined with "; "); Lifetime value; Joined; Location; Referred by | — | — | — | Column header | MemberDirectory.tsx:1030, MemberDirectory.tsx:1031, MemberDirectory.tsx:1032, MemberDirectory.tsx:1033, MemberDirectory.tsx:1034 |
+| Download as spreadsheet, when the column is shown | Same: Tags (values joined with "; "); Lifetime contribution; Joined; Location; Referred by | — | — | — | Column header | MemberDirectory.tsx:1030, MemberDirectory.tsx:1031, MemberDirectory.tsx:1032, MemberDirectory.tsx:1033, MemberDirectory.tsx:1034 |
 | Download as spreadsheet, always included | Same: Subscribed (values Yes or No); Cancelled (the date or blank) | — | — | — | Column header | MemberDirectory.tsx:1035, MemberDirectory.tsx:1036 |
 | Download as spreadsheet, file name | sdc-people.csv ~~sdc-members.csv~~ | — | — | — | File name | MemberDirectory.tsx:2012 |
 | Import step 1, Download a template, file name | people-template.csv ~~members-template.csv~~ | — | — | — | File name | ImportMembersDialog.tsx:368 |

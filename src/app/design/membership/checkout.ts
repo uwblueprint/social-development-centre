@@ -1,25 +1,28 @@
 "use client";
 
 import * as React from "react";
-import type { PlanId } from "./plans";
 
 /*
  * Demo hand-off between the join form, the PayPal stand-in and the thank-you page. The real flow: the
- * server creates a PayPal order for the chosen tier and redirects to PayPal; PayPal sends the person back
- * to the return URL with the order id, and the server captures the payment and looks up who it was for.
- * Here the details wait in sessionStorage instead, so nothing personal goes in a URL. The tier does
- * travel in the URL (it's not personal), so the stand-in can show the amount.
+ * server starts a yearly PayPal subscription on the plan for the chosen tier (and the gift choice) and
+ * redirects to PayPal to approve it; PayPal sends the person back to the return URL, and the webhook
+ * records the payment and makes them a member (docs/launch/gaps/gifted-memberships.md).
+ * Here the details wait in sessionStorage instead, so nothing personal goes in a URL. The tier and the
+ * gift choice do travel in the URL (they're not personal), so the stand-in can show the amount.
  */
 
 export interface JoinDetails {
   firstName: string;
   lastName: string;
   email: string;
-  planId: PlanId | "";
+  /** The chosen tier's id, or "" before one is chosen. */
+  planId: string;
+  /** "Support gifted memberships": pay double the tier each year. Always starts unticked. */
+  gift: boolean;
 }
 
 const KEY = "sdc-join-demo";
-const EMPTY: JoinDetails = { firstName: "", lastName: "", email: "", planId: "" };
+const EMPTY: JoinDetails = { firstName: "", lastName: "", email: "", planId: "", gift: false };
 
 export function saveDetails(details: JoinDetails) {
   try {

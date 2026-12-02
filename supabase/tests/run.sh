@@ -23,9 +23,9 @@ for t in "${tests[@]}"; do
   for m in "$root"/supabase/migrations/*.sql; do run sdc_test "$m"; done
   echo "$(basename "$t")"
   if psql -q -v ON_ERROR_STOP=1 -d sdc_test -f "$t" >"$data/out" 2>&1; then
-    grep -E "NOTICE:  ok|PASSED" "$data/out" | sed 's/.*NOTICE:  /  /'
+    grep -E "NOTICE:  ok|PASSED" "$data/out" | sed 's/.*NOTICE:  /  /' || true
   else
-    grep -E "NOTICE:  ok" "$data/out" | sed 's/.*NOTICE:  /  /'
+    grep -E "NOTICE:  ok" "$data/out" | sed 's/.*NOTICE:  /  /' || true
     grep -E "ERROR" "$data/out"
     exit 1
   fi

@@ -1,4 +1,4 @@
--- Tests for 20261123000000_admin_notifications.sql. Runs against a database with every migration applied
+-- Tests for 20261128000000_admin_notifications.sql. Runs against a database with every migration applied
 -- and Supabase's auth schema present (auth.uid() reads request.jwt.claim.sub, auth.jwt() reads
 -- request.jwt.claims). Each check raises an exception if it fails, so the run stops at the first problem;
 -- passing checks print a "pass:" row.

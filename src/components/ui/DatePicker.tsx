@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { css, styled } from "next-yak";
-import { isInvalid, overlayMotion } from "./internal";
+import { isInvalid, keepOpenForBugBash, overlayMotion } from "./internal";
 import { Popover as PopoverPrimitive } from "radix-ui";
 import { DayPicker, type Matcher } from "react-day-picker";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
@@ -925,6 +925,7 @@ export function DatePicker({
       </Wrapper>
       <PopoverPrimitive.Portal>
         <CalendarContent
+          {...keepOpenForBugBash({})}
           align="end"
           sideOffset={6}
           onOpenAutoFocus={(event) => {

@@ -104,13 +104,14 @@ function HexField({ size, gap, mask }: { size: number; gap: number; mask: string
  */
 const DEFAULTS = {
   split: { top: 36.47, fadeStart: 17.726, fadeEnd: 95.963 },
-  banner: { top: 0, fadeStart: 5, fadeEnd: 80 },
+  // The join page's tuned gradient (src/app/design/membership/PhotoShade.tsx), so the two pages match.
+  banner: { top: 0, fadeStart: 7.5, fadeEnd: 100 },
 };
 
 export function FigmaShade({ layout = "split" }: { layout?: "split" | "banner" }) {
   const d = DEFAULTS[layout];
   const p = {
-    gradient: { angle: 188.64, top: d.top, fadeStart: d.fadeStart, fadeEnd: d.fadeEnd, darkness: 1 },
+    gradient: { angle: layout === "banner" ? 188.5 : 188.64, top: d.top, fadeStart: d.fadeStart, fadeEnd: d.fadeEnd, darkness: 1 },
     hexagons: { show: false, size: 10, gap: 4, opacity: 1, bandStart: 10, bandPeak: 35, bandEnd: 70 },
   };
 

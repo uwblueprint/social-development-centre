@@ -3,11 +3,11 @@
 A member refers a friend from an email. The page is `/refer/<token>` (`src/app/refer/[token]/`), built from `src/features/referrals/`; `/design/referrals` shows the same component on demo data. Copy is placeholder (`src/features/referrals/copy.ts`) until Gaurav signs it off. Database: `supabase/migrations/20261120000000_referrals.sql`.
 
 ## Flow
-1. Every member email's footer has a **Refer a friend** link: `/refer/<token>`, where `token` is the member's person token, `people.unsubscribe_token` (the same one the Unsubscribe link uses). No sign-in: the token is the proof. **#52's footer needs to add this link.**
+1. Every member email's footer has a **Refer a friend** link: `/refer/<token>`, where `token` is the member's person token, `people.unsubscribe_token` (the same one the Unsubscribe link uses). No sign-in: the token is the proof. The footer adds it to every email to a current member, with words admins choose ([settings.md](./settings.md#email-footer)).
 2. The page calls `referral_page(token)`: the referrer's first name, or no row (shown as "This link doesn't work") when the token isn't a current member's.
 3. The member enters the friend's name and email and picks **Email them for me** or **I'll send it myself**. Server action `referFriend` (`src/features/referrals/actions.ts`) → `refer_friend(token, name, email, send_email)`.
-4. The friend's link is `/intake-form/sdc-members?r=<referral id>`. The intake form stores the referral on `intake_submissions.referral_id` (`submit_intake`'s new `p_referral_id`; an unknown id is ignored).
-5. **Complete when the friend becomes a member.** `membership_started` links the referral whose link they used on the intake form (latest submission with their address), else the earliest open referral of their address, and records `referral_joined`. The automatic emails engine sends the referrer's thank-you from that event (trigger `referral_joins`). Nothing else emails the referrer.
+4. The friend's link is `/join?ref=<referral id>`: the join page, which names the member in its heading. Joining through it credits the referral, at whatever address the friend joins with ([join.md](./join.md)).
+5. **Complete when the friend becomes a member.** The `membership_started` trigger (last replaced in `20261130000000_join.sql`) links, in order: the referral whose link they joined through (`join_requests.referral_id`, whatever address they paid with), else the one they used on the intake form (latest submission with their address), else the earliest open referral of their address. It records `referral_joined` for the referrer. The automatic emails engine sends the referrer's thank-you from that event (trigger `referral_joins`). Nothing else emails the referrer.
 
 ## `refer_friend` results
 | status | When | Page shows |
@@ -17,29 +17,42 @@ A member refers a friend from an email. The page is `/refer/<token>` (`src/app/r
 | `invalid_email` | Not one plain address (no separators or quotes; domain of letters, digits, dots, hyphens), or over 254 characters | Field error |
 | `own_email` | The referrer's own address | Field error |
 | `limit` | Ten new referrals in the last 24 hours | Form error |
-| `emailed` | New referral, member chose email | "Thanks for inviting {name}" |
-| `message` | Member chose to send it, or a repeat referral (`referred_on` set) | The message with the friend's link |
+| `emailed` | Member chose email, for a new referral or one they had only copied the link for | "Thanks for inviting {name}" |
+| `message` | Member chose to send it, or a repeat referral (`referred_on` set): any repeat except the first ask for an email | The message with the friend's link |
 
 ## Rules
 - **Never reveals anything about the friend.** Already a member, unsubscribed, bounced or suppressed: the same `emailed` answer, and `invite_requested_at` stays empty, so nothing is sent.
 - **At most one referral email per friend address, ever, whoever refers them** (CASL's refer-a-friend exemption, to confirm with SDC; and no group of members can bombard one address). Enforced by the unique index `referrals_one_invite_per_address`. A second member referring the same friend still gets their own referral (and credit if the friend joins through their link), just no second email. A repeat referral by the same member returns the same referral and link.
+- **Copy link, then Send invite** (`20261202000400_refer_invite_after_link`): the referral Copy link made is asked to email the friend under the same rules as a new one (same lock, same test, `emailed` either way), and doesn't count toward the daily limit. `referrals.invite_asked_at` records that the member asked, whether or not the email could go; once it's set, every later ask answers `message`, so asking twice can't show who can't be emailed. That includes a request withdrawn later: the same member isn't asked again, another member's referral can be. Referrals made before this migration don't record whether the member copied or sent, so all of them count as asked: a Send invite for one answers `message` and sends nothing.
 - **SDC's email to the friend never includes the name the member typed** ("Hi," not "Hi Sam,"), so the name can't carry a link into an email from SDC. The member's own copied message does include it.
 - **Ten new referrals per referrer per day.** Repeats don't count. Serialized per referrer, so parallel requests can't pass it.
 - **Credit:** the link they used, else the earliest referral of their address. One referral per person, ever (rejoining doesn't credit twice). Two people joining at once through one forwarded link: the first takes it.
 
-## For the sender (#52)
-- **Referral invites:** send rows of `referrals` with `invite_requested_at` set and `invite_sent_at` empty (index `referrals_invites_due`), then set `invite_sent_at`. Before sending, re-check the friend can still be emailed (they may have joined or unsubscribed since). The email greets the friend without the typed name, names the referrer in full (`people.full_name` of `referrer_id`), says it's sent because they referred them, links to `/intake-form/sdc-members?r=<referrals.id>`, and has an unsubscribe link. One email; no reminders.
-- **Footer:** add **Refer a friend** → `/refer/<unsubscribe_token>` next to Unsubscribe.
+## Member emails
+- **Footer:** done (#99): **Refer a friend** → `/refer/<unsubscribe_token>`, after Unsubscribe.
 - **Don't configure a "Member refers someone" (`refers`) email** for SDC: the decision is to email the referrer only when their friend joins.
 
+## Invite emails
+- **Sent right away.** When `refer_friend` answers `emailed`, the `referFriend` action sends what's due once the response has gone (`sendReferralInvites`, `src/features/referrals/invites.ts`). The daily run (`/api/automatic-emails/run`) sends any that failed, five at a time.
+- **Claimed, then marked sent.** `claim_referral_invites(p_limit)` (service role) keeps other runs off an invite for 15 minutes; `mark_referral_invite_sent(referral_id)` records it once it has gone. One that failed, or whose run died, is claimed again after that, behind any not tried yet. If a run dies, or the database can't record it, after the email left, that invite can go twice.
+- **Withdrawn** (`withdraw_referral_invites`: `invite_requested_at` cleared, so a later referral can ask again) when the friend can no longer be emailed (joined, unsubscribed, bounced or suppressed since) or the invite has waited three days without going. The member isn't told. `claim_referral_invites` and `refer_friend` both run it; one being sent right now is left alone.
+- **The referrer's name** is left out ("An SDC member invited you") when it's empty or could read as a link or hide characters (a dot followed by a letter, `< > / \ : @`, control or invisible characters): the join form doesn't check names, and this email goes out under SDC's name. "J.R. Smith" is caught by the same rule.
+- **The email** (`renderInvite`) uses the design's words (`/design/referrals/email`): it greets with "Hi there," (never the typed name), names the referrer in full and links to `/join?ref=<referrals.id>`.
+- **Its footer** is the Settings footer as admins wrote it, so SDC's name and mailing address are always there, with three changes: the default sentence "You're getting this because you're an SDC member." is removed, the refer and cancel links drop out, and a last line says why the friend got it. If admins reword the member sentence, their wording stays in the invite.
+- **The friend's unsubscribe link** is `/unsubscribe/<referrals.invite_token>`, the same page members use. A friend who has joined since is unsubscribed or resubscribed as that person. Otherwise `unsubscribe_by_token` puts the address on the suppression list (no member's referral emails it again, and they start unsubscribed if they join) and `resubscribe_by_token` takes it off; an address deleted at its owner's request stays on: the page shows it as unsubscribed, and Resubscribe answers "This link doesn't work". If the referrer's person record is ever deleted, the referral goes with it (`on delete cascade`) and the link stops working: whoever builds real deletion should keep the referral.
+- **The daily retry** runs last in `/api/automatic-emails/run`, five at a time, only if the run has time left and nothing earlier in it failed.
+- Outside production, only `EMAIL_TEST_ALLOWLIST` addresses really get one; the rest are logged and recorded as sent.
+
 ## Design additions (Justin, Nov 2026)
-From the PM's notes. Design only, on demo data; nothing below is connected yet.
+From the PM's notes. The layout now runs at `/refer/[token]` ([The redesigned page](#the-redesigned-page-nov-2026)). The backend asks below are not built unless a line says so.
 
 ### Member page layout (`/design/referrals`)
-One photo banner, centred on the page: "Share SDC referral" on the left; under it the member's invite
-link (shown, not editable) with **Copy link**, then "or", then **Recipient's first name** and **Send to
-email address** with **Share invite**. After sending, the same "Thanks for inviting…" and repeat-referral states as `ReferPage`.
-To ship it, port the layout into
+One banner, centred on the page (the join page's doodle pattern under the green gradient): "Share SDC
+referral". Then two steps: **Recipient's full name** and **Recipient's email address** with **Next** (it waits
+for both, with a tooltip saying what's missing); then **Send email invite** beside their email, "or", and that
+friend's invite link with **Copy link** (**Share** on phones and tablets), and **Send another referral** once
+something has gone out. After Send email invite, the banner says "Thank you! We've emailed … an invite." The
+step is in the URL (`?step=how`). Every edge case is a State lab switch (`states.ts`). To ship it, port the layout into
 `src/features/referrals/ReferPage.tsx`.
 
 The design changes two things the backend needs to know about:
@@ -49,8 +62,10 @@ The design changes two things the backend needs to know about:
 - **I'll send it myself** shows the invite link with **Copy link** (no separate "message" step). Copy link
   waits for the name and email, calls `refer_friend` with `delivery = 'self'` so the referral is tracked
   against that email, then copies that friend's own link.
-- **The form asks for the friend's first name and email address**, the same two things `refer_friend`
-  takes today (`p_name`, `p_email`), so nothing changes there.
+- **The form asks for the friend's full name** (not just their first name) and email address. `refer_friend`
+  takes the same two things today (`p_name`, `p_email`), but anything that greets the friend by name (SDC's
+  invite email, the join page) should use only the first word, e.g. "Hi Priya", not "Hi Priya Sharma". The
+  name is capitalized as it's typed (the first letter of each word).
 
 ### The friend's first name
 
@@ -64,18 +79,11 @@ The member types the friend's name however they like: "Priya", "Priya Patel", "D
 Store the name as typed too; admins see it in full.
 
 ### Where a referral link goes: the join page
-A referral link opens the **join page** (`/design/membership` in the `justin/membership-design` branch),
-not the intake form. The join page already reads the channel from the link: `/join?via=referral&ref=<code>`
-shows "{member} invited you to join SDC" and keeps the referral code through sign-up and payment, so the
-new member is credited to whoever invited them.
-
-So, for the backend:
-
-- `friendLinkPath()` (in `src/features/referrals/types.ts`) builds `/intake-form/sdc-members?r=<id>` today.
-  Change it to the join page: `/join?via=referral&ref=<code>`.
-- The join page needs a lookup from `ref` to the inviting member's first name (for its heading), and the
-  join must record `ref` so "Member joins via referral" can fire and the referral shows as Joined in the
-  admin view.
+Built (#106). A referral link opens the join page, not the intake form: `friendLinkPath()`
+(`src/features/referrals/types.ts`) builds `/join?ref=<referral id>`. The page looks up the inviting
+member's first name with `join_referrer(p_referral_id)` for its heading, `begin_join` keeps the referral on
+`join_requests.referral_id` through PayPal, and `membership_started` credits it once they pay (step 5 of the
+flow). The `via=referral&ref=<code>` form from the design was dropped: the referral id is the code.
 
 ### How links work (Justin, Nov 23)
 Researched against common referral programs (Dropbox, Uber: one lasting link per person) and invite links
@@ -114,13 +122,50 @@ the backend needs for each:
 
 ### Daily limit
 The PM decided to keep the limit (Nov 23): ten new referrals per member per day, because the page works
-without signing in. Justin's design had dropped it; the page now shows `refer_friend`'s `limit` result as an
-error under the email row. One email per address, ever, also stays.
+without signing in. Justin's design had dropped it; the page shows `refer_friend`'s `limit` result as a
+thank-you note under the email row, and Send email invite and a new link wait until tomorrow (with why in a
+tooltip). One email per address, ever, also stays.
+
+### A link isn't limited to one person (Justin, Nov 26)
+Many people can join with the same link, and each one counts as the member's referral. The page no longer
+says "Only the first person to join with this link counts as your referral." For the backend: change the
+credit rule above ("Two people joining at once through one forwarded link: the first takes it", and one
+`joined_person_id` per referral) so a code credits every person who joins with it, e.g. a join row per
+person (`referral_joins`: referral id, person id, joined email, joined at) instead of one joined person on
+the referral. "One referral per person, ever" still holds from the friend's side: each new member is
+credited to one referral only.
 
 ### Email footer (`/design/referrals/footer`)
-The **Refer a friend** line sits above the legal footer (why they get the email, SDC's address, Unsubscribe),
-so it reads as an invitation, not small print. Three copy options for the PM; the recommendation is
-"Know someone who'd care about this? **Refer a friend**", which matches the page title.
+Matches #99 (from #95): **Refer a friend** goes in the one footer saved in Settings, right after
+Unsubscribe in its last line, in the same small grey text. Admins can change the link's words but not remove
+it, and only current members get it. The page shows three wordings for the PM ("Refer a friend", #99's
+default; "Invite a friend"; "Share SDC with a friend"). No backend change beyond #99.
+
+### Invite email (`/design/referrals/email`)
+The email someone gets when they've been referred: sent once, when a member enters their name and email and
+picks **Send invite** (`refer_friend` with email delivery, which sets `invite_requested_at`; nothing sends it yet). Never sent for
+**Copy link**, a repeat referral, or an address SDC can't email (already a member, unsubscribed, or already
+invited by anyone). Shown in their inbox and opened. Copy is a draft for the PM.
+It uses the same layout as every SDC email (`renderDelivery` and the Settings footer, `footerHtml`): plain
+paragraphs, the link as text (no button), a thin line, then the footer. What the sender needs, on top of
+"For the sender" above:
+
+- **Subject** "{referrer full name} invited you to join SDC", and a **preheader** (the inbox's first line):
+  "{referrer first name} thought you'd be a great fit, and we'd love to meet you".
+- **Greeting** is open: "Hi {first word of the typed name}," (Nov design notes) or "Hi there," (the rule
+  above that keeps the typed name out of SDC's emails). The page has a toggle for the PM.
+- **The link** "join SDC here" goes to the friend's join link (`/join?ref=<referral id>`, see "Where a
+  referral link goes").
+- **Footer:** the Settings footer, with two differences because the friend isn't a member: no Refer a friend
+  link (already true: `can_refer` is false), and a different reason line. The Settings footer says "You're
+  getting this because you're an SDC member."; the invite needs "You're getting this because {referrer first
+  name} invited you, and it's the only email we'll send unless you join." So the footer needs a way to swap
+  the reason line per email type (or a second, invite-only reason line in Settings).
+- **Unsubscribe from emails:** the friend isn't in `people`, so the link can't use a person token. It needs
+  its own token per referral (or per friend address) that adds the address to a do-not-email list the sender
+  and `refer_friend` both check.
+- **Reply-to** is the same as automatic emails (`REPLY_TO`).
+
 ## The redesigned page (Nov 2026)
 
 `/refer/[token]` renders the redesigned page (`src/features/referrals/ReferPage.tsx`, from the referrals design). It calls `referFriend` unchanged. Step 1 asks for the friend's name and email; step 2 offers both ways to invite them (we email them, or the member copies their link); Send invite goes to a thank-you screen. The step is in the URL (`?step=how`, `?step=thanks`) so Back and Forward work; a step URL opened fresh shows step 1.
@@ -142,6 +187,7 @@ so it reads as an invitation, not small print. Three copy options for the PM; th
 | Ten referrals today | "You've referred 10 people today…" under the email | `refer_friend` (`limit`) |
 | Copy link before anything is recorded | The link field is empty ("Their link appears here when you copy it"), then fills | `refer_friend` with `delivery: "self"` records it and returns the link |
 | Copy link after the email went out (thank-you screen) | Copies their link; no second email | A second `refer_friend` call returns the existing referral's link |
+| Copy link, then Send invite for the same friend | The thank-you screen, as for a new referral | `refer_friend` (`emailed`): the invite is requested if they can be emailed |
 | The browser blocks the copy (Safari after a network wait) | The link shown, selected, with "copy it yourself" | Page |
 | Phones | Share (the system share sheet) instead of Copy link | Page: a touch screen that can share |
 | Two tabs or double clicks | One referral, one email | `refer_friend` (locks and the unique index) |
@@ -155,11 +201,10 @@ so it reads as an invitation, not small print. Three copy options for the PM; th
 ### Later (not designed yet)
 - A friend who joins with a different email, or through a link passed on to someone else, and how admins see a member's referrals.
 - A broken or incomplete refer-page link should open the join page, not an error screen.
-- Friend links open the intake form (`friendLinkPath`); they should open the join page once it exists.
 - Showing the friend's link before anything is recorded would need the backend to hand out a link ahead of the referral. Not worth it yet: the empty field explains itself.
 
 ## Tests
-`supabase/tests/`: replays every migration on a local Postgres and checks every rule above (73 checks, including the name splitting), see its README. Also checked by hand: 15 parallel requests create exactly 10 referrals; 8 parallel requests for one friend create one referral and one invite; 12 members referring one friend at once create 12 referrals and one invite; two people joining at once through one link credit one. An independent review found no security issues; its three email-option findings are fixed.
+`supabase/tests/`: replays every migration on a local Postgres and checks every rule above (including the name splitting, and copying a link before Send invite), see its README. Also checked by hand: 15 parallel requests create exactly 10 referrals; 8 parallel requests for one friend create one referral and one invite; 12 members referring one friend at once create 12 referrals and one invite; two people joining at once through one link credit one. An independent review found no security issues; its three email-option findings are fixed.
 
 ## Open
 - Later (PM, Nov 23): a friend who joins with a different email, or through a link passed on to someone else, and how admins see referrals on a member's profile. Not designed yet.

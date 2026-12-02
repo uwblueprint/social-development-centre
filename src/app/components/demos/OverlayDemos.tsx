@@ -2,7 +2,7 @@
 
 import { styled } from "next-yak";
 import { useState } from "react";
-import { Check, CircleAlert, Copy, ExternalLink, Info, Mail, MoreHorizontal, RotateCw, Search, Settings, Trash2, UsersRound } from "lucide-react";
+import { ArrowLeft, Check, CircleAlert, Copy, ExternalLink, Info, Mail, MoreHorizontal, RotateCw, Search, Settings, Trash2, UsersRound } from "lucide-react";
 import {
   CommandPalette,
   CommandPaletteGroup,
@@ -46,6 +46,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuCheckboxItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
 } from "@/components/ui/DropdownMenu";
 import { HoverCard, HoverCardTrigger, HoverCardContent, HoverCardTriggerLink } from "@/components/ui/HoverCard";
 import { AppToastProvider, useToast } from "@/components/ui/Toast";
@@ -127,6 +129,26 @@ function DialogDemo() {
             </Button>
           </DialogActions>
         </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function FullDialogDemo() {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button $variant="secondary">Open full screen</Button>
+      </DialogTrigger>
+      <DialogContent size="full" showClose={false}>
+        <DialogClose asChild>
+          <Button $variant="ghost" aria-label="Back" style={{ marginTop: "var(--space-4)" }}>
+            <Icon icon={ArrowLeft} size={16} />
+            Back
+          </Button>
+        </DialogClose>
+        <DialogTitle>Edit survey</DialogTitle>
+        <DialogDescription>A full-screen dialog for a tool that needs the room. This one brings its own Back button.</DialogDescription>
       </DialogContent>
     </Dialog>
   );
@@ -227,6 +249,7 @@ function IconMenuDemo() {
 }
 
 function DropdownMenuDemo() {
+  const [sort, setSort] = useState("newest");
   const [showActivity, setShowActivity] = useState(true);
   const [showPanel, setShowPanel] = useState(false);
 
@@ -249,6 +272,12 @@ function DropdownMenuDemo() {
           Duplicate
           <DropdownMenuShortcut>⌘D</DropdownMenuShortcut>
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>Sort by</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={sort} onValueChange={setSort}>
+          <DropdownMenuRadioItem value="newest">Newest first</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="oldest">Oldest first</DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuLabel>View</DropdownMenuLabel>
         <DropdownMenuCheckboxItem checked={showActivity} onCheckedChange={setShowActivity}>
@@ -378,6 +407,7 @@ export function OverlayDemos() {
       <AppToastProvider>
         <Row>
           <DialogDemo />
+          <FullDialogDemo />
           <AlertDialogDemo />
           <PopoverDemo />
           <TooltipDemo />

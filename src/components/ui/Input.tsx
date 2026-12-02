@@ -11,7 +11,7 @@ const Wrapper = styled.span`
   width: 100%;
 `;
 
-const StyledInput = styled.input<{ $invalid?: boolean }>`
+const StyledInput = styled.input<{ $invalid?: boolean; $quiet?: boolean }>`
   display: block;
   width: 100%;
   height: 40px;
@@ -39,6 +39,21 @@ const StyledInput = styled.input<{ $invalid?: boolean }>`
     box-shadow: var(--focus-ring-text);
   }
 
+  /* Quiet: text on the page, no box at rest; a bottom line on hover, the active line on a click, the ring from the keyboard. */
+  ${({ $quiet }) =>
+    $quiet &&
+    css`
+      padding: 0;
+      border-width: 0 0 1px;
+      border-color: transparent;
+      border-radius: 0;
+      background: transparent;
+
+      &:hover:not(:disabled):not(:focus) {
+        border-color: var(--color-border-strong);
+      }
+    `}
+
   ${({ $invalid }) =>
     $invalid &&
     css`
@@ -52,6 +67,21 @@ const StyledInput = styled.input<{ $invalid?: boolean }>`
       &:focus {
         box-shadow:
           inset 0 0 0 1px var(--color-danger),
+          var(--focus-ring-text-invalid);
+      }
+    `}
+
+  /* Quiet and invalid: the bottom line turns danger and doubles (the icon says why), still no box. */
+  ${({ $quiet, $invalid }) =>
+    $quiet &&
+    $invalid &&
+    css`
+      box-shadow: inset 0 -1px 0 var(--color-danger);
+
+      &:focus-visible,
+      &:focus {
+        box-shadow:
+          inset 0 -1px 0 var(--color-danger),
           var(--focus-ring-text-invalid);
       }
     `}
@@ -72,8 +102,8 @@ const StyledInput = styled.input<{ $invalid?: boolean }>`
 const IconSlot = styled.span`
   position: absolute;
   top: 0;
+  bottom: 0;
   right: 0;
-  height: 40px;
   width: 36px;
   display: inline-flex;
   align-items: center;
@@ -82,7 +112,10 @@ const IconSlot = styled.span`
   pointer-events: none;
 `;
 
-export type InputProps = React.ComponentPropsWithoutRef<"input">;
+export type InputProps = React.ComponentPropsWithoutRef<"input"> & {
+  /** "quiet": no box at rest, a bottom line on hover and focus, for text edited in place (e.g. a list of options). Default "default". */
+  appearance?: "default" | "quiet";
+};
 
 /**
  * Single-line text entry. Renders as a small wrapper around the native
@@ -91,13 +124,13 @@ export type InputProps = React.ComponentPropsWithoutRef<"input">;
  * the `<input>` itself.
  */
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Input(
-  { "aria-invalid": ariaInvalid, className, style, ...props },
+  { "aria-invalid": ariaInvalid, appearance = "default", className, style, ...props },
   ref,
 ) {
   const invalid = isInvalid(ariaInvalid);
   return (
     <Wrapper className={className} style={style}>
-      <StyledInput ref={ref} aria-invalid={ariaInvalid} $invalid={invalid} {...props} />
+      <StyledInput ref={ref} aria-invalid={ariaInvalid} $invalid={invalid} $quiet={appearance === "quiet"} {...props} />
       {invalid && (
         <IconSlot aria-hidden="true">
           <ErrorIcon />
