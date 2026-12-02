@@ -215,6 +215,8 @@ const NOTE_TOO_LONG = "We couldn't accept this note. Shorten it and try again.";
 /** The most an amount can be (the database keeps cents in a 32-bit integer) and the longest note, in characters. */
 const MAX_CENTS = 2_147_483_647;
 const NOTE_MAX = 2000;
+/** The earliest date a payment can have (the server refuses anything before it). */
+const FIRST_PAYMENT_DAY = "2000-01-01";
 
 export function PaymentDialog({
   open,
@@ -225,8 +227,11 @@ export function PaymentDialog({
   onSave,
   onDelete,
   gifts = true,
+  today = TODAY,
 }: DialogBase & {
   member: Member;
+  /** Today in Toronto, YYYY-MM-DD: the latest date a payment can have. */
+  today?: string;
   initial?: PaymentDraft;
   /** Offer "A gifted membership" under This pays for. Off where gifts have no backend. */
   gifts?: boolean;
@@ -244,7 +249,7 @@ export function PaymentDialog({
         ? String(member.payments[0].amount)
         : amountForTier("", undefined, tiers && member.tier ? priceOf(tiers, member.tier.id) : undefined),
   );
-  const [date, setDate] = React.useState(initial?.date ?? TODAY);
+  const [date, setDate] = React.useState(initial?.date ?? today);
   const [method, setMethod] = React.useState<PaymentMethod>(initial?.method ?? "etransfer");
   const [note, setNote] = React.useState(initial?.note ?? "");
   const [forWhom, setForWhom] = React.useState<"own" | "gift">("own");
@@ -276,7 +281,7 @@ export function PaymentDialog({
             const next: typeof errors = {};
             const paid = parseAmount(amount);
             if (paid === null || Math.round(paid * 100) > MAX_CENTS) next.amount = AMOUNT_HINT;
-            if (!date || date > TODAY) next.date = DATE_HINT;
+            if (!date || date > today || date < FIRST_PAYMENT_DAY) next.date = DATE_HINT;
             if ([...note.trim()].length > NOTE_MAX) next.note = NOTE_TOO_LONG;
             if (!Object.keys(next).length && lab.validationError) next.amount = "We couldn't accept this amount. Check it and try again.";
             setErrors(next);
@@ -317,7 +322,8 @@ export function PaymentDialog({
                 <DatePicker
                   {...props}
                   value={date}
-                  max={TODAY}
+                  min={FIRST_PAYMENT_DAY}
+                  max={today}
                   onValueChange={(v) => {
                     setDate(v);
                     setErrors((x) => ({ ...x, date: undefined }));
@@ -750,8 +756,8 @@ function whoPays(people: Member[], paying: Member[]) {
 
 /**
  * Deleting people says what else happens: their tags, notes and activity go, their emails stop and nobody tells them.
- * Their payments stay in Payments, from a deleted person. When anyone being deleted is billed by PayPal, a warning names
- * them (their payments stop for good, no Undo) and the delete needs "I understand" typed. On demo data it always does.
+ * Their payments stay in Payments, from a deleted person. The delete always needs "I understand" typed. When anyone being
+ * deleted is billed by PayPal, a warning also names them: their payments stop for good (no Undo).
  */
 export function DeletePeopleDialog({
   open,
@@ -765,8 +771,7 @@ export function DeletePeopleDialog({
   const [missed, setMissed] = React.useState(false);
   const one = people.length === 1;
   const paying = people.filter(isPaying);
-  const needsAck = paying.length > 0 || people.some((p) => p.payPalLive === undefined);
-  const acked = !needsAck || typed.trim().toLowerCase() === ACK.toLowerCase();
+  const acked = typed.trim().toLowerCase() === ACK.toLowerCase();
   const payingText = `${whoPays(people, paying)} for a membership. Their payments will be cancelled for good, so you won't receive any more from them.`;
 
   return (
@@ -809,23 +814,21 @@ export function DeletePeopleDialog({
               {payingText}
             </InlineAlert>
           )}
-          {needsAck && (
-            <Field label={`To confirm, type "${ACK}"`} error={missed && !acked ? `Type "${ACK}" to delete` : undefined}>
-              {(props) => (
-                <Input
-                  {...props}
-                  value={typed}
-                  placeholder={ACK}
-                  autoComplete="off"
-                  spellCheck={false}
-                  onChange={(e) => {
-                    setTyped(e.target.value);
-                    if (missed) setMissed(false);
-                  }}
-                />
-              )}
-            </Field>
-          )}
+          <Field label={`To confirm, type "${ACK}"`} error={missed && !acked ? `Type "${ACK}" to delete` : undefined}>
+            {(props) => (
+              <Input
+                {...props}
+                value={typed}
+                placeholder={ACK}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(e) => {
+                  setTyped(e.target.value);
+                  if (missed) setMissed(false);
+                }}
+              />
+            )}
+          </Field>
           {sub.phase === "error" && <SubmitNote submit={sub} />}
           <AlertDialogActions>
             <AlertDialogCancel asChild>

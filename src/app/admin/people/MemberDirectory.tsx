@@ -68,7 +68,7 @@ import {
   unsubscribeMembers,
   untagMembers,
 } from "@/features/members/actions";
-import { tagColorOf, withDetail, type PeopleInitial } from "./real";
+import { localDay, tagColorOf, withDetail, type PeopleInitial } from "./real";
 import {
   deleteManualPayment,
   recordManualPayment,
@@ -1830,6 +1830,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   const copyLabel = chosen.length ? `Copy email addresses of ${plural(chosen.length, "selected person", "selected people")}` : `Copy ${plural(rows.length, "email address", "email addresses")}`;
 
   const update = (id: string, change: (m: Member) => Member) => setMembers((list) => list.map((m) => (m.id === id ? change(m) : m)));
+  /** Real data: payments deleted here, so an earlier Record or Edit toast's Undo does nothing for them. */
+  const deletedPayments = React.useRef(new Set<string>());
   /** Real data: the tiers Record payment offers, plus a deleted tier the person or the payment is already on. Undefined hides the field. */
   const paymentTiers = (m: Member, payment?: Payment) => {
     if (!initial?.tiers) return undefined;
@@ -3456,6 +3458,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
           member={open}
           tiers={real ? paymentTiers(open, dialog.payment) : demoTiers}
           gifts={!real}
+          today={real ? localDay(new Date().toISOString()) : TODAY}
           initial={dialog.payment ? { ...dialog.payment, note: dialog.payment.note ?? "" } : undefined}
           onDelete={() => dialog.payment && setDialog({ kind: "deletePayment", payment: dialog.payment })}
           onSave={(d) => {
@@ -3478,9 +3481,14 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                   const refused = paymentRefused(id, result);
                   if (refused) return refused;
                   close();
-                  undoable(`Updated ${who}'s payment`, snap, `Restored the ${cad(editing.amount)} payment`, undefined, () =>
-                    afterPaymentUndo(id, updateManualPayment(editing.id, before, input)),
+                  undoable(
+                    `Updated ${who}'s payment`,
+                    snap,
+                    `Restored the ${cad(editing.amount)} payment`,
+                    undefined,
+                    () => afterPaymentUndo(id, updateManualPayment(editing.id, before, input)),
                     false,
+                    () => !deletedPayments.current.has(editing.id),
                   );
                 } else {
                   const result = await recordManualPayment(id, input).catch(() => null);
@@ -3489,9 +3497,14 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                   close();
                   const paymentId = result?.data?.paymentId;
                   if (!paymentId) return;
-                  undoable(`Recorded ${cad(d.amount)}`, snap, `Removed the ${cad(d.amount)} payment`, undefined, () =>
-                    afterPaymentUndo(id, deleteManualPayment(paymentId)),
+                  undoable(
+                    `Recorded ${cad(d.amount)}`,
+                    snap,
+                    `Removed the ${cad(d.amount)} payment`,
+                    undefined,
+                    () => afterPaymentUndo(id, deleteManualPayment(paymentId)),
                     false,
+                    () => !deletedPayments.current.has(paymentId),
                   );
                 }
               })();
@@ -3523,7 +3536,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
           open
           onOpenChange={close}
           title={`Delete the ${cad(dialog.payment.amount)} payment?`}
-          description={`${nameOf(open)}'s lifetime contribution goes down by ${cad(dialog.payment.amount)}`}
+          /* Real data has no Undo for this, so it says so in the words the Join page uses. */
+          description={`${nameOf(open)}'s lifetime contribution goes down by ${cad(dialog.payment.amount)}${real ? ". This can't be undone." : ""}`}
           confirm="Delete payment"
           onConfirm={() => {
             const snap = snapshotOf(members, [open.id]);
@@ -3534,6 +3548,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
               const id = open.id;
               void (async () => {
                 const result = await deleteManualPayment(gone.id).catch(() => null);
+                if (result?.status === "success") deletedPayments.current.add(gone.id);
                 void fetchDetail(id);
                 router.refresh();
                 toast(result?.status === "success" ? { title: `Deleted the ${cad(gone.amount)} payment` } : { title: SAVE_FAILED, tone: "danger" });

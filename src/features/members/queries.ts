@@ -1,7 +1,7 @@
 import "server-only";
 import { displayName } from "@/features/people/person";
 import { createClient } from "@/lib/supabase/server";
-import { BILLING_STATUSES } from "@/features/payments/types";
+import { BILLING_STATUSES, isBilling } from "@/features/payments/types";
 import type {
   DirectoryPerson,
   DirectoryTag,
@@ -250,9 +250,9 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
         .order("id")
         .range(from, to),
     ),
-    everyRow((from, to) => supabase.from("subscriptions").select("person_id").in("status", BILLING_STATUSES).order("id").range(from, to)),
+    everyRow((from, to) => supabase.from("subscriptions").select("person_id, status, cancel_at").in("status", BILLING_STATUSES).order("id").range(from, to)),
   ]);
-  const billed = new Set(live.map((s) => s.person_id));
+  const billed = new Set(live.filter(isBilling).map((s) => s.person_id));
   const problemOf = new Map(
     failing.flatMap((s) =>
       s.person_id ? [[s.person_id, { status: s.status as "payment_problem" | "suspended", updateToken: s.update_token }] as const] : [],

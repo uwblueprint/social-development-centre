@@ -800,8 +800,8 @@ export function DatePicker({
 
   /*
    * A whole date, or text typed in full (YYYY-MM-DD) that isn't one, takes effect at once; half-typed text waits for
-   * the field to lose focus or Enter. Text that isn't a usable date clears the value, so what the form checks is
-   * never a date the field no longer shows.
+   * the field to lose focus or Enter. Text that isn't a usable date clears the value, and the field too once it loses
+   * focus or Enter is pressed, so the field always shows what the form will save.
    */
   function handleTextChange(raw: string) {
     setText(raw);
@@ -814,7 +814,11 @@ export function DatePicker({
     else if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(raw.trim()) && currentValue !== "") commit("");
   }
 
-  const unsettled = () => text.trim() !== "" && dateFromText(text) === null && currentValue !== "";
+  const unusable = () => text.trim() !== "" && dateFromText(text) === null;
+  function clearUnusable() {
+    setText("");
+    if (currentValue !== "") commit("");
+  }
 
   function handleSelect(date: Date | undefined) {
     if (!date) return;
@@ -927,11 +931,11 @@ export function DatePicker({
           aria-labelledby={ariaLabelledby}
           onChange={(e) => handleTextChange(e.target.value)}
           onBlur={() => {
-            if (unsettled()) commit("");
+            if (unusable()) clearUnusable();
           }}
           onKeyDown={(e) => {
             // Enter submits the form before a re-render, so the cleared value has to land first.
-            if (e.key === "Enter" && unsettled()) flushSync(() => commit(""));
+            if (e.key === "Enter" && unusable()) flushSync(clearUnusable);
           }}
         />
         <IconGroup>

@@ -2,7 +2,7 @@ import "server-only";
 import { dayKey, SDC_TIME_ZONE } from "@/lib/date";
 import { createClient } from "@/lib/supabase/server";
 import { isRecordedByAdmin } from "@/features/payments/editRules";
-import { BILLING_STATUSES } from "@/features/payments/types";
+import { isBilling } from "@/features/payments/types";
 import type { Payment, PaymentsData, Person, Status, Tier } from "./data";
 
 /*
@@ -64,7 +64,7 @@ async function loadCore(db: Db, tiers: Tier[], today: string) {
     allPages((from, to) =>
       db
         .from("subscriptions")
-        .select("id, person_id, status, created_at, cancelled_at, next_billing_at, person:people!person_id(full_name, email, deleted_at)")
+        .select("id, person_id, status, created_at, cancelled_at, cancel_at, next_billing_at, person:people!person_id(full_name, email, deleted_at)")
         .not("person_id", "is", null)
         .order("created_at", { ascending: false })
         .order("id")
@@ -142,12 +142,13 @@ async function loadCore(db: Db, tiers: Tier[], today: string) {
       // Someone who pays by hand (cash, cheque or e-transfer) and isn't billed by PayPal counts from the day their
       // membership started: a member until memberships.ends_at, someone who cancelled until the day they cancelled.
       const recorded = recordedByHand.get(id) ?? [];
-      const billed = !!sub && BILLING_STATUSES.includes(sub.status);
+      const billed = !!sub && isBilling(sub);
       const membership = membershipOf.get(id);
       const cancellation = cancellationOf.get(id);
       const byHand = (from: string, until?: string) => recorded.some((at) => Date.parse(at) >= Date.parse(from) && (!until || Date.parse(at) <= Date.parse(until)));
       const manual = { id, name: who.name, email: who.email, giftsMembership: false, sourceId: null, lastPaidAt: lastPaidOn.get(id) ?? null };
-      if (!billed && membership && byHand(membership.joined_at)) {
+      // A payment belongs to the current membership when it was recorded after their last cancellation (as in SQL).
+      if (!billed && membership && byHand(cancellation?.cancelled_at ?? "1970-01-01T00:00:00Z")) {
         const active = membership.ends_at >= today;
         return {
           ...manual,

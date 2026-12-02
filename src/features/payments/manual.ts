@@ -67,7 +67,7 @@ function check(input: ManualPaymentInput): { cents: number; note: string | null 
   if (!METHODS.includes(input.method)) return "method";
   if (input.tierId !== null && !UUID.test(input.tierId)) return "tier";
   const note = typeof input.note === "string" ? input.note.trim() : "";
-  if (note.length > NOTE_MAX) return "note";
+  if ([...note].length > NOTE_MAX) return "note";
   return { cents, note: note || null };
 }
 

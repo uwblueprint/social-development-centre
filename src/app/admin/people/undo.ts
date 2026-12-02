@@ -66,13 +66,23 @@ export function useUndoableUpdate(
   return React.useCallback(
     /**
      * `serverUndo`, with real data: saves the undo. Without it (demo data) the undo is on screen only. `keyboard` false:
-     * only the toast's own button undoes it, so it can't be undone once the toast has gone.
+     * only the toast's own button undoes it, so it can't be undone once the toast has gone. `canUndo` false: the change
+     * is gone already (a payment deleted since), so Undo does nothing and says nothing.
      */
-    (title: string, snap: Snapshot, restored: string, after?: () => void, serverUndo?: () => Promise<{ status: string }>, keyboard = true) => {
+    (
+      title: string,
+      snap: Snapshot,
+      restored: string,
+      after?: () => void,
+      serverUndo?: () => Promise<{ status: string }>,
+      keyboard = true,
+      canUndo?: () => boolean,
+    ) => {
       let done = false;
       const undo = () => {
         if (done) return;
         done = true;
+        if (canUndo && !canUndo()) return;
         stack.current = stack.current.filter((u) => u !== undo);
         if (undoExpired) return toast({ title: "Couldn't undo because the change was already saved" });
         setMembers((list) => restore(list, snap));
