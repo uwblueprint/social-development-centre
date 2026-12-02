@@ -53,6 +53,9 @@ begin
 end;
 $$;
 
+-- A new function starts executable by everyone; the one it replaces was admins' only (20261021021938).
+revoke execute on function public.add_member(text, text, timestamptz, boolean, text, text) from public, anon;
+
 create or replace function public.add_members(
   p_members jsonb,
   p_joined_at timestamptz default null,

@@ -133,6 +133,8 @@ select t.ok('only a first name', public.add_member('cher@x.org', 'Cher', null, t
 select t.ok('a full name alone is split as before', public.add_member('split@x.org', 'Mary Ann Smith') = 'added');
 select t.ok('add_members with a full name alone is split as before', (select result = 'added' from public.add_members('[{"email":"split2@x.org","full_name":"Mary Ann Smith"}]')));
 reset role;
+select t.ok('the public can''t execute add_member', not has_function_privilege('anon', 'public.add_member(text,text,timestamptz,boolean,text,text)', 'execute'));
+select t.ok('signed-in admins can', has_function_privilege('authenticated', 'public.add_member(text,text,timestamptz,boolean,text,text)', 'execute'));
 select t.ok('kept as given: Mary Ann / Smith', (select first_name || '|' || last_name from public.people where email = 'maryann@x.org') = 'Mary Ann|Smith');
 select t.ok('kept as given through add_members', (select first_name || '|' || last_name from public.people where email = 'jeanluc@x.org') = 'Jean Luc|De La Cruz');
 select t.ok('no last name stored as none', (select first_name = 'Cher' and last_name is null from public.people where email = 'cher@x.org'));
