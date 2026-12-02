@@ -1031,6 +1031,7 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          invite_asked_at: string | null
           invite_requested_at: string | null
           invite_claimed_at: string | null
           invite_sent_at: string | null
@@ -1045,6 +1046,7 @@ export type Database = {
         Insert: {
           created_at?: string
           id?: string
+          invite_asked_at?: string | null
           invite_requested_at?: string | null
           invite_claimed_at?: string | null
           invite_sent_at?: string | null
@@ -1059,6 +1061,7 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
+          invite_asked_at?: string | null
           invite_requested_at?: string | null
           invite_claimed_at?: string | null
           invite_sent_at?: string | null

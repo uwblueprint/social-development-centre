@@ -17,12 +17,13 @@ A member refers a friend from an email. The page is `/refer/<token>` (`src/app/r
 | `invalid_email` | Not one plain address (no separators or quotes; domain of letters, digits, dots, hyphens), or over 254 characters | Field error |
 | `own_email` | The referrer's own address | Field error |
 | `limit` | Ten new referrals in the last 24 hours | Form error |
-| `emailed` | New referral, member chose email | "Thanks for inviting {name}" |
-| `message` | Member chose to send it, or a repeat referral (`referred_on` set) | The message with the friend's link |
+| `emailed` | Member chose email, for a new referral or one they had only copied the link for | "Thanks for inviting {name}" |
+| `message` | Member chose to send it, or a repeat referral (`referred_on` set): any repeat except the first ask for an email | The message with the friend's link |
 
 ## Rules
 - **Never reveals anything about the friend.** Already a member, unsubscribed, bounced or suppressed: the same `emailed` answer, and `invite_requested_at` stays empty, so nothing is sent.
 - **At most one referral email per friend address, ever, whoever refers them** (CASL's refer-a-friend exemption, to confirm with SDC; and no group of members can bombard one address). Enforced by the unique index `referrals_one_invite_per_address`. A second member referring the same friend still gets their own referral (and credit if the friend joins through their link), just no second email. A repeat referral by the same member returns the same referral and link.
+- **Copy link, then Send invite** (`20261202000400_refer_invite_after_link`): the referral Copy link made is asked to email the friend under the same rules as a new one (same lock, same test, `emailed` either way), and doesn't count toward the daily limit. `referrals.invite_asked_at` records that the member asked, whether or not the email could go; once it's set, every later ask answers `message`, so asking twice can't show who can't be emailed. That includes a request withdrawn later: the same member isn't asked again, another member's referral can be. Referrals made before this migration that never had a request have it empty, so their next Send invite counts as the first ask.
 - **SDC's email to the friend never includes the name the member typed** ("Hi," not "Hi Sam,"), so the name can't carry a link into an email from SDC. The member's own copied message does include it.
 - **Ten new referrals per referrer per day.** Repeats don't count. Serialized per referrer, so parallel requests can't pass it.
 - **Credit:** the link they used, else the earliest referral of their address. One referral per person, ever (rejoining doesn't credit twice). Two people joining at once through one forwarded link: the first takes it.
@@ -186,6 +187,7 @@ paragraphs, the link as text (no button), a thin line, then the footer. What the
 | Ten referrals today | "You've referred 10 people today…" under the email | `refer_friend` (`limit`) |
 | Copy link before anything is recorded | The link field is empty ("Their link appears here when you copy it"), then fills | `refer_friend` with `delivery: "self"` records it and returns the link |
 | Copy link after the email went out (thank-you screen) | Copies their link; no second email | A second `refer_friend` call returns the existing referral's link |
+| Copy link, then Send invite for the same friend | The thank-you screen, as for a new referral | `refer_friend` (`emailed`): the invite is requested if they can be emailed |
 | The browser blocks the copy (Safari after a network wait) | The link shown, selected, with "copy it yourself" | Page |
 | Phones | Share (the system share sheet) instead of Copy link | Page: a touch screen that can share |
 | Two tabs or double clicks | One referral, one email | `refer_friend` (locks and the unique index) |
@@ -202,7 +204,7 @@ paragraphs, the link as text (no button), a thin line, then the footer. What the
 - Showing the friend's link before anything is recorded would need the backend to hand out a link ahead of the referral. Not worth it yet: the empty field explains itself.
 
 ## Tests
-`supabase/tests/`: replays every migration on a local Postgres and checks every rule above (72 checks, including the name splitting), see its README. Also checked by hand: 15 parallel requests create exactly 10 referrals; 8 parallel requests for one friend create one referral and one invite; 12 members referring one friend at once create 12 referrals and one invite; two people joining at once through one link credit one. An independent review found no security issues; its three email-option findings are fixed.
+`supabase/tests/`: replays every migration on a local Postgres and checks every rule above (including the name splitting, and copying a link before Send invite), see its README. Also checked by hand: 15 parallel requests create exactly 10 referrals; 8 parallel requests for one friend create one referral and one invite; 12 members referring one friend at once create 12 referrals and one invite; two people joining at once through one link credit one. An independent review found no security issues; its three email-option findings are fixed.
 
 ## Open
 - Later (PM, Nov 23): a friend who joins with a different email, or through a link passed on to someone else, and how admins see referrals on a member's profile. Not designed yet.
