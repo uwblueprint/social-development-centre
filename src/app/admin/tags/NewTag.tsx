@@ -113,7 +113,8 @@ export function NewTag({
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (!next) reset();
+        // The typed name and colour stay for next time: the popover also closes when something else takes focus, like the offline dialog.
+        if (!next) setError(null);
       }}
     >
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>

@@ -21,7 +21,8 @@ import { Icon } from "@/components/ui/Icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
 import { RadioGroup, RadioGroupOption } from "@/components/ui/RadioGroup";
 import { SearchField } from "@/components/ui/SearchField";
-import { TAG_COLORS, Tag, type TagColor } from "@/components/ui/Tag";
+import { Tag, type TagColor } from "@/components/ui/Tag";
+import { sortTags } from "@/lib/sortTags";
 import {
   DEFAULT_PERIOD,
   MEMBERSHIPS,
@@ -35,7 +36,7 @@ import {
   type PersonFilters,
   type ResponseStatus,
 } from "../model";
-import { CLEARED_FILTERS, INTAKE_FILTER_CHOICES, isFiltered, type IntakeFilterKey, type SurveyView } from "../url";
+import { CLEARED_FILTERS, INTAKE_FILTER_CHOICES, isFiltered, type FilterSupport, type IntakeFilterKey, type SurveyView } from "../url";
 import { ordinal } from "./responseText";
 
 /* ---------- layout ---------- */
@@ -339,14 +340,8 @@ export interface SurveyTagOption {
   color?: TagColor;
 }
 
-/** Tags grouped by colour (the kit's colour order, grey last), then A to Z within a colour. */
-function byColourThenName(a: SurveyTagOption, b: SurveyTagOption) {
-  const rank = (t: SurveyTagOption) => (t.color ? TAG_COLORS.indexOf(t.color) : TAG_COLORS.length);
-  return rank(a) - rank(b) || a.name.localeCompare(b.name);
-}
-
 /**
- * Tags as a checkbox list under a search box (focused on open), each tag in its colour. Staged: Apply commits, Cancel drops.
+ * Tags as a checkbox list (radio buttons when only one can be chosen) under a search box (focused on open), each tag in its colour. Staged: Apply commits, Cancel drops.
  * The tags applied when the popover opened go first, fixed at open, so rows don't jump as you tick.
  */
 function TagCheckList({
@@ -356,6 +351,7 @@ function TagCheckList({
   onApply,
   onCancel,
   onReset,
+  single = false,
 }: {
   label: string;
   tags: SurveyTagOption[];
@@ -363,12 +359,17 @@ function TagCheckList({
   onApply: (ids: string[]) => void;
   onCancel: () => void;
   onReset?: ResetAction;
+  /** One tag at most, chosen with radio buttons. */
+  single?: boolean;
 }) {
   const [query, setQuery] = React.useState("");
   const [listRef, scrolls] = useScrolls<HTMLDivElement>();
   const [chosen, setChosen] = React.useState(value);
   const [applied] = React.useState(() => new Set(value));
-  const ordered = React.useMemo(() => [...tags].sort((a, b) => Number(applied.has(b.id)) - Number(applied.has(a.id)) || byColourThenName(a, b)), [tags, applied]);
+  const ordered = React.useMemo(
+    () => sortTags(tags, (t) => t.name, (t) => t.color).sort((a, b) => Number(applied.has(b.id)) - Number(applied.has(a.id))),
+    [tags, applied],
+  );
   const needle = query.trim().toLowerCase();
   const shown = needle ? ordered.filter((t) => t.name.toLowerCase().includes(needle)) : ordered;
   const apply = () => onApply(chosen);
@@ -377,7 +378,7 @@ function TagCheckList({
     if (e.key !== "Enter") return;
     e.preventDefault();
     const first = needle ? shown[0] : undefined;
-    if (first && !chosen.includes(first.id)) setChosen((cur) => [...cur, first.id]);
+    if (first && !chosen.includes(first.id)) setChosen((cur) => (single ? [first.id] : [...cur, first.id]));
     else apply();
   };
   return (
@@ -391,12 +392,22 @@ function TagCheckList({
         onKeyDown={onSearchKey}
         autoFocus
       />
-      <OptionList ref={listRef} role="group" aria-label={label} data-scrolls={scrolls ? "" : undefined}>
-        <OptionRows
-          options={shown.map((t) => ({ value: t.id, label: <Tag color={t.color}>{t.name}</Tag> }))}
-          chosen={chosen}
-          onToggle={(v, on) => setChosen((cur) => toggle(cur, v, on))}
-        />
+      <OptionList ref={listRef} role={single ? undefined : "group"} aria-label={single ? undefined : label} data-scrolls={scrolls ? "" : undefined}>
+        {single ? (
+          shown.length > 0 && (
+            <RadioGroup aria-label={label} value={chosen[0] ?? ""} onValueChange={(v) => setChosen([v])}>
+              {shown.map((t) => (
+                <RadioGroupOption key={t.id} value={t.id} label={<Tag color={t.color}>{t.name}</Tag>} />
+              ))}
+            </RadioGroup>
+          )
+        ) : (
+          <OptionRows
+            options={shown.map((t) => ({ value: t.id, label: <Tag color={t.color}>{t.name}</Tag> }))}
+            chosen={chosen}
+            onToggle={(v, on) => setChosen((cur) => toggle(cur, v, on))}
+          />
+        )}
         {!shown.length && <OptionsNote role="status">{tags.length ? "No tags match" : "No tags yet"}</OptionsNote>}
       </OptionList>
       <StagedActions onReset={onReset} onCancel={onCancel} onApply={apply} overScroll={scrolls} />
@@ -648,11 +659,14 @@ const BackRow = styled.div`
 export function SurveyFilters({
   view,
   tags,
+  support = "all",
   latestVersion,
   onChange,
 }: {
   view: SurveyView;
   tags: SurveyTagOption[];
+  /** Which filters the data honours: with "oneTag", only Version, Period and Tags (one tag) are offered. */
+  support?: FilterSupport;
   /** The newest published version, 0 before anything is published (then there's no Version filter). */
   latestVersion: number;
   onChange: (patch: Partial<SurveyView>) => void;
@@ -766,6 +780,7 @@ export function SurveyFilters({
             onApply={(ids) => apply(key, key === "tags" ? { tags: ids, tagMode: ids.length < 2 ? "any" : view.tagMode } : { notTags: ids })}
             onCancel={() => close(key)}
             onReset={resetOf(key)}
+            single={key === "tags" && support === "oneTag"}
           />
         );
       case "joined":
@@ -797,7 +812,7 @@ export function SurveyFilters({
 
   const popoverProps = { side: "bottom", align: "start", sideOffset: 4, collisionPadding: 16, showClose: false, showArrow: false } as const;
   const showVersion = versions > 0;
-  const keys: RowKey[] = [...(showVersion ? (["version"] as const) : []), "period", ...QUICK_FILTERS, ...MORE_FILTERS];
+  const keys: RowKey[] = [...(showVersion ? (["version"] as const) : []), "period", ...(support === "all" ? [...QUICK_FILTERS, ...MORE_FILTERS] : (["tags"] as const))];
   // Responses as a list (narrow screens) has no column filters, so Status and Invite join the panel.
   const listWidth = useListWidth();
   const responseKeys: ResponseKey[] = view.tab === "responses" && listWidth ? ["status"] : [];

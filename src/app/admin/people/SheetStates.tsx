@@ -168,12 +168,12 @@ export function useRetry(ms = 800) {
   return { retrying, retry: () => setRetrying(true) };
 }
 
-/** One section that couldn't load, with Try again. */
-export function SectionFailed({ title, children }: { title: string; children: React.ReactNode }) {
+/** One section that couldn't load, with Try again. `onRetry` reads it again (real data); without it, the demo's retry. */
+export function SectionFailed({ title, children, onRetry }: { title: string; children: React.ReactNode; onRetry?: () => void }) {
   const { retrying, retry } = useRetry();
   if (retrying) return <SectionSkeleton lines={2} />;
   return (
-    <InlineAlert title={title} actions={[{ label: "Try again", onClick: retry }]}>
+    <InlineAlert title={title} actions={[{ label: "Try again", onClick: onRetry ?? retry }]}>
       {children}
     </InlineAlert>
   );

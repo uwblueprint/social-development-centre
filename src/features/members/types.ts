@@ -152,7 +152,7 @@ export interface DirectoryPerson {
 export interface PersonPayment {
   id: string;
   personId: string;
-  /** Negative for money taken back: "reversal" is a chargeback; "refund" is shown the same way (SDC never refunds). */
+  /** Negative for money taken back: "reversal" is a chargeback; "refund" is a payment reversed in PayPal (SDC doesn't refund, but PayPal can still send one). */
   kind: "payment" | "refund" | "reversal";
   amountCents: number;
   currency: string;

@@ -282,6 +282,10 @@ function OutboxScreen({ initial, initialTab, leaveToast }: OutboxScreenInnerProp
   const data = realData ?? demoData;
 
   const open = pageNoData ? null : openState;
+  const openRef = React.useRef(openState);
+  React.useEffect(() => {
+    openRef.current = openState;
+  });
   const openSend = open ? (sends.find((s) => s.id === open.id) ?? null) : null;
 
   const afterSend = lab.is("after-send") || !!initial?.afterSend;
@@ -404,7 +408,13 @@ function OutboxScreen({ initial, initialTab, leaveToast }: OutboxScreenInnerProp
    * Try again; if some had already left the Outbox, it says so and refreshes. Returns the Undo: false once it was saved.
    * Demo data: nothing to save.
    */
-  const persist = (change: OutboxChange, prev: Send[], patch: Map<string, Partial<SendFields>>, failTitle: string): (() => boolean) => {
+  const persist = (
+    change: OutboxChange,
+    prev: Send[],
+    patch: Map<string, Partial<SendFields>>,
+    failTitle: string,
+    draft?: { failed: () => void; retried: () => void; stale: () => boolean },
+  ): (() => boolean) => {
     if (!real) return noHeld;
     const key = nextPending.current++;
     pending.current.set(key, patch);
@@ -421,13 +431,16 @@ function OutboxScreen({ initial, initialTab, leaveToast }: OutboxScreenInnerProp
       onFailed: () => {
         settle();
         restore(prev);
+        draft?.failed();
         toast({
           title: failTitle,
           tone: "danger",
           actionLabel: "Try again",
           onAction: () => {
+            if (draft?.stale()) return;
             patchFields(patch);
-            persist(change, prev, patch, failTitle);
+            draft?.retried();
+            persist(change, prev, patch, failTitle, draft);
           },
         });
       },
@@ -707,9 +720,18 @@ function OutboxScreen({ initial, initialTab, leaveToast }: OutboxScreenInnerProp
   // Offline, only emails opened before can be opened.
   const canOpen = (s: Send | null) => !!s && (!offline || loaded.has(s.id));
 
+  /** Counts each email's saves of edits, so an older save's Try again can't save over a newer one. */
+  const editSaves = React.useRef(new Map<string, number>());
+  const startEditSave = (id: string) => {
+    const n = (editSaves.current.get(id) ?? 0) + 1;
+    editSaves.current.set(id, n);
+    return () => editSaves.current.get(id) !== n;
+  };
+
   /** The edits are saved: the email follows its template again if it matches it. */
   const commitSave = () => {
     if (!open || !openSend) return;
+    const stale = startEditSave(open.id);
     const before = openSend;
     const template = templateFor(data.templates[openSend.template], data.members[openSend.member]);
     // Each field that matches its template again follows the template, not a copy of it.
@@ -717,14 +739,22 @@ function OutboxScreen({ initial, initialTab, leaveToast }: OutboxScreenInnerProp
     const body = docsEqual(open.draftBody, template.body) ? null : open.draftBody;
     const patch = new Map<string, Partial<SendFields>>([[open.id, { subject, body }]]);
     patchFields(patch);
+    // A failed save opens the editor again on the typed text, as long as the admin is still on this email as it was left.
+    let shown: OpenEmail = { ...open, editing: false };
+    const flipIfUnchanged = (editing: boolean) => {
+      if (openRef.current !== shown) return;
+      shown = { ...shown, editing };
+      setOpen(shown);
+    };
     // The subject is stored as plain text and the message as an Email Editor document, this member's details already in them.
     const undoHeld = persist(
       { kind: "edit", ...itemOf(openSend), subject: subject ? docToPlainText(subject) : null, body },
       [before],
       patch,
       "Couldn't save your edits",
+      { failed: () => flipIfUnchanged(true), retried: () => flipIfUnchanged(false), stale },
     );
-    setOpen({ ...open, editing: false });
+    setOpen(shown);
     setFieldErrors(null);
     toast({ title: "Saved.", actionLabel: "Undo", onAction: () => undoPlain([before], undoHeld) });
   };
@@ -752,7 +782,17 @@ function OutboxScreen({ initial, initialTab, leaveToast }: OutboxScreenInnerProp
       kind: "save",
       label: "Saving…",
       apply: commitSave,
-      fail: () => toast({ title: "Couldn't save your edits", tone: "danger", actionLabel: "Try again", onAction: saveEdits }),
+      fail: () => {
+        const stale = startEditSave(open.id);
+        toast({
+          title: "Couldn't save your edits",
+          tone: "danger",
+          actionLabel: "Try again",
+          onAction: () => {
+            if (!stale()) saveEdits();
+          },
+        });
+      },
       conflict: () => setConflict({ kind: "edit" }),
     });
   };
@@ -769,7 +809,13 @@ function OutboxScreen({ initial, initialTab, leaveToast }: OutboxScreenInnerProp
     const before = openSend;
     const patch = new Map<string, Partial<SendFields>>([[openSend.id, { subject: null, body: null }]]);
     patchFields(patch);
-    const undoHeld = persist({ kind: "edit", ...itemOf(openSend), subject: null, body: null }, [before], patch, "Couldn't save your edits");
+    // A reset is a save of this email's edits too: it and an earlier or later save can't Try again over each other.
+    const stale = startEditSave(openSend.id);
+    const undoHeld = persist({ kind: "edit", ...itemOf(openSend), subject: null, body: null }, [before], patch, "Couldn't save your edits", {
+      failed: () => {},
+      retried: () => {},
+      stale,
+    });
     toast({ title: "Reset to the original template.", actionLabel: "Undo", onAction: () => undoPlain([before], undoHeld) });
   };
 

@@ -1462,13 +1462,13 @@ const PickHeading = styled(DropdownMenuLabel)`
   letter-spacing: normal;
 `;
 
-/* The short Trigger menu shows in full, without the kit's 7.5-row scroll cap. */
+/* The short Trigger menu shows in full, without the kit's 7.5-row scroll cap; a long one scrolls once it meets the screen's edge. */
 const PickContent = styled(DropdownMenuContent)`
   && {
     min-width: 0;
     max-width: var(--radix-dropdown-menu-content-available-width);
-    max-height: none;
-    overflow-y: visible;
+    max-height: var(--radix-dropdown-menu-content-available-height);
+    overflow-y: auto;
   }
 `;
 

@@ -369,8 +369,9 @@ export async function addPerson(
   });
   if (error) return failed("add_member", error);
   if (result === "invalid_email") return notAnEmail;
-  if (result === "already_member") return { status: "error", fieldErrors: { email: "This person is already added" } };
   const { data: person, error: lookup } = await supabase.from("people").select("id").eq("email", normalized).maybeSingle();
+  /* Already added: their id comes back too, so a page that doesn't show them yet can read the list again and open them. */
+  if (result === "already_member") return { status: "error", fieldErrors: { email: "This person is already added" }, data: person ? { personId: person.id } : undefined };
   if (lookup || !person) return failed("add_member lookup", lookup ?? { message: "not found" });
   refresh();
   return { status: "success", data: { personId: person.id } };

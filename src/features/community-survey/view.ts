@@ -287,4 +287,15 @@ export function normaliseView(view: SurveyView, latestVersion: number): SurveyVi
   return view.version !== null && view.version >= latestVersion ? { ...view, version: null } : view;
 }
 
+/**
+ * Which filters the page's data honours: every one (the demo data), or only the version, the period and one tag (the
+ * real page, until the RPCs take the rest: docs/backend/community-survey.md).
+ */
+export type FilterSupport = "all" | "oneTag";
+
+/** The view with every filter the page can't apply set back to its default, so an old link never reads as filtered by one. */
+export function supportedView(view: SurveyView, support: FilterSupport): SurveyView {
+  return support === "all" ? view : { ...view, ...NO_PERSON_FILTERS, tags: view.tags.slice(0, 1) };
+}
+
 export type { Period };

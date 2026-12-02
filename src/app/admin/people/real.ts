@@ -32,7 +32,7 @@ export function tagColorOf(color: string | null): TagColor {
 export const dbTagColor = (color: TagColor): string => color ?? "stone";
 
 function toPayment(p: PersonPayment): Payment {
-  return { id: p.id, amount: p.amountCents / 100, date: localDay(p.paidAt), method: "online", ...(p.kind !== "payment" ? { chargeback: true } : {}) };
+  return { id: p.id, amount: p.amountCents / 100, date: localDay(p.paidAt), method: "online", ...(p.kind !== "payment" ? { chargeback: true } : {}), ...(p.kind === "refund" ? { refund: true } : {}) };
 }
 
 const byNewestDate = (a: Payment, b: Payment) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);

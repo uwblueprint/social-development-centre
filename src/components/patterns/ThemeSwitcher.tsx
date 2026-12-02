@@ -36,6 +36,8 @@ export function ThemeChoice(props: { id?: string; "aria-describedby"?: string; "
       options={OPTIONS}
       value={theme}
       onValueChange={(next) => {
+        // The select can report an empty value as it mounts; that isn't a choice.
+        if (!OPTIONS.some((o) => o.value === next)) return;
         applyTheme(next as ThemePreference);
         listeners.forEach((l) => l());
       }}

@@ -119,6 +119,17 @@ export function SignupLinksPage({
   // A new key each time the dialog opens, so it starts empty.
   const [createKey, setCreateKey] = React.useState(0);
   const [qrLink, setQrLink] = React.useState<SignupLink | null>(null);
+  // Both dialogs open without a trigger, so the cursor is sent back by hand when they close.
+  const createButton = React.useRef<HTMLButtonElement | null>(null);
+  const createOpener = React.useRef<HTMLElement | null>(null);
+  const lastQrLink = React.useRef<string | null>(null);
+  const openQr = (link: SignupLink) => {
+    lastQrLink.current = link.id;
+    setQrLink(link);
+  };
+  /** The link's own button: the name on wide screens, the row on narrow ones (only one of them shows). */
+  const rowButton = (id: string) =>
+    [...document.querySelectorAll<HTMLElement>("[data-link-row]")].find((el) => el.dataset.linkRow === id && el.getClientRects().length > 0);
 
   // The create dialog lives in the URL (?create=1), so other pages can open it: People's "Create sign-up link"
   // comes here with it open. Closing it drops the param without a new history entry.
@@ -132,7 +143,8 @@ export function SignupLinksPage({
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }
 
-  function openCreate() {
+  function openCreate(opener: HTMLElement) {
+    createOpener.current = opener;
     setCreateKey((key) => key + 1);
     setCreateOpen(true);
     setCreateInUrl(true);
@@ -156,7 +168,7 @@ export function SignupLinksPage({
       header: "Name",
       width: "400px",
       render: (l) => (
-        <NameButton type="button" $variant="ghost" onClick={() => setQrLink(l)}>
+        <NameButton type="button" $variant="ghost" data-link-row={l.id} onClick={() => openQr(l)}>
           <TruncatedText tooltip>{l.name}</TruncatedText>
         </NameButton>
       ),
@@ -195,7 +207,7 @@ export function SignupLinksPage({
       title="No signup links yet"
       description="Create a link or QR code for each event to see how many people it brings in and how many join."
       action={
-        <Button type="button" $variant="secondary" onClick={openCreate}>
+        <Button type="button" $variant="secondary" onClick={(event) => openCreate(event.currentTarget)}>
           Create link
         </Button>
       }
@@ -219,7 +231,7 @@ export function SignupLinksPage({
                 Export CSV
               </Button>
             </DisabledReason>
-            <Button type="button" onClick={openCreate}>
+            <Button ref={createButton} type="button" onClick={(event) => openCreate(event.currentTarget)}>
               <Icon icon={Plus} />
               Create link
             </Button>
@@ -234,7 +246,7 @@ export function SignupLinksPage({
           aria-label="Signup links"
           empty={empty}
           emptyBelowHeader
-          onRowClick={setQrLink}
+          onRowClick={openQr}
           rowFocusable={false}
         />
       </DesktopOnly>
@@ -244,7 +256,7 @@ export function SignupLinksPage({
         ) : (
           <List>
             {links.map((l) => (
-              <ListRow key={l.id} onClick={() => setQrLink(l)}>
+              <ListRow key={l.id} data-link-row={l.id} onClick={() => openQr(l)}>
                 <CardText>
                   <TruncatedText>{l.name}</TruncatedText>
                   <CardStats>
@@ -264,9 +276,21 @@ export function SignupLinksPage({
           if (!open) setCreateInUrl(false);
         }}
         demoCreate={demo ? demoCreate : undefined}
+        returnFocus={(created) => {
+          const target = created ? rowButton(created.id) : createOpener.current?.isConnected ? createOpener.current : null;
+          (target ?? createButton.current)?.focus();
+        }}
       />
       <Dialog open={qrLink !== null} onOpenChange={(open) => !open && setQrLink(null)}>
-        {qrLink && <LinkDialogContent link={qrLink} />}
+        {qrLink && (
+          <LinkDialogContent
+            link={qrLink}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              (lastQrLink.current ? rowButton(lastQrLink.current) : null)?.focus();
+            }}
+          />
+        )}
       </Dialog>
     </ListPage>
   );

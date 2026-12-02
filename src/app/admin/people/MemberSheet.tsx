@@ -949,6 +949,9 @@ export interface PanelDetail {
   loading: boolean;
   failed: boolean;
   onRetry: () => void;
+  /** The text of a note whose save failed: the editor opens again with it. */
+  noteDraft?: string;
+  onNoteDraftShown: () => void;
 }
 
 type SheetLab = StateLab<"activity-failed" | "notes-failed" | "survey-failed" | "email-body-failed" | "slow-activity">;
@@ -1021,6 +1024,20 @@ function MemberPanel({
   const detailFailed = Boolean(detail?.failed) && !sectionsLoading;
   const waiting = sectionsLoading || failed;
   const [editingNote, setEditingNote] = React.useState(false);
+  const [noteStart, setNoteStart] = React.useState<string | null>(null);
+  const noteDraft = detail?.noteDraft;
+  const onNoteDraftShown = detail?.onNoteDraftShown;
+  const [seenDraft, setSeenDraft] = React.useState<string | undefined>(undefined);
+  if (noteDraft !== seenDraft) {
+    setSeenDraft(noteDraft);
+    if (noteDraft !== undefined) {
+      setNoteStart(noteDraft);
+      setEditingNote(true);
+    }
+  }
+  React.useEffect(() => {
+    if (noteDraft !== undefined) onNoteDraftShown?.();
+  }, [noteDraft, onNoteDraftShown]);
   const noteTitleId = React.useId();
   const tagsTitleId = React.useId();
   const noteTrigger = useReturnFocus<HTMLButtonElement>(editingNote);
@@ -1113,12 +1130,9 @@ function MemberPanel({
           <SectionFailed title="Couldn't load this person">Try again in a moment. If it keeps happening, tell an SDC admin.</SectionFailed>
         ) : detailFailed ? (
           <Section>
-            <SectionFailed title="Couldn't load this person">Try again in a moment. If it keeps happening, tell an SDC admin.</SectionFailed>
-            <div>
-              <Button type="button" $variant="secondary" $size="sm" onClick={detail?.onRetry}>
-                Try again
-              </Button>
-            </div>
+            <SectionFailed title="Couldn't load this person" onRetry={detail?.onRetry}>
+              Try again in a moment. If it keeps happening, tell an SDC admin.
+            </SectionFailed>
           </Section>
         ) : sectionsLoading ? (
           <>
@@ -1166,10 +1180,14 @@ function MemberPanel({
               ) : editingNote ? (
                 <NoteEditor
                   labelledBy={noteTitleId}
-                  initial={m.note?.text ?? ""}
-                  onCancel={() => setEditingNote(false)}
+                  initial={noteStart ?? m.note?.text ?? ""}
+                  onCancel={() => {
+                    setNoteStart(null);
+                    setEditingNote(false);
+                  }}
                   onSave={(text) => {
                     actions.onSaveNote(text);
+                    setNoteStart(null);
                     setEditingNote(false);
                   }}
                 />
@@ -1487,13 +1505,35 @@ function TagEditor({ picker, children, onCancel, onConfirm }: { picker: React.Re
 /** The note, written in place: a box under the "Note" heading (its visible label), then Cancel and Save. */
 function NoteEditor({ labelledBy, initial, onCancel, onSave }: { labelledBy: string; initial: string; onCancel: () => void; onSave: (text: string) => void }) {
   const [text, setText] = React.useState(initial);
-  const node = useInlineEditor<HTMLFormElement>(onCancel);
+  const settled = React.useRef(false);
+  const cancel = () => {
+    settled.current = true;
+    onCancel();
+  };
+  const save = (value: string) => {
+    settled.current = true;
+    onSave(value);
+  };
+  const node = useInlineEditor<HTMLFormElement>(cancel);
+  const latest = React.useRef({ text, onSave });
+  React.useEffect(() => {
+    latest.current = { text, onSave };
+  });
+  /* The panel closing or moving to someone else saves what was typed, like the tag session; an empty box changes nothing.
+     A form still in the page is a remount in development, not a close. */
+  React.useEffect(() => {
+    const form = node.current;
+    return () => {
+      const value = latest.current.text.trim();
+      if (!settled.current && value && !form?.isConnected) latest.current.onSave(value);
+    };
+  }, [node]);
   return (
     <NoteForm
       ref={node}
       onSubmit={(e) => {
         e.preventDefault();
-        onSave(text.trim());
+        save(text.trim());
       }}
     >
       <Textarea
@@ -1504,7 +1544,7 @@ function NoteEditor({ labelledBy, initial, onCancel, onSave }: { labelledBy: str
           /* Ctrl+Enter (Cmd+Enter on a Mac) saves; Enter alone is a new line. */
           if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
-            onSave(text.trim());
+            save(text.trim());
           }
         }}
         rows={4}
@@ -1516,7 +1556,7 @@ function NoteEditor({ labelledBy, initial, onCancel, onSave }: { labelledBy: str
         }}
       />
       <NoteActions>
-        <Button type="button" $variant="ghost" $size="sm" onClick={onCancel}>
+        <Button type="button" $variant="ghost" $size="sm" onClick={cancel}>
           Cancel
         </Button>
         <Button type="submit" $size="sm">
@@ -1575,7 +1615,7 @@ const matchedText = (p: Payment) => p.matched && `Came in not linked, matched to
  * The member's payments as timeline rows, newest first. A paid row: amount, then method, tier, note. A PayPal charge
  * that also paid for a gifted membership is two lines, side by side: "Paid $25" for their own membership, then
  * "Gifted $25" for the gift's share (PM, 1 Dec), so the gift reads like the tier does. A chargeback is money their
- * bank took back (never a refund: SDC doesn't refund).
+ * bank took back; a payment reversed in PayPal reads "Reversed", as on Payments.
  */
 function paymentRows(m: Member, where: "activity" | "payments" = "payments"): Row[] {
   /* Matching is about the payment, not the person (PM, 28 Nov): the Payments tab says so, Activity doesn't. */
@@ -1585,7 +1625,12 @@ function paymentRows(m: Member, where: "activity" | "payments" = "payments"): Ro
   const rows: Row[] = [];
   for (const p of m.payments) {
     if (p.chargeback) {
-      rows.push({ id: p.id, kind: "payment", title: `Chargeback of ${formatMoney(Math.abs(p.amount))}`, at: p.date, detail: "Their bank took this money back", payment: p, tone: "danger" });
+      const back = formatMoney(Math.abs(p.amount));
+      rows.push(
+        p.refund
+          ? { id: p.id, kind: "payment", title: `Reversed ${back}`, at: p.date, detail: "This payment was reversed in PayPal", payment: p, tone: "danger" }
+          : { id: p.id, kind: "payment", title: `Chargeback of ${back}`, at: p.date, detail: "Their bank took this money back", payment: p, tone: "danger" },
+      );
       continue;
     }
     const gift = !p.gift && p.chargeId ? gifts.get(p.chargeId) : undefined;
