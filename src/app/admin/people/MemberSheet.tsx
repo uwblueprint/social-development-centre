@@ -1130,12 +1130,9 @@ function MemberPanel({
           <SectionFailed title="Couldn't load this person">Try again in a moment. If it keeps happening, tell an SDC admin.</SectionFailed>
         ) : detailFailed ? (
           <Section>
-            <SectionFailed title="Couldn't load this person">Try again in a moment. If it keeps happening, tell an SDC admin.</SectionFailed>
-            <div>
-              <Button type="button" $variant="secondary" $size="sm" onClick={detail?.onRetry}>
-                Try again
-              </Button>
-            </div>
+            <SectionFailed title="Couldn't load this person" onRetry={detail?.onRetry}>
+              Try again in a moment. If it keeps happening, tell an SDC admin.
+            </SectionFailed>
           </Section>
         ) : sectionsLoading ? (
           <>
