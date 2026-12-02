@@ -1189,6 +1189,7 @@ export type Database = {
           last_signed_in_at: string | null
           unsubscribe_reason: string | null
           unsubscribe_token: string
+          unsubscribe_why: string | null
           unsubscribed_at: string | null
           user_id: string | null
         }
@@ -1206,6 +1207,7 @@ export type Database = {
           last_signed_in_at?: string | null
           unsubscribe_reason?: string | null
           unsubscribe_token?: string
+          unsubscribe_why?: string | null
           unsubscribed_at?: string | null
           user_id?: string | null
         }
@@ -1223,6 +1225,7 @@ export type Database = {
           last_signed_in_at?: string | null
           unsubscribe_reason?: string | null
           unsubscribe_token?: string
+          unsubscribe_why?: string | null
           unsubscribed_at?: string | null
           user_id?: string | null
         }
@@ -2304,6 +2307,10 @@ export type Database = {
       is_admin: { Args: never; Returns: boolean }
       get_join_page: { Args: never; Returns: Json }
       get_reply_to: { Args: never; Returns: string | null }
+      give_unsubscribe_reason: {
+        Args: { p_reason: string; p_token: string }
+        Returns: boolean
+      }
       join_page_content_valid: { Args: { p_content: Json }; Returns: boolean }
       join_page_version: { Args: never; Returns: string }
       join_page_item_valid: {
