@@ -856,7 +856,7 @@ export function CancelMembershipDialog({
         <Consequences>
           <li>
             <Icon icon={Mail} size={16} />
-            <span>They get an email saying their membership is cancelled</span>
+            <span>They get an email about the cancellation, unless emails to them bounce</span>
           </li>
         </Consequences>
         {paying.length > 0 && (
