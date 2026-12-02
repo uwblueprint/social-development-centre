@@ -1,7 +1,7 @@
 /*
  * Real data in the design's shapes. The page reads the list on the server (listDirectory) and each person's panel
  * on open (loadPerson); these turn both into the `Member` the screens already read. Anything the backend doesn't
- * store yet (how they joined, intake answers, address, gifted payments) is left empty, and the screen hides it.
+ * store yet (how they joined, intake answers, address) is left empty, and the screen hides it.
  * What's missing: docs/launch/gaps/people.md.
  */
 
@@ -33,7 +33,12 @@ export function tagColorOf(color: string | null): TagColor {
 /** Back to the database: no colour is the grey, `stone`. */
 export const dbTagColor = (color: TagColor): string => color ?? "stone";
 
-function toPayment(p: PersonPayment): Payment {
+/** The PayPal charges that include a gifted membership: their rows keep the charge id, so Activity pairs them. */
+const giftedCharges = (payments: PersonPayment[]) =>
+  new Set(payments.filter((p) => p.kind === "gift" && p.paypalTransactionId).map((p) => p.paypalTransactionId!));
+
+function toPayment(p: PersonPayment, gifted: Set<string>): Payment {
+  const charge = p.paypalTransactionId && gifted.has(p.paypalTransactionId) ? p.paypalTransactionId : null;
   return {
     id: p.id,
     amount: p.amountCents / 100,
@@ -41,8 +46,10 @@ function toPayment(p: PersonPayment): Payment {
     method: p.method,
     ...(p.note ? { note: p.note } : {}),
     ...(p.tier ? { tier: p.tier } : {}),
-    ...(p.kind !== "payment" ? { chargeback: true } : {}),
+    ...(p.kind === "gift" ? { gift: true } : {}),
+    ...(p.kind === "refund" || p.kind === "reversal" || (p.kind === "gift" && p.amountCents < 0) ? { chargeback: true } : {}),
     ...(p.kind === "refund" ? { refund: true } : {}),
+    ...(charge ? { chargeId: charge } : {}),
   };
 }
 
@@ -50,9 +57,10 @@ const byNewestDate = (a: Payment, b: Payment) => (a.date < b.date ? 1 : a.date >
 
 export function toMembers(people: DirectoryPerson[], payments: PersonPayment[]): Member[] {
   const paid = new Map<string, Payment[]>();
+  const gifted = giftedCharges(payments);
   for (const p of payments) {
     const list = paid.get(p.personId) ?? [];
-    list.push(toPayment(p));
+    list.push(toPayment(p, gifted));
     paid.set(p.personId, list);
   }
   return people.map((p) => ({
@@ -167,10 +175,11 @@ function activityOf(d: PersonDetail["member"]): ActivityItem[] {
 export function withDetail(m: Member, detail: PersonDetail): Member {
   const d = detail.member;
   const note = d.notes[0];
+  const gifted = giftedCharges(detail.payments);
   return {
     ...m,
     note: note ? { id: note.id, text: note.body, updatedAt: localDay(note.editedAt ?? note.createdAt), by: note.createdBy ?? "" } : undefined,
-    payments: detail.payments.map(toPayment).sort(byNewestDate),
+    payments: detail.payments.map((p) => toPayment(p, gifted)).sort(byNewestDate),
     activity: activityOf(d),
     referredBy: d.referredBy ? (d.referredBy.name ?? d.referredBy.email) : undefined,
     referrals: d.referrals.map((r) => r.name ?? r.email),
