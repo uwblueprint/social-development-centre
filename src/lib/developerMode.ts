@@ -3,7 +3,8 @@
 import * as React from "react";
 
 /*
- * Developer mode (Settings, PM 28 Nov): when on, the comment tool, the State lab and the notifications lab show.
+ * Developer mode (Settings, PM 28 Nov): when on, the comment tool, the State lab, the notifications lab and the
+ * Documentation page's developer reference (the `:::dev` blocks in docs/user-guide) show.
  * Off by default. It's a preference of this browser, kept in localStorage, so it needs no backend; it's a review
  * tool and goes with them before launch (docs/launch/checklist.md).
  */
