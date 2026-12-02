@@ -908,8 +908,10 @@ export type Database = {
           join_emails: boolean
           joined_at: string
           person_id: string
+          tier_before_manual: string | null
           tier_chosen_at: string | null
           tier_id: string | null
+          tier_set_by_manual: boolean
         }
         Insert: {
           created_at?: string
@@ -917,8 +919,10 @@ export type Database = {
           join_emails?: boolean
           joined_at?: string
           person_id: string
+          tier_before_manual?: string | null
           tier_chosen_at?: string | null
           tier_id?: string | null
+          tier_set_by_manual?: boolean
         }
         Update: {
           created_at?: string
@@ -926,8 +930,10 @@ export type Database = {
           join_emails?: boolean
           joined_at?: string
           person_id?: string
+          tier_before_manual?: string | null
           tier_chosen_at?: string | null
           tier_id?: string | null
+          tier_set_by_manual?: boolean
         }
         Relationships: [
           {
@@ -2183,6 +2189,7 @@ export type Database = {
           p_paid_on: string
           p_payment_id: string
           p_tier_id: string | null
+          p_was?: Json | null
         }
         Returns: string
       }
