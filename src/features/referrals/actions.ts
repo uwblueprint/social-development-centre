@@ -1,8 +1,10 @@
 "use server";
 
-import { headers } from "next/headers";
+import { after } from "next/server";
+import { requestOrigin } from "@/lib/requestOrigin";
 import { createClient } from "@/lib/supabase/server";
 import { copy } from "./copy";
+import { sendReferralInvites } from "./invites";
 import { friendLinkPath, parseUuid, type ReferralResult, type ReferralValues } from "./types";
 
 const onDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "America/Toronto" });
@@ -42,16 +44,16 @@ export async function referFriend(token: string, values: ReferralValues): Promis
       return { status: "invalid", fieldErrors: { email: copy.ownEmail } };
     case "limit":
       return { status: "limit" };
-    case "emailed":
+    case "emailed": {
+      const origin = await requestOrigin();
+      after(() => sendReferralInvites(origin));
       return { status: "emailed", friendName: row.friend_name };
+    }
     case "message": {
-      // Server actions always carry Origin (Next checks it); fall back to the bare path just in case.
-      const origin = (await headers()).get("origin");
-      const path = friendLinkPath(row.referral_id);
       return {
         status: "message",
         friendName: row.friend_name,
-        link: origin ? new URL(path, origin).toString() : path,
+        link: new URL(friendLinkPath(row.referral_id), await requestOrigin()).toString(),
         referredOn: row.referred_on ? onDate.format(new Date(row.referred_on)) : undefined,
       };
     }

@@ -792,6 +792,8 @@ export type Database = {
         Row: {
           cancelled_at: string
           cancelled_by: string | null
+          email_claimed_at: string | null
+          email_settled_at: string | null
           id: string
           joined_at: string
           person_id: string
@@ -802,6 +804,8 @@ export type Database = {
         Insert: {
           cancelled_at?: string
           cancelled_by?: string | null
+          email_claimed_at?: string | null
+          email_settled_at?: string | null
           id?: string
           joined_at: string
           person_id: string
@@ -812,6 +816,8 @@ export type Database = {
         Update: {
           cancelled_at?: string
           cancelled_by?: string | null
+          email_claimed_at?: string | null
+          email_settled_at?: string | null
           id?: string
           joined_at?: string
           person_id?: string
@@ -1074,7 +1080,9 @@ export type Database = {
           created_at: string
           id: string
           invite_requested_at: string | null
+          invite_claimed_at: string | null
           invite_sent_at: string | null
+          invite_token: string
           joined_at: string | null
           referred_email: string
           referred_first_name: string | null
@@ -1086,7 +1094,9 @@ export type Database = {
           created_at?: string
           id?: string
           invite_requested_at?: string | null
+          invite_claimed_at?: string | null
           invite_sent_at?: string | null
+          invite_token?: string
           joined_at?: string | null
           referred_email: string
           referred_first_name?: string | null
@@ -1098,7 +1108,9 @@ export type Database = {
           created_at?: string
           id?: string
           invite_requested_at?: string | null
+          invite_claimed_at?: string | null
           invite_sent_at?: string | null
+          invite_token?: string
           joined_at?: string | null
           referred_email?: string
           referred_first_name?: string | null
@@ -1122,6 +1134,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      sign_in_link_requests: {
+        Row: {
+          created_at: string
+          email: string
+          id: number
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          id?: never
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          id?: never
+        }
+        Relationships: []
       }
       signup_link_events: {
         Row: {
@@ -2078,6 +2108,28 @@ export type Database = {
         }
         Returns: undefined
       }
+      claim_cancellation_emails: {
+        Args: { p_limit?: number }
+        Returns: {
+          cancellation_id: string
+          first_name: string
+          to_email: string
+          unsubscribe_token: string
+          unsubscribed: boolean
+        }[]
+      }
+      mark_cancellation_email_sent: { Args: { p_cancellation_id: string }; Returns: undefined }
+      claim_referral_invites: {
+        Args: { p_limit?: number }
+        Returns: {
+          friend_email: string
+          invite_token: string
+          referral_id: string
+          referrer_first_name: string
+          referrer_name: string
+        }[]
+      }
+      mark_referral_invite_sent: { Args: { p_referral_id: string }; Returns: undefined }
       refer_friend: {
         Args: {
           p_email: string
@@ -2113,6 +2165,7 @@ export type Database = {
         Args: { p_ends_at: string; p_person_id: string }
         Returns: undefined
       }
+      sign_in_link_allowed: { Args: { p_email: string }; Returns: boolean }
       split_name: {
         Args: { p_full_name: string }
         Returns: Record<string, unknown>
@@ -2132,6 +2185,13 @@ export type Database = {
       tag_members: {
         Args: { p_person_ids: string[]; p_tag_id: string }
         Returns: number
+      }
+      tag_people_counts: {
+        Args: never
+        Returns: {
+          people: number
+          tag_id: string
+        }[]
       }
       unsubscribe_by_token: { Args: { p_token: string }; Returns: string }
       unsubscribe_member: { Args: { p_person_id: string }; Returns: undefined }

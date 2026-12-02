@@ -19,8 +19,8 @@ function pageRoutes(dir = path.join(process.cwd(), "src", "app"), segments: stri
   return routes;
 }
 
-/** Routes that only redirect elsewhere. */
-const REDIRECTS = new Set(["/admin", "/admin/members"]);
+/** Routes that only redirect elsewhere: `/` to the admin portal, `/login` to the admin sign-in page. */
+const REDIRECTS = new Set(["/", "/login", "/admin", "/admin/members"]);
 
 /** Desktop, and the narrowest phone we support (reflow, WCAG 1.4.10). */
 const widths = [1280, 320];
@@ -61,9 +61,9 @@ for (const route of pageRoutes()) {
       // A page that can't render here (e.g. it needs Supabase credentials CI doesn't have) is reported
       // as skipped, with its status, rather than scanned as an error page.
       test.skip(!response?.ok(), `${route} returned ${response?.status()}`);
-      // /admin and the old /admin/members redirect to People, which can land after the network goes idle:
-      // wait for it, or the scan runs on a page being torn down.
-      if (REDIRECTS.has(route)) await page.waitForURL((url) => url.pathname !== route);
+      // These redirect, sometimes twice (/ to /admin to People), and the last hop can land after the network
+      // goes idle: wait until it has, or the scan runs on a page being torn down.
+      if (REDIRECTS.has(route)) await page.waitForURL((url) => !REDIRECTS.has(url.pathname));
       await settle(page);
       await checkA11y(page);
     });

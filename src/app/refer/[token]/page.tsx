@@ -7,6 +7,9 @@ import { parseUuid } from "@/features/referrals/types";
 
 export const metadata: Metadata = { title: copy.pageTitle, robots: { index: false } };
 
+// Room for the emails this page's actions send once their response has gone.
+export const maxDuration = 60;
+
 /**
  * The page behind every member email's "Refer a friend" link. No sign-in: the token is the member's
  * person token (`people.unsubscribe_token`). A token that isn't a current member's shows "This link
