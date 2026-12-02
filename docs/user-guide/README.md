@@ -1,13 +1,14 @@
 # User guide
 
-The admin portal's **Documentation** tab (`/admin/documentation`) renders every `admin-*.md` file here as one tab, in sidebar order. Readers are SDC staff and volunteers, so guides are written for beginners: one section per task, numbered steps, a screenshot, and what to do if something goes wrong.
+The admin portal's **Documentation** page (`/admin/documentation`) opens on a home page (search, common jobs, each section's tasks, and troubleshooting) and shows each `admin-*.md` file here as a guide. Readers are SDC staff and volunteers, so guides start from user journeys and are written for beginners.
 
 **How to write or update a guide:** follow the `user-docs` skill, `.claude/skills/user-docs/SKILL.md`. It has the page structure, language rules, screenshot and diagram rules, the developer reference format and a checklist.
 
 ## Guides
 
-| File | Tab |
+| File | Guide |
 |---|---|
+| [admin-common-jobs.md](./admin-common-jobs.md) | Common jobs: the user journeys, start to finish |
 | [admin-getting-started.md](./admin-getting-started.md) | Getting started: sign in, the sidebar, search, notifications |
 | [admin-people.md](./admin-people.md) | People |
 | [admin-outbox.md](./admin-outbox.md) | Outbox |
@@ -22,11 +23,17 @@ The admin portal's **Documentation** tab (`/admin/documentation`) renders every 
 
 The other files here (`emails-*.md`, `intake-form.md`, `member-survey.md`) are older drafts from before launch. They don't show in the portal.
 
-## Developer reference
+## Format
 
-A block between `:::dev` and `:::` is the developer reference for a task: the screen, server action, RPCs and tables behind it. It only shows with **Settings → Developer mode** on. Repo paths in backticks inside it link to GitHub.
+Markdown extensions (parsed in `src/features/documentation/load.ts`):
+
+- `<!-- search: … -->` under a heading: words people type to find it.
+- `:::dev` … `:::`: the developer reference for a task. Only shows with **Settings → Developer mode** on; repo paths link to GitHub.
+- `:::related` … `:::`: related guides as cards, `- [Title](./admin-x.md#heading) — why`.
+- `:::diagram <name>` + caption + `:::`: a diagram from `src/features/documentation/DocsDiagrams.tsx`.
+- `![alt](img/… "Caption")`: an image with a caption.
 
 ## Images
 
 - **Screenshots:** `img/<guide>/<task>.png`, generated from demo data with `pnpm docs:screenshots` (one guide: `pnpm docs:screenshots admin-people`). Rerun after UI changes. Where the bundled Chromium doesn't match Playwright, set `PLAYWRIGHT_CHROMIUM_PATH`. Run it locally for the production font, since some sandboxes block Fontshare and fall back to Geist.
-- **Diagrams:** `img/diagrams/*.svg`, generated with `python3 scripts/docs-diagrams.py docs/user-guide/img/diagrams`.
+- **Diagrams:** React components in `src/features/documentation/DocsDiagrams.tsx`, placed with `:::diagram`.

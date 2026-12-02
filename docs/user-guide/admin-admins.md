@@ -1,17 +1,17 @@
 # Admins
 
-**Admins** lists everyone who can sign in to Potluck. Any admin can invite or remove other admins. Select **Admins** near the bottom of the sidebar to open it.
+**Admins** lists everyone who can sign in to Potluck. Every admin can see and change everything, including inviting and removing other admins. Select **Admins** near the bottom of the sidebar to open it.
 
-![The Admins page: one card per admin, showing whether they're Active or Invited](img/admin-admins/overview.png)
+![The Admins page: one card per admin, showing whether they're Active or Invited](img/admin-admins/overview.png "Each admin, with Active or Invited.")
 
-Each card shows the person's name, email and a status: **Active** (they've signed in) or **Invited** (they haven't signed in yet).
+Each card shows a status: **Active** (they've signed in) or **Invited** (they haven't yet).
 
 :::dev
-- **Screen:** `src/app/admin/admins/AdminsPage.tsx`; page `src/app/admin/admins/page.tsx`
-- **Data:** `listAdmins` in `src/features/admins/queries.ts` (table `admins`)
+- **Screen:** `src/app/admin/admins/AdminsPage.tsx`; data `listAdmins` in `src/features/admins/queries.ts` (table `admins`)
 :::
 
 ## Invite a new admin
+<!-- search: invite admin, add admin, give access, new staff, board member access -->
 
 1. Select **Invite admin** at the top right.
 2. Type their **Full name** and **Email address**. Any email works, not only SDC addresses.
@@ -19,50 +19,54 @@ Each card shows the person's name, email and a status: **Active** (they've signe
 
 They get an email with a sign-in link and show as **Invited** until they use it.
 
-![The Invite admin form](img/admin-admins/invite-a-new-admin.png)
-
-If the invite email doesn't arrive, select **Resend invite** on their card. It sends a fresh link.
+![The Invite admin form](img/admin-admins/invite-a-new-admin.png "Inviting an admin.")
 
 :::dev
-- **Action:** `addAdmin` in `src/features/admins/actions.ts` → RPC `add_admin`, then emails a sign-in link; **Resend invite** → `resendSignInLink` in `src/features/people/actions.ts`
-- **Errors:** "Already an admin" on the email field; an address that can't be emailed is refused (`supabase/migrations/20261202000500_usable_email.sql`)
-- **If the email fails:** the admin is still added and a message says so; Resend fixes it
+- **Action:** `addAdmin` → RPC `add_admin`, then emails a sign-in link; **Resend invite** → `resendSignInLink` in `src/features/people/actions.ts`
 :::
 
 ## Remove an admin
+<!-- search: remove admin, revoke access, someone left, take away access -->
 
 1. On their card, select **Remove**.
-2. Select **Remove admin** to confirm.
+2. Select **Remove admin**.
 
-They lose access right away. If they're signed in, their next click sends them to the sign-in page.
+They lose access right away. If they're signed in, their next click takes them to the sign-in page. They're also taken off every email alert.
 
 :::dev
 - **Action:** `removeAdmin(personId)` → RPC `remove_admin` (refuses to remove the last admin)
 :::
 
 ## Leave Potluck yourself
+<!-- search: leave, remove myself, quit admin -->
 
-1. On your own card (marked **(you)**), select **Leave**.
-2. Confirm.
+On your own card (marked **(you)**), select **Leave** and confirm. You're signed out and can't sign back in unless another admin invites you again.
 
-You're signed out and can't sign back in unless another admin invites you again.
+## Troubleshooting
 
-If **Leave** is greyed out, you're the only admin. Invite someone else first, so SDC never loses access.
+### Their invite email didn't arrive
+<!-- search: invite not received, didn't get invite, resend invite, sign in link missing -->
 
-:::dev
-- **Action:** `removeAdmin` with your own id → signs out and redirects to `/goodbye`
-- **Disabled reason:** "You're the only admin. Add another admin before you leave."
-:::
+Ask them to check spam. Then select **Resend invite** on their card for a fresh link. If you see a message that the email couldn't be sent, check the address for typos; remove them and invite them again if it's wrong.
 
-## Common questions
+### "Already an admin"
+<!-- search: already an admin, duplicate admin -->
 
-**Can an admin see everything?**
-Yes. Every admin can see and change everything in Potluck, so only invite people who need it.
+That email already has access. Look for their card.
 
-**Someone left SDC. What should I do?**
-Remove them as an admin the same day.
+### Leave is greyed out
+<!-- search: can't leave, only admin, leave disabled -->
+
+"You're the only admin. Add another admin before you leave." SDC always needs at least one admin. Invite someone first.
+
+### A board member wants email alerts but not access
+<!-- search: board member alerts, alerts without access, notify non-admin -->
+
+Email alerts only go to admins. To send alerts to someone, they need to be an admin, which also lets them see and change everything. Otherwise, forward the alert emails to them yourself.
 
 ## Related guides
 
-- [Getting started](./admin-getting-started.md)
-- [Settings](./admin-settings.md)
+:::related
+- [Hand Potluck over to a new staff member](./admin-common-jobs.md#hand-potluck-over-to-a-new-staff-member) — Invite, move alerts, then remove the old admin.
+- [Choose your email alerts](./admin-settings.md#choose-your-email-alerts) — Who gets told about what.
+:::

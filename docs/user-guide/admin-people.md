@@ -1,74 +1,119 @@
 # People
 
-**People** lists everyone in SDC's community: members who joined online, people you added by hand and people who cancelled. Select **People** at the top of the sidebar to open it.
+**People** lists everyone in SDC's community: members who joined online, people you added by hand and people who cancelled. Use it to look someone up, keep notes, tag people into groups, and act when someone asks to unsubscribe, cancel or be removed. Select **People** at the top of the sidebar to open it.
 
-![The People list: a search box and filters at the top, then one line per person with their email, tags and lifetime contribution](img/admin-people/overview.png)
+![The People list: a search box and filters at the top, then one line per person with their email, tags and lifetime contribution](img/admin-people/overview.png "The People list. Select a name to open that person's details.")
 
-## Find someone
+## Parts of the page
+<!-- search: columns, list, filters, panel, what is, lifetime contribution, tier column -->
 
-1. Type part of a name, an email or a tag in the search box at the top.
-2. To narrow the list further, use the filters beside it: **Tags**, **Joined**, **Membership** and **Tier**.
-3. To sort, select a column name, like **Name** or **Lifetime contribution**. Select it again to reverse the order.
-
-The number beside **People** shows how many match. To start over, clear the search box and filters.
-
-![The Tags filter open, with tags to pick from](img/admin-people/find-someone.png)
-
-> **Tip:** Your search, filters and sort are saved in the page address. Bookmark it, or copy it to a colleague, and they'll see the same list.
+| Part | What it's for | Good to know |
+|---|---|---|
+| Search box | Finds people by name, email or tag as you type. | It searches the whole list, not only the page you're on. |
+| **Tags**, **Joined**, **Membership**, **Tier** filters | Narrow the list to a group, like everyone tagged Volunteer or everyone who cancelled. | **Membership** has **Subscribed**, **Unsubscribed** and **Cancelled**. Filters combine: Volunteer *and* Cancelled shows cancelled volunteers. |
+| **More filters** | Less common filters. | |
+| Copy and download buttons (top right) | Copy everyone's email address, or download the list as a spreadsheet. | Both use the list as filtered. |
+| **Add person** and its arrow | Add one person, or (from the arrow) import a spreadsheet or make a signup link. | |
+| The list | One line per person: name, email, tags and **Lifetime contribution** (everything they've paid online). | Add or hide columns, like **Joined** or **Tier**, with **Show columns** at the right end of the headings. Your choice is remembered on this computer. |
+| The person's panel | Opens when you select a name. Their details, tags, note, activity and payments. | See [See someone's details](#see-someones-details). |
 
 :::dev
 - **Screen:** `src/app/admin/people/MemberDirectory.tsx` (list, search, filters); page `src/app/admin/people/page.tsx`
 - **URL state:** `?q=`, `?tags=`, `?tier=`, sort and page; keys in `src/app/admin/people/listKeys.ts`, quick filters in `quickFilters.ts`
 - **Data:** `listDirectory()` and `listDirectoryTags()` in `src/features/members/queries.ts` (tables `people`, `memberships`, `membership_cancellations`, `member_tags`, `tags`, `payments`, `referrals`, `tiers`; read in pages of 1,000). Shapes mapped in `src/app/admin/people/real.ts`
-- **Filtering and sorting:** in the browser, on the loaded list
+- **Lifetime contribution** = sum of `payments.amount_cents` where `kind = 'payment'`
 - **More:** `docs/backend/member-directory.md`, `docs/launch/gaps/people.md`
 :::
 
+## Find someone
+<!-- search: look up, search, filter, find a member, where is, missing person, list by tag, who has -->
+
+1. Type part of a name, an email or a tag in the search box at the top.
+2. To narrow the list, use the filters beside it: **Tags**, **Joined**, **Membership** and **Tier**.
+3. To sort, select a column name, like **Name** or **Lifetime contribution**. Select it again to reverse the order.
+
+The number beside **People** shows how many match.
+
+![The Tags filter open, with tags to pick from](img/admin-people/find-someone.png "The Tags filter. Pick one or more tags, then Apply.")
+
+> **Tip:** Your search, filters and sort are saved in the page address. Bookmark it, or send it to another admin, and they'll see the same list.
+
+:::dev
+- **Filtering and sorting:** in the browser, on the loaded list
+- **Quick search words:** "subscribed", "unsubscribed", "cancelled", `tier:` in the search box (`src/app/admin/people/quickFilters.ts`)
+:::
+
 ## See someone's details
+<!-- search: profile, panel, member details, history, activity, what happened, payments tab, emails tab -->
 
-Select a person's name to open their panel on the right. It shows:
+Select a person's name to open their panel. It shows:
 
-- Their email (select it to copy it), lifetime contribution and tier.
-- Their **Tags** and your team's **Note** about them.
-- **Activity**: when they joined, who referred them, emails they got, tags added and more, newest first.
-- **Payments**: every payment they've made.
+- Their email (select it to copy), lifetime contribution and tier.
+- **Tags**, and your team's **Note** about them.
+- **Activity**: everything that's happened with them, newest first. Search it with the box at the top.
+- **Emails**: the emails Potluck has sent them or will send them.
+- **Payments**: every payment, newest first.
 
-To close the panel, select **Close panel** (×) or press **Esc**. Press **J** or **K** to move to the next or previous person without closing it.
+Close it with **×** or **Esc**. Press **J** or **K** to move to the next or previous person.
 
-![A person's panel, with their tags, note and activity](img/admin-people/see-someones-details.png)
+![A person's panel, with their tags, note and activity](img/admin-people/see-someones-details.png "A person's panel. Activity is newest first.")
+
+### What each Activity line means
+<!-- search: activity, timeline, history, log, joined, referred, bounced, unsubscribed, tagged, chargeback -->
+
+| Line | What it means |
+|---|---|
+| **Joined** | They became a member (online, added by an admin, or imported). |
+| **Joined through a referral from {name}** | They joined from a member's invite link. |
+| **Referred {friend}** | They invited a friend from the "Invite a friend" link in an email. |
+| **{friend} joined from their invite** | A friend they invited became a member. |
+| An email's subject, like **Welcome to SDC** | Potluck sent them that email. A label shows if it hasn't gone yet: **Scheduled**, **Waiting for review** or **Not sent**. |
+| **Tagged {tags}** / **Removed tag {tag}** | An admin changed their tags. "By {name}" says who. |
+| **Unsubscribed from emails** | They stopped getting emails. The line under it says how: **From an email's unsubscribe link**, **By an admin**, **Marked an email as spam** or **Imported from another tool**. |
+| **Resubscribed** | They started getting emails again. |
+| **An email bounced** | An email couldn't be delivered to their address. Check it's spelled right. |
+| **Cancelled membership** | Their membership ended, by them or by an admin. |
+| **Paid ${amount}** | A payment, with how they paid and the tier. |
+| **Chargeback of ${amount}** | Their bank took a payment back. |
 
 :::dev
 - **Screen:** `src/app/admin/people/MemberSheet.tsx`; opens with `?person=<id>` (Back closes it)
 - **Action:** `loadPerson(id)` in `src/features/members/actions.ts` → `getMember` (views `member_timeline`, `member_email_history`, `member_notes`, `referrals`) + `listPayments(id)`
-- **Deleted person:** shows "That person isn't on the list anymore" (`src/app/admin/people/SheetStates.tsx`)
+- **Activity mapping:** `toActivity` / `activityOf` in `src/app/admin/people/real.ts` (tag rows by one admin within 2 minutes merge into one line; `tier_chosen` and `bounce_cleared` aren't shown); payment lines in `MemberSheet.tsx`
+- **Hidden in production:** the Community survey tab (`docs/launch/gaps/people.md`)
 :::
 
 ## Add a person
+<!-- search: add member, new person, manual, cash, e-transfer, in person, create contact -->
 
 Use this for someone who joined in person or paid by cash or e-transfer.
 
 1. Select **Add person** at the top right.
 2. Fill in **First name**, **Last name** and **Email**.
-3. Optional: pick or type **Tags** for them.
+3. Optional: pick or type **Tags** for them, like **Paid cash**.
 4. Select **Add person**.
 
 They're added and their panel opens. Their welcome emails start, so check the **Outbox** if you want to review them first.
 
-![The Add person form](img/admin-people/add-a-person.png)
+![The Add person form](img/admin-people/add-a-person.png "The Add person form.")
 
-If you see an error on the email, that address is already in Potluck, or it can't receive email. Search for it instead.
+**If something goes wrong**
+
+- **An error on the email:** that address is already in Potluck, or it can't receive email (for example, it's missing the part after @). Search for it instead.
+- **A two-word first name, like Mary Ann,** may be saved as first name "Mary". Check the panel after adding.
+- **Recording what they paid** isn't available yet. Keep your own record of cash payments for now.
 
 :::dev
-- **Screen:** add dialog in `src/app/admin/people/dialogs.tsx`
 - **Action:** `addPerson(first, last, email)` in `src/features/members/actions.ts` → RPC `add_member` (join emails on), then `create_tag` / `tag_members` for tags picked
 - **Database:** `people`, `memberships`; logs `member_timeline`; queues `email_sends` for published "joins" emails; notifies admins (`notify_admins`)
-- **Errors:** duplicate email (case-insensitive) or an address that can't be emailed (`supabase/migrations/20261202000500_usable_email.sql`) show on the Email field
+- **Errors:** duplicate email (case-insensitive) or an address that can't be emailed (`supabase/migrations/20261202000500_usable_email.sql`)
 - **Hidden in production:** Tier and First payment fields (`docs/launch/gaps/people.md`)
 :::
 
 ## Import people from a spreadsheet
+<!-- search: import, upload, csv, excel, bulk add, sign-up sheet, mailchimp, list, many people -->
 
-Turn a sign-in sheet from an event into people in Potluck, up to 1,000 at a time.
+Turn a sign-up sheet into people in Potluck, up to 1,000 at a time.
 
 1. Select the arrow beside **Add person**, then **Import from a spreadsheet**.
 2. Select **Download a template** and fill it in: one person per line, with first name, last name, email and any tags.
@@ -76,142 +121,156 @@ Turn a sign-in sheet from an event into people in Potluck, up to 1,000 at a time
 4. If Potluck asks, match each column to the right field, then select **Continue**.
 5. Check the list, then select **Add 12 people** (the number is how many will be added).
 
-People are added with today's join date. Welcome emails don't go out to imported people. Anyone already in Potluck is skipped, but gets the tags from your file.
+People are added with today's join date. Imported people **don't** get the welcome emails. Anyone already in Potluck is skipped, but gets the tags from your file.
 
-![The import window, with its four steps](img/admin-people/import-people-from-a-spreadsheet.png)
+![The import window, with its four steps](img/admin-people/import-people-from-a-spreadsheet.png "Importing a spreadsheet: download the template, upload, match columns, review.")
 
-If some lines have a problem (no email, or an email that isn't valid), the review step lists them with the reason. The good lines still import.
+**If something goes wrong**
+
+- **Some lines are listed as problems:** they have no email or an email that isn't valid. The good lines still import; fix the others and import them again.
+- **Over 1,000 lines:** split the file and import each part.
+- **The Tags column has no dropdown:** type tag names exactly as they appear on the **Tags** page. A new name makes a new tag.
 
 :::dev
-- **Screen:** `src/app/admin/people/ImportMembersDialog.tsx` (steps: template, upload, match columns, review; CSV parsing in `src/app/admin/people/csv.ts`)
+- **Screen:** `src/app/admin/people/ImportMembersDialog.tsx`; CSV parsing in `src/app/admin/people/csv.ts`
 - **Action:** `importPeople(rows, tagUpdates)` in `src/features/members/actions.ts` → RPC `add_members` (join emails off), then `create_tag` + `tag_members` per tag
-- **Limits:** 1,000 rows per file; existing emails skipped (case-insensitive)
-- **Partial failure:** if tagging fails after people are added, returns `tagsFailed`; the people stay and a failed-save message shows
+- **Partial failure:** if tagging fails after people are added, the people stay and a failed-save message shows
 :::
 
 ## Tag people
+<!-- search: tag, label, group, segment, add tag, bulk tag, many people, select all -->
 
-Tags group people, like "Volunteer" or "Board". Automatic emails can use them to decide who gets what.
+Tags group people, like **Volunteer** or **Board**. Automatic emails use them to decide who gets what.
 
-**One person:**
+**One person:** open their panel, select **Add a tag** (or **Edit tags**), pick a tag or type a new name and press **Enter**, then select **Save tags** or close the panel.
 
-1. Open their panel.
-2. Under **Tags**, select **Add a tag** (or **Edit tags** if they have some).
-3. Pick a tag, or type a new name and press **Enter** to create it.
-4. Select **Save tags**, or close the panel.
+**Many people:** tick the box beside each person (or the box at the top for everyone in the list), select the tag button in the bar at the bottom, and pick tags to add or remove.
 
-**Many people at once:**
+![The bar at the bottom of the list, for tagging or emailing the people you ticked](img/admin-people/tag-people.png "Tick people, then use the bar at the bottom.")
 
-1. Tick the box beside each person (or the box at the top to select everyone in the list).
-2. In the bar that appears at the bottom, select **Tags**.
-3. Pick the tags to add or remove.
-
-![The bar at the bottom of the list, for tagging or emailing the people you ticked](img/admin-people/tag-people.png)
-
-To rename, recolour or delete tags, use the [Tags](./admin-tags.md) page.
+> **Good to know:** Adding a tag can start an automatic email, if one starts when that tag is added. Check the **Outbox** after tagging a big group.
 
 :::dev
-- **Screen:** tag picker `src/app/admin/people/TagPicker.tsx`; bulk `src/app/admin/people/BulkTagsPopover.tsx`
 - **Actions:** `createTag` → `create_tag`, `tagMembers` → `tag_members`, `untagMembers` → `untag_members` (`src/features/members/actions.ts`)
 - **Behaviour:** panel tagging is one session; only the net change is saved when it ends. Bulk actions go in batches of 200
-- **Side effects:** a new tag can queue "a tag is added to a member" emails (`email_sends`)
 :::
 
 ## Write a note about someone
+<!-- search: note, notes, comment, remember, context, call log -->
 
 The note is shared with every admin. Use it for things like "Prefers phone calls".
 
-1. Open their panel.
-2. Select **Add note** (or **Edit note** if there is one).
-3. Type your note and select **Save note**.
+1. Open their panel and select **Add note** (or **Edit note**).
+2. Type and select **Save note**.
 
-To remove a note, delete all its text and save.
+To remove a note, delete all its text and save. If two admins edit at the same time, the last save wins.
 
 :::dev
-- **Actions:** `addNote` / `editNote` / `deleteNote` in `src/features/members/actions.ts` → RPCs `add_note`, `edit_note`, `delete_note`
+- **Actions:** `addNote` / `editNote` / `deleteNote` → RPCs `add_note`, `edit_note`, `delete_note`
 - **Database:** `member_notes`, revisions in `member_note_revisions`; the panel shows the latest note only
 :::
 
 ## Copy emails or download a spreadsheet
+<!-- search: export, download, csv, excel, copy emails, bcc, mailing list, report, voting list -->
 
-- **Copy every email in the list:** select the copy button at the top right. Paste the addresses into your email program's **Bcc** field.
-- **Download a spreadsheet:** select the download button beside it. It opens in Excel or Google Sheets.
+- **Copy every email in the list:** select the copy button at the top right, then paste into the **Bcc** field of your email.
+- **Download a spreadsheet:** select the download button beside it. It opens in Excel or Google Sheets and includes tier, subscribed and cancelled date.
 
-Both use the list as you see it, with your search and filters. To copy or download only some people, tick them first and use the same buttons in the bar at the bottom.
+Both use the list as filtered. To copy or download only some people, tick them first and use the buttons in the bar at the bottom.
 
 :::dev
-- **In the browser only:** `copyEmails` / `exportCsv` in `src/app/admin/people/MemberDirectory.tsx`; CSV via `toCsv` / `downloadCsv` in `src/app/admin/people/csv.ts` (BOM; text starting with `=`, `+`, `-`, `@` gets a leading apostrophe so Excel doesn't run it)
+- **In the browser only:** `copyEmails` / `exportCsv` in `MemberDirectory.tsx`; CSV via `src/app/admin/people/csv.ts` (BOM; text starting with `=`, `+`, `-`, `@` gets a leading apostrophe so Excel doesn't run it)
 :::
 
 ## Unsubscribe someone who asks
+<!-- search: unsubscribe, stop emails, opt out, remove from list, no more emails, phone request -->
 
-If someone asks by phone or in person to stop getting emails:
+If someone asks you to stop emailing them:
 
 1. Open their panel.
-2. Select **More actions** (⋯), then **Unsubscribe from emails**.
-3. Select **Unsubscribe** to confirm.
+2. Select **More actions** (⋯), then **Unsubscribe from emails**, then **Unsubscribe**.
 
-They stop getting SDC's emails, and their upcoming emails leave the **Outbox**. They stay a member. Legally required notices, like the AGM notice, still reach them if that email is set to.
+They stop getting emails and their upcoming emails leave the **Outbox**. They stay a member and keep their vote. Required notices, like the AGM notice, still reach them if that email is set to.
 
-![The More actions menu in a person's panel](img/admin-people/unsubscribe-someone-who-asks.png)
+![The More actions menu in a person's panel](img/admin-people/unsubscribe-someone-who-asks.png "More actions in a person's panel.")
 
 :::dev
-- **Action:** `unsubscribeMembers(ids)` in `src/features/members/actions.ts` → RPC `unsubscribe_member` per person
-- **Database:** sets `people.unsubscribed_at`; logs "By an admin" in `member_timeline`; `outbox_upcoming` drops their sends unless the email has `send_to_unsubscribed` (`supabase/migrations/20261121000200_send_to_unsubscribed.sql`)
+- **Action:** `unsubscribeMembers(ids)` → RPC `unsubscribe_member` per person
+- **Database:** sets `people.unsubscribed_at`; logs "By an admin"; `outbox_upcoming` drops their sends unless the email has `send_to_unsubscribed`
 :::
 
 ## Cancel someone's membership
-
-Use this when someone asks you to end their membership.
+<!-- search: cancel, end membership, quit, leave, stop paying, stop paypal, refund -->
 
 1. Open their panel.
-2. Select **More actions** (⋯), then **Cancel membership**.
-3. Select **Cancel membership** to confirm.
+2. Select **More actions** (⋯), then **Cancel membership**, then confirm.
 
-Their membership ends right away and PayPal stops charging them. There's no refund. They stay in **People** marked **Cancelled**, with their history and payments. They aren't told, so let them know yourself.
+Their membership and vote end right away, and PayPal stops charging them. There's no refund. They stay in **People** marked **Cancelled**, with all their history, and can join again later (which starts a new year). They aren't told, so let them know yourself.
 
-To cancel several people, tick them, then use **More actions** (⋯) in the bar at the bottom.
+To cancel several people, tick them and use **More actions** (⋯) in the bar at the bottom.
 
 :::dev
-- **Action:** `cancelMemberships(ids)` in `src/features/members/actions.ts`: anyone with a live PayPal subscription → `cancelMemberSubscription` (`src/features/payments/actions.ts`: PayPal cancel, then RPC `end_paid_membership`), then RPC `cancel_memberships` for the rest
-- **Database:** `membership_cancellations`; `supabase/migrations/20261129000000_cancel_membership.sql`
-- **Side effects:** starts "a member cancels" automatic emails (`supabase/migrations/20261201000100_cancellation_trigger.sql`); an admin's own cancel doesn't notify admins
+- **Action:** `cancelMemberships(ids)`: live PayPal subscriptions → `cancelMemberSubscription` (PayPal cancel, then RPC `end_paid_membership`), then RPC `cancel_memberships`
+- **Database:** `membership_cancellations` (`supabase/migrations/20261129000000_cancel_membership.sql`)
+- **Side effects:** starts "a member cancels" automatic emails; an admin's own cancel doesn't notify admins
 :::
 
 ## Delete someone who asks to be forgotten
+<!-- search: delete, remove, erase, forget me, privacy, gdpr, data removal -->
 
 > **Heads up:** Deleting can't be undone. Their tags, notes and activity are deleted for good.
 
 1. Open their panel and select **Delete person** (the bin).
-2. Read what will happen, then type **I understand** in the box.
+2. Type **I understand** in the box.
 3. Select **Delete person**.
 
-They leave the list and get no more emails. Their payments stay in **Payments**, listed as from a deleted person, because those payments really happened. If they pay through PayPal, their payments stop first.
+They leave the list and get no more emails. Their payments stay in **Payments** as from a deleted person. If they pay through PayPal, their payments stop first.
 
-![The delete confirmation, asking you to type I understand](img/admin-people/delete-someone-who-asks-to-be-forgotten.png)
+![The delete confirmation, asking you to type I understand](img/admin-people/delete-someone-who-asks-to-be-forgotten.png "Deleting needs you to type I understand.")
 
-:::dev
-- **Screen:** delete dialog in `src/app/admin/people/dialogs.tsx` (`ACK = "I understand"`)
-- **Action:** `deletePeople(ids)` in `src/features/members/actions.ts`: live or pending PayPal subscriptions → `cancelMemberSubscription` first, then RPC `delete_people`
-- **Database:** `supabase/migrations/20261202000000_delete_people.sql` (deletes the person and everything about them, keeps `payments` with no person)
+:::diagram person-states
+What unsubscribe, cancel and delete each do. Only delete can't be undone.
 :::
 
-## Common questions
+:::dev
+- **Action:** `deletePeople(ids)`: live or pending PayPal subscriptions → `cancelMemberSubscription` first, then RPC `delete_people` (`supabase/migrations/20261202000000_delete_people.sql`)
+:::
 
-**Why is someone missing from the list?**
-Check the search box and filters at the top. The list only shows people who match. If they still don't show, they may have been deleted.
+## Troubleshooting
 
-**Can I change someone's name or email?**
-Not yet. For an email change, delete them and add them again with the new email.
+### I can't find someone
+<!-- search: missing, not in list, can't find, disappeared, where did they go -->
 
-**What's the difference between unsubscribe, cancel and delete?**
-**Unsubscribe** stops emails; they stay a member. **Cancel** ends their membership; they stay in the list. **Delete** removes them and their history for good.
+1. Clear the search box and every filter (a filter can hide them).
+2. Search by email instead of name. People sometimes join with a different spelling.
+3. If they joined online a minute ago, PayPal may still be confirming. Wait a few minutes and reload.
+4. If they're still missing, they were deleted, or never finished paying on PayPal.
 
-**How do I record a cash payment?**
-Add the person with **Add person**. Recording the payment amount isn't available yet.
+### The page won't scroll after closing a window
+<!-- search: scroll, stuck, frozen, can't click, page won't move -->
+
+Press **Esc**, then reload the page. Your filters stay, because they're saved in the page address.
+
+### Their lifetime contribution says $0, but they paid
+<!-- search: $0, zero, lifetime contribution wrong, paid cash, not showing payment -->
+
+Lifetime contribution only counts online payments. Cash and e-transfer payments can't be recorded yet. If they paid online, check **Payments** for a payment marked **Not linked** and [link it to them](./admin-payments.md#link-a-payment-to-a-person).
+
+### Someone is still getting emails after I unsubscribed them
+<!-- search: still getting emails, unsubscribed but emailed -->
+
+Check whether the email is a required notice: automatic emails with **Also send to unsubscribed members** ticked still reach them. Otherwise, look in their **Emails** tab: an email sent before you unsubscribed them may have arrived later in their inbox.
+
+### "Saved" didn't stick, or I see "Couldn't save"
+<!-- search: couldn't save, error, didn't save, failed, offline -->
+
+Your connection dropped or your sign-in expired. Your change was put back. Reload the page, sign in if asked, and try again.
 
 ## Related guides
 
-- [Tags](./admin-tags.md)
-- [Outbox](./admin-outbox.md)
-- [Payments](./admin-payments.md)
+:::related
+- [Unsubscribe, cancel or delete](./admin-common-jobs.md#someone-wants-to-stop-hearing-from-sdc-or-leave) — Which one to use when someone asks to be removed.
+- [Get ready for the AGM](./admin-common-jobs.md#get-ready-for-the-agm) — Export who can vote.
+- [Tags](./admin-tags.md) — Rename, recolour or delete the tags you use here.
+- [Link a payment to a person](./admin-payments.md#link-a-payment-to-a-person) — When a payment shows as Not linked.
+:::
