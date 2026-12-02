@@ -54,6 +54,6 @@ In the Supabase dashboard:
 ## Not built yet
 
 - Self-service email change.
-- Retiring the old member area. `/`, `/tiers` and `/membership/thanks` still call `requireMember()`, and nobody can sign in as a member. See [launch/backend-needed.md](launch/backend-needed.md), section 12.
+- Retiring the old member area. `/` and `/membership/thanks` still call `requireMember()`, and nobody can sign in as a member. See [launch/backend-needed.md](launch/backend-needed.md), section 12.
 - Supabase's "Before User Created" hook, to stop people creating logins by calling Supabase directly with an email that has no access. Such logins can't see or do anything today, but the hook would keep them out of `auth.users`.
 - Separate member, admin and invite emails as in Figma. Supabase uses one template per kind of email, so this needs the Send Email Hook.

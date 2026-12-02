@@ -27,7 +27,6 @@ function rpcFailed(what: string, error: { code?: string; message: string }): Res
 
 function refresh() {
   revalidatePath("/admin/payments");
-  revalidatePath("/tiers");
 }
 
 /** Links an unmatched payment to a member (assign_payment). */
