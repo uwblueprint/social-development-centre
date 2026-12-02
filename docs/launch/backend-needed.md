@@ -243,7 +243,7 @@ Cancelling ends the membership at once (decided 27 Nov, confirmed 29 Nov, built 
 
 **Bugs or mismatches**
 
-- `src/features/signup-links/links.ts`: links use `NEXT_PUBLIC_JOIN_URL` (baked in at build). Unset, they fall back to this site's own address: the Vercel project's production domain (`NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL`), then the page's own origin (PM, 1 Dec). `join.socialdevelopmentcentre.ca` doesn't exist. Before any QR code is printed: pick SDC's address for the join page (e.g. `join.waterlooregion.org`), point its DNS at the Vercel project, add it as a domain there, and set `NEXT_PUBLIC_JOIN_URL` to `https://<it>/join`.
+- `src/features/signup-links/links.ts`: links use `NEXT_PUBLIC_JOIN_URL` (baked in at build). Unset, they use the address the admin has the portal open on (2 Dec: the Vercel project's own production domain turned out to be one nobody uses). `join.socialdevelopmentcentre.ca` doesn't exist. Before any QR code is printed: pick SDC's address for the join page (e.g. `join.waterlooregion.org`), point its DNS at the Vercel project, add it as a domain there, and set `NEXT_PUBLIC_JOIN_URL` to `https://<it>/join`.
 - No delete by design (slugs are fixed by `keep_signup_link_slug`).
 
 ---
