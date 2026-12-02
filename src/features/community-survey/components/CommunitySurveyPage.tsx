@@ -39,6 +39,8 @@ export interface CommunitySurveyPageProps {
   tags: SurveyTagOption[];
   /** The newest published version, 0 before anything is published. Its numbers fill the version filter. */
   latestVersion: number;
+  /** An older version that has responses, when the newest has none: the empty Answers tab points to it. */
+  answeredVersion?: number;
   answers?: AnswersInsights | LoadFailed;
   sends?: SendsInsights | LoadFailed;
   /** The Questions tab (the editor), when it's the open one. */
@@ -419,6 +421,7 @@ export function CommunitySurveyPage({
   view: given,
   tags,
   latestVersion,
+  answeredVersion,
   answers,
   sends,
   questions,
@@ -522,7 +525,21 @@ export function CommunitySurveyPage({
         if (hasFailed(answers)) return <TabFailed title="Couldn’t load answers" onRetry={retry} />;
         if (isEmptyAnswers(answers)) {
           if (nothingPublished) return published;
-          return filtered ? noMatch("No answers match these filters") : <EmptyState icon={ClipboardList} title="No answers yet" description="Answers show here once people start the survey" />;
+          if (filtered) return noMatch("No answers match these filters");
+          if (answeredVersion !== undefined && view.version === null)
+            return (
+              <EmptyState
+                icon={ClipboardList}
+                title={`No answers to version ${latestVersion} yet`}
+                description={`Version ${answeredVersion} has answers`}
+                action={
+                  <Button type="button" $variant="secondary" onClick={() => set({ version: answeredVersion })}>
+                    View version {answeredVersion}
+                  </Button>
+                }
+              />
+            );
+          return <EmptyState icon={ClipboardList} title="No answers yet" description="Answers show here once people start the survey" />;
         }
         return <AnswersTab data={answers} view={view} />;
       case "sends":

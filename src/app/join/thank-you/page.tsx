@@ -14,6 +14,7 @@ const Waiting = styled.main`
 `;
 
 const DATE = new Intl.DateTimeFormat("en-CA", { dateStyle: "long", timeZone: "America/Toronto" });
+const SINCE = new Intl.DateTimeFormat("en-CA", { month: "short", year: "numeric", timeZone: "America/Toronto" });
 
 /**
  * Where PayPal sends them back after approving (`?subscription_id=`). Paying is confirmed with PayPal
@@ -35,9 +36,11 @@ export default async function JoinThankYou({ searchParams }: PageProps<"/join/th
   return (
     <Welcome
       planId={joined.tierId ?? undefined}
+      tier={joined.tier ?? undefined}
+      since={SINCE.format(new Date(joined.joinedAt))}
       steps={withIcons(content.steps, 16)}
       tiers={tiers}
-      renews={joined.renewsAt ? DATE.format(new Date(joined.renewsAt)) : undefined}
+      renews={joined.renewsAt ? DATE.format(new Date(joined.renewsAt)) : null}
       referLink={null}
     />
   );

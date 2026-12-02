@@ -122,6 +122,7 @@ const Description = styled(ToastPrimitive.Description)`
   color: inherit;
   opacity: 0.8;
   margin: var(--space-1) 0 0;
+  overflow-wrap: anywhere;
 `;
 
 /* The action is a kit Button (owner), on the message's line, just before close. */

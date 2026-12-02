@@ -112,7 +112,8 @@ export function answerCell(question: Question, answer: Answer | undefined): stri
     case "choices":
       return v.choices.length ? v.choices.map((id) => label(question, answer, id, v.other)).join("; ") : null;
     case "rank": {
-      const ranked = [...v.ranked.map((id) => label(question, answer, id)), ...(v.other ? [`Other: ${v.other}`] : [])];
+      // A typed topic is stored as Other ranked last, with its text beside it: written once, as the text.
+      const ranked = [...v.ranked.filter((id) => id !== OTHER).map((id) => label(question, answer, id)), ...(v.other ? [`Other: ${v.other}`] : [])];
       return ranked.length ? ranked.map((text, i) => `${i + 1}. ${text}`).join("; ") : null;
     }
   }

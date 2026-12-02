@@ -56,8 +56,8 @@ and returns the new row. The dialog then shows the URL and QR code; the QR image
 browser (`qrcode`).
 
 The URL is built from the slug with `signupLinkUrl()` (`links.ts`). Its base is `NEXT_PUBLIC_JOIN_URL`. Unset, it's
-`https://<NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL>/join`, and with neither (local dev) the page's own origin, or
-`http://localhost:3000` on the server. Set `NEXT_PUBLIC_JOIN_URL` once SDC's own domain points at this app: printed
+the address the admin has the portal open on (links are only built in the browser), not the domain Vercel reports
+for the project. A slug made from a name is at most 60 characters, cut at a word. Set `NEXT_PUBLIC_JOIN_URL` once SDC's own domain points at this app: printed
 QR codes carry the address.
 
 ## Counting

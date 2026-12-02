@@ -286,8 +286,8 @@ function noFeeText(data: PaymentsData, current: Range) {
   return `PayPal hasn't sent the fee for ${formatCount(n)} ${n === 1 ? "payment" : "payments"} yet`;
 }
 
-/** "$0", "$300", "$1.5k", "$40k"; below zero (refunds, chargebacks) "-$50". */
-const moneyTick = (v: number): string => (v < 0 ? `-${moneyTick(-v)}` : v >= 1000 ? `$${+(v / 1000).toFixed(1)}k` : `$${v}`);
+/** "$0", "$300", "$20.10", "$1.5k", "$40k"; below zero (refunds, chargebacks) "-$50". */
+const moneyTick = (v: number): string => (v < 0 ? `-${moneyTick(-v)}` : v >= 1000 ? `$${+(v / 1000).toFixed(1)}k` : formatMoney(v));
 
 /** An amount for a spreadsheet cell. One that can't be worked out (a PayPal fee not in yet) is an empty cell, never "NaN". */
 const moneyCell = (n: number) => (Number.isFinite(n) ? n.toFixed(2) : "");

@@ -794,6 +794,7 @@ export type Database = {
           cancelled_by: string | null
           email_claimed_at: string | null
           email_settled_at: string | null
+          email_superseded: boolean
           id: string
           joined_at: string
           person_id: string
@@ -806,6 +807,7 @@ export type Database = {
           cancelled_by?: string | null
           email_claimed_at?: string | null
           email_settled_at?: string | null
+          email_superseded?: boolean
           id?: string
           joined_at: string
           person_id: string
@@ -818,6 +820,7 @@ export type Database = {
           cancelled_by?: string | null
           email_claimed_at?: string | null
           email_settled_at?: string | null
+          email_superseded?: boolean
           id?: string
           joined_at?: string
           person_id?: string
@@ -1223,6 +1226,7 @@ export type Database = {
           person_id: string | null
           status: string
           tier_id: string | null
+          update_token: string
           updated_at: string
         }
         Insert: {
@@ -1239,6 +1243,7 @@ export type Database = {
           person_id?: string | null
           status?: string
           tier_id?: string | null
+          update_token?: string
           updated_at?: string
         }
         Update: {
@@ -1255,6 +1260,7 @@ export type Database = {
           person_id?: string | null
           status?: string
           tier_id?: string | null
+          update_token?: string
           updated_at?: string
         }
         Relationships: [
@@ -2027,9 +2033,11 @@ export type Database = {
       add_member: {
         Args: {
           p_email: string
+          p_first_name?: string
           p_full_name: string
           p_join_emails?: boolean
           p_joined_at?: string
+          p_last_name?: string
         }
         Returns: string
       }
@@ -2055,6 +2063,10 @@ export type Database = {
         Args: { p_email: string; p_portal: string }
         Returns: boolean
       }
+      cancellation_email_covered: {
+        Args: { p_cancellation_id: string }
+        Returns: boolean
+      }
       create_signup_link: {
         Args: { p_name: string; p_slug: string }
         Returns: {
@@ -2065,6 +2077,7 @@ export type Database = {
           slug: string
         }
       }
+      create_new_tag: { Args: { p_name: string }; Returns: string | null }
       create_tag: { Args: { p_name: string }; Returns: string }
       current_person_id: { Args: never; Returns: string }
       delete_note: { Args: { p_note_id: string }; Returns: undefined }
@@ -2093,7 +2106,7 @@ export type Database = {
       }
       publish_join_page: {
         Args: { p_content: Json; p_tiers?: Json; p_version?: string }
-        Returns: string
+        Returns: Json
       }
       recheck_member: { Args: { p_person_id: string }; Returns: undefined }
       record_email_event: {

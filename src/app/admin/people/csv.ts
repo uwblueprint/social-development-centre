@@ -4,7 +4,7 @@
  */
 
 import { usableEmail } from "@/lib/email";
-import { matchTag, tagKey } from "@/lib/tagMatch";
+import { MAX_TAG_NAME, existingTag, matchTag, tagKey } from "@/lib/tagMatch";
 
 export type ImportField = "email" | "firstName" | "lastName" | "tags" | "tier" | "skip";
 
@@ -101,21 +101,24 @@ export function detectFields(headers: string[], withTier = true): ImportField[] 
 
 export const validEmail = (s: string) => usableEmail(s) !== null;
 
-/** Tags are separated by ; or |. Blanks and repeats are dropped; a name that matches a known tag takes that tag's spelling. */
+/**
+ * Tags are separated by ; or |. Blanks, repeats and names too long to be a tag are dropped; a name that is a known tag
+ * (ignoring case, spaces and punctuation) takes that tag's spelling, any other stays as written.
+ */
 export function splitTags(raw: string, known: string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const part of raw.split(/[;|]/)) {
-    const name = (matchTag(part, known) ?? part.trim().replace(/\s+/g, " "));
+    const name = existingTag(part, known) ?? part.trim().replace(/\s+/g, " ");
     const key = tagKey(name);
-    if (!key || seen.has(key)) continue;
+    if (!key || seen.has(key) || [...name].length > MAX_TAG_NAME) continue;
     seen.add(key);
     out.push(name);
   }
   return out;
 }
 
-/** The existing tier a typed name means: the same forgiving match as tags (case, spaces, punctuation, one unique small typo). */
+/** The existing tier a typed name means: ignoring case, spaces and punctuation, or one unique small typo. */
 export function matchTier(name: string, tiers: ImportTier[]): ImportTier | undefined {
   const hit = matchTag(name, tiers.map((t) => t.name));
   return hit === undefined ? undefined : tiers.find((t) => t.name === hit);

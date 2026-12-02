@@ -44,7 +44,7 @@ function Flow({ lookup, onCancel }: CancelFlowProps) {
   useFocusHeadingOn(step);
 
   async function cancel() {
-    const result = await onCancel(reason ? copy.reasons.options[reason] : undefined);
+    const result = await onCancel(reason ? copy.reasons.options[reason] : undefined).catch(() => "failed" as const);
     if (result === "failed") toast({ title: copy.confirm.failed, tone: "danger" });
     else setStep(result === "unknown" ? "broken" : "cancelled");
   }
@@ -59,8 +59,8 @@ function Flow({ lookup, onCancel }: CancelFlowProps) {
   switch (step) {
     case "broken":
       return (
-        <Template screenKey={step} order={ORDER[step]} heading={shared.brokenLink.heading} line={shared.brokenLink.line}>
-          <Note>{shared.brokenLink.help}</Note>
+        <Template screenKey={step} order={ORDER[step]} heading={shared.brokenLink.heading} line={copy.brokenLink.line}>
+          <Note>{copy.brokenLink.help}</Note>
         </Template>
       );
 

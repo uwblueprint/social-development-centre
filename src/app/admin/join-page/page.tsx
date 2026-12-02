@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ListPage } from "@/components/patterns/ListPage";
 import { requireAdmin } from "@/features/auth/session";
-import { loadJoinPage } from "@/features/join-page/queries";
+import { loadJoinPage, loadTierMemberCounts } from "@/features/join-page/queries";
 import { DEMO_DATA } from "@/lib/demoData";
 import { JoinPageDemo } from "./JoinPageDemo";
 import { JoinPageLive } from "./JoinPageLive";
@@ -15,15 +15,19 @@ export const metadata: Metadata = { title: "Join page" };
  */
 export default async function JoinPageRoute() {
   if (DEMO_DATA) {
-    const result = await loadJoinPage();
+    const [result, memberCounts] = await Promise.all([loadJoinPage(), loadTierMemberCounts()]);
     const data = result.status === "ok" ? result.data : null;
-    return <ListPage>{data && <JoinPageDemo published={data.content} tiers={data.tiers} />}</ListPage>;
+    return <ListPage>{data && <JoinPageDemo published={data.content} tiers={data.tiers} memberCounts={memberCounts} />}</ListPage>;
   }
   await requireAdmin();
-  const result = await loadJoinPage();
+  const [result, memberCounts] = await Promise.all([loadJoinPage(), loadTierMemberCounts()]);
   return (
     <ListPage>
-      {result.status === "ok" ? <JoinPageLive published={result.data.content} tiers={result.data.tiers} version={result.data.version} /> : <JoinPageLive failed />}
+      {result.status === "ok" ? (
+        <JoinPageLive published={result.data.content} tiers={result.data.tiers} version={result.data.version} memberCounts={memberCounts} />
+      ) : (
+        <JoinPageLive failed />
+      )}
     </ListPage>
   );
 }

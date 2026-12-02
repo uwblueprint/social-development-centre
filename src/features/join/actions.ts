@@ -1,10 +1,10 @@
 "use server";
 
 import { memberCopy } from "@/features/payments/copy";
-import { paypalEnvironment } from "@/features/payments/config";
-import { createSubscription, createYearlyPlan, isPayPalConfigured, stopSubscription } from "@/features/payments/paypal";
+import { createSubscription, isPayPalConfigured, stopSubscription } from "@/features/payments/paypal";
+import { planFor } from "@/features/payments/plans";
 import { parseUuid } from "@/features/referrals/types";
-import { EMAIL_PATTERN } from "@/features/intake/submit";
+import { usableEmail } from "@/lib/email";
 import { requestOrigin } from "@/lib/requestOrigin";
 import { createClient } from "@/lib/supabase/server";
 import { createSecretClient } from "@/lib/supabase/secret";
@@ -53,10 +53,10 @@ export async function startJoin(
   const errors = memberCopy.errors;
   const firstName = String(input?.firstName ?? "").trim();
   const lastName = String(input?.lastName ?? "").trim();
-  const email = String(input?.email ?? "").trim().toLowerCase();
+  const email = usableEmail(String(input?.email ?? ""));
   const tierId = parseUuid(input?.planId);
   const valid = firstName && lastName && firstName.length <= 100 && lastName.length <= 100;
-  if (!valid || email.length > 254 || !EMAIL_PATTERN.test(email)) return { error: errors.generic };
+  if (!valid || !email) return { error: errors.generic };
   const db = createSecretClient();
   if (!db || !isPayPalConfigured()) return { error: errors.notConfigured };
 
@@ -104,28 +104,4 @@ export async function startJoin(
     console.error("[join] PayPal call failed:", cause instanceof Error ? cause.message : cause);
     return { error: errors.paypalDown };
   }
-}
-
-type Db = NonNullable<ReturnType<typeof createSecretClient>>;
-
-/** The tier's PayPal plan at its current price, made in PayPal the first time someone picks it. */
-async function planFor(db: Db, tier: { id: string; name: string; price_cad: number }): Promise<string> {
-  const live = paypalEnvironment() === "live";
-  const saved = () =>
-    db.from("tier_plans").select("paypal_plan_id").match({ tier_id: tier.id, price_cad: tier.price_cad, live }).maybeSingle();
-
-  const existing = await saved();
-  if (existing.error) throw new Error(existing.error.message);
-  if (existing.data) return existing.data.paypal_plan_id;
-
-  const paypal_plan_id = await createYearlyPlan({
-    name: `${tier.name} membership`,
-    priceCad: tier.price_cad,
-    requestId: `plan-${tier.id}-${tier.price_cad}`,
-  });
-  const { error } = await db
-    .from("tier_plans")
-    .upsert({ tier_id: tier.id, price_cad: tier.price_cad, live, paypal_plan_id }, { onConflict: "tier_id,price_cad,live", ignoreDuplicates: true });
-  if (error) throw new Error(error.message);
-  return paypal_plan_id;
 }

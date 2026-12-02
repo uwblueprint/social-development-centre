@@ -63,7 +63,7 @@ One state per person, for every email. **Check `can_email(person_id)` before eve
 ## Tags
 - `tags` (name unique, case-insensitive), `member_tags` (who has what now, with `added_at`), `tag_events` (every add
   and remove, with who and when; kept, with `tag_name`, after the tag is deleted).
-- `create_tag(name)` returns the existing tag for a name already in use. `rename_tag` returns `renamed` or `taken`.
+- `create_tag(name)` returns the existing tag for a name already in use (the import and People use it). The Tags page's New tag uses `create_new_tag(name)`, which returns null instead, so it never recolours or claims a tag another admin just made. `rename_tag` returns `renamed`, `taken`, or `gone` when the tag was deleted (`20261202001010_tag_two_admins.sql`).
   `delete_tag` returns `deleted`, or `in_use` while a draft or published automatic email uses it.
 - `tags.color`: one of `stone`, `rose`, `pink`, `orange`, `amber`, `emerald`, `teal`, `sky`, `indigo`, `violet`;
   `stone` by default. `set_tag_color(tag, color)` returns `updated`, `not_found` or `invalid_color`. Set from the

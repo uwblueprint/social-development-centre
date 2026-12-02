@@ -10,6 +10,7 @@ import type { ActionState } from "@/lib/forms";
 import { createClient } from "@/lib/supabase/server";
 import { cancelMemberSubscription } from "@/features/payments/actions";
 import { LIVE_STATUSES } from "@/features/payments/types";
+import { chunks, tagImported } from "./importTags";
 import { getMember, listPayments } from "./queries";
 import type { MemberDetail, PersonDetail } from "./types";
 
@@ -176,6 +177,18 @@ export async function createTag(name: string): Promise<ActionState<{ tagId: stri
   return { status: "success", data: { tagId: data } };
 }
 
+/** The Tags page's New tag: never takes over a tag that exists. `message: "taken"` when another tag has the name. */
+export async function createNewTag(name: string): Promise<ActionState<{ tagId: string }>> {
+  await requireAdmin();
+  if (!name.trim()) return { status: "error", fieldErrors: { name: "Enter a tag name." } };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("create_new_tag", { p_name: name });
+  if (error) return failed("create_new_tag", error);
+  refresh();
+  if (!data) return { status: "error", message: "taken" };
+  return { status: "success", data: { tagId: data } };
+}
+
 export async function renameTag(tagId: string, name: string): Promise<ActionState> {
   await requireAdmin();
   if (!name.trim()) return { status: "error", fieldErrors: { name: "Enter a tag name." } };
@@ -184,6 +197,7 @@ export async function renameTag(tagId: string, name: string): Promise<ActionStat
   if (error) return failed("rename_tag", error);
   if (data === "taken") return { status: "error", fieldErrors: { name: "Another tag already has this name." } };
   refresh();
+  if (data === "gone") return { status: "error", message: "gone" };
   return { status: "success" };
 }
 
@@ -346,11 +360,12 @@ export async function addPerson(
   const normalized = usableEmail(email);
   if (!normalized) return notAnEmail;
   const supabase = await createClient();
-  // add_member takes one name and splits it at the first space (split_name).
   const { data: result, error } = await supabase.rpc("add_member", {
     p_email: normalized,
     p_full_name: [firstName.trim(), lastName.trim()].filter(Boolean).join(" "),
     p_join_emails: true,
+    p_first_name: firstName.trim(),
+    p_last_name: lastName.trim(),
   });
   if (error) return failed("add_member", error);
   if (result === "invalid_email") return notAnEmail;
@@ -487,8 +502,9 @@ export type ImportRow = { email: string; firstName: string; lastName: string; ta
  * new (create_tag matches names case-insensitively) and added with tag_members, to new people and to the people
  * already here whose tags the import adds to.
  *
- * Once add_members has run, the people are added whatever happens to the tags: a failed tag step still refreshes the
- * list and returns success with `tagsFailed`, so the screen keeps the added people and says some tags weren't added.
+ * Once add_members has run, the people are added whatever happens to the tags: a tag that fails doesn't stop the
+ * others, and the action still refreshes the list and returns success with `tagsFailed`, so the screen keeps the added
+ * people and says some tags weren't added. With nobody new, only the tags are added.
  */
 export async function importPeople(
   rows: ImportRow[],
@@ -500,65 +516,20 @@ export async function importPeople(
   let added = 0;
   if (rows.length) {
     const { data, error } = await supabase.rpc("add_members", {
-      p_members: rows.map((r) => ({ email: r.email, full_name: [r.firstName.trim(), r.lastName.trim()].filter(Boolean).join(" ") })),
+      p_members: rows.map((r) => ({
+        email: r.email,
+        full_name: [r.firstName.trim(), r.lastName.trim()].filter(Boolean).join(" "),
+        first_name: r.firstName.trim(),
+        last_name: r.lastName.trim(),
+      })),
       p_join_emails: false,
     });
     if (error) return failed("add_members", error);
     added = data.filter((r) => r.result === "added").length;
   }
 
-  const tagsOk = await tagImported(supabase, rows, tagUpdates);
+  const tagsOk = await tagImported(supabase, [...rows, ...tagUpdates]);
   refresh();
   if (!tagsOk) return { status: "success", data: { added, tagsFailed: true } };
   return { status: "success", data: { added } };
-}
-
-/** The import's tag step. Logs and returns false at the first failure; anything tagged before it stays tagged. */
-async function tagImported(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  rows: ImportRow[],
-  tagUpdates: { email: string; tags: string[] }[],
-): Promise<boolean> {
-  const fail = (what: string, error: { message: string }) => {
-    console.error(`${what} failed:`, error.message);
-    return false;
-  };
-  // Tag name -> emails, from both lists.
-  const wanted = new Map<string, { name: string; emails: Set<string> }>();
-  for (const { email, tags } of [...rows, ...tagUpdates]) {
-    const e = normalizeEmail(email);
-    if (!e) continue;
-    for (const name of tags) {
-      const key = name.trim().toLowerCase();
-      if (!key) continue;
-      const entry = wanted.get(key) ?? { name: name.trim(), emails: new Set<string>() };
-      entry.emails.add(e);
-      wanted.set(key, entry);
-    }
-  }
-  if (wanted.size) {
-    const emails = [...new Set([...wanted.values()].flatMap((w) => [...w.emails]))];
-    const idOf = new Map<string, string>();
-    for (const list of chunks(emails, 200)) {
-      const { data, error } = await supabase.from("people").select("id, email").in("email", list).is("deleted_at", null);
-      if (error) return fail("importPeople lookup", error);
-      for (const p of data) idOf.set(p.email, p.id);
-    }
-    for (const { name, emails: tagged } of wanted.values()) {
-      const tag = await supabase.rpc("create_tag", { p_name: name });
-      if (tag.error) return fail("create_tag", tag.error);
-      const ids = [...tagged].map((e) => idOf.get(e)).filter((id): id is string => Boolean(id));
-      for (const list of chunks(ids, 500)) {
-        const { error } = await supabase.rpc("tag_members", { p_tag_id: tag.data, p_person_ids: list });
-        if (error) return fail("tag_members", error);
-      }
-    }
-  }
-  return true;
-}
-
-function chunks<T>(list: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
-  return out;
 }

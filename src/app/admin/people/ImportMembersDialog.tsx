@@ -448,7 +448,7 @@ function ImportBody({
       setStep(step === 1 && !matchNeeded ? 3 : step + 1);
       return;
     }
-    if (sub.busy || !ready.length) return;
+    if (sub.busy || (!ready.length && !tagUpdates.length)) return;
     sub.run(() => {
       const people: NewMember[] = ready.map((r) => ({
         firstName: r.firstName,
@@ -658,6 +658,10 @@ function ImportBody({
             ) : ready.length > 0 ? (
               <BusyButton busy={sub.busy} icon={FileUp}>
                 Add {plural(ready.length, "person", "people")}
+              </BusyButton>
+            ) : tagUpdates.length > 0 ? (
+              <BusyButton busy={sub.busy} icon={FileUp}>
+                Add their tags to the people already added
               </BusyButton>
             ) : (
               /* NEEDS APPROVAL: reason copy is a proposal. */
