@@ -95,6 +95,35 @@ export type Database = {
           },
         ]
       }
+      app_settings: {
+        Row: {
+          id: boolean
+          reply_to: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          id?: boolean
+          reply_to?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          id?: boolean
+          reply_to?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "app_settings_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       automatic_email_attachments: {
         Row: {
           automatic_email_id: string
@@ -2105,6 +2134,7 @@ export type Database = {
       }
       is_admin: { Args: never; Returns: boolean }
       get_join_page: { Args: never; Returns: Json }
+      get_reply_to: { Args: never; Returns: string | null }
       join_page_content_valid: { Args: { p_content: Json }; Returns: boolean }
       join_page_version: { Args: never; Returns: string }
       join_page_item_valid: {
@@ -2456,6 +2486,7 @@ export type Database = {
         Returns: undefined
       }
       set_email_footer: { Args: { p_doc: Json }; Returns: undefined }
+      set_reply_to: { Args: { p_email: string }; Returns: undefined }
       split_automatic_email: { Args: { p_id: string; p_tag_id: string }; Returns: string }
       start_email_run: { Args: { p_forced: boolean }; Returns: number }
       toronto_today: { Args: never; Returns: string }

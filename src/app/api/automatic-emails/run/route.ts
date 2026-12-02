@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { deliveryFiles } from "@/features/automatic-emails/deliveryFiles";
 import { runDailyEmails } from "@/features/automatic-emails/run";
+import { savedReplyTo } from "@/features/automatic-emails/replyTo";
 import { canSend, createSender } from "@/features/automatic-emails/sender";
 import { sendAlertEmails } from "@/features/notifications/sendDigests";
 import { sendCancellationEmails } from "@/features/cancel-membership/email";
@@ -36,7 +37,7 @@ export async function GET(request: NextRequest) {
     console.error("[automatic-emails] SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASSWORD are not all set");
     return Response.json({ error: "Not configured" }, { status: 500 });
   }
-  const sender = createSender();
+  const sender = createSender(await savedReplyTo(supabase));
   const run = await runDailyEmails({
     supabase,
     sender,
