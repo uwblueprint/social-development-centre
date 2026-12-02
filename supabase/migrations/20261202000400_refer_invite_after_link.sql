@@ -7,7 +7,7 @@
 alter table public.referrals add column invite_asked_at timestamptz;
 update public.referrals set invite_asked_at = invite_requested_at where invite_requested_at is not null;
 
--- Same as before (20261201000000_referral_invites) except: an existing referral never asked to email
+-- Same as before (20261201000050_referral_invites) except: an existing referral never asked to email
 -- its friend is asked now, and a new one records that it was asked.
 create or replace function public.refer_friend(p_token uuid, p_full_name text, p_email text, p_send_email boolean)
 returns table (status text, friend_name text, referral_id uuid, referred_on timestamptz)
