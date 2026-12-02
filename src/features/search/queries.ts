@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { demoMembers, fullName } from "@/app/admin/people/data";
 import { DEMO_EMAILS } from "./demo";
 import { loadGuides } from "@/features/documentation/load";
+import { displayName } from "@/features/automatic-emails/model";
 import type { DocHit, EmailHit, Loaded, PersonHit, SearchIndex } from "./types";
 import { DEMO_DATA } from "@/lib/demoData";
 
@@ -40,7 +41,7 @@ export async function getSearchIndex(): Promise<SearchIndex> {
   };
   const [people, emails] = await Promise.all([
     everyMember(),
-    supabase.from("automatic_emails").select("id, name").order("created_at", { ascending: true }),
+    supabase.from("automatic_emails").select("id, name").neq("state", "trash").order("created_at", { ascending: true }),
   ]);
 
   return {
@@ -50,7 +51,7 @@ export async function getSearchIndex(): Promise<SearchIndex> {
         .filter(({ person }) => !person.deleted_at)
         .map(({ person }): PersonHit => ({ id: person.id, name: person.full_name, email: person.email })),
     ),
-    emails: loaded(emails, (rows): EmailHit[] => rows),
+    emails: loaded(emails, (rows): EmailHit[] => rows.map((e) => ({ id: e.id, name: displayName(e) }))),
   };
 }
 

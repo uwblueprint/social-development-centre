@@ -88,7 +88,7 @@ async function subscriptionActivated(db: Db, resource: PayPalSubscription, react
     if (existing.status === "cancelling" && !reactivated) return;
     const { error } = await db.from("subscriptions").update(fields).eq("id", existing.id);
     if (error) throw error;
-    return;
+    return renewMembership(db, existing.person_id, fields.next_billing_at);
   }
 
   // Not started from our site (or our row was lost): link it through custom_id when that's a member.
@@ -107,6 +107,7 @@ async function subscriptionActivated(db: Db, resource: PayPalSubscription, react
     return;
   }
   if (error) throw error;
+  await renewMembership(db, personId, fields.next_billing_at);
 }
 
 /**
@@ -186,6 +187,7 @@ async function saleCompleted(db: Db, sale: Sale): Promise<void> {
   const subscription = sale.billing_agreement_id ? await findSubscription(db, sale.billing_agreement_id) : null;
   const amount = toCents(sale.amount.total);
   if (amount === null) throw new Error(`Sale ${sale.id} has no amount`);
+  const fee = toCents(sale.transaction_fee?.value);
 
   const { error } = await db.from("payments").upsert(
     {
@@ -193,7 +195,7 @@ async function saleCompleted(db: Db, sale: Sale): Promise<void> {
       subscription_id: subscription?.id ?? null,
       kind: "payment",
       amount_cents: amount,
-      fee_cents: toCents(sale.transaction_fee?.value),
+      fee_cents: fee,
       currency: sale.amount.currency,
       paid_at: sale.create_time,
       paypal_transaction_id: sale.id,
@@ -201,6 +203,16 @@ async function saleCompleted(db: Db, sale: Sale): Promise<void> {
     { onConflict: "paypal_transaction_id", ignoreDuplicates: true },
   );
   if (error) throw error;
+  // A later delivery of the same sale can carry the fee the first one lacked. Never overwrites a fee.
+  if (fee !== null) {
+    const backfill = await db
+      .from("payments")
+      .update({ fee_cents: fee })
+      .eq("paypal_transaction_id", sale.id)
+      .eq("kind", "payment")
+      .is("fee_cents", null);
+    if (backfill.error) throw backfill.error;
+  }
   // Recorded either way. A paused (cancelling) one only goes back to active through RE-ACTIVATED.
   if (!subscription || subscription.status === "cancelled" || subscription.status === "cancelling") return;
 
@@ -226,6 +238,7 @@ async function saleCompleted(db: Db, sale: Sale): Promise<void> {
     })
     .eq("id", subscription.id);
   if (update.error) throw update.error;
+  await renewMembership(db, subscription.person_id, nextBillingAt);
 }
 
 /** A refund (from SDC) or a reversal (a chargeback): a negative row, on the same member as the sale. */
@@ -260,6 +273,20 @@ async function moneyBack(db: Db, refund: Refund, kind: "refund" | "reversal"): P
 }
 
 // ---------- shared ----------
+
+const torontoParts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" });
+const torontoDate = (date: Date) => {
+  const part = (type: string) => torontoParts.formatToParts(date).find((p) => p.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+};
+
+/** Paid through PayPal's next billing date (a Toronto date). Only ever moves the end date forward. */
+async function renewMembership(db: Db, personId: string | null, nextBillingAt: string | null): Promise<void> {
+  const at = nextBillingAt ? new Date(nextBillingAt) : null;
+  if (!personId || !at || Number.isNaN(at.getTime())) return;
+  const { error } = await db.rpc("renew_membership", { p_person_id: personId, p_ends_at: torontoDate(at) });
+  if (error) throw error;
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
