@@ -159,6 +159,7 @@ export const UNLINKED = "unlinked";
 // ---------- formatting ----------
 
 const money = new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD", maximumFractionDigits: 0 });
+const moneyCents = new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const moneyCompact = new Intl.NumberFormat("en-CA", {
   style: "currency",
   currency: "CAD",
@@ -166,8 +167,9 @@ const moneyCompact = new Intl.NumberFormat("en-CA", {
   maximumFractionDigits: 0,
 });
 
-export const formatMoney = (amount: number) => money.format(amount);
-export const formatMoneyShort = (amount: number) => (Math.abs(amount) >= 10000 ? moneyCompact.format(amount) : money.format(amount));
+/** "$25" for a whole amount, "$10.50" for one with cents. */
+export const formatMoney = (amount: number) => (Math.round(amount * 100) % 100 === 0 ? money : moneyCents).format(amount);
+export const formatMoneyShort = (amount: number) => (Math.abs(amount) >= 10000 ? moneyCompact.format(amount) : formatMoney(amount));
 export const formatCount = (n: number) => n.toLocaleString("en-CA");
 
 export function formatDate(iso: string): string {
