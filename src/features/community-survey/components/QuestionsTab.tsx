@@ -356,7 +356,10 @@ export function QuestionsTab({
     publishingRef.current = false;
     setPublishing(false);
     if (result.status === "error") {
-      setPublishError({ message: "Couldn’t publish. Your changes are still here", retry: true });
+      // A refused save says copy.invalid for every refusal (over 100 questions, a prompt over 500 characters, too many
+      // choices), which is untrue for most of them, so a failed save keeps the general sentence.
+      const message = saved.status === "success" ? result.message : "";
+      setPublishError({ message: message || "Couldn’t publish. Your changes are still here", retry: true });
       focusAfter(RETRY_ID);
       return;
     }
