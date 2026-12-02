@@ -73,6 +73,10 @@ export interface RealEditor {
   onFallbackChange: (id: string, value: string) => void;
   /** The footer saved in Settings, drawn; null when it couldn't load. */
   footer: React.ReactNode;
+  /** The reply-to address saved in Settings; null when it couldn't load. */
+  replyTo: string | null;
+  /** Sends the saved email, as previewed for `personId` (null: the sample member), to the signed-in admin. True when it went. */
+  sendTest: (personId: string | null) => Promise<boolean>;
   /** Stores an image placed in the message and returns its public URL. */
   uploadImage: (file: File) => Promise<string>;
   /** Stores an attachment on this email (saving a new email first) and returns its id. */
@@ -1447,7 +1451,7 @@ export function EmailEditor({
         onOpenChange={setPreviewOpen}
         email={e}
         fallbacks={fallbacks}
-        real={real && { recipients: real.eligible ? real.recipients : [], footer: real.footer }}
+        real={real && { recipients: real.eligible ? real.recipients : [], footer: real.footer, replyTo: real.replyTo, sendTest: real.sendTest }}
       />
     </Flow>
   );

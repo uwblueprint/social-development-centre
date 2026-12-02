@@ -57,7 +57,7 @@ const SETTINGS_PATH = { admin: "/admin/settings", design: "/admin/settings" } as
 const SENT = new Set(SENT_ALERTS.map((a) => `alert-${a.key}`));
 
 /** Rows with no backend yet; Settings hides them in production, so the palette does too. */
-const NO_BACKEND = (key: string) => key === "reply-to" || key === "support" || (key.startsWith("alert-") && !SENT.has(key));
+const NO_BACKEND = (key: string) => key.startsWith("alert-") && !SENT.has(key);
 
 export function settingsFor(from: "admin" | "design") {
   return SETTINGS[from].filter((s) => DEMO_DATA || !NO_BACKEND(s.key)).map((s) => ({ ...s, href: `${SETTINGS_PATH[from]}#${settingTargetId(s.key)}` }));

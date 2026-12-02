@@ -4,6 +4,7 @@ import type { ActionState } from "@/lib/forms";
 import { createClient } from "@/lib/supabase/server";
 import { unsubscribeCopy as copy } from "./copy";
 import { parseToken } from "./load";
+import { emailReasons, type EmailReason } from "./reasons";
 
 /*
  * The buttons on the unsubscribe page (/unsubscribe/<token>). No sign-in: the person token in the link
@@ -20,8 +21,20 @@ export type SubscriptionState = ActionState<{ brokenLink?: true }>;
 
 const brokenLink: SubscriptionState = { status: "error", data: { brokenLink: true } };
 
-export async function unsubscribe(token: string): Promise<SubscriptionState> {
-  return change("unsubscribe_by_token", token, copy.unsubscribeFailed);
+/** The answer to "Mind telling us why…" is saved after the unsubscribe and never fails it. One-click sends none. */
+export async function unsubscribe(token: string, reason?: EmailReason | null): Promise<SubscriptionState> {
+  const result = await change("unsubscribe_by_token", token, copy.unsubscribeFailed);
+  const t = parseToken(token);
+  if (result.status === "success" && t && reason && emailReasons.includes(reason)) {
+    try {
+      const supabase = await createClient();
+      const { error } = await supabase.rpc("give_unsubscribe_reason", { p_token: t, p_reason: reason });
+      if (error) console.error("give_unsubscribe_reason failed:", error.message);
+    } catch (e) {
+      console.error("give_unsubscribe_reason failed:", e);
+    }
+  }
+  return result;
 }
 
 export async function resubscribe(token: string): Promise<SubscriptionState> {
