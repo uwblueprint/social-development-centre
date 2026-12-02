@@ -341,7 +341,7 @@ export interface SurveyTagOption {
 }
 
 /**
- * Tags as a checkbox list under a search box (focused on open), each tag in its colour. Staged: Apply commits, Cancel drops.
+ * Tags as a checkbox list (radio buttons when only one can be chosen) under a search box (focused on open), each tag in its colour. Staged: Apply commits, Cancel drops.
  * The tags applied when the popover opened go first, fixed at open, so rows don't jump as you tick.
  */
 function TagCheckList({
@@ -359,7 +359,7 @@ function TagCheckList({
   onApply: (ids: string[]) => void;
   onCancel: () => void;
   onReset?: ResetAction;
-  /** One tag at most: ticking a tag unticks the one before. */
+  /** One tag at most, chosen with radio buttons. */
   single?: boolean;
 }) {
   const [query, setQuery] = React.useState("");
@@ -392,12 +392,22 @@ function TagCheckList({
         onKeyDown={onSearchKey}
         autoFocus
       />
-      <OptionList ref={listRef} role="group" aria-label={label} data-scrolls={scrolls ? "" : undefined}>
-        <OptionRows
-          options={shown.map((t) => ({ value: t.id, label: <Tag color={t.color}>{t.name}</Tag> }))}
-          chosen={chosen}
-          onToggle={(v, on) => setChosen((cur) => (single ? (on ? [v] : []) : toggle(cur, v, on)))}
-        />
+      <OptionList ref={listRef} role={single ? undefined : "group"} aria-label={single ? undefined : label} data-scrolls={scrolls ? "" : undefined}>
+        {single ? (
+          shown.length > 0 && (
+            <RadioGroup aria-label={label} value={chosen[0] ?? ""} onValueChange={(v) => setChosen([v])}>
+              {shown.map((t) => (
+                <RadioGroupOption key={t.id} value={t.id} label={<Tag color={t.color}>{t.name}</Tag>} />
+              ))}
+            </RadioGroup>
+          )
+        ) : (
+          <OptionRows
+            options={shown.map((t) => ({ value: t.id, label: <Tag color={t.color}>{t.name}</Tag> }))}
+            chosen={chosen}
+            onToggle={(v, on) => setChosen((cur) => toggle(cur, v, on))}
+          />
+        )}
         {!shown.length && <OptionsNote role="status">{tags.length ? "No tags match" : "No tags yet"}</OptionsNote>}
       </OptionList>
       <StagedActions onReset={onReset} onCancel={onCancel} onApply={apply} overScroll={scrolls} />
