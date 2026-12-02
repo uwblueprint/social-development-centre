@@ -366,6 +366,7 @@ export type Database = {
       }
       email_runs: {
         Row: {
+          error: string | null
           failed: number | null
           finished_at: string | null
           forced: boolean
@@ -376,6 +377,7 @@ export type Database = {
           started_at: string
         }
         Insert: {
+          error?: string | null
           failed?: number | null
           finished_at?: string | null
           forced?: boolean
@@ -386,6 +388,7 @@ export type Database = {
           started_at?: string
         }
         Update: {
+          error?: string | null
           failed?: number | null
           finished_at?: string | null
           forced?: boolean
@@ -2312,6 +2315,16 @@ export type Database = {
       finish_split: { Args: { p_id: string }; Returns: string }
       finish_email_run: {
         Args: { p_failed: number; p_id: number; p_ready: number; p_sent: number }
+        Returns: undefined
+      }
+      fail_email_run: {
+        Args: {
+          p_error: string
+          p_failed?: number
+          p_id: number
+          p_ready?: number
+          p_sent?: number
+        }
         Returns: undefined
       }
       outbox_calendar: {

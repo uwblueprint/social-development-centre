@@ -37,6 +37,7 @@ function fakeDb(queue: Delivery[], rpc: Record<string, (args: Record<string, unk
     claim_sends: (args) => ({ data: pending.splice(0, Number(args?.p_limit)) }),
     record_send_result: () => ({ data: null }),
     finish_email_run: () => ({ data: null }),
+    fail_email_run: () => ({ data: null }),
     refresh_outbox_notifications: () => ({ data: null }),
   };
   const client = {
@@ -230,5 +231,97 @@ test.describe("the daily run's automatic emails", () => {
     expect(mail.sent.map((m) => m.to)).toEqual(["s0@example.com", "s1@example.com"]);
     expect(db.called("record_send_result")).toHaveLength(1 + 1 + RECORD_RETRY_MS.length);
     expect(db.called("claim_sends")).toHaveLength(1);
+  });
+});
+
+test.describe("however the daily run ends", () => {
+  const stopped = (db: ReturnType<typeof fakeDb>) => {
+    expect(db.called("finish_email_run")).toHaveLength(0);
+    expect(db.called("fail_email_run")).toHaveLength(1);
+    expect(db.calls.at(-1)?.fn).toBe("refresh_outbox_notifications");
+    return db.called("fail_email_run")[0].args;
+  };
+
+  test("prepare_due_sends failing: recorded as stopped, not finished, and notifications refreshed", async () => {
+    const db = fakeDb([delivery("a")], { prepare_due_sends: () => ({ error: { message: "boom" } }) });
+    const result = await runDailyEmails(deps(db, fakeSender()));
+    expect(result.error).toBe("Couldn't prepare sends");
+    expect(stopped(db)).toEqual({ p_id: 7, p_error: "prepare_due_sends failed: boom", p_ready: undefined, p_sent: 0, p_failed: 0 });
+  });
+
+  test("the fallbacks failing", async () => {
+    const db = fakeDb([delivery("a")], {}, { email_fallbacks: { error: { message: "nope" } } });
+    const mail = fakeSender();
+    const result = await runDailyEmails(deps(db, mail));
+    expect(result.error).toBe("Couldn't load sends");
+    expect(mail.sent).toHaveLength(0);
+    expect(stopped(db)).toMatchObject({ p_error: "email_fallbacks failed: nope", p_ready: 1 });
+  });
+
+  test("the footer failing", async () => {
+    const db = fakeDb([delivery("a")], {}, { email_footer: { error: { message: "nope" } } });
+    const result = await runDailyEmails(deps(db, fakeSender()));
+    expect(result.error).toBe("Couldn't load sends");
+    expect(stopped(db)).toMatchObject({ p_error: "email_footer failed: nope" });
+  });
+
+  test("claiming failing after some sends went: what went is recorded on the run", async () => {
+    const queue = Array.from({ length: CLAIM_BATCH }, (_, i) => delivery(`s${i}`));
+    const db = fakeDb(queue, {
+      claim_sends: (args, n) => (n === 1 ? { data: queue.slice(0, Number(args?.p_limit)) } : { error: { message: "timeout" } }),
+    });
+    const result = await runDailyEmails(deps(db, fakeSender()));
+    expect(result).toMatchObject({ error: "Couldn't load sends", sent: CLAIM_BATCH });
+    expect(stopped(db)).toMatchObject({ p_error: "claim_sends failed: timeout", p_sent: CLAIM_BATCH, p_failed: 0 });
+  });
+
+  test("attachments failing to load", async () => {
+    const db = fakeDb([delivery("a")]);
+    const result = await runDailyEmails(deps(db, fakeSender(), { loadFiles: async () => Promise.reject(new Error("storage down")) }));
+    expect(result).toMatchObject({ error: "Couldn't load sends", left: 1 });
+    expect(stopped(db)).toMatchObject({ p_error: "loading attachments failed: storage down" });
+  });
+
+  test("recording failing for good", async () => {
+    const db = fakeDb([delivery("a")], { record_send_result: () => ({ error: { message: "down" } }) });
+    const result = await runDailyEmails(deps(db, fakeSender()));
+    expect(result.error).toBe("Couldn't record sends");
+    expect(stopped(db)).toMatchObject({ p_error: "stopped: record_send_result failed for a", p_sent: 1 });
+  });
+
+  test("something throwing", async () => {
+    const db = fakeDb([delivery("a")], {
+      create_survey_invites: () => {
+        throw new Error("unexpected");
+      },
+    });
+    const result = await runDailyEmails(deps(db, fakeSender()));
+    expect(result.error).toBe("The run stopped unexpectedly");
+    expect(stopped(db)).toMatchObject({ p_error: "unexpected" });
+  });
+
+  test("recording the run failing doesn't fail it, and notifications are still refreshed", async () => {
+    const db = fakeDb([delivery("a")], { finish_email_run: () => ({ error: { message: "nope" } }) });
+    const result = await runDailyEmails(deps(db, fakeSender()));
+    expect(result).toMatchObject({ error: null, sent: 1 });
+    expect(db.calls.at(-1)?.fn).toBe("refresh_outbox_notifications");
+  });
+
+  test("no run row: nothing to finish, notifications still refreshed", async () => {
+    const db = fakeDb([delivery("a")], {
+      start_email_run: () => ({ error: { message: "nope" } }),
+      prepare_due_sends: () => ({ error: { message: "boom" } }),
+    });
+    await runDailyEmails(deps(db, fakeSender()));
+    expect(db.called("finish_email_run")).toHaveLength(0);
+    expect(db.called("fail_email_run")).toHaveLength(0);
+    expect(db.calls.at(-1)?.fn).toBe("refresh_outbox_notifications");
+  });
+
+  test("a run that ends normally is finished, never marked stopped", async () => {
+    const db = fakeDb([delivery("a")]);
+    await runDailyEmails(deps(db, fakeSender()));
+    expect(db.called("fail_email_run")).toHaveLength(0);
+    expect(db.called("finish_email_run")[0].args).toEqual({ p_id: 7, p_ready: 1, p_sent: 1, p_failed: 0 });
   });
 });

@@ -25,5 +25,6 @@ A test file raises on the first failed check and prints each check that passes. 
 | `tag_two_admins.test.sql` | `create_new_tag`, and `rename_tag` on a deleted tag |
 | `retried_sends.test.sql` | A send left `sending` by a failed try is checked again before the next run hands it out |
 | `claim_sends.test.sql` | Two runs at once never get the same send; a claim lasts 15 minutes; `claim_sends` hands out what `email_deliveries` does (needs `dblink`, part of Postgres) |
+| `email_run_errors.test.sql` | `fail_email_run` records a run that stopped, without marking it finished |
 
 Not in CI yet.
