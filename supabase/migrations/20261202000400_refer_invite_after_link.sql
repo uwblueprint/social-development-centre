@@ -3,9 +3,11 @@
 
 -- When the member asked SDC to email this friend, whether or not the email could go. Kept apart from
 -- invite_requested_at (empty when the friend can't be emailed, and cleared when a request is withdrawn)
--- so a second ask always gets the same answer.
+-- so a second ask always gets the same answer. Referrals made before this don't record whether the member
+-- copied or sent, so all of them count as asked: otherwise one more Send would show which friends couldn't
+-- be emailed.
 alter table public.referrals add column invite_asked_at timestamptz;
-update public.referrals set invite_asked_at = invite_requested_at where invite_requested_at is not null;
+update public.referrals set invite_asked_at = coalesce(invite_requested_at, created_at);
 
 -- Same as before (20261201000050_referral_invites) except: an existing referral never asked to email
 -- its friend is asked now, and a new one records that it was asked.

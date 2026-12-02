@@ -338,6 +338,11 @@ select t.eq('send then copy: message', (select status from public.refer_friend(:
 select t.eq('send twice: message', (select status from public.refer_friend(:cora, 'Nia', 'nia@example.org', true)), 'message');
 select t.eq('send then copy: one invite', t.invites('nia@example.org'), 1::bigint);
 
+-- A friend who can't be emailed: the first Send and every repeat answer as they would for anyone.
+select t.eq('send to a bounced address: emailed', (select status from public.refer_friend(:bea, 'Bo', 'bounce@example.org', true)), 'emailed');
+select t.eq('send to it again: message', (select status from public.refer_friend(:bea, 'Bo', 'bounce@example.org', true)), 'message');
+select t.eq('and nothing to send', t.invites('bounce@example.org'), 0::bigint);
+
 -- Another member's invite is waiting (pat) or has gone (zed): the same answer, and no second email.
 select t.eq('another member invites pat', (select status from public.refer_friend(:bea, 'Pat', 'pat@example.org', true)), 'emailed');
 select t.eq('copy pat', (select status from public.refer_friend(:cora, 'Pat', 'pat@example.org', false)), 'message');
