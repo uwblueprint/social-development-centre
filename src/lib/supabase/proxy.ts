@@ -44,6 +44,10 @@ export async function updateSession(request: NextRequest) {
     !pathname.startsWith("/api/") &&
     !pathname.startsWith("/documentation-assets");
   if (!data?.claims && signInPath && !serverAction) {
+    // A fetch would follow a redirect to the sign-in page and read its 200 as success.
+    if (pathname === "/api" || pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     const url = new URL(signInPath, request.url);
     // Admins come back to the page they asked for after signing in.
     const next = request.nextUrl.pathname + request.nextUrl.search;

@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { deliveryFiles } from "@/features/automatic-emails/deliveryFiles";
 import { runDailyEmails } from "@/features/automatic-emails/run";
 import { canSend, createSender } from "@/features/automatic-emails/sender";
-import { renderDigest, type Digest } from "@/features/notifications/digest";
+import { sendAlertEmails } from "@/features/notifications/sendDigests";
 import { sendCancellationEmails } from "@/features/cancel-membership/email";
 import { sendReferralInvites } from "@/features/referrals/invites";
 import { createSecretClient } from "@/lib/supabase/secret";
@@ -59,42 +59,6 @@ export async function GET(request: NextRequest) {
 
   const body = { ready, sent, failed, held, left, alerts, invites, cancellations };
   return run.error ? Response.json({ error: run.error, ...body }, { status: 500 }) : Response.json(body);
-}
-
-/**
- * Email alerts: each admin on any alert in Settings gets one email listing what's new for theirs since
- * their last one (after the Outbox notifications above, so those are current). Nothing new, no email.
- * Recorded per admin once sent, so a second run sends nothing twice; a failed one is tried again tomorrow
- * with anything newer added. Never fails the run: member emails have already gone.
- */
-async function sendAlertEmails(
-  supabase: NonNullable<ReturnType<typeof createSecretClient>>,
-  sender: ReturnType<typeof createSender>,
-  origin: string,
-) {
-  const digests = await supabase.rpc("admin_alert_digests");
-  if (digests.error) {
-    console.error("[admin-alerts] admin_alert_digests failed:", digests.error.message);
-    return { sent: 0, failed: 0 };
-  }
-  let sent = 0;
-  let failed = 0;
-  for (const digest of digests.data as unknown as Digest[]) {
-    const email = renderDigest(digest, origin);
-    if (email) {
-      const result = await sender.send(email);
-      if (!result.ok) {
-        console.error("[admin-alerts] couldn't send to", digest.person_id, result.error);
-        failed++;
-        continue;
-      }
-      sent++;
-    }
-    // Nothing showable is recorded too, so the same malformed rows aren't looked at every day.
-    const recorded = await supabase.rpc("record_admin_alert_sent", { p_person_id: digest.person_id, p_through: digest.through });
-    if (recorded.error) console.error("[admin-alerts] record_admin_alert_sent failed:", digest.person_id, recorded.error.message);
-  }
-  return { sent, failed };
 }
 
 function torontoHour() {

@@ -8,7 +8,7 @@ Admins sign in with a link emailed to them. There are no passwords. Members don'
 
 ## How it works
 
-1. The sign-in form calls `sendSignInLink` (`src/features/auth/actions.ts`). It asks the database whether the email may use that page (`can_sign_in`) and only then has Supabase email a link. The admin page answers "If this email has access, a sign-in link is on its way." either way, so it doesn't reveal who the admins are. Each address gets at most five links an hour (`sign_in_link_allowed`, counted in `sign_in_link_requests`); past that nothing is sent and the answer is the same. The check needs `SUPABASE_SECRET_KEY`; if it fails, the link is sent anyway. Links an admin sends from **Admins** aren't counted.
+1. The sign-in form calls `sendSignInLink` (`src/features/auth/actions.ts`). It asks the database whether the email may use that page (`can_sign_in`) and only then has Supabase email a link. The admin page answers "If this email has access, a sign-in link is on its way." either way, so it doesn't reveal who the admins are. Each address gets at most five links an hour (`sign_in_link_allowed`, counted in `sign_in_link_requests`); past that nothing is sent and the answer is the same. The check needs `SUPABASE_SECRET_KEY`; if it fails, the link is sent anyway.
 2. The link opens `/auth/confirm`, a page with one button. Opening it changes nothing, however often: email security scanners (e.g. Outlook Safe Links) open every link, and the link works once. Pressing the button (`confirmSignIn`, `src/features/auth/actions.ts`) verifies the link, links the Supabase login to the person (`record_sign_in`, in `finishSignIn`, `src/features/auth/finish.ts`) and sends them straight to the app. There is no code to type: the email has the link only. While **Check your inbox** is open it asks the server every 5 seconds (`isSignedIn`) whether the link was opened in another tab, and says "You're in!" when it was.
 3. `src/proxy.ts` sends signed-out visitors to `/login/admin`, except on the pages open to anyone with the link (`signInPathFor` in `src/features/auth/portals.ts`: the intake form, `/join`, `/refer`, `/survey`, `/unsubscribe`, `/cancel`, `/goodbye`, and the cron and PayPal webhook routes). Admins come back to the page they asked for (`?next=`, admin paths only). Pages check roles themselves with `requireAdmin()` (`src/features/auth/session.ts`).
 4. Being an admin is decided by the database's `is_admin()`: a row in `admins` **and** a sign-in less than 7 days old (the session's `amr` sign-in time). Pages, server actions and row-level security all use it, so a week-old admin session stops working everywhere at once and the admin signs in again.
@@ -45,10 +45,10 @@ In the Supabase dashboard:
 ## Decisions
 
 - Every admin signs in with their own email. This replaces the shared admin password in the earlier designs.
-- The first admin is seeded by the migration. Admins add and remove admins at `/admin/admins`; the invite is a sign-in link. See [decisions/admins.md](decisions/admins.md).
+- The first admin is seeded by the migration. Admins add and remove admins at `/admin/admins`. The invite is "You're now a Potluck admin" from Potluck (`sendAdminInvite`, `src/features/auth/links.ts`; [backend/system-emails.md](backend/system-emails.md), section 2): it has no sign-in link, only a button to `/login/admin`, where they ask for one. Sending it also makes their Supabase login (`auth.admin.createUser`, needs `SUPABASE_SECRET_KEY`), already confirmed, so they can ask for a link even with new sign-ups turned off; opening a link is still what proves the address. If the login can't be made, the invite isn't sent and Admins says so. See [decisions/admins.md](decisions/admins.md).
 - One kind of member. Membership renews until it's cancelled, and cancelling ends it at once. Members pay through PayPal on a tier (this replaced "the platform doesn't track payments" in [decisions/members.md](decisions/members.md)).
 - Changing email: members contact SDC. When someone's login email changes, a trigger updates `people.email` to match. When an admin changes a `people.email` directly, also clear its `user_id` so the new address can sign in.
-- Links last 1 hour (Supabase's default). The spec's 7-day invites aren't possible (Supabase allows at most 24 hours); an expired invite never blocks anyone, because the person can ask for a new link on the sign-in page.
+- Links last 1 hour (Supabase's default). Invites carry no link, so they never expire.
 - Admin sessions last 7 days from signing in.
 
 ## Not built yet
@@ -56,4 +56,3 @@ In the Supabase dashboard:
 - Self-service email change.
 - Retiring the old member area. `/` and `/membership/thanks` still call `requireMember()`, and nobody can sign in as a member. See [launch/backend-needed.md](launch/backend-needed.md), section 12.
 - Supabase's "Before User Created" hook, to stop people creating logins by calling Supabase directly with an email that has no access. Such logins can't see or do anything today, but the hook would keep them out of `auth.users`.
-- Separate member, admin and invite emails as in Figma. Supabase uses one template per kind of email, so this needs the Send Email Hook.
