@@ -385,7 +385,9 @@ export function EmailView({ send, open, onChange, onBack, onSave, onApprove, onR
   const readBody = React.useMemo(() => fillFor(bodyOf(send, templates), m), [send, m, templates]);
   const templateLabel = personalized ? `Personalized, based on ${templateName}` : templateName;
   // Reset shows once the subject or message differs from the template's.
-  const canReset = editing ? draftEdited : isEdited(send);
+  // A send that bounced or failed has left the Outbox: the database takes no more edits to it, a reset included.
+  const closed = send.status === "couldnt" && send.fail !== "admin";
+  const canReset = !closed && (editing ? draftEdited : isEdited(send));
 
   // What the primary action is. A failed send that was never approved is fixed by approving it. A bounce or our own
   // failure after 3 tries is final in the backend, so there is nothing to press (Resend stays off: canResend).
@@ -490,7 +492,7 @@ export function EmailView({ send, open, onChange, onBack, onSave, onApprove, onR
                 </Button>
               </OfflineGate>
             </>
-          ) : send.status === "couldnt" && send.fail !== "admin" ? null : (
+          ) : closed ? null : (
             <OfflineGate reason={why("edit")}>
               <Button
                 $variant="outline"
