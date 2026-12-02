@@ -44,7 +44,7 @@ function Flow({ lookup, onCancel }: CancelFlowProps) {
   useFocusHeadingOn(step);
 
   async function cancel() {
-    const result = await onCancel(reason ? copy.reasons.options[reason] : undefined);
+    const result = await onCancel(reason ? copy.reasons.options[reason] : undefined).catch(() => "failed" as const);
     if (result === "failed") toast({ title: copy.confirm.failed, tone: "danger" });
     else setStep(result === "unknown" ? "broken" : "cancelled");
   }
