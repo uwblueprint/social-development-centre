@@ -41,6 +41,7 @@ import { docsEqual } from "../_emailDoc";
  * plain "Approve" / "Resend" and returns to the calendar.
  * Keyboard (when focus is not in the list, a field, or a dialog or menu, and nothing is being edited):
  *   j  next email      k  previous email      a  approve (or resend) and open the next one
+ *   Escape  back to the calendar, as "Back to calendar" does
  * Same j / k as the list. The shortcut for a is in the primary button's tooltip.
  * The read view is a card with the template and subject as rows, then the message and the email's footer, drawn by
  * EmailDocView with this member's details filled in. "Edit email" switches to Shallot's EmailEditor
@@ -398,7 +399,7 @@ export function EmailView({ send, open, onChange, onBack, onSave, onApprove, onR
         ? "resend"
         : null;
 
-  // Shortcuts: j next, k previous, a approve / resend (and open the next), Delete deletes. Not while typing, editing, or in a dialog, menu or the list.
+  // Shortcuts: j next, k previous, a approve / resend (and open the next), Delete deletes, Escape goes back. Not while typing, editing, or in a dialog, menu or the list.
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -411,12 +412,14 @@ export function EmailView({ send, open, onChange, onBack, onSave, onApprove, onR
       else if (k === "k" && hasPrev && canOpenPrev) onPrev();
       else if (k === "a" && primary && !locked) (primary === "approve" ? onApprove : onResend)?.();
       else if ((k === "delete" || k === "backspace") && !locked) onDelete();
+      // Escape belongs to whatever has focus, so it goes back only from the email itself (a toast's Escape just closes the toast).
+      else if (k === "escape" && (!el || el === document.body || el.closest("[data-email-view]"))) onBack();
       else return;
       e.preventDefault();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [editing, hasPrev, hasNext, canOpenPrev, canOpenNext, primary, locked, onPrev, onNext, onApprove, onResend, onDelete]);
+  }, [editing, hasPrev, hasNext, canOpenPrev, canOpenNext, primary, locked, onPrev, onNext, onApprove, onResend, onDelete, onBack]);
 
   const why = reason;
   // The button that started the action in flight says so and is disabled, with no reason (its own label explains).
