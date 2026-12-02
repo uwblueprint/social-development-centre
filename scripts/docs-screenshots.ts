@@ -7,7 +7,8 @@
  *   and is cropped to that part of the screen.
  * - Output: docs/user-guide/img/<guide>/<task-slug>.png, palette-compressed with sharp (from next).
  *
- * Only shoot one guide: `pnpm docs:screenshots admin-partners`.
+ * Only shoot one guide: `pnpm docs:screenshots admin-people`; one shot: `pnpm docs:screenshots admin-people/add-a-person`.
+ * Runs on demo data (NEXT_PUBLIC_DEMO_DATA=1). How to write the guides: .claude/skills/user-docs/SKILL.md.
  * Runs with Node's built-in TypeScript support (Node 22.6+), so there's nothing extra to install.
  */
 import { spawn, type ChildProcess } from "node:child_process";
@@ -76,473 +77,382 @@ async function openMoreActions(p: Page) {
   await dialog(p).getByRole("button", { name: "More actions" }).click();
   await menu(p).waitFor();
 }
-async function openFilter(p: Page, name: string | RegExp) {
-  await btn(p, name).click();
-  await p.getByRole("button", { name: "Apply", exact: true }).waitFor();
-}
-/** The filter popover: the Apply button's nearest dialog-ish container. */
-const popover = (p: Page) =>
-  p.locator("[data-radix-popper-content-wrapper], [role=dialog]").filter({ has: p.getByRole("button", { name: "Apply", exact: true }) }).last();
-const firstRow = (p: Page) => p.locator("tbody tr").first();
-const headerBar = (p: Page) => p.locator("main h1").first();
+// ---------- hiding demo-only parts ----------
 
-async function openCommunityPanel(p: Page, row = 0) {
-  await p.locator("tbody tr").nth(row).locator("td").first().click();
+/*
+ * Demo data shows a few controls production hides until their backend exists (docs/launch/gaps/). Screenshots hide
+ * them too, so the guides only show what SDC staff see.
+ */
+async function hideFields(p: Page, labels: string[]) {
+  await p.evaluate((names) => {
+    for (const label of document.querySelectorAll<HTMLLabelElement>("[role=dialog] label")) {
+      if (names.includes(label.textContent?.trim() ?? "")) label.parentElement?.parentElement?.style.setProperty("display", "none");
+    }
+  }, labels);
+}
+async function hideCards(p: Page, texts: string[]) {
+  await p.evaluate((names) => {
+    for (const el of document.querySelectorAll<HTMLElement>("main *")) {
+      const own = [...el.childNodes].some((n) => n.nodeType === 3 && names.includes(n.textContent?.trim() ?? ""));
+      if (own) el.closest<HTMLElement>("[class*='Card']")?.style.setProperty("display", "none");
+    }
+  }, texts);
+}
+async function hide(locator: Locator) {
+  const n = await locator.count();
+  for (let i = 0; i < n; i++) await locator.nth(i).evaluate((el) => (el as HTMLElement).style.setProperty("display", "none"));
+}
+
+// ---------- helpers for the admin screens ----------
+
+const popper = (p: Page) => p.locator("[data-radix-popper-content-wrapper]").last();
+const DEMO_PERSON = "Dan Petrov";
+
+async function openPerson(p: Page, name = DEMO_PERSON) {
+  await p.getByRole("row", { name: new RegExp(name) }).getByRole("cell").nth(1).click();
   await dialog(p).waitFor();
+  // Hidden in production (docs/launch/gaps/people.md).
+  await hide(dialog(p).getByRole("button", { name: "Edit person" }));
+  await hide(dialog(p).getByRole("tab", { name: /^Community survey/ }));
+}
+async function openOutboxEmail(p: Page) {
+  await p.getByRole("button", { name: /^Chloe Martin,/ }).click();
+  await p.getByRole("button", { name: "Approve", exact: true }).waitFor();
+}
+async function newAutomaticEmail(p: Page) {
+  await btn(p, "New automatic email").click();
+  await p.getByRole("heading", { name: "Who gets it" }).waitFor();
 }
 
 // ---------- shots, one per task, in guide order ----------
 
-function opportunityShots(guide: string, base: string, orgFilter: boolean): Shot[] {
-  const newUrl = `${base}/new?kind=event`;
-  const details = async (p: Page) => {
-    await btn(p, "Next").click();
-    await p.getByLabel("Title").first().waitFor();
-  };
-  const withMenu = (slug: string, url: string, itemName: string): Shot => ({
-    guide, slug, url,
-    act: openMoreActions,
-    target: (p) => item(p, itemName),
-    region: (p) => [menu(p), dialog(p).getByRole("button", { name: "More actions" })],
-    pad: 24,
-  });
-  const firstPublished = orgFilter ? "opp_1" : "opp_4";
-  const draft = orgFilter ? "opp_11" : "opp_12";
-  return [
-    {
-      guide, slug: orgFilter ? "find-an-opportunity" : "find-your-opportunities", url: base,
-      act: (p) => openFilter(p, "Filter Type"),
-      target: (p) => btn(p, "Apply"),
-      region: (p) => [headerBar(p), p.getByRole("searchbox").or(p.getByLabel("Search opportunities")).first(), popover(p), firstRow(p)],
-    },
-    {
-      guide, slug: orgFilter ? "post-a-new-opportunity" : "post-an-opportunity", url: newUrl,
-      target: (p) => btn(p, "Next"),
-      region: () => ["viewport"],
-    },
-    ...(orgFilter
-      ? [{
-          guide, slug: "post-for-a-partner", url: newUrl,
-          act: details,
-          target: (p: Page) => p.getByLabel("Organization").first(),
-          region: (p: Page) => [p.getByLabel("Organization").first(), p.getByLabel("Title").first()],
-          pad: 48,
-        }]
-      : []),
-    {
-      guide, slug: "save-a-draft-and-finish-it-later", url: newUrl,
-      act: details,
-      target: (p) => btn(p, "Save as draft"),
-      region: () => ["viewport"],
-    },
-    {
-      guide, slug: orgFilter ? "edit-an-opportunity" : "change-an-opportunity", url: `${base}?opportunity=${firstPublished}`,
-      target: (p) => dialog(p).getByRole("button", { name: "Edit", exact: true }),
-      region: (p) => [dialog(p)],
-    },
-    withMenu(orgFilter ? "post-a-repeat-of-an-event-or-any-listing" : "post-the-same-event-again", `${base}?opportunity=${firstPublished}`, "Duplicate"),
-    withMenu("close-an-opportunity", `${base}?opportunity=${firstPublished}`, "Close"),
-    {
-      guide, slug: orgFilter ? "reopen-a-closed-opportunity" : "reopen-an-opportunity", url: `${base}?tab=closed`,
-      act: async (p) => {
-        await firstRow(p).locator("td").first().click();
-        await dialog(p).waitFor();
-        await openMoreActions(p);
-      },
-      target: (p) => item(p, "Reopen"),
-      region: (p) => [menu(p), dialog(p).getByRole("button", { name: "More actions" })],
-      pad: 24,
-    },
-    {
-      guide, slug: orgFilter ? "delete-an-opportunity-posted-by-mistake" : "delete-an-opportunity-you-posted-by-mistake",
-      url: `${base}?tab=drafts&opportunity=${draft}`,
-      act: async (p) => {
-        await openMoreActions(p);
-        await item(p, "Delete").click();
-        await alert(p).waitFor();
-      },
-      target: (p) => alert(p).getByRole("button", { name: "Delete", exact: true }),
-      region: (p) => [alert(p)],
-    },
-    withMenu(orgFilter ? "open-the-link-people-will-use" : "check-your-link", `${base}?opportunity=${firstPublished}`, "Open link"),
-    ...(orgFilter
-      ? [{
-          guide, slug: "see-one-partners-opportunities", url: base,
-          act: async (p: Page) => {
-            await openFilter(p, "Filter Organization");
-            await popover(p).getByText("Northside Food Bank").first().click();
-          },
-          target: (p: Page) => popover(p).getByRole("checkbox", { name: /Northside Food Bank/ }).first(),
-          region: (p: Page) => [p.getByRole("button", { name: /^Organization/ }), popover(p)],
-        }]
-      : []),
-  ];
-}
-
-const gettingAround = "admin-getting-around";
-const adminOpps = "admin-opportunities";
-const partners = "admin-partners";
-const community = "admin-community";
-const partnerStart = "partner-getting-started";
-const partnerOpps = "partner-opportunities";
-
-const P = "/admin/partners";
-const PEOPLE = "/admin/partners?view=people";
-const ORG = "/admin/partners?org=org_1";
-const C = "/admin/community";
-
-async function openPersonMenu(p: Page, name: string) {
-  await btn(p, `Actions for ${name}`).first().click();
-  await menu(p).waitFor();
-}
-const personRow = (p: Page, name: string) => p.locator("tr").filter({ has: btn(p, `Actions for ${name}`) }).first();
+const G = {
+  start: "admin-getting-started",
+  people: "admin-people",
+  outbox: "admin-outbox",
+  emails: "admin-automatic-emails",
+  tags: "admin-tags",
+  join: "admin-join-page",
+  payments: "admin-payments",
+  survey: "admin-community-survey",
+  links: "admin-signup-links",
+  admins: "admin-admins",
+  settings: "admin-settings",
+};
 
 const SHOTS: Shot[] = [
-  // ---- Admin: getting around ----
+  // ---- Getting started ----
+  { guide: G.start, slug: "overview", url: "/admin/people", region: () => ["viewport"] },
   {
-    guide: gettingAround, slug: "open-a-section", url: "/admin/opportunities",
-    target: (p) => sidebar(p).getByRole("link", { name: "Partners" }),
-    region: (p) => [sidebar(p)],
-  },
-
-  // ---- Admin: opportunities ----
-  ...opportunityShots(adminOpps, "/admin/opportunities", true),
-
-  // ---- Admin: partners ----
-  {
-    guide: partners, slug: "find-an-organization-or-a-person", url: P,
-    target: (p) => p.getByLabel("Search by name or email"),
-    region: (p) => [headerBar(p), p.getByRole("tab", { name: /^People/ }), p.locator("tbody tr").nth(2)],
+    guide: G.start, slug: "find-your-way-around", url: "/admin/people",
+    target: (p) => sidebar(p).getByRole("link", { name: "People" }),
+    region: (p) => [p.getByText("Potluck").first(), p.getByRole("button", { name: "Sign out" })],
+    pad: 12,
   },
   {
-    guide: partners, slug: "see-which-partners-might-need-support", url: P,
-    target: (p) => btn(p, "Show them"),
-    region: (p) => [btn(p, "Show them"), p.locator("thead"), p.locator("tbody tr").nth(3)],
+    guide: G.start, slug: "search-for-anything", url: "/admin/people",
+    act: async (p) => {
+      await btn(p, "Search").click();
+      await p.getByRole("combobox", { name: "Search" }).waitFor();
+    },
+    target: (p) => p.getByRole("combobox", { name: "Search" }),
+    region: (p) => [dialog(p)],
   },
   {
-    guide: partners, slug: "copy-partners-email-addresses", url: P,
-    target: (p) => btn(p, "Copy all emails"),
-    region: (p) => [headerBar(p), btn(p, "Invite partner"), p.getByRole("tab", { name: /^Organizations/ })],
-  },
-  {
-    guide: partners, slug: "keep-notes-about-a-partner", url: ORG,
-    act: async (p) => { await btn(p, "Save notes").scrollIntoViewIfNeeded(); },
-    target: (p) => btn(p, "Save notes"),
-    region: (p) => [p.getByText("SDC notes (only admins see these)"), btn(p, "Save notes")],
+    guide: G.start, slug: "see-what-needs-you", url: "/admin/people",
+    act: async (p) => {
+      await p.getByRole("button", { name: /^Notifications/ }).click();
+      await p.getByRole("heading", { name: "Notifications", level: 2 }).waitFor();
+    },
+    region: (p) => [p.getByRole("heading", { name: "Notifications", level: 2 }), p.getByRole("button", { name: /^Mark as done: Tomas Rivera/ })],
     pad: 24,
   },
-  {
-    guide: partners, slug: "post-an-opportunity-for-a-partner", url: ORG,
-    target: (p) => dialog(p).getByRole(/* link or button */ "link", { name: "Post for them" })
-      .or(dialog(p).getByRole("button", { name: "Post for them" })),
-    region: (p) => [dialog(p).getByRole("heading").first(), dialog(p).getByText("Post for them")],
-    pad: 32,
-  },
-  {
-    guide: partners, slug: "invite-a-person-from-a-new-or-existing-partner", url: P,
-    act: async (p) => {
-      await btn(p, "Invite partner").click();
-      await dialog(p).waitFor();
-    },
-    target: (p) => dialog(p).getByRole("button", { name: "Send invitation" }),
-    region: (p) => [dialog(p)],
-  },
-  {
-    guide: partners, slug: "add-another-person-to-an-existing-partner", url: ORG,
-    act: async (p) => {
-      await btn(p, "Add person").click();
-      await p.getByRole("button", { name: "Send invitation" }).waitFor();
-    },
-    target: (p) => btn(p, "Send invitation"),
-    region: (p) => [dialog(p)],
-  },
-  {
-    guide: partners, slug: "resend-retry-or-cancel-an-invitation", url: PEOPLE,
-    act: (p) => openPersonMenu(p, "Sam Chen"),
-    target: (p) => item(p, "Resend invitation"),
-    region: (p) => [personRow(p, "Sam Chen"), menu(p)],
-  },
-  {
-    guide: partners, slug: "edit-a-partners-details", url: ORG,
-    act: async (p) => {
-      await openMoreActions(p);
-      await item(p, "Edit profile").click();
-      await p.getByLabel("Organization name").waitFor();
-      await btn(p, "Save changes").scrollIntoViewIfNeeded();
-    },
-    target: (p) => btn(p, "Save changes"),
-    region: (p) => [p.getByLabel("Organization name"), btn(p, "Save changes")],
-    pad: 40,
-  },
-  {
-    guide: partners, slug: "change-a-persons-name-or-email", url: PEOPLE,
-    act: async (p) => {
-      await openPersonMenu(p, "Luis Romero");
-      await item(p, "Edit details").click();
-      await dialog(p).waitFor();
-    },
-    target: (p) => dialog(p).getByRole("button", { name: "Save changes" }),
-    region: (p) => [dialog(p)],
-  },
-  {
-    guide: partners, slug: "see-a-partners-opportunities", url: ORG,
-    target: (p) => dialog(p).getByRole("link", { name: "View opportunities" })
-      .or(dialog(p).getByRole("button", { name: "View opportunities" })),
-    region: (p) => [dialog(p).getByRole("heading").first(), dialog(p).getByText("View opportunities")],
-    pad: 32,
-  },
-  {
-    guide: partners, slug: "remove-a-person-who-left-a-partner-organization", url: PEOPLE,
-    act: async (p) => {
-      await openPersonMenu(p, "Luis Romero");
-      await item(p, "Remove from organization").click();
-      await alert(p).waitFor();
-    },
-    target: (p) => alert(p).getByRole("button", { name: "Remove access" }),
-    region: (p) => [alert(p)],
-  },
-  {
-    guide: partners, slug: "move-a-person-to-a-different-partner", url: PEOPLE,
-    act: (p) => openPersonMenu(p, "Luis Romero"),
-    target: (p) => item(p, "Remove from organization"),
-    region: (p) => [personRow(p, "Luis Romero"), menu(p)],
-  },
-  {
-    guide: partners, slug: "remove-a-partners-access", url: ORG,
-    act: async (p) => {
-      await openMoreActions(p);
-      await item(p, "Remove access").click();
-      await alert(p).waitFor();
-    },
-    target: (p) => alert(p).getByRole("button", { name: "Remove access" }),
-    region: (p) => [alert(p)],
-  },
-  {
-    guide: partners, slug: "bring-back-a-removed-partner-or-person", url: `${P}?status=removed&org=org_6`,
-    act: async (p) => { await dialog(p).waitFor(); },
-    target: (p) => dialog(p).getByRole("button", { name: "Reinvite" }),
-    region: (p) => [dialog(p).getByRole("heading").first(), dialog(p).getByRole("button", { name: "Reinvite" })],
-    pad: 32,
-  },
 
-  // ---- Admin: community ----
+  // ---- People ----
+  { guide: G.people, slug: "overview", url: "/admin/people", region: () => ["viewport"] },
   {
-    guide: community, slug: "find-someone", url: C,
-    target: (p) => p.getByLabel("Search by name or email"),
-    region: (p) => [headerBar(p), btn(p, "Export members"), p.locator("tbody tr").nth(3)],
-  },
-  {
-    guide: community, slug: "filter-by-status", url: C,
-    act: (p) => openFilter(p, /^Filter Status/),
-    target: (p) => btn(p, "Apply"),
-    region: (p) => [p.getByRole("button", { name: /^Filter Status/ }), popover(p)],
-  },
-  {
-    guide: community, slug: "sort-the-list", url: C,
-    target: (p) => p.getByRole("button", { name: /^Clicks/ }),
-    region: (p) => [p.locator("thead"), p.locator("tbody tr").nth(4)],
-    pad: 8,
-  },
-  {
-    guide: community, slug: "copy-someones-email", url: C,
+    guide: G.people, slug: "find-someone", url: "/admin/people",
     act: async (p) => {
-      await p.locator("tbody tr").first().getByRole("button", { name: /^Copy / }).click();
-      await p.waitForTimeout(150);
+      await p.getByRole("group", { name: "Filters" }).getByRole("button", { name: "Tags" }).click();
+      await popper(p).waitFor();
     },
-    target: (p) => p.locator("tbody tr").first().getByRole("button", { name: /^Cop/ }),
-    inset: true,
-    keepPointer: true,
-    region: (p) => [p.locator("thead"), p.locator("tbody tr").nth(1)],
-    pad: 8,
+    target: (p) => p.getByRole("group", { name: "Filters" }).getByRole("button", { name: "Tags" }),
+    region: (p) => [p.getByRole("searchbox", { name: "Search names, emails and tags" }), p.getByRole("group", { name: "Filters" }), popper(p)],
   },
   {
-    guide: community, slug: "add-someone", url: C,
-    act: async (p) => {
-      await btn(p, "Add members").click();
-      await dialog(p).waitFor();
-    },
-    target: (p) => dialog(p).getByRole("button", { name: "Add member", exact: true }),
-    region: (p) => [dialog(p)],
-  },
-  {
-    guide: community, slug: "import-people-from-a-file", url: C,
-    act: async (p) => {
-      await btn(p, "Add members").click();
-      await dialog(p).getByRole("button", { name: "Import from a file" })
-        .or(dialog(p).getByRole("tab", { name: "Import from a file" })).first().click();
-      await dialog(p).getByText("Upload CSV").first().waitFor();
-    },
-    target: (p) => dialog(p).getByRole("button", { name: "Upload CSV" }).or(dialog(p).getByText("Upload CSV").first()).first(),
-    region: (p) => [dialog(p)],
-  },
-  {
-    guide: community, slug: "check-the-preview", url: C,
-    act: async (p) => {
-      await btn(p, "Add members").click();
-      await dialog(p).getByRole("button", { name: "Import from a file" })
-        .or(dialog(p).getByRole("tab", { name: "Import from a file" })).first().click();
-      const existing = await p.evaluate(() => [...document.querySelectorAll("tbody tr button[aria-label^='Copy ']")]
-        .slice(0, 2).map((b) => b.getAttribute("aria-label")!.replace(/^Copy /, "")));
-      const csv = ["name,email", "Nadia Farouk,nadia.farouk@example.org", "Theo Grant,theo.grant@example.org",
-        ...existing.map((e) => `,${e}`), "Sam,not-an-email"].join("\n");
-      const file = path.join(tmpdir(), "sdc-docs-import.csv");
-      writeFileSync(file, csv);
-      const chooser = p.waitForEvent("filechooser");
-      await dialog(p).getByRole("button", { name: "Upload CSV" }).click();
-      await (await chooser).setFiles(file);
-      await dialog(p).getByRole("button", { name: "Continue" }).click();
-      await dialog(p).getByRole("button", { name: "Back" }).waitFor();
-    },
-    target: (p) => dialog(p).getByRole("button", { name: /^(Add|Make|Resubscribe|Confirm) \d+/ }),
-    region: (p) => [dialog(p)],
-  },
-  {
-    guide: community, slug: "sign-people-up-at-a-booth", url: C,
-    act: async (p) => {
-      await btn(p, "Open sign-up kiosk").click();
-      await dialog(p).waitFor();
-    },
-    target: (p) => dialog(p).getByRole("button", { name: "Open kiosk" }).or(dialog(p).getByRole("link", { name: "Open kiosk" })),
-    region: (p) => [dialog(p)],
-  },
-  {
-    guide: community, slug: "see-someones-details-and-emails", url: C,
-    act: (p) => openCommunityPanel(p),
-    target: (p) => dialog(p).getByRole("heading", { name: "Emails" }),
-    region: (p) => [dialog(p)],
-  },
-  {
-    guide: community, slug: "edit-someones-name-or-email", url: C,
-    act: async (p) => {
-      await openCommunityPanel(p);
-      await dialog(p).getByRole("button", { name: "Edit details" }).click();
-      await p.getByRole("button", { name: "Save", exact: true }).waitFor();
-    },
-    target: (p) => p.getByRole("button", { name: "Save", exact: true }),
-    region: (p) => [dialog(p)],
-  },
-  {
-    guide: community, slug: "convert-someone-to-a-paying-member", url: C,
-    act: async (p) => {
-      await openCommunityPanel(p);
-      await dialog(p).getByRole("button", { name: "Convert to paying member" }).click();
-      await alert(p).or(p.getByRole("button", { name: "Make paying member" })).first().waitFor();
-    },
-    target: (p) => p.getByRole("button", { name: "Make paying member" }),
-    region: (p) => [p.getByRole("alertdialog").or(dialog(p)).last()],
-  },
-  {
-    guide: community, slug: "remove-someones-paying-access", url: `${C}?tab=paying`,
-    act: async (p) => {
-      await p.getByRole("tab", { name: /^Paying members/ }).click();
-      await p.waitForLoadState("networkidle");
-      await openCommunityPanel(p);
-      await dialog(p).getByRole("button", { name: "Remove paying access" }).click();
-      await alert(p).waitFor();
-    },
-    target: (p) => alert(p).getByRole("button", { name: "Remove paying access" }),
-    region: (p) => [alert(p)],
-  },
-  {
-    guide: community, slug: "unsubscribe-someone", url: C,
-    act: async (p) => {
-      await openCommunityPanel(p);
-      await dialog(p).getByRole("button", { name: "Unsubscribe", exact: true }).click();
-      await alert(p).waitFor();
-    },
-    target: (p) => alert(p).getByRole("button", { name: "Yes, unsubscribe" }),
-    region: (p) => [alert(p)],
-  },
-  {
-    guide: community, slug: "resubscribe-someone", url: `${C}?status=unsubscribed`,
-    act: async (p) => {
-      // Find someone an admin unsubscribed: their row menu offers Resubscribe.
-      const menus = p.locator("tbody tr").getByRole("button", { name: /^Actions for / });
-      const n = await menus.count();
-      for (let i = 0; i < n; i++) {
-        await menus.nth(i).click();
-        await menu(p).waitFor();
-        if (await item(p, "Resubscribe").count()) {
-          await p.keyboard.press("Escape");
-          await p.locator("tbody tr").nth(i).locator("td").first().click();
-          await dialog(p).getByRole("button", { name: "Resubscribe" }).waitFor();
-          return;
-        }
-        await p.keyboard.press("Escape");
-      }
-      throw new Error("No admin-unsubscribed person on the first page");
-    },
-    target: (p) => dialog(p).getByRole("button", { name: "Resubscribe" }),
-    region: (p) => [dialog(p).getByRole("heading").first(), dialog(p).getByRole("button", { name: "Resubscribe" }), dialog(p).getByRole("button", { name: "Close panel" })],
-    pad: 24,
-  },
-  {
-    guide: community, slug: "delete-someone-at-their-request", url: C,
-    act: async (p) => {
-      await openCommunityPanel(p);
-      await dialog(p).getByRole("button", { name: "Delete member" }).click();
-      await alert(p).waitFor();
-    },
-    target: (p) => alert(p).getByRole("button", { name: "Delete member" }),
-    region: (p) => [alert(p)],
-  },
-  {
-    guide: community, slug: "export-for-analysis", url: C,
-    act: async (p) => {
-      await btn(p, "Export members").click();
-      await dialog(p).waitFor();
-    },
-    target: (p) => dialog(p).getByRole("button", { name: "Download CSV" }).or(dialog(p).getByRole("link", { name: "Download CSV" })),
-    region: (p) => [dialog(p)],
-  },
-
-  // ---- Partner: getting started ----
-  {
-    guide: partnerStart, slug: "sign-in-later", url: "/login",
-    act: async (p) => { await p.getByLabel("Email").fill("amara@northsidefood.org"); },
-    target: (p) => btn(p, "Send sign-in link"),
-    region: (p) => [p.getByLabel("Email"), btn(p, "Send sign-in link")],
-    pad: 48,
-  },
-  {
-    guide: partnerStart, slug: "get-around-the-portal", url: "/partner/opportunities",
-    target: (p) => sidebar(p).getByRole("link", { name: "Organization" }),
+    guide: G.people, slug: "see-someones-details", url: "/admin/people",
+    act: (p) => openPerson(p),
     region: () => ["viewport"],
   },
   {
-    guide: partnerStart, slug: "update-your-organizations-details", url: "/partner/organization",
-    target: (p) => btn(p, "Save changes"),
-    region: (p) => [p.getByRole("heading", { name: "Profile" }), btn(p, "Save changes")],
-    pad: 24,
-  },
-  {
-    guide: partnerStart, slug: "see-who-on-your-team-has-access", url: "/partner/organization",
-    act: async (p) => { await p.getByRole("heading", { name: "Team" }).scrollIntoViewIfNeeded(); },
-    region: (p) => [p.getByRole("heading", { name: "Team" }), btn(p, "Invite colleague"), btn(p, "Actions for Luis Romero")],
-    pad: 24,
-  },
-  {
-    guide: partnerStart, slug: "invite-a-colleague", url: "/partner/organization",
+    guide: G.people, slug: "add-a-person", url: "/admin/people",
     act: async (p) => {
-      await btn(p, "Invite colleague").click();
+      await btn(p, "Add person").click();
       await dialog(p).waitFor();
+      await hideFields(p, ["Tier", "First payment", "Paid by"]);
     },
-    target: (p) => dialog(p).getByRole("button", { name: "Send invitation" }),
+    target: (p) => dialog(p).getByRole("button", { name: "Add person", exact: true }),
     region: (p) => [dialog(p)],
   },
   {
-    guide: partnerStart, slug: "remove-someone-who-has-left", url: "/partner/organization",
+    guide: G.people, slug: "import-people-from-a-spreadsheet", url: "/admin/people",
     act: async (p) => {
-      await openPersonMenu(p, "Luis Romero");
-      await item(p, "Remove from organization").click();
+      await btn(p, "More ways to add people").click();
+      await item(p, "Import from a spreadsheet").click();
+      await dialog(p).waitFor();
+    },
+    target: (p) => dialog(p).getByRole("button", { name: "Download a template" }),
+    region: (p) => [dialog(p)],
+  },
+  {
+    guide: G.people, slug: "tag-people", url: "/admin/people",
+    act: async (p) => {
+      await p.getByRole("checkbox", { name: "Select Ben Tran" }).check();
+      await p.getByRole("checkbox", { name: `Select ${DEMO_PERSON}` }).check();
+      await p.locator("[aria-label='Selected people']").waitFor();
+    },
+    target: (p) => p.locator("[aria-label='Selected people']").getByRole("button", { name: "Add or remove tags" }),
+    region: () => ["viewport"],
+  },
+  {
+    guide: G.people, slug: "unsubscribe-someone-who-asks", url: "/admin/people",
+    act: async (p) => {
+      await openPerson(p);
+      await openMoreActions(p);
+    },
+    target: (p) => item(p, "Unsubscribe from emails"),
+    region: (p) => [dialog(p).getByRole("heading", { level: 2 }), menu(p)],
+    pad: 24,
+  },
+  {
+    guide: G.people, slug: "delete-someone-who-asks-to-be-forgotten", url: "/admin/people",
+    act: async (p) => {
+      await openPerson(p);
+      await dialog(p).getByRole("button", { name: "Delete person" }).click();
       await alert(p).waitFor();
     },
-    target: (p) => alert(p).getByRole("button", { name: "Remove access" }),
+    target: (p) => alert(p).getByRole("textbox"),
     region: (p) => [alert(p)],
   },
 
-  // ---- Partner: opportunities ----
-  ...opportunityShots(partnerOpps, "/partner/opportunities", false),
+  // ---- Outbox ----
+  { guide: G.outbox, slug: "overview", url: "/admin/outbox", region: () => ["viewport"] },
+  {
+    guide: G.outbox, slug: "review-and-approve-an-email", url: "/admin/outbox",
+    act: openOutboxEmail,
+    target: (p) => btn(p, "Approve"),
+    region: () => ["viewport"],
+  },
+  {
+    guide: G.outbox, slug: "approve-many-emails-at-once", url: "/admin/outbox",
+    act: async (p) => {
+      await p.getByRole("checkbox", { name: "Select Ben Tran" }).check();
+      await p.getByRole("checkbox", { name: "Select Priya Raman" }).check();
+      await p.locator("[aria-label='Selected emails']").waitFor();
+    },
+    target: (p) => p.locator("[aria-label='Selected emails']").getByRole("button", { name: /^Approve \d/ }),
+    region: () => ["viewport"],
+  },
+  {
+    guide: G.outbox, slug: "change-one-persons-email", url: "/admin/outbox",
+    act: async (p) => {
+      await openOutboxEmail(p);
+      await btn(p, "Edit email").click();
+      await btn(p, "Save edits").waitFor();
+    },
+    target: (p) => btn(p, "Save edits"),
+    region: () => ["viewport"],
+  },
+
+  // ---- Automatic emails ----
+  { guide: G.emails, slug: "overview", url: "/admin/automatic-emails", region: () => ["viewport"] },
+  {
+    guide: G.emails, slug: "write-a-new-automatic-email", url: "/admin/automatic-emails",
+    act: newAutomaticEmail,
+    target: (p) => p.getByRole("button", { name: /^Starts when/ }),
+    region: () => ["viewport"],
+  },
+  {
+    guide: G.emails, slug: "choose-who-gets-an-email", url: "/admin/automatic-emails",
+    act: newAutomaticEmail,
+    target: (p) => btn(p, "Must have"),
+    region: (p) => [p.getByRole("heading", { name: "Who gets it" }), btn(p, "Join date")],
+    pad: 24,
+  },
+  {
+    guide: G.emails, slug: "change-a-published-email", url: "/admin/automatic-emails",
+    act: async (p) => {
+      await p.getByText("Welcome to SDC").first().click();
+      await btn(p, "Unpublish to edit").scrollIntoViewIfNeeded();
+    },
+    target: (p) => btn(p, "Unpublish to edit"),
+    region: (p) => [p.getByText("Wait for approval before sending").first(), btn(p, "Unpublish to edit")],
+    pad: 24,
+  },
+  {
+    guide: G.emails, slug: "copy-or-delete-an-email", url: "/admin/automatic-emails",
+    act: async (p) => {
+      await btn(p, "More actions for Welcome to SDC").click();
+      await menu(p).waitFor();
+    },
+    target: (p) => item(p, "Duplicate"),
+    region: (p) => [p.getByText("Welcome to SDC").first(), menu(p)],
+    pad: 24,
+  },
+
+  // ---- Tags ----
+  { guide: G.tags, slug: "overview", url: "/admin/tags", region: () => ["viewport"] },
+  {
+    guide: G.tags, slug: "make-a-new-tag", url: "/admin/tags",
+    act: async (p) => {
+      await btn(p, "New tag").click();
+      await dialog(p).waitFor();
+    },
+    target: (p) => dialog(p).getByRole("button", { name: "Create tag" }),
+    region: (p) => [dialog(p)],
+  },
+  {
+    guide: G.tags, slug: "see-who-has-a-tag", url: "/admin/tags",
+    target: (p) => p.getByRole("link", { name: "7 people with Volunteer" }),
+    region: (p) => [p.getByRole("textbox", { name: "Rename Volunteer" }), p.getByRole("link", { name: "7 people with Volunteer" }), p.getByRole("textbox", { name: "Rename Board" })],
+    pad: 24,
+  },
+
+  // ---- Join page (the community photo is demo only: cropped out) ----
+  {
+    guide: G.join, slug: "overview", url: "/admin/join-page",
+    region: (p) => [p.getByRole("heading", { level: 1 }), p.getByRole("textbox", { name: "Subheading" })],
+    pad: 24,
+  },
+  {
+    guide: G.join, slug: "change-the-heading-or-benefits", url: "/admin/join-page",
+    act: async (p) => { await p.getByRole("textbox", { name: "Description of benefit 4" }).scrollIntoViewIfNeeded(); },
+    target: (p) => btn(p, "Add benefit"),
+    region: (p) => [p.getByRole("heading", { name: "Membership benefits" }), p.getByRole("textbox", { name: "Description of benefit 4" })],
+    pad: 24,
+  },
+  {
+    guide: G.join, slug: "change-membership-options-and-prices", url: "/admin/join-page",
+    act: async (p) => { await btn(p, "Remove tier 3").scrollIntoViewIfNeeded(); },
+    target: (p) => btn(p, "Add tier"),
+    region: (p) => [p.getByRole("heading", { name: "Tiers" }), btn(p, "Remove tier 3")],
+    pad: 24,
+  },
+
+  // ---- Payments (gifted memberships, earned by tier, tier and paid-by filters are demo only) ----
+  {
+    guide: G.payments, slug: "overview", url: "/admin/payments",
+    act: (p) => hideCards(p, ["Gifted memberships", "Earned by tier", "Raised by signup link"]),
+    region: () => ["viewport"],
+  },
+  {
+    guide: G.payments, slug: "see-how-much-sdc-raised", url: "/admin/payments",
+    act: async (p) => {
+      await hideCards(p, ["Gifted memberships"]);
+      await p.getByRole("button", { name: /^Period:/ }).click();
+      await popper(p).waitFor();
+    },
+    target: (p) => p.getByRole("button", { name: /^Period:/ }),
+    region: (p) => [p.getByRole("heading", { name: "Payments", level: 1 }), popper(p)],
+  },
+  {
+    guide: G.payments, slug: "find-a-payment", url: "/admin/payments?tab=transactions",
+    act: async (p) => {
+      await hide(btn(p, "Tier"));
+      await hide(btn(p, "Paid by"));
+    },
+    target: (p) => p.getByRole("tab", { name: "Transactions" }),
+    region: () => ["viewport"],
+  },
+  {
+    guide: G.payments, slug: "link-a-payment-to-a-person", url: "/admin/payments?tab=transactions",
+    act: async (p) => {
+      await p.locator("tbody tr").filter({ hasText: "Not linked" }).first().click();
+      await dialog(p).waitFor();
+    },
+    target: (p) => dialog(p).getByRole("button", { name: "Match payment" }),
+    region: (p) => [dialog(p)],
+  },
+
+  // ---- Community survey ----
+  { guide: G.survey, slug: "overview", url: "/admin/community-survey", region: () => ["viewport"] },
+  {
+    guide: G.survey, slug: "see-what-people-said", url: "/admin/community-survey?tab=responses",
+    act: async (p) => {
+      await p.locator("tbody tr").first().click();
+      await p.waitForTimeout(500);
+    },
+    region: () => ["viewport"],
+  },
+  {
+    guide: G.survey, slug: "change-the-questions", url: "/admin/community-survey",
+    act: async (p) => {
+      await btn(p, "Edit questions").click();
+      const first = p.getByRole("textbox", { name: "Question" }).first();
+      await first.click();
+      await first.press("End");
+      await first.type(" ");
+      await p.getByRole("button", { name: /^Publish version/ }).waitFor();
+    },
+    target: (p) => p.getByRole("button", { name: /^Publish version/ }),
+    region: () => ["viewport"],
+  },
+
+  // ---- Signup links ----
+  { guide: G.links, slug: "overview", url: "/admin/signup-links", region: () => ["viewport"] },
+  {
+    guide: G.links, slug: "make-a-link-for-an-event", url: "/admin/signup-links",
+    act: async (p) => {
+      await btn(p, "Create link").click();
+      await dialog(p).waitFor();
+    },
+    target: (p) => dialog(p).getByRole("textbox", { name: "Event name" }),
+    region: (p) => [dialog(p)],
+  },
+  {
+    guide: G.links, slug: "share-a-link-or-its-qr-code", url: "/admin/signup-links",
+    act: async (p) => {
+      await p.getByRole("cell", { name: "Fall community fair" }).click();
+      await dialog(p).getByRole("button", { name: "Copy link" }).waitFor();
+    },
+    target: (p) => dialog(p).getByRole("button", { name: "Copy link" }),
+    region: (p) => [dialog(p)],
+  },
+
+  // ---- Admins ----
+  { guide: G.admins, slug: "overview", url: "/admin/admins", region: () => ["viewport"] },
+  {
+    guide: G.admins, slug: "invite-a-new-admin", url: "/admin/admins",
+    act: async (p) => {
+      await btn(p, "Invite admin").click();
+      await dialog(p).waitFor();
+    },
+    target: (p) => dialog(p).getByRole("button", { name: "Send invite" }),
+    region: (p) => [dialog(p)],
+  },
+
+  // ---- Settings (Tier changed, reply-to and support are demo only: cropped out) ----
+  { guide: G.settings, slug: "overview", url: "/admin/settings", region: () => ["viewport"] },
+  {
+    guide: G.settings, slug: "choose-your-email-alerts", url: "/admin/settings",
+    target: (p) => p.getByRole("combobox", { name: /waiting for review/ }),
+    region: (p) => [p.getByRole("heading", { name: "Outbox alerts" }), p.getByRole("combobox", { name: /couldn't send/ })],
+    pad: 24,
+  },
+  {
+    guide: G.settings, slug: "change-the-email-footer", url: "/admin/settings",
+    act: async (p) => { await p.getByRole("textbox", { name: "Email footer" }).scrollIntoViewIfNeeded(); },
+    target: (p) => p.getByRole("button", { name: /^Refer link/ }),
+    region: (p) => [btn(p, "Bold"), p.getByRole("textbox", { name: "Email footer" })],
+    pad: 24,
+  },
+  {
+    guide: G.settings, slug: "turn-on-developer-mode", url: "/admin/settings",
+    act: async (p) => { await p.getByRole("switch", { name: "Developer mode" }).scrollIntoViewIfNeeded(); },
+    target: (p) => p.getByRole("switch", { name: "Developer mode" }),
+    region: (p) => [p.getByRole("combobox", { name: "Theme" }), p.getByRole("switch", { name: "Developer mode" })],
+    pad: 24,
+  },
 ];
 
 // ---------- capture ----------
@@ -659,7 +569,9 @@ async function main() {
   const shots = only.length ? SHOTS.filter((s) => only.some((o) => s.guide === o || `${s.guide}/${s.slug}` === o)) : SHOTS;
   const server = await ensureServer();
   const { chromium } = await import("@playwright/test");
-  const browser = await chromium.launch();
+  // A sandbox may ship a newer Chromium than the pinned Playwright expects (PLAYWRIGHT_CHROMIUM_PATH overrides).
+  const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
+  const browser = await chromium.launch(executablePath ? { executablePath } : {});
   const sharp = loadSharp();
   let failed = 0;
   try {
