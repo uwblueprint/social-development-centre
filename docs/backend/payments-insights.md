@@ -9,6 +9,8 @@ This is the design's full spec. What is wired today, and what the backend still 
 
 Every amount on the page is what SDC keeps: payments minus PayPal's fees, net of any refunds and chargebacks (see "When things go wrong").
 
+**How fees work.** Fees are never estimated from a rate. Each sale stores the exact fee PayPal charged (the webhook's `transaction_fee` → `payments.fee_cents`), so when PayPal changes its pricing, new payments pick it up automatically and old ones keep what was actually charged. No fee setting is needed. The 2.9% + $0.30 formula in `src/lib/demo/world.ts` is for demo data only.
+
 ## What the page is for
 
 An insights page with two jobs:
