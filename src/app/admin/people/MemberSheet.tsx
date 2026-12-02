@@ -1487,13 +1487,35 @@ function TagEditor({ picker, children, onCancel, onConfirm }: { picker: React.Re
 /** The note, written in place: a box under the "Note" heading (its visible label), then Cancel and Save. */
 function NoteEditor({ labelledBy, initial, onCancel, onSave }: { labelledBy: string; initial: string; onCancel: () => void; onSave: (text: string) => void }) {
   const [text, setText] = React.useState(initial);
-  const node = useInlineEditor<HTMLFormElement>(onCancel);
+  const settled = React.useRef(false);
+  const cancel = () => {
+    settled.current = true;
+    onCancel();
+  };
+  const save = (value: string) => {
+    settled.current = true;
+    onSave(value);
+  };
+  const node = useInlineEditor<HTMLFormElement>(cancel);
+  const latest = React.useRef({ text, onSave });
+  React.useEffect(() => {
+    latest.current = { text, onSave };
+  });
+  /* The panel closing or moving to someone else saves what was typed, like the tag session; an empty box changes nothing.
+     A form still in the page is a remount in development, not a close. */
+  React.useEffect(() => {
+    const form = node.current;
+    return () => {
+      const value = latest.current.text.trim();
+      if (!settled.current && value && !form?.isConnected) latest.current.onSave(value);
+    };
+  }, [node]);
   return (
     <NoteForm
       ref={node}
       onSubmit={(e) => {
         e.preventDefault();
-        onSave(text.trim());
+        save(text.trim());
       }}
     >
       <Textarea
@@ -1504,7 +1526,7 @@ function NoteEditor({ labelledBy, initial, onCancel, onSave }: { labelledBy: str
           /* Ctrl+Enter (Cmd+Enter on a Mac) saves; Enter alone is a new line. */
           if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
-            onSave(text.trim());
+            save(text.trim());
           }
         }}
         rows={4}
@@ -1516,7 +1538,7 @@ function NoteEditor({ labelledBy, initial, onCancel, onSave }: { labelledBy: str
         }}
       />
       <NoteActions>
-        <Button type="button" $variant="ghost" $size="sm" onClick={onCancel}>
+        <Button type="button" $variant="ghost" $size="sm" onClick={cancel}>
           Cancel
         </Button>
         <Button type="submit" $size="sm">
