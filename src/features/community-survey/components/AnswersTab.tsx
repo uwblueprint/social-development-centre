@@ -173,7 +173,7 @@ function QuestionStats({ item, view }: { item: QuestionInsight; view: SurveyView
           type="button"
           $variant="ghost"
           $size="sm"
-          aria-label="Question stats"
+          aria-label="Statistics"
           onPointerEnter={enter}
           onPointerLeave={leave}
           onClick={(e) => {
@@ -202,8 +202,8 @@ function QuestionStats({ item, view }: { item: QuestionInsight; view: SurveyView
           if (byPointer()) e.preventDefault();
         }}
       >
-        <div ref={content} tabIndex={-1} aria-label="Question stats" style={{ outline: "none" }}>
-          <StatsHeading>Question stats</StatsHeading>
+        <div ref={content} tabIndex={-1} aria-label="Statistics" style={{ outline: "none" }}>
+          <StatsHeading>Statistics</StatsHeading>
           <QuestionHealthDetails item={item} view={view} />
         </div>
       </PopoverContent>

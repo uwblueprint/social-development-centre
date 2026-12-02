@@ -485,22 +485,22 @@ test.describe("admin: Answers", () => {
     await expect(region(page, WAYS).getByRole("link", { name: /^Receive invitations to occasional workshops.*, 5 people\s*45%$/ })).toBeVisible();
   });
 
-  test("Question stats opens from the icon with reached, answered, skipped, stopped here and median time; Escape closes", async ({ page }) => {
+  test("Statistics opens from the icon with reached, answered, skipped, stopped here and median time; Escape closes", async ({ page }) => {
     await openAdmin(page);
-    const trigger = region(page, TOPICS).getByRole("button", { name: "Question stats" });
+    const trigger = region(page, TOPICS).getByRole("button", { name: "Statistics" });
     await trigger.click();
     const stats = page.getByLabel(`About “${TOPICS}”`);
     await expect(stats).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Question stats" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Statistics" })).toBeVisible();
     for (const term of ["Reached", "Answered", "Skipped", "Stopped here", "Median time"]) await expect(stats.getByRole("term").filter({ hasText: term })).toBeVisible();
     await expect(stats).not.toContainText("Left here");
     await page.keyboard.press("Escape");
     await expect(stats).toBeHidden();
   });
 
-  test("Question stats from the keyboard: Enter opens with focus inside, Escape returns it to the icon", async ({ page }) => {
+  test("Statistics from the keyboard: Enter opens with focus inside, Escape returns it to the icon", async ({ page }) => {
     await openAdmin(page);
-    const trigger = region(page, TOPICS).getByRole("button", { name: "Question stats" });
+    const trigger = region(page, TOPICS).getByRole("button", { name: "Statistics" });
     await trigger.focus();
     await page.keyboard.press("Enter");
     await expect(page.getByLabel(`About “${TOPICS}”`)).toBeVisible();
@@ -579,7 +579,7 @@ test.describe("admin: Answers", () => {
 
   test("Stopped here in a question's stats opens the people who stopped there", async ({ page }) => {
     await openAdmin(page, "?lab=many-leave");
-    await region(page, HOPES).getByRole("button", { name: "Question stats" }).click();
+    await region(page, HOPES).getByRole("button", { name: "Statistics" }).click();
     const stats = page.getByLabel(`About “${HOPES}”`);
     await stats.getByRole("definition").nth(3).getByRole("link").click();
     await expect.poll(() => urlParams(page)).toMatchObject({ tab: "responses", leftAt: "hopes", status: "unfinished" });
@@ -602,7 +602,7 @@ test.describe("admin: Answers", () => {
     await dash.focus();
     await expect(page.getByRole("tooltip")).toContainText("Fewer than 5 people ranked it");
     // In the stats, a median that can't be worked out says so.
-    await region(page, TOPICS).getByRole("button", { name: "Question stats" }).click();
+    await region(page, TOPICS).getByRole("button", { name: "Statistics" }).click();
     await expect(page.getByLabel(`About “${TOPICS}”`)).toContainText("Not enough answers yet");
   });
 });
@@ -2027,9 +2027,9 @@ test.describe("accessibility (WCAG 2.2 AA)", () => {
     await expectNoViolations(page);
   });
 
-  test("Question stats, the Other list and a ranking's spread", async ({ page }) => {
+  test("Statistics, the Other list and a ranking's spread", async ({ page }) => {
     await openAdmin(page, "?version=1");
-    await page.getByRole("region", { name: TOPICS }).getByRole("button", { name: "Question stats" }).click();
+    await page.getByRole("region", { name: TOPICS }).getByRole("button", { name: "Statistics" }).click();
     await expect(page.getByLabel(`About “${TOPICS}”`)).toBeVisible();
     await expectNoViolations(page);
     await page.keyboard.press("Escape");
