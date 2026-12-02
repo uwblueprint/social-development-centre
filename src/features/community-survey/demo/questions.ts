@@ -163,7 +163,8 @@ export function demoEditorActions(failing: () => DemoEditorFailures = () => ({})
     },
     async publish() {
       await wait(failing().slow ? SLOW_WRITE : 700);
-      if (failing().publish) return fail("Check your connection and try again");
+      // A lost connection, as the real page sees one: the editor says it in its own words.
+      if (failing().publish) throw new Error("Publish failed");
       if (failing().fresh) {
         freshCount += 1;
         return { status: "success", data: { versionNumber: freshCount } };

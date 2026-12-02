@@ -71,7 +71,7 @@ const QrImage = styled.img`
  * Render it inside a `Dialog`. Focus lands on the panel, not a button, so a mouse user never sees a
  * focus ring on open; keyboard users still start inside the dialog.
  */
-export function LinkDialogContent({ link }: { link: SignupLink }) {
+export function LinkDialogContent({ link, onCloseAutoFocus }: { link: SignupLink; onCloseAutoFocus?: (event: Event) => void }) {
   const actions = useLinkActions(link);
   // Download needs the drawn code; say why it is off while the code draws or if it failed.
   const downloadReason = actions.image
@@ -92,6 +92,7 @@ export function LinkDialogContent({ link }: { link: SignupLink }) {
         event.preventDefault();
         (event.target as HTMLElement).focus();
       }}
+      onCloseAutoFocus={onCloseAutoFocus}
     >
       <DialogTitle>{link.name}</DialogTitle>
       <Url href={actions.url} target="_blank" rel="noreferrer">

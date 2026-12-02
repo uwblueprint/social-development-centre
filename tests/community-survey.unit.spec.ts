@@ -28,8 +28,9 @@ import {
   type Question,
   type SurveyVersion,
 } from "@/features/community-survey/model";
-import { insightFilters, isFiltered, normaliseView, parseSurveyView, surveyHref, surveySearch } from "@/features/community-survey/view";
+import { insightFilters, isFiltered, normaliseView, parseSurveyView, supportedView, surveyHref, surveySearch } from "@/features/community-survey/view";
 import { formatCount, percent } from "@/features/community-survey/components/charts";
+import { rankedOrder } from "@/features/community-survey/components/responseText";
 import { VARIABLES } from "@/features/email-editor/variables";
 import { fillDoc, docToPlainText, textToDoc } from "@/app/admin/outbox/_emailDoc";
 
@@ -201,6 +202,22 @@ test.describe("view: links", () => {
     expect(isFiltered(normaliseView(parseSurveyView(params("version=2")), 3))).toBe(true);
     // Before anything is published there's no version to pin.
     expect(normaliseView(parseSurveyView(params("version=1")), 0).version).toBeNull();
+  });
+});
+
+test.describe("view: filters the page can apply", () => {
+  test("with one tag only, an old link's other filters read as not set, and only its first tag stays", () => {
+    const view = parseSurveyView(params("tab=responses&membership=unsubscribed&tags=a,b&tagMode=all&notTags=c&joined=before:2026-01-31&interests=housing&status=finished"));
+    const shown = supportedView(view, "oneTag");
+    expect(shown.tags).toEqual(["a"]);
+    expect(shown.tagMode).toBe("any");
+    expect(isFiltered(supportedView(parseSurveyView(params("membership=unsubscribed&notTags=c")), "oneTag"))).toBe(false);
+    expect(shown.status).toBe("finished");
+  });
+
+  test("with every filter, the view is unchanged", () => {
+    const view = parseSurveyView(params("membership=unsubscribed&tags=a,b"));
+    expect(supportedView(view, "all")).toBe(view);
   });
 });
 
@@ -577,6 +594,19 @@ function delivery(body: Doc[], fields: Record<string, string>, extra: Partial<De
     ...extra,
   };
 }
+
+test.describe("response view: ranking order", () => {
+  test("Other keeps its place in the ranking, wherever it was stored", () => {
+    expect(rankedOrder({ ranked: ["climate", OTHER_CHOICE_ID, "housing"], other: "Transit" })).toEqual(["climate", OTHER_CHOICE_ID, "housing"]);
+    expect(rankedOrder({ ranked: ["climate", "housing", OTHER_CHOICE_ID], other: "Transit" })).toEqual(["climate", "housing", OTHER_CHOICE_ID]);
+    expect(rankedOrder({ ranked: [OTHER_CHOICE_ID, "climate"] })).toEqual([OTHER_CHOICE_ID, "climate"]);
+  });
+
+  test("Other text without Other in the ranking goes last; no text and no Other adds nothing", () => {
+    expect(rankedOrder({ ranked: ["climate", "housing"], other: "Transit" })).toEqual(["climate", "housing", OTHER_CHOICE_ID]);
+    expect(rankedOrder({ ranked: ["climate", "housing"] })).toEqual(["climate", "housing"]);
+  });
+});
 
 test.describe("email: the Community survey link chip", () => {
   test("is a link variable, listed with the member's details", () => {

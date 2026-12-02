@@ -50,9 +50,10 @@ export async function publish(): Promise<ActionResult<{ versionNumber: number }>
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("publish_survey_draft");
   if (error) {
-    // "Nothing has changed since version 3" and "Add a question before publishing" are written for people.
+    // "Nothing has changed since version 3" and "Add a question before publishing" are written for people. Its other
+    // refusals (a question's type out of step) aren't about prompts or choices, so copy.invalid would mislead.
     const readable = error.code === "55000" || error.message === "Add a question before publishing";
-    return failed("publish_survey_draft", error, readable ? error.message : error.code === "22023" ? copy.invalid : copy.publishFailed);
+    return failed("publish_survey_draft", error, readable ? error.message : copy.publishFailed);
   }
   revalidatePath(PAGE);
   return { status: "success", data: { versionNumber: data } };
