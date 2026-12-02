@@ -1,5 +1,6 @@
 import { VARIABLES, variableById } from "@/features/email-editor/variables";
 import { defaultFooterDoc, footerHtml, footerText, type FooterDoc } from "@/features/email-footer/doc";
+import { nonMemberFooter } from "@/features/email-footer/nonMember";
 import type { OutgoingEmail } from "./sender";
 
 /** Email Editor JSON (TipTap's JSONContent), as stored. Typed loosely: it comes from the database. */
@@ -78,6 +79,8 @@ export function renderDelivery(
       })
     : plain(delivery.subject_doc, fill, linkOf).replace(/\s+/g, " ").trim();
 
+  // Someone who isn't a member (a cancellation email) gets the footer without the "you're an SDC member" line.
+  const footerDoc = delivery.can_refer ? footer : nonMemberFooter(footer);
   // The refer and cancel links are for current members only, on the same person token their pages read
   // (src/app/refer/[token], src/app/cancel/[token]).
   const footerUrls = {
@@ -93,12 +96,12 @@ export function renderDelivery(
     to: delivery.to_email,
     subject,
     unsubscribeUrl,
-    text: `${plain(delivery.body, fill, linkOf).trim()}\n\n--\n${footerText(footer, footerUrls)}\n`,
+    text: `${plain(delivery.body, fill, linkOf).trim()}\n\n--\n${footerText(footerDoc, footerUrls)}\n`,
     html:
       `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:${EMAIL_COLORS.text};max-width:600px">` +
       html(delivery.body, fill, linkOf) +
       `<hr style="border:0;border-top:1px solid ${EMAIL_COLORS.rule};margin:24px 0 12px">` +
-      footerHtml(footer, footerUrls) +
+      footerHtml(footerDoc, footerUrls) +
       `</div>`,
   };
 }
