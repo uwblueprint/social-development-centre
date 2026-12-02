@@ -37,6 +37,7 @@ export default async function JoinThankYou({ searchParams }: PageProps<"/join/th
     <Welcome
       planId={joined.tierId ?? undefined}
       tier={joined.tier ?? undefined}
+      gift={joined.gift}
       since={SINCE.format(new Date(joined.joinedAt))}
       steps={withIcons(content.steps, 16)}
       tiers={tiers}

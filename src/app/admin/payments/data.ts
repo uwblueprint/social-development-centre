@@ -41,7 +41,7 @@ export interface Person {
   pays: number;
   /**
    * Chosen at sign-up ("Gift a membership") and never changed: each yearly charge is then twice `pays`, their own
-   * membership plus a gifted one of the same amount. Missing on older data; see `chargeAmounts`.
+   * membership plus a gifted one of the same amount. Demo data only: real gifts are their own `gift` rows.
    */
   giftsMembership?: boolean;
   /** The signup link they joined through; null when they joined without one. */
@@ -124,17 +124,6 @@ export interface PaymentsData {
   people: Person[];
   payments: Payment[];
   live?: LiveInfo;
-}
-
-/**
- * What a charge from this person pays for, as row amounts: their own membership, then (when they gift) a gifted one
- * of the same amount. Uses the person's own contracted amount, never their tier's current cost, so a tier that
- * doubles its price later isn't mistaken for a gift. Without the sign-up flag, a charge of exactly twice `pays`
- * counts as own + gift.
- */
-export function chargeAmounts(person: Pick<Person, "pays" | "giftsMembership">, charged: number): number[] {
-  const gifts = person.giftsMembership ?? charged === 2 * person.pays;
-  return gifts ? [person.pays, person.pays] : [charged];
 }
 
 /** Recorded by an admin (cash, cheque or e-transfer), so its tier and amount can be edited. PayPal's can't. One rule with People. */

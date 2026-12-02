@@ -689,8 +689,7 @@ export function Figures({ view, pl, refreshing }: { view: PaymentsView; pl: Paym
         payingCovered,
       ),
     },
-    // Real data has no gifted memberships yet (docs/launch/gaps/payments.md): that card isn't drawn.
-    ...(data.live ? [] : [{ key: "gifts", label: "Gifted memberships", value: show(gifted, formatMoney), reason: noFee(feesMissing(inRange)), note: partial, change: null }]),
+    { key: "gifts", label: "Gifted memberships", value: show(gifted, formatMoney), reason: noFee(feesMissing(inRange)), note: partial, change: null },
   ];
 
   function body(f: FigureInfo) {
@@ -942,8 +941,8 @@ export function Transactions({
     { value: "gifted", label: GIFTED, count: typeCounts.gifted },
     { value: "declined", label: "Declined", count: typeCounts.declined },
     { value: "chargeback", label: "Chargeback", count: typeCounts.chargeback },
-    // Real data has no gifted memberships or declined cards as rows yet.
-  ].filter((o) => !data.live || (o.value !== "gifted" && o.value !== "declined"));
+    // Real data has no declined cards as rows yet.
+  ].filter((o) => !data.live || o.value !== "declined");
   const statusOptions = [
     { value: "matched", label: "Linked to a person", count: statusCounts.matched },
     { value: "unmatched", label: NOT_LINKED, count: statusCounts.unmatched },

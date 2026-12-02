@@ -1096,7 +1096,7 @@ function MemberPanel({
               )}
             </Email>
             {/* Their tier sits with what they've paid: "No tier" for people added without one. A paid gifted
-                membership sits beside it as a grey tag (demo only: real data records no gifts yet). */}
+                membership sits beside it as a grey tag. */}
             <HeaderValue>
               <span>{formatMoney(totalPaid(m))}</span> lifetime contribution · <span>{tierLabel(m)}</span>
               {hasGiftedMembership(m) && (

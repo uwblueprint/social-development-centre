@@ -304,7 +304,7 @@ export async function listPayments(personId?: string): Promise<PersonPayment[]> 
   const rows = await everyRow((from, to) => {
     let query = supabase
       .from("payments")
-      .select("id, person_id, kind, amount_cents, currency, paid_at, method, note, tier:tiers(id, name)")
+      .select("id, person_id, kind, amount_cents, currency, paid_at, method, note, paypal_transaction_id, tier:tiers(id, name)")
       .not("person_id", "is", null);
     if (personId) query = query.eq("person_id", personId);
     // Newest first, and on the same day the one recorded last first: People keeps this order within a day.
@@ -314,6 +314,7 @@ export async function listPayments(personId?: string): Promise<PersonPayment[]> 
     id: p.id,
     personId: p.person_id!,
     kind: p.kind as PersonPayment["kind"],
+    paypalTransactionId: p.paypal_transaction_id,
     amountCents: p.amount_cents,
     currency: p.currency,
     paidAt: p.paid_at,
