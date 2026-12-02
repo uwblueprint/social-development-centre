@@ -1488,6 +1488,13 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   const [pinned, setPinned] = React.useState<FilterKey[]>([]);
   const triggers = React.useRef<Partial<Record<FilterKey, HTMLButtonElement | null>>>({});
   const moreButton = React.useRef<HTMLButtonElement>(null);
+  /* Add person and the import open without a dialog trigger, so focus is put back on the button that opened them. */
+  const dialogOpener = React.useRef<HTMLElement | null>(null);
+  const addMenuButton = React.useRef<HTMLButtonElement>(null);
+  const openAdd = (event: React.MouseEvent<HTMLElement>) => {
+    dialogOpener.current = event.currentTarget;
+    setDialog({ kind: "add" });
+  };
   const [openFilter, setOpenFilter] = React.useState<FilterKey | null>(null);
   const justPicked = React.useRef<FilterKey | null>(null);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
@@ -2146,8 +2153,12 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     prevDialog.current = dialog;
     prevCount.current = selected.size;
     if (!closed && !cleared) return;
+    const opener = closed ? dialogOpener.current : null;
+    if (closed) dialogOpener.current = null;
     const timer = window.setTimeout(() => {
-      if (lostFocus()) refocusRow(lastIndex.current);
+      if (!lostFocus()) return;
+      if (opener?.isConnected) opener.focus();
+      else refocusRow(lastIndex.current);
     }, 80);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2820,18 +2831,23 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
               </Tooltip>
             )}
             <SplitButton>
-              <Button type="button" onClick={() => setDialog({ kind: "add" })}>
+              <Button type="button" onClick={openAdd}>
                 <Icon icon={Plus} size={16} />
                 Add person
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button type="button" aria-label="More ways to add people">
+                  <Button ref={addMenuButton} type="button" aria-label="More ways to add people">
                     <Icon icon={ChevronDown} size={16} />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={() => setDialog({ kind: "import" })}>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      dialogOpener.current = addMenuButton.current;
+                      setDialog({ kind: "import" });
+                    }}
+                  >
                     <Icon icon={FileUp} size={16} />
                     Import from a spreadsheet
                   </DropdownMenuItem>
@@ -3024,7 +3040,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                     title: "No people yet",
                     description: "Add a person, or import people from a spreadsheet",
                     action: (
-                      <Button type="button" onClick={() => setDialog({ kind: "add" })}>
+                      <Button type="button" onClick={openAdd}>
                         <Icon icon={Plus} size={16} />
                         Add person
                       </Button>
