@@ -188,6 +188,8 @@ export async function loadOutbox(): Promise<OutboxInitial> {
             ? { kind: "referral_joins" }
             : e.trigger === "on_date"
               ? { kind: "date" }
+              : e.trigger === "cancelled"
+                ? { kind: "cancelled" }
               : { kind: "joins", referral: e.trigger === "join_referral" ? "with" : e.trigger === "join_no_referral" ? "without" : "any" };
     const rule: Rule = {
       trigger,
