@@ -34,6 +34,11 @@ begin
     raise exception 'At most 200 people at a time' using errcode = '22023';
   end if;
 
+  -- The lock begin_join and complete_join take, so a join finishing at this moment is either seen below
+  -- (the person is paying: skipped) or waits and makes a new person.
+  perform pg_advisory_xact_lock(hashtextextended('join ' || q.email, 0))
+  from (select p.email from public.people p where p.id = any (p_person_ids) and p.deleted_at is null order by p.email) q;
+
   select coalesce(array_agg(x.id), '{}'), coalesce(array_agg(x.email), '{}') into ids, emails
   from (
     select p.id, p.email from public.people p
