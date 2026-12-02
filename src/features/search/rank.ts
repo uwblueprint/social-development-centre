@@ -108,3 +108,47 @@ export function rank<T extends Searchable>(items: readonly T[], query: string, l
     .slice(0, limit)
     .map(({ item, range }) => ({ item, range }));
 }
+
+/* ---- Documentation: when to show it, and where ---- */
+
+export type DocIntent = "task" | "person" | "nav";
+
+/** Words that say the person wants to do or fix something, not find someone. Matched whole, after normalizing. */
+const TASK_WORDS = new Set([
+  "how", "why", "what", "where", "when", "can", "cant", "can't", "cannot", "didn't", "didnt", "doesn't", "doesnt", "won't",
+  "wont", "not", "no", "error", "wrong", "missing", "broken", "failed", "help", "stuck", "bounced",
+  "add", "remove", "delete", "cancel", "refund", "email", "emails", "payment", "payments", "agm", "unsubscribe",
+  "import", "export", "send", "resend", "edit", "change", "merge", "restore", "invite", "renew", "tag", "tags", "tier",
+  "tiers", "vote", "voting", "survey", "sign", "log", "login", "digest", "alert", "alerts", "notification", "notifications",
+]);
+
+/**
+ * What the query is after, which decides whether Documentation shows and where:
+ * - "person": an @ or 3+ digits (an email or phone), or one or two words with no task word that match someone. People
+ *   first, then a small Documentation group only if a guide matches very well.
+ * - "task": 3+ words, a task or question word anywhere ("how", "can't", "cancel", "refund", "email", "payment", "AGM"…),
+ *   or no one matches. Documentation first.
+ * - "nav": the query is (the start of) a page or setting name, so the page stays first and Documentation trails.
+ * Order of checks: person shape, then task words, then 3+ words, then page match, then people match.
+ * While people are still loading, a one or two word query with no task word counts as a person.
+ */
+export function docIntent(
+  query: string,
+  { peopleMatches, peopleLoaded, navMatch }: { peopleMatches: number; peopleLoaded: boolean; navMatch: boolean },
+): DocIntent {
+  const q = normalize(query).trim();
+  const words = q.split(/\s+/).filter(Boolean);
+  if (/@/.test(q) || (q.match(/\d/g) ?? []).length >= 3) return "person";
+  if (words.some((w) => TASK_WORDS.has(w))) return "task";
+  if (words.length >= 3) return "task";
+  if (navMatch) return "nav";
+  if (!peopleLoaded) return "person";
+  return peopleMatches > 0 ? "person" : "task";
+}
+
+/** How many Documentation results each intent shows, and how well they must match (searchDocs score). */
+export const DOC_LIMITS: Record<DocIntent, { max: number; minScore: number }> = {
+  task: { max: 5, minScore: 6 },
+  person: { max: 2, minScore: 15 },
+  nav: { max: 2, minScore: 12 },
+};
