@@ -12,8 +12,6 @@ export const metadata: Metadata = { title: copy.pageTitle, robots: { index: fals
  * sign-in: the token is the person's `people.unsubscribe_token`. Opening it changes nothing (email
  * scanners open links); the Unsubscribe button does. Someone already unsubscribed lands on "You're
  * unsubscribed from emails". A token that isn't anyone's shows "This link doesn't work".
- *
- * Hidden until its backend exists (docs/backend/unsubscribe.md): the "why are you unsubscribing?" question.
  */
 export default async function UnsubscribePage({ params }: { params: Promise<{ token: string }> }) {
   const token = parseToken((await params).token);
@@ -28,6 +26,7 @@ export default async function UnsubscribePage({ params }: { params: Promise<{ to
         person={person}
         onUnsubscribe={unsubscribe.bind(null, token ?? "")}
         onResubscribe={resubscribe.bind(null, token ?? "")}
+        askReason
         cancelHref={token ? `/cancel/${token}` : undefined}
       />
     </>
