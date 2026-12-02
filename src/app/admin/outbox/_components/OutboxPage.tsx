@@ -413,7 +413,7 @@ function OutboxScreen({ initial, initialTab, leaveToast }: OutboxScreenInnerProp
     prev: Send[],
     patch: Map<string, Partial<SendFields>>,
     failTitle: string,
-    draft?: { failed: () => void; retried: () => void },
+    draft?: { failed: () => void; retried: () => void; stale: () => boolean },
   ): (() => boolean) => {
     if (!real) return noHeld;
     const key = nextPending.current++;
@@ -437,6 +437,7 @@ function OutboxScreen({ initial, initialTab, leaveToast }: OutboxScreenInnerProp
           tone: "danger",
           actionLabel: "Try again",
           onAction: () => {
+            if (draft?.stale()) return;
             patchFields(patch);
             draft?.retried();
             persist(change, prev, patch, failTitle, draft);
@@ -719,9 +720,18 @@ function OutboxScreen({ initial, initialTab, leaveToast }: OutboxScreenInnerProp
   // Offline, only emails opened before can be opened.
   const canOpen = (s: Send | null) => !!s && (!offline || loaded.has(s.id));
 
+  /** Counts each email's saves of edits, so an older save's Try again can't save over a newer one. */
+  const editSaves = React.useRef(new Map<string, number>());
+  const startEditSave = (id: string) => {
+    const n = (editSaves.current.get(id) ?? 0) + 1;
+    editSaves.current.set(id, n);
+    return () => editSaves.current.get(id) !== n;
+  };
+
   /** The edits are saved: the email follows its template again if it matches it. */
   const commitSave = () => {
     if (!open || !openSend) return;
+    const stale = startEditSave(open.id);
     const before = openSend;
     const template = templateFor(data.templates[openSend.template], data.members[openSend.member]);
     // Each field that matches its template again follows the template, not a copy of it.
@@ -742,7 +752,7 @@ function OutboxScreen({ initial, initialTab, leaveToast }: OutboxScreenInnerProp
       [before],
       patch,
       "Couldn't save your edits",
-      { failed: () => flipIfUnchanged(true), retried: () => flipIfUnchanged(false) },
+      { failed: () => flipIfUnchanged(true), retried: () => flipIfUnchanged(false), stale },
     );
     setOpen(shown);
     setFieldErrors(null);
@@ -772,7 +782,17 @@ function OutboxScreen({ initial, initialTab, leaveToast }: OutboxScreenInnerProp
       kind: "save",
       label: "Saving…",
       apply: commitSave,
-      fail: () => toast({ title: "Couldn't save your edits", tone: "danger", actionLabel: "Try again", onAction: saveEdits }),
+      fail: () => {
+        const stale = startEditSave(open.id);
+        toast({
+          title: "Couldn't save your edits",
+          tone: "danger",
+          actionLabel: "Try again",
+          onAction: () => {
+            if (!stale()) saveEdits();
+          },
+        });
+      },
       conflict: () => setConflict({ kind: "edit" }),
     });
   };
