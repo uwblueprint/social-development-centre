@@ -1785,6 +1785,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
 
   const update = (id: string, change: (m: Member) => Member) => setMembers((list) => list.map((m) => (m.id === id ? change(m) : m)));
   const emailTaken = (email: string, except?: string) => members.some((m) => m.id !== except && m.email.toLowerCase() === email.trim().toLowerCase());
+  /* Someone who cancelled can be added again: add_member gives them a new membership. */
+  const cancelledWith = (email: string) => members.find((m) => m.cancelledAt && m.email.toLowerCase() === email.trim().toLowerCase());
   const close = () => setDialog(null);
 
   /** Sets someone's tags on screen. `log` (demo): add the Activity lines now, for changes saved at once (the selection bar). */
@@ -1881,32 +1883,37 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   function importPeople(people: NewMember[], tagUpdates: TagUpdate[]) {
     const byEmail = new Map(tagUpdates.map((u) => [u.email.trim().toLowerCase(), u.tags]));
     const touched = members.filter((m) => byEmail.has(m.email.trim().toLowerCase()));
-    const created: Member[] = people.map((d) => ({
-      id: newId("m"),
-      firstName: d.firstName,
-      lastName: d.lastName,
-      email: d.email,
-      /* Real data: imports join today (the request's day); the dialog's date is the demo's. */
-      joinedAt: real ? today : d.joinedAt,
-      subscribed: true,
-      tags: d.tags,
-      /* Real data stores no tier yet (docs/launch/gaps/people.md), and the dialog is given none then. */
-      tier: real ? undefined : d.tier,
-      payments: [],
-      activity: [{ id: newId("a"), kind: "joined", title: joinedTitle({ howJoined: "Imported" }), at: real ? today : d.joinedAt }],
-      howJoined: d.howJoined,
-      referrals: [],
-    }));
-    const snap = { ...snapshotOf(members, touched.map((m) => m.id)), created: created.map((m) => m.id) };
+    const rejoining = people.flatMap((d) => cancelledWith(d.email) ?? []);
+    const created: Member[] = people.map((d) => {
+      const prior = cancelledWith(d.email);
+      return {
+        id: prior?.id ?? newId("m"),
+        firstName: d.firstName,
+        lastName: d.lastName,
+        email: d.email,
+        /* Real data: imports join today (the request's day); the dialog's date is the demo's. */
+        joinedAt: real ? today : d.joinedAt,
+        subscribed: true,
+        tags: [...(prior?.tags ?? []), ...d.tags.filter((t) => !prior?.tags.includes(t))],
+        /* Real data stores no tier yet (docs/launch/gaps/people.md), and the dialog is given none then. */
+        tier: real ? undefined : d.tier,
+        payments: prior?.payments ?? [],
+        activity: [{ id: newId("a"), kind: "joined", title: joinedTitle({ howJoined: "Imported" }), at: real ? today : d.joinedAt }, ...(prior?.activity ?? [])],
+        howJoined: d.howJoined,
+        referrals: prior?.referrals ?? [],
+      };
+    });
+    const snap = { ...snapshotOf(members, [...touched, ...rejoining].map((m) => m.id)), created: created.map((m) => m.id) };
     const newTags = [...created.flatMap((m) => m.tags), ...[...byEmail.values()].flat()];
     setTagColors((c) => {
       const next = { ...c };
       for (const t of newTags) if (!(t in next)) next[t] = undefined;
       return next;
     });
+    const replaced = new Set(rejoining.map((m) => m.id));
     setMembers((list) => [
       ...created,
-      ...list.map((m) => {
+      ...list.filter((m) => !replaced.has(m.id)).map((m) => {
         const add = byEmail.get(m.email.trim().toLowerCase());
         if (!add) return m;
         const fresh = add.filter((t) => !m.tags.some((x) => x.toLowerCase() === t.toLowerCase()));
@@ -3201,7 +3208,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
         <AddMemberDialog
           open
           onOpenChange={close}
-          emailTaken={(e) => emailTaken(e)}
+          emailTaken={(e) => emailTaken(e) && !cancelledWith(e)}
           allTags={allTags}
           tagColors={tagColors}
           /* Real data: no RPC stores a tier or a manual payment yet (docs/launch/gaps/people.md), so both fields are hidden. */
@@ -3234,8 +3241,13 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                   howJoined: "",
                   referrals: [],
                 };
-                setMembers((list) => (list.some((x) => x.id === id) ? list : [m, ...list]));
+                const prior = members.find((x) => x.id === id);
+                const newOnThem = d.tags.filter((t) => !prior?.tags.includes(t));
+                setMembers((list) =>
+                  prior ? list.map((x) => (x.id === id ? { ...x, cancelledAt: undefined, joinedAt: today, tags: [...x.tags, ...newOnThem] } : x)) : [m, ...list],
+                );
                 setOpenId(id);
+                if (prior) void fetchDetail(id);
                 /* Not a delete: the address may be someone SDC already knew (a past member, or intake answers), and a delete would take their history too. Only the membership the add made comes off. */
                 const undo = () => removeMember(id);
                 const opened = () => setOpenId((o) => (o === id ? null : o));
@@ -3243,7 +3255,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 /* The person is added; their tags are a second save. If it fails, the toast says so and the tags come off. */
                 const ok = await commit(null, () => saveTagChanges(d.tags.map((t): [string, string[]] => [t, [id]]), []));
                 if (!ok) {
-                  update(id, (x) => ({ ...x, tags: [] }));
+                  update(id, (x) => ({ ...x, tags: x.tags.filter((t) => !newOnThem.includes(t)) }));
                   dropNewTags();
                 }
                 void fetchDetail(id);
@@ -3251,7 +3263,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
               })();
               return;
             }
-            const memberId = newId("m");
+            const prior = cancelledWith(d.email);
+            const memberId = prior?.id ?? newId("m");
             const payment: Payment | undefined = d.amount ? { id: newId("p"), amount: d.amount, date: d.joinedAt, method: d.method, tier: d.tier } : undefined;
             const m: Member = {
               id: memberId,
@@ -3261,20 +3274,23 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
               joinedAt: d.joinedAt,
               tier: d.tier,
               subscribed: true,
-              tags: d.tags,
-              tagAddedAt: d.tags.length ? Object.fromEntries(d.tags.map((t) => [t, d.joinedAt])) : undefined,
-              payments: payment ? [payment] : [],
+              tags: [...(prior?.tags ?? []), ...d.tags.filter((t) => !prior?.tags.includes(t))],
+              tagAddedAt: d.tags.length ? { ...prior?.tagAddedAt, ...Object.fromEntries(d.tags.map((t) => [t, d.joinedAt])) } : prior?.tagAddedAt,
+              payments: [...(payment ? [payment] : []), ...(prior?.payments ?? [])],
               activity: [
                 ...(d.tags.length ? [{ id: newId("a"), kind: "tag" as const, title: tagLine(d.tags, []), at: d.joinedAt, detail: "By Suhanya" }] : []),
                 { id: newId("a"), kind: "joined", title: joinedTitle({ howJoined: "Added by an admin" }), at: d.joinedAt },
+                ...(prior?.activity ?? []),
               ],
               howJoined: "Added by an admin",
-              referrals: [],
+              referrals: prior?.referrals ?? [],
             };
-            setMembers((list) => [m, ...list]);
+            setMembers((list) => [m, ...list.filter((x) => x.id !== memberId)]);
             close();
             setOpenId(m.id);
-            undoable(`Added ${nameOf(m)}`, { before: [], created: [m.id] }, `Removed ${nameOf(m)}`, () => setOpenId((id) => (id === m.id ? null : id)));
+            undoable(`Added ${nameOf(m)}`, { ...snapshotOf(members, prior ? [prior.id] : []), created: [m.id] }, `Removed ${nameOf(m)}`, () =>
+              setOpenId((id) => (id === m.id ? null : id)),
+            );
           }}
         />
       )}
@@ -3283,7 +3299,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
         <ImportMembersDialog
           open
           onOpenChange={close}
-          existingEmails={new Set(members.map((m) => m.email.trim().toLowerCase()).filter(Boolean))}
+          existingEmails={new Set(members.filter((m) => !m.cancelledAt).map((m) => m.email.trim().toLowerCase()).filter(Boolean))}
           knownTags={allTags}
           tiers={real ? undefined : demoTiers}
           onImport={importPeople}
