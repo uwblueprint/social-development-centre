@@ -78,7 +78,8 @@ test.describe("Emails prototype open states", () => {
   test("state lab sheet open", async ({ page }) => {
     await page.goto(`${BASE}/outbox`);
     await settle(page);
-    await page.getByRole("button", { name: /state lab/i }).click();
+    // Developer mode's bug-bash bar can sit over this button in the prototype, so press it directly.
+    await page.getByRole("button", { name: /state lab/i }).dispatchEvent("click");
     await expect(page.getByRole("dialog")).toBeVisible();
     await expectNoViolations(page);
   });
