@@ -32,7 +32,7 @@ export type DailyRunResult = {
   sent: number;
   failed: number;
   held: number;
-  /** Claimed but not sent by this run: held, or not reached in time. */
+  /** Still waiting after this run, as the route always answered: ready less what was sent or failed. */
   left: number;
   /** When sending had to stop; the route's other emails use what's left of it. */
   deadline: number;
@@ -60,6 +60,7 @@ export async function runDailyEmails(deps: DailyRunDeps): Promise<DailyRunResult
   } catch (thrown) {
     stop = { error: "The run stopped unexpectedly", detail: thrown instanceof Error ? thrown.message : String(thrown) };
   }
+  result.left = Math.max(0, (result.ready ?? 0) - result.sent - result.failed);
   if (stop) {
     console.error("[automatic-emails]", stop.detail);
     result.error = stop.error;
@@ -126,21 +127,16 @@ async function sendDue(deps: DailyRunDeps, result: DailyRunResult): Promise<Stop
     try {
       files = await loadFiles(supabase, batch.map((d) => d.send_id), downloads);
     } catch (error) {
-      result.left += batch.length;
       return { error: "Couldn't load sends", detail: `loading attachments failed: ${error instanceof Error ? error.message : String(error)}` };
     }
     result.begun = true;
 
-    for (const [i, delivery] of batch.entries()) {
-      if (now() > result.deadline) {
-        result.left += batch.length - i;
-        break;
-      }
+    for (const delivery of batch) {
+      if (now() > result.deadline) break;
       // Never send the survey email without its link: it stays ready and goes in the next run.
       if (missingSurveyLink(delivery)) {
         console.error("[automatic-emails] held a send with no survey link:", delivery.send_id);
         result.held++;
-        result.left++;
         continue;
       }
       // A file that can't be read fails the send (tried again next run), so it never goes out without it.
@@ -157,7 +153,6 @@ async function sendDue(deps: DailyRunDeps, result: DailyRunResult): Promise<Stop
       // A failed send is recorded once: an unrecorded failure is just tried again without counting.
       const recorded = await record(supabase, delivery.send_id, sent, sent.ok ? RECORD_RETRY_MS.length : 0, sleep);
       if (!recorded && sent.ok) {
-        result.left += batch.length - i - 1;
         return { error: "Couldn't record sends", detail: `stopped: record_send_result failed for ${delivery.send_id}` };
       }
     }

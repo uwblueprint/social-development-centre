@@ -175,7 +175,7 @@ test.describe("the daily run's automatic emails", () => {
       return { ok: true, messageId: "m" };
     });
     const result = await runDailyEmails(deps(db, mail, { budgetMs: 3_500, now: () => clock }));
-    expect(result).toMatchObject({ error: null, sent: 4, left: CLAIM_BATCH - 4 });
+    expect(result).toMatchObject({ error: null, sent: 4, left: CLAIM_BATCH * 2 - 4 });
     expect(db.called("claim_sends")).toHaveLength(1);
     expect(db.called("record_send_result")).toHaveLength(4);
     expect(db.called("finish_email_run")[0].args).toMatchObject({ p_sent: 4, p_failed: 0 });
@@ -246,7 +246,7 @@ test.describe("the daily run's automatic emails", () => {
     const db = fakeDb(queue, { record_send_result: (_, n) => (n === 1 ? { data: null } : { error: { message: "database is down" } }) });
     const mail = fakeSender();
     const result = await runDailyEmails(deps(db, mail));
-    expect(result).toMatchObject({ error: "Couldn't record sends", sent: 2, failed: 0, left: CLAIM_BATCH - 2 });
+    expect(result).toMatchObject({ error: "Couldn't record sends", sent: 2, failed: 0, left: CLAIM_BATCH });
     expect(mail.sent.map((m) => m.to)).toEqual(["s0@example.com", "s1@example.com"]);
     expect(db.called("record_send_result")).toHaveLength(1 + 1 + RECORD_RETRY_MS.length);
     expect(db.called("claim_sends")).toHaveLength(1);
