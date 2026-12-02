@@ -9,6 +9,8 @@ export type Files = { filesFor(sendId: string): Promise<Attachment[]> };
 
 /** Claimed a few at a time, so sends this run doesn't reach are free for another run sooner. */
 export const CLAIM_BATCH = 10;
+/** Waits before trying record_send_result again. */
+export const RECORD_RETRY_MS = [200, 1_000, 3_000];
 
 export type DailyRunDeps = {
   supabase: Client;
@@ -19,6 +21,7 @@ export type DailyRunDeps = {
   budgetMs: number;
   loadFiles: (supabase: Client, sendIds: string[]) => Promise<Files>;
   now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
 };
 
 export type DailyRunResult = {
@@ -39,7 +42,7 @@ export type DailyRunResult = {
  * A claimed send is kept from any other run for 15 minutes (claim_sends), so two runs at once never send the
  * same email.
  */
-export async function runDailyEmails({ supabase, sender, origin, forced, budgetMs, loadFiles, now = Date.now }: DailyRunDeps): Promise<DailyRunResult> {
+export async function runDailyEmails({ supabase, sender, origin, forced, budgetMs, loadFiles, now = Date.now, sleep = wait }: DailyRunDeps): Promise<DailyRunResult> {
   const result: DailyRunResult = { error: null, ready: null, sent: 0, failed: 0, held: 0, left: 0, deadline: now() + budgetMs };
   const fail = (error: string, ...log: unknown[]) => {
     console.error("[automatic-emails]", ...log);
@@ -107,16 +110,13 @@ export async function runDailyEmails({ supabase, sender, origin, forced, budgetM
       } catch (error) {
         sent = { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
-      const recorded = await supabase.rpc("record_send_result", {
-        p_send_id: delivery.send_id,
-        p_provider_message_id: sent.ok ? sent.messageId : null,
-        p_error: sent.ok ? null : sent.error,
-      });
-      if (recorded.error) {
-        console.error("[automatic-emails] record_send_result failed:", delivery.send_id, recorded.error.message);
-      }
       if (sent.ok) result.sent++;
       else result.failed++;
+      // An email that went but isn't recorded goes again in a later run, so don't send more until recording works.
+      if (!(await record(supabase, delivery.send_id, sent, sleep))) {
+        result.left += batch.length - i - 1;
+        return fail("Couldn't record sends", "stopped: sends can't be recorded");
+      }
     }
   }
 
@@ -136,4 +136,28 @@ export async function runDailyEmails({ supabase, sender, origin, forced, budgetM
   if (notified.error) console.error("[automatic-emails] refresh_outbox_notifications failed:", notified.error.message);
 
   return result;
+}
+
+async function record(supabase: Client, sendId: string, sent: SendResult, sleep: (ms: number) => Promise<void>) {
+  for (let attempt = 0; ; attempt++) {
+    let error: string;
+    try {
+      const recorded = await supabase.rpc("record_send_result", {
+        p_send_id: sendId,
+        p_provider_message_id: sent.ok ? sent.messageId : null,
+        p_error: sent.ok ? null : sent.error,
+      });
+      if (!recorded.error) return true;
+      error = recorded.error.message;
+    } catch (thrown) {
+      error = thrown instanceof Error ? thrown.message : String(thrown);
+    }
+    console.error("[automatic-emails] record_send_result failed:", sendId, error);
+    if (attempt >= RECORD_RETRY_MS.length) return false;
+    await sleep(RECORD_RETRY_MS[attempt]);
+  }
+}
+
+function wait(ms: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms));
 }

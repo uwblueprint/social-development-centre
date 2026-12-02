@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { Delivery, Doc } from "@/features/automatic-emails/render";
-import { CLAIM_BATCH, runDailyEmails, type DailyRunDeps, type Files } from "@/features/automatic-emails/run";
+import { CLAIM_BATCH, RECORD_RETRY_MS, runDailyEmails, type DailyRunDeps, type Files } from "@/features/automatic-emails/run";
 import type { OutgoingEmail, SendResult } from "@/features/automatic-emails/sender";
 
 type Result = { data?: unknown; error?: { message: string } | null };
@@ -77,7 +77,7 @@ function fakeSender(outcome: (email: OutgoingEmail, n: number) => SendResult | P
 const noFiles = async (): Promise<Files> => ({ filesFor: async () => [] });
 
 function deps(db: ReturnType<typeof fakeDb>, sender: ReturnType<typeof fakeSender>, extra: Partial<DailyRunDeps> = {}): DailyRunDeps {
-  return { supabase: db.client, sender: sender.sender, origin: ORIGIN, forced: false, budgetMs: 50_000, loadFiles: noFiles, ...extra };
+  return { supabase: db.client, sender: sender.sender, origin: ORIGIN, forced: false, budgetMs: 50_000, loadFiles: noFiles, sleep: async () => {}, ...extra };
 }
 
 const quiet = () => {
@@ -180,5 +180,55 @@ test.describe("the daily run's automatic emails", () => {
     expect(result.error).toBe("Couldn't prepare sends");
     expect(db.called("claim_sends")).toHaveLength(0);
     expect(mail.sent).toHaveLength(0);
+  });
+  test("a recording that fails is tried again, and the run goes on once it works", async () => {
+    const db = fakeDb([delivery("a"), delivery("b")], {
+      record_send_result: (_, n) => (n <= 2 ? { error: { message: "connection reset" } } : { data: null }),
+    });
+    const waits: number[] = [];
+    const mail = fakeSender((_, n) => ({ ok: true, messageId: `msg-${n}` }));
+    const result = await runDailyEmails(deps(db, mail, { sleep: async (ms) => void waits.push(ms) }));
+    expect(result).toMatchObject({ error: null, sent: 2, failed: 0 });
+    expect(waits).toEqual(RECORD_RETRY_MS.slice(0, 2));
+    expect(db.called("record_send_result").map((c) => c.args)).toEqual([
+      { p_send_id: "a", p_provider_message_id: "msg-1", p_error: null },
+      { p_send_id: "a", p_provider_message_id: "msg-1", p_error: null },
+      { p_send_id: "a", p_provider_message_id: "msg-1", p_error: null },
+      { p_send_id: "b", p_provider_message_id: "msg-2", p_error: null },
+    ]);
+    expect(mail.sent).toHaveLength(2);
+  });
+
+  test("a recording that throws is tried again too", async () => {
+    const db = fakeDb([delivery("a")], {
+      record_send_result: (_, n) => {
+        if (n === 1) throw new Error("fetch failed");
+        return { data: null };
+      },
+    });
+    const result = await runDailyEmails(deps(db, fakeSender()));
+    expect(result).toMatchObject({ error: null, sent: 1 });
+    expect(db.called("record_send_result")).toHaveLength(2);
+  });
+
+  test("a failed send's recording is tried again the same way", async () => {
+    const db = fakeDb([delivery("a")], { record_send_result: (_, n) => (n === 1 ? { error: { message: "timeout" } } : { data: null }) });
+    const result = await runDailyEmails(deps(db, fakeSender(() => ({ ok: false, error: "421 try later" }))));
+    expect(result).toMatchObject({ error: null, failed: 1 });
+    expect(db.called("record_send_result").map((c) => c.args)).toEqual([
+      { p_send_id: "a", p_provider_message_id: null, p_error: "421 try later" },
+      { p_send_id: "a", p_provider_message_id: null, p_error: "421 try later" },
+    ]);
+  });
+
+  test("when recording keeps failing, the run stops sending", async () => {
+    const queue = Array.from({ length: CLAIM_BATCH + 2 }, (_, i) => delivery(`s${i}`));
+    const db = fakeDb(queue, { record_send_result: (_, n) => (n === 1 ? { data: null } : { error: { message: "database is down" } }) });
+    const mail = fakeSender();
+    const result = await runDailyEmails(deps(db, mail));
+    expect(result).toMatchObject({ error: "Couldn't record sends", sent: 2, failed: 0, left: CLAIM_BATCH - 2 });
+    expect(mail.sent.map((m) => m.to)).toEqual(["s0@example.com", "s1@example.com"]);
+    expect(db.called("record_send_result")).toHaveLength(1 + 1 + RECORD_RETRY_MS.length);
+    expect(db.called("claim_sends")).toHaveLength(1);
   });
 });
