@@ -404,6 +404,7 @@ export type Database = {
           attempts: number
           automatic_email_id: string
           body_override: Json | null
+          claimed_at: string | null
           created_at: string
           due_on: string
           edited_at: string | null
@@ -425,6 +426,7 @@ export type Database = {
           attempts?: number
           automatic_email_id: string
           body_override?: Json | null
+          claimed_at?: string | null
           created_at?: string
           due_on: string
           edited_at?: string | null
@@ -446,6 +448,7 @@ export type Database = {
           attempts?: number
           automatic_email_id?: string
           body_override?: Json | null
+          claimed_at?: string | null
           created_at?: string
           due_on?: string
           edited_at?: string | null
@@ -2276,6 +2279,19 @@ export type Database = {
       }
       email_deliveries: {
         Args: never
+        Returns: {
+          body: Json
+          can_refer: boolean
+          fields: Json
+          send_id: string
+          subject: string
+          subject_doc: Json
+          to_email: string
+          unsubscribe_token: string
+        }[]
+      }
+      claim_sends: {
+        Args: { p_limit: number }
         Returns: {
           body: Json
           can_refer: boolean

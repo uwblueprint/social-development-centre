@@ -1,0 +1,184 @@
+import { expect, test } from "@playwright/test";
+import type { Delivery, Doc } from "@/features/automatic-emails/render";
+import { CLAIM_BATCH, runDailyEmails, type DailyRunDeps, type Files } from "@/features/automatic-emails/run";
+import type { OutgoingEmail, SendResult } from "@/features/automatic-emails/sender";
+
+type Result = { data?: unknown; error?: { message: string } | null };
+type Call = { fn: string; args?: Record<string, unknown> };
+
+const ORIGIN = "https://potluck.example";
+const para = (...content: Doc[]): Doc => ({ type: "paragraph", content });
+
+function delivery(id: string, body: Doc[] = [para({ type: "text", text: "Hi" })], fields: Record<string, string> = {}): Delivery {
+  return {
+    send_id: id,
+    to_email: `${id}@example.com`,
+    subject: "Hello",
+    subject_doc: { type: "doc", content: [para({ type: "text", text: "Hello" })] },
+    body: { type: "doc", content: body },
+    fields,
+    unsubscribe_token: `unsub-${id}`,
+    can_refer: true,
+  };
+}
+
+/**
+ * A stand-in for the database: claim_sends hands out `queue` a batch at a time (each send once), and any rpc can be
+ * overridden. Every call is logged in order.
+ */
+function fakeDb(queue: Delivery[], rpc: Record<string, (args: Record<string, unknown> | undefined, n: number) => Result> = {}, tables: Record<string, Result> = {}) {
+  const calls: Call[] = [];
+  const counts = new Map<string, number>();
+  const pending = [...queue];
+  const defaults: Record<string, (args: Record<string, unknown> | undefined) => Result> = {
+    start_email_run: () => ({ data: 7 }),
+    prepare_due_sends: () => ({ data: queue.length }),
+    create_survey_invites: () => ({ data: 0 }),
+    claim_sends: (args) => ({ data: pending.splice(0, Number(args?.p_limit)) }),
+    record_send_result: () => ({ data: null }),
+    finish_email_run: () => ({ data: null }),
+    refresh_outbox_notifications: () => ({ data: null }),
+  };
+  const client = {
+    async rpc(fn: string, args?: Record<string, unknown>) {
+      calls.push({ fn, args });
+      const n = (counts.get(fn) ?? 0) + 1;
+      counts.set(fn, n);
+      const r = rpc[fn] ? rpc[fn](args, n) : defaults[fn](args);
+      return { data: r.data ?? null, error: r.error ?? null };
+    },
+    from(table: string) {
+      return {
+        select() {
+          calls.push({ fn: `from:${table}` });
+          const r = tables[table] ?? { data: table === "email_fallbacks" ? [] : null };
+          const value = { data: r.data ?? null, error: r.error ?? null };
+          return { maybeSingle: async () => value, then: (ok: (v: typeof value) => unknown) => Promise.resolve(value).then(ok) };
+        },
+      };
+    },
+  };
+  return { client: client as unknown as DailyRunDeps["supabase"], calls, called: (fn: string) => calls.filter((c) => c.fn === fn) };
+}
+
+function fakeSender(outcome: (email: OutgoingEmail, n: number) => SendResult | Promise<SendResult> = () => ({ ok: true, messageId: "m" })) {
+  const sent: OutgoingEmail[] = [];
+  return {
+    sent,
+    sender: {
+      async send(email: OutgoingEmail) {
+        sent.push(email);
+        return outcome(email, sent.length);
+      },
+    },
+  };
+}
+
+const noFiles = async (): Promise<Files> => ({ filesFor: async () => [] });
+
+function deps(db: ReturnType<typeof fakeDb>, sender: ReturnType<typeof fakeSender>, extra: Partial<DailyRunDeps> = {}): DailyRunDeps {
+  return { supabase: db.client, sender: sender.sender, origin: ORIGIN, forced: false, budgetMs: 50_000, loadFiles: noFiles, ...extra };
+}
+
+const quiet = () => {
+  const error = console.error;
+  console.error = () => {};
+  return () => (console.error = error);
+};
+let restore: () => void;
+test.beforeEach(() => (restore = quiet()));
+test.afterEach(() => restore());
+
+test.describe("the daily run's automatic emails", () => {
+  test("claims in batches until nothing is left, and records each send on its own", async () => {
+    const queue = Array.from({ length: CLAIM_BATCH + 3 }, (_, i) => delivery(`s${i}`));
+    const db = fakeDb(queue);
+    const mail = fakeSender((_, n) => ({ ok: true, messageId: `msg-${n}` }));
+    const result = await runDailyEmails(deps(db, mail));
+
+    expect(result).toMatchObject({ error: null, ready: queue.length, sent: queue.length, failed: 0, held: 0, left: 0 });
+    expect(db.called("claim_sends").map((c) => c.args)).toEqual([{ p_limit: CLAIM_BATCH }, { p_limit: CLAIM_BATCH }, { p_limit: CLAIM_BATCH }]);
+    expect(mail.sent.map((m) => m.to)).toEqual(queue.map((d) => d.to_email));
+    expect(db.called("record_send_result").map((c) => c.args)).toEqual(
+      queue.map((d, i) => ({ p_send_id: d.send_id, p_provider_message_id: `msg-${i + 1}`, p_error: null })),
+    );
+    expect(db.called("finish_email_run")[0].args).toEqual({ p_id: 7, p_ready: queue.length, p_sent: queue.length, p_failed: 0 });
+    expect(db.calls.at(-1)?.fn).toBe("refresh_outbox_notifications");
+    expect(db.called("email_deliveries")).toHaveLength(0);
+  });
+
+  test("a send whose sender throws is recorded as failed, and the run goes on", async () => {
+    const db = fakeDb([delivery("a"), delivery("b")]);
+    const mail = fakeSender((_, n) => {
+      if (n === 1) throw new Error("socket hang up");
+      return { ok: true, messageId: "m2" };
+    });
+    const result = await runDailyEmails(deps(db, mail));
+    expect(result).toMatchObject({ error: null, sent: 1, failed: 1 });
+    expect(db.called("record_send_result").map((c) => c.args)).toEqual([
+      { p_send_id: "a", p_provider_message_id: null, p_error: "socket hang up" },
+      { p_send_id: "b", p_provider_message_id: "m2", p_error: null },
+    ]);
+  });
+
+  test("a send the sender refuses is recorded as failed", async () => {
+    const db = fakeDb([delivery("a")]);
+    const result = await runDailyEmails(deps(db, fakeSender(() => ({ ok: false, error: "550 no such user" }))));
+    expect(result).toMatchObject({ error: null, sent: 0, failed: 1 });
+    expect(db.called("record_send_result")[0].args).toEqual({ p_send_id: "a", p_provider_message_id: null, p_error: "550 no such user" });
+  });
+
+  test("an attachment that can't be read fails that send without sending it", async () => {
+    const db = fakeDb([delivery("a")]);
+    const mail = fakeSender();
+    const result = await runDailyEmails(
+      deps(db, mail, { loadFiles: async () => ({ filesFor: async () => Promise.reject(new Error("Couldn't read attachment x")) }) }),
+    );
+    expect(mail.sent).toHaveLength(0);
+    expect(result).toMatchObject({ sent: 0, failed: 1 });
+    expect(db.called("record_send_result")[0].args).toMatchObject({ p_send_id: "a", p_error: "Couldn't read attachment x" });
+  });
+
+  test("a survey email without its link is held: not sent and not recorded", async () => {
+    const survey = [para({ type: "personalizedText", attrs: { id: "community_survey_link" } })];
+    const db = fakeDb([delivery("a", survey), delivery("b")]);
+    const mail = fakeSender();
+    const result = await runDailyEmails(deps(db, mail));
+    expect(result).toMatchObject({ sent: 1, held: 1, left: 1 });
+    expect(mail.sent.map((m) => m.to)).toEqual(["b@example.com"]);
+    expect(db.called("record_send_result").map((c) => c.args?.p_send_id)).toEqual(["b"]);
+  });
+
+  test("stops when the time is up, mid-batch, and claims no more", async () => {
+    const queue = Array.from({ length: CLAIM_BATCH * 2 }, (_, i) => delivery(`s${i}`));
+    const db = fakeDb(queue);
+    let clock = 0;
+    const mail = fakeSender(() => {
+      clock += 1_000;
+      return { ok: true, messageId: "m" };
+    });
+    const result = await runDailyEmails(deps(db, mail, { budgetMs: 3_500, now: () => clock }));
+    expect(result).toMatchObject({ error: null, sent: 4, left: CLAIM_BATCH - 4 });
+    expect(db.called("claim_sends")).toHaveLength(1);
+    expect(db.called("record_send_result")).toHaveLength(4);
+    expect(db.called("finish_email_run")[0].args).toMatchObject({ p_sent: 4, p_failed: 0 });
+  });
+
+  test("when the sends can't be claimed, nothing is sent", async () => {
+    const db = fakeDb([delivery("a")], { claim_sends: () => ({ error: { message: "function public.claim_sends does not exist" } }) });
+    const mail = fakeSender();
+    const result = await runDailyEmails(deps(db, mail));
+    expect(result.error).toBe("Couldn't load sends");
+    expect(mail.sent).toHaveLength(0);
+    expect(db.called("record_send_result")).toHaveLength(0);
+  });
+
+  test("when prepare_due_sends fails, nothing is claimed or sent", async () => {
+    const db = fakeDb([delivery("a")], { prepare_due_sends: () => ({ error: { message: "boom" } }) });
+    const mail = fakeSender();
+    const result = await runDailyEmails(deps(db, mail));
+    expect(result.error).toBe("Couldn't prepare sends");
+    expect(db.called("claim_sends")).toHaveLength(0);
+    expect(mail.sent).toHaveLength(0);
+  });
+});

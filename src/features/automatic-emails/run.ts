@@ -1,0 +1,139 @@
+import { missingSurveyLink, renderDelivery, type Delivery, type Fallbacks } from "./render";
+import type { OutgoingEmail, SendResult, Sender } from "./sender";
+import { withReferLink, type FooterDoc } from "@/features/email-footer/doc";
+import type { createSecretClient } from "@/lib/supabase/secret";
+
+type Client = NonNullable<ReturnType<typeof createSecretClient>>;
+type Attachment = NonNullable<OutgoingEmail["attachments"]>[number];
+export type Files = { filesFor(sendId: string): Promise<Attachment[]> };
+
+/** Claimed a few at a time, so sends this run doesn't reach are free for another run sooner. */
+export const CLAIM_BATCH = 10;
+
+export type DailyRunDeps = {
+  supabase: Client;
+  sender: Sender;
+  origin: string;
+  forced: boolean;
+  /** Sending stops this long after the first claim; what's left stays ready for the next run. */
+  budgetMs: number;
+  loadFiles: (supabase: Client, sendIds: string[]) => Promise<Files>;
+  now?: () => number;
+};
+
+export type DailyRunResult = {
+  /** What the run answers with when it couldn't finish; null when it did. */
+  error: string | null;
+  ready: number | null;
+  sent: number;
+  failed: number;
+  held: number;
+  /** Claimed but not sent by this run: held, or not reached in time. */
+  left: number;
+  /** When sending had to stop; the route's other emails use what's left of it. */
+  deadline: number;
+};
+
+/**
+ * The automatic emails part of the daily run: prepares what's due, then claims and sends it a batch at a time.
+ * A claimed send is kept from any other run for 15 minutes (claim_sends), so two runs at once never send the
+ * same email.
+ */
+export async function runDailyEmails({ supabase, sender, origin, forced, budgetMs, loadFiles, now = Date.now }: DailyRunDeps): Promise<DailyRunResult> {
+  const result: DailyRunResult = { error: null, ready: null, sent: 0, failed: 0, held: 0, left: 0, deadline: now() + budgetMs };
+  const fail = (error: string, ...log: unknown[]) => {
+    console.error("[automatic-emails]", ...log);
+    return { ...result, error };
+  };
+
+  // The Outbox reads this to know whether today's emails have gone out. Not being able to record it
+  // shouldn't stop the sending.
+  const run = await supabase.rpc("start_email_run", { p_forced: forced });
+  if (run.error) console.error("[automatic-emails] start_email_run failed:", run.error.message);
+
+  const prepared = await supabase.rpc("prepare_due_sends");
+  if (prepared.error) return fail("Couldn't prepare sends", "prepare_due_sends failed:", prepared.error.message);
+  result.ready = prepared.data;
+
+  // Each send with the Community survey link gets its person's invite before the emails are read. If
+  // this fails, the sends that need a link wait for the next run (below); the others still go.
+  const invited = await supabase.rpc("create_survey_invites");
+  if (invited.error) console.error("[automatic-emails] create_survey_invites failed:", invited.error.message);
+
+  const saved = await supabase.from("email_fallbacks").select("field, value");
+  if (saved.error) return fail("Couldn't load sends", "email_fallbacks failed:", saved.error.message);
+  const fallbacks: Fallbacks = Object.fromEntries(saved.data.map((f) => [f.field, f.value]));
+
+  // The footer from Settings, read now so every email waiting to send gets the latest one. No row: the default.
+  const footerRow = await supabase.from("email_footer").select("doc").maybeSingle();
+  if (footerRow.error) return fail("Couldn't load sends", "email_footer failed:", footerRow.error.message);
+  const savedFooter = footerRow.data?.doc as unknown as FooterDoc | undefined;
+  // A footer saved before the refer link existed still sends it.
+  const footer = savedFooter ? withReferLink(savedFooter) : undefined;
+
+  result.deadline = now() + budgetMs;
+  // One at a time: Gmail throttles bursts, and SDC sends a few hundred a day at most.
+  while (now() <= result.deadline) {
+    const claimed = await supabase.rpc("claim_sends", { p_limit: CLAIM_BATCH });
+    if (claimed.error) return fail("Couldn't load sends", "claim_sends failed:", claimed.error.message);
+    const batch = claimed.data as unknown as Delivery[];
+    if (!batch.length) break;
+
+    let files: Files;
+    try {
+      files = await loadFiles(supabase, batch.map((d) => d.send_id));
+    } catch (error) {
+      result.left += batch.length;
+      return fail("Couldn't load sends", "loading attachments failed:", error instanceof Error ? error.message : error);
+    }
+
+    for (const [i, delivery] of batch.entries()) {
+      if (now() > result.deadline) {
+        result.left += batch.length - i;
+        break;
+      }
+      // Never send the survey email without its link: it stays ready and goes in the next run.
+      if (missingSurveyLink(delivery)) {
+        console.error("[automatic-emails] held a send with no survey link:", delivery.send_id);
+        result.held++;
+        result.left++;
+        continue;
+      }
+      // A file that can't be read fails the send (tried again next run), so it never goes out without it.
+      let sent: SendResult;
+      try {
+        const attachments = await files.filesFor(delivery.send_id);
+        sent = await sender.send({ ...renderDelivery(delivery, origin, fallbacks, footer), attachments });
+      } catch (error) {
+        sent = { ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+      const recorded = await supabase.rpc("record_send_result", {
+        p_send_id: delivery.send_id,
+        p_provider_message_id: sent.ok ? sent.messageId : null,
+        p_error: sent.ok ? null : sent.error,
+      });
+      if (recorded.error) {
+        console.error("[automatic-emails] record_send_result failed:", delivery.send_id, recorded.error.message);
+      }
+      if (sent.ok) result.sent++;
+      else result.failed++;
+    }
+  }
+
+  if (run.data != null) {
+    const finished = await supabase.rpc("finish_email_run", {
+      p_id: run.data,
+      p_ready: prepared.data,
+      p_sent: result.sent,
+      p_failed: result.failed,
+    });
+    if (finished.error) console.error("[automatic-emails] finish_email_run failed:", finished.error.message);
+  }
+
+  // Admin notifications for the Outbox (waiting for review, past due, couldn't send), from what this run
+  // left behind. A failure here shouldn't fail the run: the emails have gone.
+  const notified = await supabase.rpc("refresh_outbox_notifications");
+  if (notified.error) console.error("[automatic-emails] refresh_outbox_notifications failed:", notified.error.message);
+
+  return result;
+}
