@@ -6,6 +6,8 @@ The **Outbox** shows every email Potluck will send in the next 30 days, so you c
 
 You don't write emails here. They come from [automatic emails](./admin-automatic-emails.md): when something happens, like someone joining, Potluck waits the time you set, then puts that person's email here.
 
+Once an email goes out, it leaves the Outbox. To see emails that were already sent, open the **Sent** folder of SDC's members Gmail, members@waterlooregion.org.
+
 :::diagram email-journey
 This diagram shows how one person's automatic email reaches them and the labels you'll see in the Outbox on the way.
 :::
@@ -109,6 +111,11 @@ Open the person in **People** and look at their **Emails** tab:
 - **Scheduled:** it goes at the next 10:30 am send.
 - **Not sent:** they unsubscribed, no longer matched, or someone deleted it.
 - **Sent:** it left Potluck. Ask them to check their spam or promotions folder, and check their address is spelled right. If their address doesn't work, the bounce lands in SDC's email inbox, not in Potluck.
+
+### Where are the emails that already went out?
+<!-- search: sent emails, already sent, sent folder, history, past emails, gmail, what did we send -->
+
+Sent emails leave the Outbox. Open the **Sent** folder of SDC's members Gmail, members@waterlooregion.org, to see exactly what went out and when. A person's **Emails** tab in **People** also lists what Potluck sent them.
 
 ### An email is marked late
 <!-- search: late, past due, overdue, missed send day -->
