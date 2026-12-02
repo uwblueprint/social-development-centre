@@ -22,6 +22,10 @@ export interface Joined {
   /** False while PayPal hasn't confirmed the payment yet. */
   active: boolean;
   tierId: string | null;
+  /** Their tier as stored, also once it's no longer offered. */
+  tier: { name: string; price: number } | null;
+  /** When their membership began (memberships.joined_at), or when this subscription began without one. */
+  joinedAt: string;
   renewsAt: string | null;
 }
 
@@ -35,7 +39,7 @@ export async function loadJoined(paypalId: string): Promise<Joined | null> {
   const read = () =>
     db
       .from("subscriptions")
-      .select("status, tier_id, next_billing_at")
+      .select("status, tier_id, next_billing_at, created_at, person_id")
       .eq("paypal_subscription_id", paypalId)
       .maybeSingle();
 
@@ -52,5 +56,15 @@ export async function loadJoined(paypalId: string): Promise<Joined | null> {
     }
   }
   if (!row || !["pending", "active"].includes(row.status)) return null;
-  return { active: row.status === "active", tierId: row.tier_id, renewsAt: row.next_billing_at };
+  const [tier, membership] = await Promise.all([
+    row.tier_id ? db.from("tiers").select("name, price_cad").eq("id", row.tier_id).maybeSingle() : null,
+    row.person_id ? db.from("memberships").select("joined_at").eq("person_id", row.person_id).maybeSingle() : null,
+  ]);
+  return {
+    active: row.status === "active",
+    tierId: row.tier_id,
+    tier: tier?.data ? { name: tier.data.name, price: tier.data.price_cad } : null,
+    joinedAt: membership?.data?.joined_at ?? row.created_at,
+    renewsAt: row.next_billing_at,
+  };
 }
