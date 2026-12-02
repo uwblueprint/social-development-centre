@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Image from "next/image";
+import { useSearchParams } from "next/navigation";
 import { styled } from "next-yak";
 import paypalMark from "./paypal-mark.svg";
 import { PhotoPanel, Split } from "./PhotoPanel";
@@ -45,6 +46,14 @@ function welcomeFor(channel: Channel, content: JoinPageProps["content"], referre
  */
 
 type Screen = "why" | "details";
+
+/**
+ * The screen is `?step=` in the URL, so the browser's Back and Forward move between them. Without it, the page
+ * opens on the welcome, or on the form when PayPal's Cancel sent them back; `?step=why` is only needed then.
+ */
+function screenFrom(step: string | null, cancelled: boolean): Screen {
+  return step === "why" || step === "details" ? step : cancelled ? "details" : "why";
+}
 
 /* The form on the left, why join on the right, so the benefits stay in view while they fill it in.
    Stacked on phones, form first. */
@@ -564,7 +573,8 @@ export function JoinPage({
   const prices = tiers.map((t) => t.price);
   const welcome = welcomeFor(channel, content, referrer);
   const saved = useSavedDetails();
-  const [screen, setScreen] = React.useState<Screen>(cancelled ? "details" : "why");
+  const params = useSearchParams();
+  const screen = screenFrom(params.get("step"), cancelled);
   const [details, setDetails] = React.useState<JoinDetails | null>(null);
   const [errors, setErrors] = React.useState<Errors>({});
   const [leaving, setLeaving] = React.useState(false);
@@ -588,6 +598,20 @@ export function JoinPage({
     }
     headingRef.current?.focus();
   }, [screen]);
+
+  // The browser's own history, not router.push: a new server render of /join would count the signup link's click again.
+  function show(next: Screen) {
+    const query = new URLSearchParams(params);
+    if (next === "why" && !cancelled) query.delete("step");
+    else query.set("step", next);
+    window.history.pushState(next === "details" ? { joinFromWhy: true } : null, "", `?${query}`);
+  }
+
+  // Back to the welcome they came from, or to a new one when the page opened on the form.
+  function back() {
+    if (window.history.state?.joinFromWhy) window.history.back();
+    else show("why");
+  }
 
   function set<K extends keyof JoinDetails>(key: K, value: JoinDetails[K]) {
     setDetails({ ...values, [key]: value });
@@ -652,7 +676,7 @@ export function JoinPage({
           <Skyline pinned />
           <SideInner>
             <MembershipBenefits benefits={content.benefits} />
-            <Button type="button" $size="lg" onClick={() => setScreen("details")}>
+            <Button type="button" $size="lg" onClick={() => show("details")}>
               Become a member
               <Icon icon={ArrowRight} />
             </Button>
@@ -667,7 +691,7 @@ export function JoinPage({
       <Clouds margins />
       <Page>
         <BackRow>
-          <BackButton type="button" $variant="ghost" $size="sm" onClick={() => setScreen("why")}>
+          <BackButton type="button" $variant="ghost" $size="sm" onClick={back}>
             <Icon icon={ArrowLeft} />
             Back
           </BackButton>
