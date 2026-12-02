@@ -19,7 +19,8 @@ export type DailyRunDeps = {
   forced: boolean;
   /** Sending stops this long after the sends start; what's left stays ready for the next run. */
   budgetMs: number;
-  loadFiles: (supabase: Client, sendIds: string[]) => Promise<Files>;
+  /** `downloads` is one cache for the whole run, so a file shared by many sends is downloaded once. */
+  loadFiles: (supabase: Client, sendIds: string[], downloads: Map<string, Promise<Buffer>>) => Promise<Files>;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 };
@@ -112,6 +113,7 @@ async function sendDue(deps: DailyRunDeps, result: DailyRunResult): Promise<Stop
   // A footer saved before the refer link existed still sends it.
   const footer = savedFooter ? withReferLink(savedFooter) : undefined;
 
+  const downloads = new Map<string, Promise<Buffer>>();
   result.deadline = now() + budgetMs;
   // One at a time: Gmail throttles bursts, and SDC sends a few hundred a day at most.
   while (now() <= result.deadline) {
@@ -122,7 +124,7 @@ async function sendDue(deps: DailyRunDeps, result: DailyRunResult): Promise<Stop
 
     let files: Files;
     try {
-      files = await loadFiles(supabase, batch.map((d) => d.send_id));
+      files = await loadFiles(supabase, batch.map((d) => d.send_id), downloads);
     } catch (error) {
       result.left += batch.length;
       return { error: "Couldn't load sends", detail: `loading attachments failed: ${error instanceof Error ? error.message : String(error)}` };

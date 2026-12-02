@@ -140,6 +140,22 @@ test.describe("the daily run's automatic emails", () => {
     expect(db.called("record_send_result")[0].args).toMatchObject({ p_send_id: "a", p_error: "Couldn't read attachment x" });
   });
 
+  test("every batch shares one download cache", async () => {
+    const queue = Array.from({ length: CLAIM_BATCH * 2 + 1 }, (_, i) => delivery(`s${i}`));
+    const caches: Map<string, Promise<Buffer>>[] = [];
+    const db = fakeDb(queue);
+    await runDailyEmails(
+      deps(db, fakeSender(), {
+        loadFiles: async (_, __, downloads) => {
+          caches.push(downloads);
+          return { filesFor: async () => [] };
+        },
+      }),
+    );
+    expect(caches).toHaveLength(3);
+    expect(new Set(caches).size).toBe(1);
+  });
+
   test("a survey email without its link is held: not sent and not recorded", async () => {
     const survey = [para({ type: "personalizedText", attrs: { id: "community_survey_link" } })];
     const db = fakeDb([delivery("a", survey), delivery("b")]);
