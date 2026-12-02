@@ -26,6 +26,7 @@ import { validEmail } from "./csv";
 import { TagPicker } from "./TagPicker";
 import { sortTagNames } from "@/lib/sortTags";
 import { useStateLab } from "@/app/design/_state-lab/useStateLab";
+import { PAYPAL_TIER_REASON } from "@/features/payments/editRules";
 import {
   BusyButton,
   DIALOG_NOT_APPLICABLE,
@@ -99,11 +100,10 @@ const methodOptions = (["etransfer", "cash", "cheque"] as const).map((k) => ({ v
 /** The Tier select's choices: "No tier" first (prospects, people added by hand), then the tiers in their order. */
 const NONE = "none";
 const tierOptions = (tiers: TierRef[]) => [{ value: NONE, label: NO_TIER }, ...tiers.map((t) => ({ value: t.id, label: t.name }))];
-/** Why the Tier select is disabled for someone on a live PayPal subscription. */
-const PAYPAL_TIER_REASON = "Pays through PayPal, so their tier can't be changed here. To change it, they cancel and join again at the new tier.";
-/** True for someone paying through PayPal: still a member, and their latest payment was online. The server enforces the same rule. */
+/** True for someone paying through PayPal: still a member with a subscription PayPal can bill (on demo data, their latest payment was online). The server enforces the same rule. */
 export function paysThroughPayPal(m: Member): boolean {
   if (m.cancelledAt) return false;
+  if (m.payPalLive !== undefined) return m.payPalLive;
   const latest = m.payments.reduce<Member["payments"][number] | undefined>((a, p) => (!a || p.date > a.date ? p : a), undefined);
   return latest?.method === "online";
 }
@@ -179,6 +179,22 @@ export function NoteDialog({ open, onOpenChange, initial, onSave }: DialogBase &
 
 /* ---------- payments ---------- */
 
+/**
+ * The dialog is taken off the page when it closes rather than animating shut, so focus would land on the page itself.
+ * This puts it back on whatever opened the dialog (Record payment, or the payment's pencil).
+ */
+function useReturnFocus() {
+  const [opener] = React.useState(() => (typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null)));
+  React.useEffect(
+    () => () => {
+      window.setTimeout(() => {
+        if (opener?.isConnected && (document.activeElement === document.body || document.activeElement === null)) opener.focus();
+      }, 0);
+    },
+    [opener],
+  );
+}
+
 export interface PaymentDraft {
   amount: number;
   date: string;
@@ -190,6 +206,18 @@ export interface PaymentDraft {
   tier?: TierRef;
 }
 
+/** What a save that answers later reports back: errors to show on the fields, or a message for the whole form. Nothing means saved. */
+export type PaymentSaveResult = { fields?: { amount?: string; date?: string; note?: string }; message?: string } | void;
+
+const AMOUNT_HINT = "Enter an amount, for example 25";
+const DATE_HINT = "Choose today or an earlier date";
+const NOTE_TOO_LONG = "We couldn't accept this note. Shorten it and try again.";
+/** The most an amount can be (the database keeps cents in a 32-bit integer) and the longest note, in characters. */
+const MAX_CENTS = 2_147_483_647;
+const NOTE_MAX = 2000;
+/** The earliest date a payment can have (the server refuses anything before it). */
+const FIRST_PAYMENT_DAY = "2000-01-01";
+
 export function PaymentDialog({
   open,
   onOpenChange,
@@ -198,12 +226,18 @@ export function PaymentDialog({
   tiers,
   onSave,
   onDelete,
+  gifts = true,
+  today = TODAY,
 }: DialogBase & {
   member: Member;
+  /** Today in Toronto, YYYY-MM-DD: the latest date a payment can have. */
+  today?: string;
   initial?: PaymentDraft;
+  /** Offer "A gifted membership" under This pays for. Off where gifts have no backend. */
+  gifts?: boolean;
   /** The tiers to pick from. Left out where storing a payment's tier has no backend: the field is hidden. */
   tiers?: PricedTier[];
-  onSave: (draft: PaymentDraft) => void;
+  onSave: (draft: PaymentDraft) => void | Promise<PaymentSaveResult>;
   onDelete?: () => void;
 }) {
   const editing = Boolean(initial);
@@ -215,12 +249,12 @@ export function PaymentDialog({
         ? String(member.payments[0].amount)
         : amountForTier("", undefined, tiers && member.tier ? priceOf(tiers, member.tier.id) : undefined),
   );
-  const [date, setDate] = React.useState(initial?.date ?? TODAY);
+  const [date, setDate] = React.useState(initial?.date ?? today);
   const [method, setMethod] = React.useState<PaymentMethod>(initial?.method ?? "etransfer");
   const [note, setNote] = React.useState(initial?.note ?? "");
   const [forWhom, setForWhom] = React.useState<"own" | "gift">("own");
   const [tierId, setTierId] = React.useState((initial ? initial.tier?.id : member.tier?.id) ?? NONE);
-  const [errors, setErrors] = React.useState<{ amount?: string; date?: string }>({});
+  const [errors, setErrors] = React.useState<{ amount?: string; date?: string; note?: string }>({});
   const lab = useStateLab({ notApplicable: [...DIALOG_NOT_APPLICABLE, ...NO_ITEMS, ...(editing ? [] : NO_CONFLICT)] });
   const sub = useSubmit(
     lab,
@@ -235,6 +269,7 @@ export function PaymentDialog({
       : undefined,
   );
   useWhenOn(lab.longText, () => setNote(LONG_NOTE));
+  useReturnFocus();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -245,23 +280,56 @@ export function PaymentDialog({
             if (sub.busy) return;
             const next: typeof errors = {};
             const paid = parseAmount(amount);
-            if (paid === null) next.amount = "Enter an amount, for example 25";
-            if (!date || date > TODAY) next.date = "Choose today or an earlier date";
+            if (paid === null || Math.round(paid * 100) > MAX_CENTS) next.amount = AMOUNT_HINT;
+            if (!date || date > today || date < FIRST_PAYMENT_DAY) next.date = DATE_HINT;
+            if ([...note.trim()].length > NOTE_MAX) next.note = NOTE_TOO_LONG;
             if (!Object.keys(next).length && lab.validationError) next.amount = "We couldn't accept this amount. Check it and try again.";
             setErrors(next);
             if (Object.keys(next).length) return;
-            sub.run(() =>
-              onSave({ amount: paid as number, date, method, note: note.trim(), gift: forWhom === "gift", tier: tiers ? tierOf(tiers, tierId) : undefined }),
-            );
+            const draft: PaymentDraft = { amount: paid as number, date, method, note: note.trim(), gift: forWhom === "gift", tier: tiers ? tierOf(tiers, tierId) : undefined };
+            const unchanged =
+              initial &&
+              draft.amount === initial.amount &&
+              draft.date === initial.date &&
+              draft.method === initial.method &&
+              draft.note === initial.note.trim() &&
+              (!tiers || (draft.tier?.id ?? NONE) === (initial.tier?.id ?? NONE));
+            if (unchanged) return onOpenChange(false);
+            sub.runAsync(async () => {
+              const result = await onSave(draft);
+              if (result?.fields) setErrors(result.fields);
+              return result?.message;
+            });
           }}
         >
           <Lock disabled={sub.busy}>
           <Row>
             <Field label="Amount" error={errors.amount}>
-              {(props) => <Input {...props} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />}
+              {(props) => (
+                <Input
+                  {...props}
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(e) => {
+                    setAmount(e.target.value);
+                    setErrors((x) => ({ ...x, amount: undefined }));
+                  }}
+                />
+              )}
             </Field>
             <Field label="Date" error={errors.date}>
-              {(props) => <DatePicker {...props} value={date} max={TODAY} onValueChange={setDate} />}
+              {(props) => (
+                <DatePicker
+                  {...props}
+                  value={date}
+                  min={FIRST_PAYMENT_DAY}
+                  max={today}
+                  onValueChange={(v) => {
+                    setDate(v);
+                    setErrors((x) => ({ ...x, date: undefined }));
+                  }}
+                />
+              )}
             </Field>
           </Row>
           {/* A gifted membership goes into the pot, not a tier. */}
@@ -274,6 +342,7 @@ export function PaymentDialog({
                   value={tierId}
                   onValueChange={(id) => {
                     setAmount((a) => amountForTier(a, priceOf(tiers, tierId), priceOf(tiers, id)));
+                    setErrors((x) => ({ ...x, amount: undefined }));
                     setTierId(id);
                   }}
                 />
@@ -288,7 +357,7 @@ export function PaymentDialog({
               ))}
             </Radios>
           </Stack>
-          {!editing && (
+          {!editing && gifts && (
             <Stack>
               <Label id="pays-for">This pays for</Label>
               <Radios value={forWhom} onValueChange={(v) => setForWhom(v as "own" | "gift")} aria-labelledby="pays-for">
@@ -297,7 +366,18 @@ export function PaymentDialog({
               </Radios>
             </Stack>
           )}
-          <Field label="Note">{(props) => <Input {...props} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
+          <Field label="Note" error={errors.note}>
+            {(props) => (
+              <Input
+                {...props}
+                value={note}
+                onChange={(e) => {
+                  setNote(e.target.value);
+                  setErrors((x) => ({ ...x, note: undefined }));
+                }}
+              />
+            )}
+          </Field>
           </Lock>
           <SubmitNote submit={sub} />
           {editing ? (
@@ -620,8 +700,12 @@ export function ConfirmDialog({
 
 /* ---------- deleting people ---------- */
 
-/** Someone with a membership they pay for: recorded payments from them, and not cancelled. Deleting them stops those payments. */
-export const isPaying = (m: Member) => !m.cancelledAt && m.payments.length > 0;
+/**
+ * Someone PayPal is billing (real data: a live subscription that isn't a checkout nobody finished; demo data: any
+ * payment), and not cancelled. Deleting or cancelling them stops those payments for good. Paying by hand doesn't count:
+ * nothing stops.
+ */
+export const isPaying = (m: Member) => !m.cancelledAt && (m.payPalLive ?? m.payments.length > 0);
 
 /* The words typed to delete anyone. Compared without case or outer spaces. */
 const ACK = "I understand";
@@ -673,7 +757,7 @@ function whoPays(people: Member[], paying: Member[]) {
 /**
  * Deleting people says what else happens: their tags, notes and activity go, their emails stop and nobody tells them.
  * Their payments stay in Payments, from a deleted person. The delete always needs "I understand" typed. When anyone being
- * deleted pays for a membership, a warning also names them: their payments stop for good (no Undo).
+ * deleted is billed by PayPal, a warning also names them: their payments stop for good (no Undo).
  */
 export function DeletePeopleDialog({
   open,
@@ -824,7 +908,7 @@ export function UnsubscribePeopleDialog({
 
 /**
  * An admin ends these people's memberships. They move to Cancelled and stay findable. Their past payments stay as
- * they are. When anyone here pays, their payments stop for good: a warning names them and there's no Undo.
+ * they are. When anyone here is billed by PayPal, their payments stop for good: a warning names them and there's no Undo.
  * The dismiss button says "Keep membership", so it can't be mistaken for the confirm button.
  */
 export function CancelMembershipDialog({

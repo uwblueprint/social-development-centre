@@ -72,9 +72,25 @@ select tests.check(
 -- ---------- unsubscribes ----------
 select public.unsubscribe_member((select id from public.people where email = 'amira@example.org'));
 select tests.check(
-  (select count(*) = 1 from public.admin_notifications where type = 'unsubscribes'),
-  'an unsubscribe writes unsubscribes') as check;
+  (select count(*) = 0 from public.admin_notifications where type = 'unsubscribes'),
+  'an admin''s unsubscribe writes nothing (20261202002000)') as check;
 reset role;
+update public.people set unsubscribed_at = null, unsubscribe_reason = null where email = 'amira@example.org';
+select public.unsubscribe_by_token((select unsubscribe_token from public.people where email = 'amira@example.org'));
+select tests.check(
+  (select count(*) = 1 and min(data -> 'person' ->> 'name') = 'Amira Khan'
+   from public.admin_notifications where type = 'unsubscribes'),
+  'a member''s own unsubscribe writes unsubscribes') as check;
+select public.record_email_event('leo@example.org', 'complaint');
+select tests.check(
+  (select count(*) = 1 from public.admin_notifications where type = 'unsubscribes' and data -> 'person' ->> 'name' = 'Leo Chen'),
+  'a spam complaint writes unsubscribes') as check;
+delete from public.admin_notifications where type = 'unsubscribes' and data -> 'person' ->> 'name' = 'Leo Chen';
+update public.people set unsubscribed_at = null, unsubscribe_reason = null where email = 'leo@example.org';
+select tests.check(
+  has_function_privilege('anon', 'public.notify_subscription_event()', 'execute') = false
+  and has_function_privilege('authenticated', 'public.notify_subscription_event()', 'execute') = false,
+  'the trigger function is still not callable by anon or authenticated') as check;
 update public.people set unsubscribed_at = now(), unsubscribe_reason = 'imported' where email = 'old@example.org';
 select tests.as_user('00000000-0000-0000-0000-0000000000a1', 'authenticated');
 select tests.check(

@@ -7,7 +7,12 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 
-/* How long a toast stays: long enough to read and reach Undo. Hovering or focusing it pauses the clock (Radix). */
+/*
+ * How long a toast stays: long enough to read and reach Undo. Pointing at it or tabbing into it pauses the clock.
+ * The kit runs the clock itself, per toast, not Radix's: Radix keeps one "paused" flag for the whole stack, and
+ * when a toast closes under the pointer or with focus in it (× or Undo), that flag stays on, so the next toast
+ * never started its timer and stayed after its bar ran out.
+ */
 const DURATION = 5000;
 const DURATION_WITH_ACTION = 8000;
 
@@ -85,7 +90,7 @@ const Root = styled(ToastPrimitive.Root)`
 
 /*
  * Along the bottom edge, inside the rounded corners: how long the toast will stay. It stops while the clock
- * is paused (hover or keyboard focus; not the window losing focus, see useKeepCountingInBackground). Reduced motion hides it: a bar that can't move
+ * is paused (hover or keyboard focus; not the window losing focus: switching tabs shouldn't leave an old toast waiting). Reduced motion hides it: a bar that can't move
  * says nothing. 2px, like the tabs' active line.
  */
 const TimeBar = styled.span`
@@ -263,17 +268,37 @@ export function Toast({
    */
   persistent?: boolean;
 }) {
-  const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [keyboardFocused, setKeyboardFocused] = useState(false);
+  const paused = hovered || keyboardFocused;
   const [openState, setOpenState] = useState(true);
   const open = openProp ?? openState;
   const setOpen = (next: boolean) => {
     setOpenState(next);
     onOpenChange?.(next);
   };
-  const latest = useRef({ onUndo, setOpen });
+  const latest = useRef({ onUndo, setOpen, onPause, onResume });
   useEffect(() => {
-    latest.current = { onUndo, setOpen };
+    latest.current = { onUndo, setOpen, onPause, onResume };
   });
+  /* The clock: counts down while open and not paused, keeping the time left across pauses. */
+  const remaining = useRef(duration);
+  useEffect(() => {
+    if (persistent || !open || paused) return;
+    const started = Date.now();
+    const timer = window.setTimeout(() => latest.current.setOpen(false), remaining.current);
+    return () => {
+      window.clearTimeout(timer);
+      remaining.current -= Date.now() - started;
+    };
+  }, [persistent, open, paused]);
+  const wasPaused = useRef(paused);
+  useEffect(() => {
+    if (wasPaused.current === paused) return;
+    wasPaused.current = paused;
+    if (paused) latest.current.onPause?.();
+    else latest.current.onResume?.();
+  }, [paused]);
   const undoes = Boolean(onUndo) && open;
   useEffect(() => {
     if (!undoes) return;
@@ -293,19 +318,29 @@ export function Toast({
         onEscapeKeyDown?.(event);
         if (!event.defaultPrevented) toastEscapes.add(event);
       }}
-      duration={persistent ? Infinity : duration}
+      /* Radix's own timer stays off; the clock above closes the toast. */
+      duration={Infinity}
       data-paused={paused ? "" : undefined}
       data-no-close={closable && !persistent ? undefined : ""}
       /* A sheet or dialog that opens with the toast (Add person) ranks above it, and Radix then puts
          pointer-events: none on the toast itself, so Undo couldn't be clicked. */
       style={{ ...props.style, pointerEvents: "auto", ...(persistent ? null : ({ "--toast-duration": `${duration}ms` } as CSSProperties)) }}
-      onPause={() => {
-        setPaused(true);
-        onPause?.();
+      onPointerEnter={(event) => {
+        props.onPointerEnter?.(event);
+        setHovered(true);
       }}
-      onResume={() => {
-        setPaused(false);
-        onResume?.();
+      onPointerLeave={(event) => {
+        props.onPointerLeave?.(event);
+        setHovered(false);
+      }}
+      /* Keyboard focus pauses; a mouse click on the toast doesn't, or it would wait until you clicked elsewhere. */
+      onFocus={(event) => {
+        props.onFocus?.(event);
+        if ((event.target as HTMLElement).matches(":focus-visible")) setKeyboardFocused(true);
+      }}
+      onBlur={(event) => {
+        props.onBlur?.(event);
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setKeyboardFocused(false);
       }}
     >
       {children}
@@ -337,38 +372,9 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 
 let toastId = 0;
 
-/**
- * Toasts keep counting down while the window is in the background (PM, 24 Nov): switching tabs shouldn't
- * leave an old toast waiting. Radix pauses every toast on window blur by sending "toast.viewportPause" to its
- * viewport; this catches that one (the window has no focus) on the way down, before any toast hears it, and
- * the resume that answers it. Hover and keyboard focus still pause.
- */
-function useKeepCountingInBackground() {
-  useEffect(() => {
-    let swallowed = false;
-    const onPause = (event: Event) => {
-      if (document.hasFocus()) return;
-      swallowed = true;
-      event.stopImmediatePropagation();
-    };
-    const onResume = (event: Event) => {
-      if (!swallowed) return;
-      swallowed = false;
-      event.stopImmediatePropagation();
-    };
-    document.addEventListener("toast.viewportPause", onPause, true);
-    document.addEventListener("toast.viewportResume", onResume, true);
-    return () => {
-      document.removeEventListener("toast.viewportPause", onPause, true);
-      document.removeEventListener("toast.viewportResume", onResume, true);
-    };
-  }, []);
-}
-
 /** Wrap your app (or demo) in this once to enable useToast(). */
 export function AppToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastData[]>([]);
-  useKeepCountingInBackground();
 
   const toast = useCallback((data: Omit<ToastData, "id">) => {
     setToasts((prev) => [...prev, { ...data, id: ++toastId }]);

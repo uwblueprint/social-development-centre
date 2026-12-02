@@ -41,7 +41,7 @@ export interface Person {
   pays: number;
   /**
    * Chosen at sign-up ("Gift a membership") and never changed: each yearly charge is then twice `pays`, their own
-   * membership plus a gifted one of the same amount. Missing on older data; see `chargeAmounts`.
+   * membership plus a gifted one of the same amount. Demo data only: real gifts are their own `gift` rows.
    */
   giftsMembership?: boolean;
   /** The signup link they joined through; null when they joined without one. */
@@ -53,6 +53,8 @@ export interface Person {
   cancelledAt: string | null;
   /** Real data only: whether they're a member now (only members can be matched to a payment). */
   member?: boolean;
+  /** Real data only: PayPal holds a subscription of theirs it can bill, so their tier is PayPal's. */
+  payPalLive?: boolean;
 }
 
 /**
@@ -96,8 +98,7 @@ export interface Payment {
   payerEmail: string;
   /**
    * How it was paid: "online" is PayPal; "cash", "cheque" and "etransfer" were recorded by an admin (Record payment, Add
-   * person) and are the only payments an admin can edit. Demo data only: every real row is a PayPal charge (it has a
-   * paypal_transaction_id), so a missing method means PayPal.
+   * person) and are the only payments an admin can edit. A missing method means PayPal.
    */
   method?: PayMethod;
   /** Real data only: PayPal's transaction id, the time it was paid (HH:MM, Toronto) and its currency. */
@@ -123,17 +124,6 @@ export interface PaymentsData {
   people: Person[];
   payments: Payment[];
   live?: LiveInfo;
-}
-
-/**
- * What a charge from this person pays for, as row amounts: their own membership, then (when they gift) a gifted one
- * of the same amount. Uses the person's own contracted amount, never their tier's current cost, so a tier that
- * doubles its price later isn't mistaken for a gift. Without the sign-up flag, a charge of exactly twice `pays`
- * counts as own + gift.
- */
-export function chargeAmounts(person: Pick<Person, "pays" | "giftsMembership">, charged: number): number[] {
-  const gifts = person.giftsMembership ?? charged === 2 * person.pays;
-  return gifts ? [person.pays, person.pays] : [charged];
 }
 
 /** Recorded by an admin (cash, cheque or e-transfer), so its tier and amount can be edited. PayPal's can't. One rule with People. */
@@ -593,6 +583,8 @@ export function noTierRaised(data: PaymentsData, r: Range) {
 /** The words for the two, used everywhere on Payments. */
 export const NOT_LINKED = "Not linked to a person";
 export const NO_TIER = "No tier";
+/** The Tier filter's value for "No tier" (?tier=none). */
+export const NO_TIER_VALUE = "none";
 
 /** Kept from gifted memberships: money with no tier of its own, in its own row of Earned by tier. */
 export function giftedRaised(data: PaymentsData, r: Range) {

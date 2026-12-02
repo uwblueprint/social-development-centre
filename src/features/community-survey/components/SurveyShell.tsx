@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import { keyframes, styled } from "next-yak";
+import { Button } from "@/components/ui/Button";
 import { Goose } from "@/features/intake/components/Goose";
 import { surveyCopy } from "./surveyCopy";
 
@@ -163,7 +164,7 @@ export function SurveyPaper({ children }: { children: ReactNode }) {
 }
 
 /** A full page with nothing to fill in: "already finished", "closed", "not found". */
-export function SurveyMessage({ heading, body, goose }: { heading: string; body: string; goose?: string }) {
+export function SurveyMessage({ heading, body, goose, retry }: { heading: string; body: string; goose?: string; retry?: string }) {
   return (
     <Desk>
       <SurveyPaper>
@@ -171,6 +172,11 @@ export function SurveyMessage({ heading, body, goose }: { heading: string; body:
           {goose && <Goose label={goose} />}
           <Heading id={HEADING_ID}>{heading}</Heading>
           <p>{body}</p>
+          {retry && (
+            <Button type="button" $variant="outline" onClick={() => window.location.reload()}>
+              {retry}
+            </Button>
+          )}
         </Celebration>
       </SurveyPaper>
     </Desk>

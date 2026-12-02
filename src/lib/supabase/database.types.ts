@@ -905,29 +905,38 @@ export type Database = {
         Row: {
           created_at: string
           ends_at: string
+          ends_at_base: string
           join_emails: boolean
           joined_at: string
           person_id: string
+          tier_before_manual: string | null
           tier_chosen_at: string | null
           tier_id: string | null
+          tier_set_by_manual: boolean
         }
         Insert: {
           created_at?: string
           ends_at?: string
+          ends_at_base?: string
           join_emails?: boolean
           joined_at?: string
           person_id: string
+          tier_before_manual?: string | null
           tier_chosen_at?: string | null
           tier_id?: string | null
+          tier_set_by_manual?: boolean
         }
         Update: {
           created_at?: string
           ends_at?: string
+          ends_at_base?: string
           join_emails?: boolean
           joined_at?: string
           person_id?: string
+          tier_before_manual?: string | null
           tier_chosen_at?: string | null
           tier_id?: string | null
+          tier_set_by_manual?: boolean
         }
         Relationships: [
           {
@@ -946,6 +955,54 @@ export type Database = {
           },
         ]
       }
+      payment_changes: {
+        Row: {
+          action: string
+          after: Json | null
+          at: string
+          before: Json | null
+          by_person_id: string | null
+          ends_at_after: string | null
+          ends_at_before: string | null
+          id: number
+          payment_id: string
+          person_id: string | null
+          tier_after: string | null
+          tier_before: string | null
+          tier_changed: boolean
+        }
+        Insert: {
+          action: string
+          after?: Json | null
+          at?: string
+          before?: Json | null
+          by_person_id?: string | null
+          ends_at_after?: string | null
+          ends_at_before?: string | null
+          id?: never
+          payment_id: string
+          person_id?: string | null
+          tier_after?: string | null
+          tier_before?: string | null
+          tier_changed?: boolean
+        }
+        Update: {
+          action?: string
+          after?: Json | null
+          at?: string
+          before?: Json | null
+          by_person_id?: string | null
+          ends_at_after?: string | null
+          ends_at_before?: string | null
+          id?: never
+          payment_id?: string
+          person_id?: string | null
+          tier_after?: string | null
+          tier_before?: string | null
+          tier_changed?: boolean
+        }
+        Relationships: []
+      }
       payments: {
         Row: {
           amount_cents: number
@@ -954,11 +1011,16 @@ export type Database = {
           fee_cents: number | null
           id: string
           kind: string
+          method: string
+          needs_review: boolean
+          note: string | null
           paid_at: string
           payer_email: string | null
-          paypal_transaction_id: string
+          paypal_transaction_id: string | null
           person_id: string | null
+          recorded_by: string | null
           subscription_id: string | null
+          tier_id: string | null
         }
         Insert: {
           amount_cents: number
@@ -967,11 +1029,16 @@ export type Database = {
           fee_cents?: number | null
           id?: string
           kind?: string
+          method?: string
+          needs_review?: boolean
+          note?: string | null
           paid_at: string
           payer_email?: string | null
-          paypal_transaction_id: string
+          paypal_transaction_id?: string | null
           person_id?: string | null
+          recorded_by?: string | null
           subscription_id?: string | null
+          tier_id?: string | null
         }
         Update: {
           amount_cents?: number
@@ -980,13 +1047,25 @@ export type Database = {
           fee_cents?: number | null
           id?: string
           kind?: string
+          method?: string
+          needs_review?: boolean
+          note?: string | null
           paid_at?: string
           payer_email?: string | null
-          paypal_transaction_id?: string
+          paypal_transaction_id?: string | null
           person_id?: string | null
+          recorded_by?: string | null
           subscription_id?: string | null
+          tier_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "payments_recorded_by_fkey"
+            columns: ["recorded_by"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "payments_person_id_fkey"
             columns: ["person_id"]
@@ -999,6 +1078,13 @@ export type Database = {
             columns: ["subscription_id"]
             isOneToOne: false
             referencedRelation: "subscriptions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payments_tier_id_fkey"
+            columns: ["tier_id"]
+            isOneToOne: false
+            referencedRelation: "tiers"
             referencedColumns: ["id"]
           },
         ]
@@ -1223,7 +1309,9 @@ export type Database = {
           cancelled_at: string | null
           cancelled_by: string | null
           created_at: string
+          expected_amount_cents: number | null
           failed_attempts: number
+          gifts_membership: boolean
           id: string
           last_failed_at: string | null
           next_billing_at: string | null
@@ -1240,7 +1328,9 @@ export type Database = {
           cancelled_at?: string | null
           cancelled_by?: string | null
           created_at?: string
+          expected_amount_cents?: number | null
           failed_attempts?: number
+          gifts_membership?: boolean
           id?: string
           last_failed_at?: string | null
           next_billing_at?: string | null
@@ -1257,7 +1347,9 @@ export type Database = {
           cancelled_at?: string | null
           cancelled_by?: string | null
           created_at?: string
+          expected_amount_cents?: number | null
           failed_attempts?: number
+          gifts_membership?: boolean
           id?: string
           last_failed_at?: string | null
           next_billing_at?: string | null
@@ -1879,6 +1971,7 @@ export type Database = {
       tier_plans: {
         Row: {
           created_at: string
+          includes_gift: boolean
           live: boolean
           paypal_plan_id: string
           price_cad: number
@@ -1886,6 +1979,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          includes_gift?: boolean
           live: boolean
           paypal_plan_id: string
           price_cad: number
@@ -1893,6 +1987,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          includes_gift?: boolean
           live?: boolean
           paypal_plan_id?: string
           price_cad?: number
@@ -2009,6 +2104,7 @@ export type Database = {
         Args: {
           p_email: string
           p_first_name: string
+          p_gift?: boolean
           p_last_name: string
           p_paypal_plan_id: string
           p_paypal_subscription_id: string
@@ -2022,6 +2118,29 @@ export type Database = {
       complete_join: {
         Args: { p_next_billing_at?: string; p_paypal_subscription_id: string }
         Returns: string
+      }
+      gifts_ready: { Args: never; Returns: boolean }
+      record_gift_money_back: {
+        Args: {
+          p_amount_cents: number
+          p_currency: string
+          p_kind: string
+          p_paid_at: string
+          p_paypal_transaction_id: string
+          p_sale_id: string
+        }
+        Returns: undefined
+      }
+      record_gift_sale: {
+        Args: {
+          p_amount_cents: number
+          p_currency: string
+          p_fee_cents: number | null
+          p_paid_at: string
+          p_paypal_transaction_id: string
+          p_subscription_id: string
+        }
+        Returns: undefined
       }
       join_referrer: { Args: { p_referral_id: string }; Returns: string }
       choose_tier: { Args: { p_tier_id: string }; Returns: string }
@@ -2095,6 +2214,30 @@ export type Database = {
       current_person_id: { Args: never; Returns: string }
       delete_note: { Args: { p_note_id: string }; Returns: undefined }
       delete_people: { Args: { p_person_ids: string[] }; Returns: number }
+      delete_payment: { Args: { p_payment_id: string }; Returns: string }
+      record_manual_payment: {
+        Args: {
+          p_amount_cents: number
+          p_method: string
+          p_note: string | null
+          p_paid_on: string
+          p_person_id: string
+          p_tier_id: string | null
+        }
+        Returns: string
+      }
+      update_payment: {
+        Args: {
+          p_amount_cents: number
+          p_method: string
+          p_note?: string | null
+          p_paid_on: string
+          p_payment_id: string
+          p_tier_id: string | null
+          p_was?: Json | null
+        }
+        Returns: string
+      }
       delete_tag: { Args: { p_tag_id: string }; Returns: string }
       edit_note: {
         Args: { p_body: string; p_note_id: string }

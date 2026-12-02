@@ -146,17 +146,28 @@ export interface DirectoryPerson {
    * failures), with the token for the link they use to fix it (/update-payment/<token>). Null otherwise.
    */
   paymentProblem: { status: "payment_problem" | "suspended"; updateToken: string } | null;
+  /** PayPal holds a subscription of theirs it can bill (not pending, not cancelled): their tier is PayPal's. */
+  payPalLive: boolean;
 }
 
 /** A payment matched to a person (PayPal). */
 export interface PersonPayment {
   id: string;
   personId: string;
-  /** Negative for money taken back: "reversal" is a chargeback; "refund" is a payment reversed in PayPal (SDC doesn't refund, but PayPal can still send one). */
-  kind: "payment" | "refund" | "reversal";
+  /**
+   * Negative for money taken back: "reversal" is a chargeback; "refund" is a payment reversed in PayPal (SDC doesn't refund, but PayPal can still send one).
+   * "gift": a gifted membership's share of a PayPal charge (negative when that share went back).
+   */
+  kind: "payment" | "gift" | "refund" | "reversal";
+  /** PayPal's transaction id: a charge with a gift is a payment row and a gift row sharing it. */
+  paypalTransactionId: string | null;
   amountCents: number;
   currency: string;
   paidAt: string;
+  /** "online" is PayPal; cash, cheque and e-transfer were recorded by an admin. */
+  method: "online" | "cash" | "cheque" | "etransfer";
+  note: string | null;
+  tier: { id: string; name: string } | null;
 }
 
 export interface DirectoryTag {

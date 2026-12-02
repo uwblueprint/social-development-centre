@@ -49,6 +49,12 @@ export interface UnsubscribeFlowProps {
   alwaysBack?: boolean;
 }
 
+const ButtonRow = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+`;
+
 const SpacedForm = styled.form`
   display: flex;
   flex-direction: column;
@@ -115,19 +121,20 @@ function Flow({ initialScreen, person, onUnsubscribe, onResubscribe, askReason, 
         heading={copy.unsubscribed}
         // After unsubscribing, members hear what didn't change: their membership is still active.
         line={membership && copy.emails.membership(membership.tierName, membership.renewsOn)}
+        // Side by side: Resubscribe primary, Cancel membership secondary (Shallot; PM, 27 Nov). Undoing a
+        // mistake is more likely than cancelling a membership.
         actions={
-          <>
-            {/* The main action: undoing a mistake is more likely than cancelling a membership. */}
+          <ButtonRow>
             <form action={resubscribe}>
               <SubmitButton $size="lg">{copy.resubscribe}</SubmitButton>
             </form>
-            {/* They chose to cancel, so the cancel flow opens at "Before you go". Quiet on purpose. */}
+            {/* They chose to cancel, so the cancel flow opens at "Before you go". */}
             {membership && cancelHref && (
-              <Button type="button" $variant="ghost" onClick={() => router.push(cancelHref)}>
+              <Button type="button" $variant="secondary" $size="lg" onClick={() => router.push(cancelHref)}>
                 {copy.cancelMembership}
               </Button>
             )}
-          </>
+          </ButtonRow>
         }
       />
     );
