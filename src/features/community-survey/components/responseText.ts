@@ -1,5 +1,5 @@
 import { SDC_TIME_ZONE } from "@/lib/date";
-import type { ResponseSummary } from "../model";
+import { OTHER_CHOICE_ID, type ResponseSummary } from "../model";
 
 const day = new Intl.DateTimeFormat("en-GB", { timeZone: SDC_TIME_ZONE, day: "numeric", month: "short" });
 
@@ -29,4 +29,12 @@ export function responseLine(r: ResponseSummary): string {
     ? `Finished ${shortDay(r.completedAt ?? r.lastActivityAt)}`
     : `Stopped at question ${r.stoppedAt ?? 1} of ${r.questionCount} · ${shortDay(r.lastActivityAt)}`;
   return `${head} · ${inviteText(r)} · version ${r.versionNumber}`;
+}
+
+/**
+ * A ranking's choice ids in the order they were ranked, Other in its own place. The public survey stores Other last;
+ * answers copied from the intake form can have it anywhere. Other text with no Other in the list still shows, last.
+ */
+export function rankedOrder(value: { ranked: string[]; other?: string }): string[] {
+  return value.other && !value.ranked.includes(OTHER_CHOICE_ID) ? [...value.ranked, OTHER_CHOICE_ID] : value.ranked;
 }

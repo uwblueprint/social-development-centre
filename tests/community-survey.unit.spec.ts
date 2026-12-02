@@ -30,6 +30,7 @@ import {
 } from "@/features/community-survey/model";
 import { insightFilters, isFiltered, normaliseView, parseSurveyView, supportedView, surveyHref, surveySearch } from "@/features/community-survey/view";
 import { formatCount, percent } from "@/features/community-survey/components/charts";
+import { rankedOrder } from "@/features/community-survey/components/responseText";
 import { VARIABLES } from "@/features/email-editor/variables";
 import { fillDoc, docToPlainText, textToDoc } from "@/app/admin/outbox/_emailDoc";
 
@@ -593,6 +594,19 @@ function delivery(body: Doc[], fields: Record<string, string>, extra: Partial<De
     ...extra,
   };
 }
+
+test.describe("response view: ranking order", () => {
+  test("Other keeps its place in the ranking, wherever it was stored", () => {
+    expect(rankedOrder({ ranked: ["climate", OTHER_CHOICE_ID, "housing"], other: "Transit" })).toEqual(["climate", OTHER_CHOICE_ID, "housing"]);
+    expect(rankedOrder({ ranked: ["climate", "housing", OTHER_CHOICE_ID], other: "Transit" })).toEqual(["climate", "housing", OTHER_CHOICE_ID]);
+    expect(rankedOrder({ ranked: [OTHER_CHOICE_ID, "climate"] })).toEqual([OTHER_CHOICE_ID, "climate"]);
+  });
+
+  test("Other text without Other in the ranking goes last; no text and no Other adds nothing", () => {
+    expect(rankedOrder({ ranked: ["climate", "housing"], other: "Transit" })).toEqual(["climate", "housing", OTHER_CHOICE_ID]);
+    expect(rankedOrder({ ranked: ["climate", "housing"] })).toEqual(["climate", "housing"]);
+  });
+});
 
 test.describe("email: the Community survey link chip", () => {
   test("is a link variable, listed with the member's details", () => {
