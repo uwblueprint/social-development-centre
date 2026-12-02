@@ -419,16 +419,21 @@ export async function cancelMemberships(personIds: string[]): Promise<ActionStat
  * delete_people deletes everyone whose payments stopped or who never paid: their tags, notes, activity and membership
  * go, and their payments stay in Payments, from a deleted person. delete_people skips admins, the signed-in admin
  * and anyone PayPal is still charging.
- * Returns the ids that were deleted.
+ * Returns the ids that were deleted, and which of the rest are admins.
  */
-export async function deletePeople(personIds: string[]): Promise<ActionState<{ removed: string[] }>> {
+export async function deletePeople(personIds: string[]): Promise<ActionState<{ removed: string[]; admins: string[] }>> {
   await requireAdmin();
-  if (personIds.length > MAX_BULK) return { status: "error", message: "Something went wrong. Try again.", data: { removed: [] } };
+  if (personIds.length > MAX_BULK) return { status: "error", message: "Something went wrong. Try again.", data: { removed: [], admins: [] } };
   const supabase = await createClient();
+  // Admins are never deleted, so their payments are left alone too.
+  const { data: adminRows, error: adminsError } = await supabase.from("admins").select("person_id").in("person_id", personIds);
+  if (adminsError) return failed("deletePeople admins", adminsError);
+  const admins = adminRows.map((a) => a.person_id);
+  const targets = personIds.filter((id) => !admins.includes(id));
   const { data: paying, error } = await supabase
     .from("subscriptions")
     .select("person_id")
-    .in("person_id", personIds)
+    .in("person_id", targets)
     .in("status", LIVE_STATUSES);
   if (error) return failed("deletePeople subscriptions", error);
 
@@ -439,7 +444,7 @@ export async function deletePeople(personIds: string[]): Promise<ActionState<{ r
   }
 
   const removed: string[] = [];
-  for (const ids of chunks(personIds.filter((id) => !stillPaying.has(id)), 200)) {
+  for (const ids of chunks(targets.filter((id) => !stillPaying.has(id)), 200)) {
     const { data: count, error: deleteError } = await supabase.rpc("delete_people", { p_person_ids: ids });
     if (deleteError) {
       console.error("delete_people failed:", deleteError.message);
@@ -449,15 +454,15 @@ export async function deletePeople(personIds: string[]): Promise<ActionState<{ r
       removed.push(...ids);
       continue;
     }
-    // Some were skipped (an admin, the signed-in admin, or someone PayPal is still charging): read back which ones are deleted.
+    // Some were skipped (someone PayPal is still charging, or made an admin a moment ago): read back which ones are deleted.
     const { data: gone, error: readError } = await supabase.from("people").select("id").in("id", ids).not("deleted_at", "is", null);
     if (readError) console.error("deletePeople read back failed:", readError.message);
     else removed.push(...gone.map((p) => p.id));
   }
   refresh();
   revalidatePath("/admin/payments");
-  if (removed.length < personIds.length) return { status: "error", data: { removed } };
-  return { status: "success", data: { removed } };
+  if (removed.length === personIds.length) return { status: "success", data: { removed, admins: [] } };
+  return { status: "error", data: { removed, admins } };
 }
 
 export type ImportRow = { email: string; firstName: string; lastName: string; tags: string[] };
