@@ -3,6 +3,7 @@ import nodemailer, { type SendMailOptions, type Transporter } from "nodemailer";
 import { renderAdminInvite } from "../src/features/admins/inviteEmail";
 import { transportSender, type OutgoingEmail } from "../src/features/automatic-emails/sender";
 import { renderDigest, type Digest, type DigestRow } from "../src/features/notifications/digest";
+import { sendAlertEmails } from "../src/features/notifications/sendDigests";
 
 /* "You're now a Potluck admin", the notifications digest and the sender's name (docs/backend/system-emails.md). No browser. */
 
@@ -312,5 +313,36 @@ test.describe("notifications digest: New notifications", () => {
     expect(email.html).toContain("&lt;img src=x onerror=alert(1)&gt; cancelled. Reason: &quot;&lt;/li&gt;&lt;script&gt;&quot;x&quot; &amp; &#39;y&#39;&lt;/script&gt;&quot;");
     expect(email.html).toContain("Tom &quot;&lt;b&gt;&quot;&#39;s membership payments stopped");
     expect(email.html).toContain(">Email &lt;i&gt;Tom&lt;/i&gt;</a>");
+  });
+});
+
+test.describe("notifications digest: sending", () => {
+  function fakes(rows: unknown[]) {
+    const rpcs: string[] = [];
+    const sent: OutgoingEmail[] = [];
+    const db = {
+      rpc: async (name: string) => {
+        rpcs.push(name);
+        return name === "admin_alert_digests" ? { data: rows, error: null } : { data: null, error: null };
+      },
+    } as unknown as Parameters<typeof sendAlertEmails>[0];
+    const sender = { send: async (email: OutgoingEmail) => (sent.push(email), { ok: true as const, messageId: "m1" }) };
+    return { db, sender, rpcs, sent };
+  }
+
+  test("an old database's digests (no since, no new) are neither sent nor recorded", async () => {
+    const old = { person_id: "a1", email: "admin@example.org", first_name: null, through: NEW,
+      notifications: [{ id: "n1", type: "memberJoins", data: { person: person("Jordan Lee") }, occurred_at: NEW }] };
+    const f = fakes([old]);
+    expect(await sendAlertEmails(f.db, f.sender, ORIGIN)).toEqual({ sent: 0, failed: 0 });
+    expect(f.sent).toEqual([]);
+    expect(f.rpcs).toEqual(["admin_alert_digests"]);
+  });
+
+  test("a current digest is sent, then recorded", async () => {
+    const f = fakes([digestOf(joined("Jordan Lee"))]);
+    expect(await sendAlertEmails(f.db, f.sender, ORIGIN)).toEqual({ sent: 1, failed: 0 });
+    expect(f.sent.map((e) => e.subject)).toEqual(["Jordan Lee joined"]);
+    expect(f.rpcs).toEqual(["admin_alert_digests", "record_admin_alert_sent"]);
   });
 });
