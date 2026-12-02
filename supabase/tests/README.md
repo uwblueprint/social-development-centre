@@ -23,8 +23,13 @@ A test file raises on the first failed check and prints each check that passes. 
 | `add_members.test.sql` | Which addresses `add_member` and `add_members` store |
 | `tag_readd.test.sql` | A tag removed and added again queues its tag-added email once |
 | `tag_two_admins.test.sql` | `create_new_tag`, and `rename_tag` on a deleted tag |
+| `alert_digest_todo.test.sql` | The digest's To do: still-open To do returned however old, `contact` for payments stopped, `since`/`through`, permissions |
 | `retried_sends.test.sql` | A send left `sending` by a failed try is checked again before the next run hands it out |
-| `manual_payments.test.sql` | `record_manual_payment`, `update_payment`, `delete_payment`: who may call them, every refusal, the end date and tier they move and put back, notifications, deleted people |
+| `claim_sends.test.sql` | Two runs at once never get the same send; a claim lasts 15 minutes; `claim_sends` hands out what `email_deliveries` does (needs `dblink`, part of Postgres) |
+| `email_run_errors.test.sql` | `fail_email_run` records a run that stopped, without marking it finished |
+| `renew_membership.test.sql` | `renew_membership` and `complete_join` move `memberships.ends_at` to the next billing date, never back |
+| `trash_twice.test.sql` | Trashing an automatic email that is already in trash is done; an unknown id is still an error |
+| `manual_payments.test.sql` | `record_manual_payment`, `update_payment`, `delete_payment`: who may call them, every refusal, the end date and tier worked out again after each change, notifications, deleted people |
 | `payment_tier.test.sql` | `payments.tier_id`, its back-fill, and `assign_payment` filling it from the member's tier |
 
 Not in CI yet.

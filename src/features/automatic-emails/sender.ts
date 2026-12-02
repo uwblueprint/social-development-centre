@@ -13,6 +13,8 @@ export type OutgoingEmail = {
   unsubscribeUrl?: string;
   /** The automatic email's files, downloaded from Storage. */
   attachments?: { filename: string; content: Buffer; contentType: string }[];
+  /** Who it's from, by name. Admin emails go from "Potluck"; everything else from SDC (the default). */
+  fromName?: string;
 };
 
 export type SendResult = { ok: true; messageId: string } | { ok: false; error: string };
@@ -20,6 +22,7 @@ export type SendResult = { ok: true; messageId: string } | { ok: false; error: s
 export type Sender = { send(email: OutgoingEmail): Promise<SendResult> };
 
 const FROM_NAME = "Social Development Centre";
+export const ADMIN_FROM_NAME = "Potluck";
 
 /**
  * Picks how mail goes out. SMTP needs SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASSWORD (the
@@ -76,7 +79,7 @@ export function transportSender(transport: Transporter, fromAddress: string): Se
     async send(email) {
       try {
         const info = await transport.sendMail({
-          from: { name: FROM_NAME, address: fromAddress },
+          from: { name: email.fromName ?? FROM_NAME, address: fromAddress },
           replyTo: REPLY_TO,
           to: email.to,
           subject: email.subject,
