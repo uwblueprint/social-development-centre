@@ -13,6 +13,7 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTit
 import { RemovableTag, TagList } from "@/components/ui/Tag";
 import { Table, type TableColumn } from "@/components/ui/Table";
 import { TruncatedText } from "@/components/ui/TruncatedText";
+import { closePushedPanel, openPanelEntry, type PanelEntry } from "@/lib/panelHistory";
 import { RESPONSES_PAGE_SIZE, RESPONSE_STATUSES, type Question, type ResponseFilters, type ResponsesData, type ResponseSummary } from "../model";
 import { CLEARED_FILTERS, isFiltered, useSurveyView } from "../url";
 import { VisuallyHidden } from "./charts";
@@ -177,23 +178,21 @@ export function ResponsesTab({
   // link has no opener), and whether this page opened it with a history entry, so closing goes Back instead of
   // leaving a dead Back press.
   const lastResponse = React.useRef<string | null>(null);
-  const pushed = React.useRef(false);
+  const pushed = React.useRef<PanelEntry | null>(null);
   React.useEffect(() => {
     if (view.response !== null) lastResponse.current = view.response;
   }, [view.response]);
 
   const open = (r: ResponseSummary) => {
     lastResponse.current = r.id;
-    pushed.current = true;
+    pushed.current = openPanelEntry();
     set({ response: r.id }, "push");
   };
   const close = () => {
-    if (pushed.current) {
-      pushed.current = false;
-      router.back();
-    } else {
-      set({ response: null });
-    }
+    const entry = pushed.current;
+    pushed.current = null;
+    if (entry && closePushedPanel(router, "response", entry)) return;
+    set({ response: null });
   };
 
   /** Where focus goes when what had it is gone: the tab panel, else this tab. */

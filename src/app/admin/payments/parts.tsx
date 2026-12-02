@@ -59,6 +59,7 @@ import {
 import { CheckFilter, DateFilter, FilterArea, FilterToolbar } from "./filters";
 import { DisabledReason } from "@/components/ui/DisabledReason";
 import { PAYPAL_LOCK } from "@/features/payments/editRules";
+import { closePushedPanel, openPanelEntry, type PanelEntry } from "@/lib/panelHistory";
 import { peopleHref } from "@/lib/links";
 import { methodLabel, parseAmount } from "../people/data";
 import {
@@ -116,7 +117,7 @@ export function usePaymentsView(initial: PaymentsData) {
   /** Search strings this page wrote that the address bar hasn't reported back yet. */
   const written = React.useRef<string[]>([]);
   /** The open payment's history entry was pushed by this page, so closing it goes Back. */
-  const pushedPayment = React.useRef(false);
+  const pushedPayment = React.useRef<PanelEntry | null>(null);
 
   const update = React.useCallback(
     (patch: Partial<PaymentsUrl>, how: "replace" | "push" = "replace") => {
@@ -149,7 +150,7 @@ export function usePaymentsView(initial: PaymentsData) {
       return;
     }
     written.current = [];
-    pushedPayment.current = false;
+    pushedPayment.current = null;
     const next = parseUrl(searchParams, initial);
     latest.current = next;
     setUrl(next);
@@ -186,16 +187,16 @@ export function usePaymentsView(initial: PaymentsData) {
   const setPage = React.useCallback((next: number) => update({ page: next }), [update]);
   const openPayment = React.useCallback(
     (id: string) => {
-      pushedPayment.current = true;
+      pushedPayment.current = openPanelEntry();
       update({ payment: id }, "push");
     },
     [update],
   );
   const closePayment = React.useCallback(() => {
-    if (pushedPayment.current) {
-      pushedPayment.current = false;
-      router.back();
-    } else update({ payment: null });
+    const entry = pushedPayment.current;
+    pushedPayment.current = null;
+    if (entry && closePushedPanel(router, "payment", entry)) return;
+    update({ payment: null });
   }, [router, update]);
 
   return {
