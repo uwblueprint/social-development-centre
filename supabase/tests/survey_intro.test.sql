@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP 1
--- The survey's welcome letter: supabase/migrations/20261202001900_survey_intro.sql. Every check raises on failure.
+-- The survey's welcome letter: supabase/migrations/20261202002100_survey_intro.sql. Every check raises on failure.
 create schema t;
 create or replace function t.eq(label text, got anyelement, want anyelement) returns void language plpgsql as $$
 begin

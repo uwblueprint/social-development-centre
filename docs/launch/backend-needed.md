@@ -368,7 +368,7 @@ The full table, what each adds, what fails without it, and how to apply them: [m
    18. `20261129000000_cancel_membership.sql`
    19. `20261129000100_link_survey_responses.sql` (after 9)
    20. `20261130000000_join.sql`
-   - Then every later file in `supabase/migrations/`, in filename order. One of them is `20261202001900_survey_intro.sql` (the survey's welcome letter, after 9).
+   - Then every later file in `supabase/migrations/`, in filename order. One of them is `20261202002100_survey_intro.sql` (the survey's welcome letter, after 9).
    - Then run `notify pgrst, 'reload schema';`.
 2. **sdc-dev** has all of them except 9, 17 and 19, the community survey's three (checked 1 Dec). `supabase db push --include-all` applies those three, in order.
 3. **Production:** unknown. Run `supabase migration list` against it first. If it shows payments recorded as `20261124000000` (#100), record `20261124000100` as applied instead of running it again: `supabase migration repair --status applied 20261124000100`.
