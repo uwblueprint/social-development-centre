@@ -30,9 +30,12 @@ export function CreateLinkDialog({
   open,
   onOpenChange,
   demoCreate,
+  returnFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Where the cursor goes once it closes, told the new link if one was made. Radix has no trigger to send it back to. */
+  returnFocus: (created: SignupLink | undefined) => void;
   /** Demo mode only: makes the link in the browser instead of calling the server. */
   demoCreate?: (name: string) => SignupLink;
 }) {
@@ -55,13 +58,17 @@ export function CreateLinkDialog({
 
   const created = state.status === "success" ? state.data : undefined;
   const error = localError ?? (editedSince === state ? undefined : fieldError(state, "eventName"));
+  const onCloseAutoFocus = (event: Event) => {
+    event.preventDefault();
+    returnFocus(created);
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {created ? (
-        <LinkDialogContent link={created} />
+        <LinkDialogContent link={created} onCloseAutoFocus={onCloseAutoFocus} />
       ) : (
-        <DialogContent aria-describedby={undefined}>
+        <DialogContent aria-describedby={undefined} onCloseAutoFocus={onCloseAutoFocus}>
           <form
             action={formAction}
             noValidate
