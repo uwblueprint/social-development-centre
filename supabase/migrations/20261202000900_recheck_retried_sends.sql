@@ -53,7 +53,8 @@ begin
     join public.automatic_emails e on e.id = x.automatic_email_id
     where x.status = 'sending' and e.state = 'published'
   ) r
-  where es.id = r.id and r.reason is not null;
+  -- Still sending: a run that overlaps this one may have just recorded it as sent.
+  where es.id = r.id and es.status = 'sending' and r.reason is not null;
 
   for occ in
     select o.id from public.email_occurrences o
