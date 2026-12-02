@@ -109,7 +109,7 @@ Another admin published while you had the page open. Reload the page to see thei
 ### "Another tier already has this name"
 <!-- search: tier name taken, duplicate tier, same name -->
 
-Two tiers can't have the same name. Rename one. If you're swapping two tiers' names, rename one to something temporary first, publish, then rename both.
+Two tiers can't have the same name. Rename one.
 
 ### Publish isn't showing
 <!-- search: no publish button, can't publish, publish missing -->
