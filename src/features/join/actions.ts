@@ -1,8 +1,10 @@
 "use server";
 
 import { memberCopy } from "@/features/payments/copy";
-import { createSubscription, isPayPalConfigured, stopSubscription } from "@/features/payments/paypal";
+import { createSubscription, getPlan, isPayPalConfigured, stopSubscription } from "@/features/payments/paypal";
+import { chargesExactly, yearlyCharge } from "@/features/payments/planChoice";
 import { planFor } from "@/features/payments/plans";
+import { giftsEnabled } from "./gifts";
 import { parseUuid } from "@/features/referrals/types";
 import { usableEmail } from "@/lib/email";
 import { requestOrigin } from "@/lib/requestOrigin";
@@ -45,10 +47,14 @@ export interface Arrival {
 /**
  * Pay with PayPal: starts a yearly subscription on the tier's plan and returns PayPal's page to approve
  * it. They become a member when PayPal confirms the payment (completeJoin), not here.
+ *
+ * With `gift` ("Support gifted memberships") the plan is the tier's gift plan, which PayPal must confirm charges
+ * exactly twice the tier's price, the price the page showed (`shownPrice`). Anything else is refused before PayPal
+ * is asked for a subscription; there is never a fall back to the plain plan.
  */
 export async function startJoin(
   arrival: Arrival,
-  input: { firstName: string; lastName: string; email: string; planId: string },
+  input: { firstName: string; lastName: string; email: string; planId: string; gift?: boolean; shownPrice?: number },
 ): Promise<{ url: string } | { error: string }> {
   const errors = memberCopy.errors;
   const firstName = String(input?.firstName ?? "").trim();
@@ -65,6 +71,13 @@ export async function startJoin(
   if (found.error) return { error: errors.generic };
   const tier = found.data;
   if (!tier) return { error: errors.unknownPlan };
+  const gift = input?.gift === true;
+  if (gift) {
+    if (!giftsEnabled()) return { error: errors.generic };
+    if (input.shownPrice !== tier.price_cad) return { error: errors.unknownPlan };
+    const ready = await db.rpc("gifts_ready");
+    if (ready.error || ready.data !== true) return { error: errors.generic };
+  }
 
   const referralId = parseUuid(arrival?.referralId);
   const source = slug(arrival?.source);
@@ -77,7 +90,11 @@ export async function startJoin(
   const origin = await requestOrigin();
 
   try {
-    const planId = await planFor(db, tier);
+    const planId = await planFor(db, tier, gift);
+    if (gift && !chargesExactly(await getPlan(planId), yearlyCharge(tier, true) * 100)) {
+      console.error(`[join] gift plan ${planId} doesn't charge twice ${tier.price_cad} CAD a year; refused`);
+      return { error: errors.generic };
+    }
     const created = await createSubscription({
       planId,
       email,
@@ -94,6 +111,7 @@ export async function startJoin(
       ...(referralId ? { p_referral_id: referralId } : {}),
       ...(source ? { p_source: source } : {}),
       ...(visit ? { p_visit_id: visit } : {}),
+      ...(gift ? { p_gift: true } : {}),
     });
     if (saved.data) return { url: created.approveUrl };
     // Not saved (they already pay, too many tries, or the save failed): it must not be left to be approved.
