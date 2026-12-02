@@ -53,9 +53,10 @@ export function slugify(name: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
   if (slug.length <= MAX_SLUG_LENGTH) return slug || "link";
-  // Cut at the last whole word that fits.
+  // Cut at the last whole word that fits, unless that would leave less than half.
   const cut = slug.slice(0, MAX_SLUG_LENGTH + 1);
-  return cut.slice(0, cut.lastIndexOf("-") > 0 ? cut.lastIndexOf("-") : MAX_SLUG_LENGTH).replace(/-+$/g, "");
+  const word = cut.lastIndexOf("-");
+  return cut.slice(0, word >= MAX_SLUG_LENGTH / 2 ? word : MAX_SLUG_LENGTH).replace(/-+$/g, "");
 }
 
 const percent = new Intl.NumberFormat("en-CA", { style: "percent", maximumFractionDigits: 0 });

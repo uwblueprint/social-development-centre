@@ -14,6 +14,7 @@ test("slugs are lowercase, unaccented and hyphenated", () => {
   expect(slugify("🎉")).toBe("link");
   expect(slugify("Straße Łódź Øre")).toBe("strasse-lodz-ore");
   expect(slugify("a".repeat(500))).toHaveLength(60);
+  expect(slugify(`A ${"b".repeat(80)}`)).toHaveLength(60);
   expect(slugify("Ride for Refuge community fundraising walk and ride, Kitchener-Waterloo 2026")).toBe("ride-for-refuge-community-fundraising-walk-and-ride");
 });
 
