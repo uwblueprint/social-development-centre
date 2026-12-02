@@ -1501,6 +1501,12 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   const [sort, setSort] = React.useState<TableSort>(fromUrl.sort ?? { key: "name", direction: "asc" });
   /* The open person is in the URL (?person=<id>), so a link from Notifications, Payments or search opens them. */
   const [openId, setOpenId] = React.useState<string | null>(() => searchParams.get("person"));
+  /* Someone the server already had but this list didn't show yet: opened once the fresh read brings them. */
+  const [openWhenListed, setOpenWhenListed] = React.useState<string | null>(null);
+  if (openWhenListed && members.some((m) => m.id === openWhenListed)) {
+    setOpenWhenListed(null);
+    setOpenId(openWhenListed);
+  }
   const urlPerson = searchParams.get("person");
   const [seenUrlPerson, setSeenUrlPerson] = React.useState(urlPerson);
   if (urlPerson !== seenUrlPerson) {
@@ -3239,6 +3245,12 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
               close();
               void (async () => {
                 const result = await addPerson(d.firstName, d.lastName, d.email).catch(() => null);
+                const known = result?.status === "error" ? result.data?.personId : undefined;
+                if (known && !members.some((x) => x.id === known)) {
+                  dropNewTags();
+                  setOpenWhenListed(known);
+                  return router.refresh();
+                }
                 if (result?.status !== "success" || !result.data) {
                   dropNewTags();
                   return toast({ title: result?.fieldErrors?.email ?? SAVE_FAILED, tone: "danger" });
