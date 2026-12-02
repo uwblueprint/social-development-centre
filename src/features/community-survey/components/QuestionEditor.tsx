@@ -132,6 +132,7 @@ export function QuestionEditor({ question, issues, onChange, onChangeType, onRem
             id={promptId(question.id)}
             aria-label="Question"
             placeholder="Question"
+            maxLength={500}
             aria-invalid={promptError ? true : undefined}
             aria-describedby={promptError ? promptErrorId : undefined}
             autoComplete="off"

@@ -64,3 +64,5 @@ export function toSubmission(submissionId: string, formSource: IntakeFormSource,
 
 /** Shared with the form so the browser and the server agree on what counts as an address. */
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Separators, quotes and brackets: more than one address, or one pasted with its display name. */
+export const NOT_ONE_ADDRESS = /[,;"<>()[\]\\]/;

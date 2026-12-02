@@ -36,7 +36,7 @@ export function toDraft(question: Question, value: AnswerValue | null | undefine
     case "multi_choice":
       return value?.kind === "choices" ? { kind: "choices", choices: value.choices, other: value.other ?? "" } : { kind: "choices", choices: [], other: "" };
     case "ranking":
-      return value?.kind === "rank" ? { kind: "rank", ranked: value.ranked, other: value.other ?? "" } : { kind: "rank", ranked: null, other: "" };
+      return value?.kind === "rank" ? { kind: "rank", ranked: value.ranked.filter((id) => id !== OTHER), other: value.other ?? "" } : { kind: "rank", ranked: null, other: "" };
   }
 }
 
@@ -56,7 +56,8 @@ export function toValue(draft: Draft): AnswerValue | null {
     case "rank": {
       if (!draft.ranked?.length) return null;
       const other = draft.other.trim();
-      return other ? { kind: "rank", ranked: draft.ranked, other } : { kind: "rank", ranked: draft.ranked };
+      // The typed topic is ranked last: the database only takes Other text with Other in the ranking.
+      return other ? { kind: "rank", ranked: [...draft.ranked.filter((id) => id !== OTHER), OTHER], other } : { kind: "rank", ranked: draft.ranked };
     }
   }
 }
