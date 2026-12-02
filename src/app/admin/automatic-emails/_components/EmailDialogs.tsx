@@ -188,8 +188,12 @@ export function EmailPreviewDialog({
             <dd>
               {asMember} &lt;{address}&gt;
             </dd>
-            <dt>Reply-to</dt>
-            <dd>{real?.replyTo ?? REPLY_TO}</dd>
+            {(!real || real.replyTo !== null) && (
+              <>
+                <dt>Reply-to</dt>
+                <dd>{real?.replyTo ?? REPLY_TO}</dd>
+              </>
+            )}
             <dt>Subject</dt>
             <dd>
               <Strong>{subject}</Strong>
