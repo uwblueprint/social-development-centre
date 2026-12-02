@@ -29,6 +29,8 @@ Do these in order, on production only when the team agrees it's launch day. Nobo
 4. **Run the seed.** Paste `supabase/seed/launch_defaults.sql` into the SQL editor and run it. It is safe to run twice.
 5. **Publish the emails.** The emails arrive as drafts. Suhanya (or Gaurav with her) reads each one in Automatic
    emails and presses Publish. Only joins after publishing count, so publish them before the join page goes live.
+   Members imported from a spreadsheet never get join emails, so the five "after joining" emails (Thank you for
+   joining, the three check-ins and the renewal reminder) won't reach the members SDC imports at launch.
 6. **Add the mailing address.** See [Footer](#footer).
 
 ## Tags
@@ -55,7 +57,8 @@ to the sending address wouldn't reach her ([backend/launch-seed.md](../backend/l
 
 ### Thank you for joining
 
-- **Who reads it:** anyone who has just joined, online or added by an admin, at any tier, the morning after.
+- **Who reads it:** anyone who has just joined, online or added by an admin with "Send join emails" left on, at any
+  tier, the morning after. Imported members don't get it.
 - **Their context:** they've just paid or signed up, often at an event, and don't know much about SDC yet.
 - **Its job:** say thank you promptly, tell them in one line what SDC does, and set the expectation that a few more
   emails will follow.
@@ -114,7 +117,8 @@ to the sending address wouldn't reach her ([backend/launch-seed.md](../backend/l
 
 ## Footer
 
-The footer under every email is set to:
+The seed sets the footer under every email to this, unless a footer has already been saved in Settings (then it
+keeps that one):
 
 > You are receiving this email because you are an SDC member.
 > Unsubscribe from emails · Cancel membership · Invite a friend

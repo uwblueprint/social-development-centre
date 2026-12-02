@@ -8,7 +8,7 @@
 -- Safe to run again:
 --   * a tag is only added when no tag has that name (any case), and an existing tag keeps its colour;
 --   * an email is only added when no draft or published email has that name;
---   * the footer is set to the launch wording every time (re-running undoes any later edit in Settings).
+--   * the footer is only added when none has been saved; a footer saved in Settings is left as it is.
 --
 -- The emails go in as drafts, so nothing sends until someone reads each one and presses Publish. Publishing runs
 -- the app's own checks (name, subject, message, personalized text the trigger can fill).
@@ -239,13 +239,13 @@ values (true, jsonb_build_object('type', 'doc', 'content', jsonb_build_array(
     jsonb_build_object('type', 'footerLink', 'attrs', jsonb_build_object('kind', 'refer', 'label', 'Invite a friend'))
   ))
 )))
-on conflict (id) do update set doc = excluded.doc, updated_by = null, updated_at = now();
+on conflict (id) do nothing;
 
 -- ---------- check ----------
 
 do $$
 begin
-  if (select count(*) from public.tags where lower(name) in
+  if (select count(*) from public.tags where lower(btrim(name)) in
         ('do not contact', 'leadership donor', 'paid cash', 'ride for refuge', 'board', 'volunteer')) <> 6 then
     raise exception 'Expected the six starter tags';
   end if;
