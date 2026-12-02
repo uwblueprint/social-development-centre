@@ -8,6 +8,9 @@ import { LightOnly } from "@/features/unsubscribe/parts";
 
 export const metadata: Metadata = { title: copy.pageTitle, robots: { index: false } };
 
+// Room for the emails this page's actions send once their response has gone.
+export const maxDuration = 60;
+
 /**
  * The page behind the Cancel membership link in SDC's emails and on the unsubscribe page. No sign-in:
  * the token is the person's `people.unsubscribe_token`. Opening it changes nothing (email scanners open

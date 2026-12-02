@@ -4,6 +4,8 @@ import { deliveryFiles } from "@/features/automatic-emails/deliveryFiles";
 import { canSend, createSender, type SendResult } from "@/features/automatic-emails/sender";
 import { withReferLink, type FooterDoc } from "@/features/email-footer/doc";
 import { renderDigest, type Digest } from "@/features/notifications/digest";
+import { sendCancellationEmails } from "@/features/cancel-membership/email";
+import { sendReferralInvites } from "@/features/referrals/invites";
 import { createSecretClient } from "@/lib/supabase/secret";
 
 // Vercel's Hobby limit. Sends left when time runs out stay ready and go in the next run.
@@ -133,8 +135,15 @@ export async function GET(request: NextRequest) {
   if (notified.error) console.error("[automatic-emails] refresh_outbox_notifications failed:", notified.error.message);
 
   const alerts = await sendAlertEmails(supabase, sender, request.nextUrl.origin);
+  // Referral invites that couldn't be sent when their member asked for them, if there's time left.
+  const invites =
+    Date.now() - started < TIME_BUDGET_MS ? await sendReferralInvites(request.nextUrl.origin, supabase, sender) : null;
 
-  return Response.json({ ready: prepared.data, sent, failed, held, left: deliveries.data.length - sent - failed, alerts });
+  // Cancellation emails that couldn't be sent when the membership ended, on the same terms.
+  const remaining = TIME_BUDGET_MS - (Date.now() - started);
+  const cancellations = await sendCancellationEmails(request.nextUrl.origin, supabase, sender, remaining);
+
+  return Response.json({ ready: prepared.data, sent, failed, held, left: deliveries.data.length - sent - failed, alerts, invites, cancellations });
 }
 
 /**

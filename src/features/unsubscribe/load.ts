@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { createSecretClient } from "@/lib/supabase/secret";
 import type { UnsubscribePerson } from "./UnsubscribeFlow";
 
@@ -47,7 +48,7 @@ export async function lookUpUnsubscribe(token: string | null): Promise<Unsubscri
     console.error("unsubscribe page lookup failed:", error.message);
     return { status: "unread" };
   }
-  if (!person) return { status: "unknown" };
+  if (!person) return lookUpInvite(db, token);
 
   const membership = person.memberships;
   const base = { unsubscribed: person.unsubscribed_at !== null };
@@ -75,4 +76,29 @@ export async function lookUpUnsubscribe(token: string | null): Promise<Unsubscri
     status: "found",
     person: { ...base, membership: { tierName: membership.tiers?.name?.trim() || null, renewsOn } },
   };
+}
+
+/**
+ * A referral invite's own unsubscribe link. A friend who has joined since is the person they now are;
+ * otherwise they're unsubscribed when their address is on the suppression list.
+ */
+async function lookUpInvite(db: NonNullable<ReturnType<typeof createSecretClient>>, token: string): Promise<UnsubscribeLookup> {
+  const invite = await db.from("referrals").select("referred_email").eq("invite_token", token).maybeSingle();
+  if (invite.error) {
+    console.error("unsubscribe page invite lookup failed:", invite.error.message);
+    return { status: "unread" };
+  }
+  if (!invite.data) return { status: "unknown" };
+  const email = invite.data.referred_email;
+  const [suppressed, person] = await Promise.all([
+    db.from("suppressed_emails").select("email_hash").eq("email_hash", createHash("sha256").update(email).digest("hex")).maybeSingle(),
+    db.from("people").select("unsubscribed_at").eq("email", email).maybeSingle(),
+  ]);
+  const error = suppressed.error ?? person.error;
+  if (error) {
+    console.error("unsubscribe page invite lookup failed:", error.message);
+    return { status: "unread" };
+  }
+  const unsubscribed = person.data ? person.data.unsubscribed_at !== null : suppressed.data !== null;
+  return { status: "found", person: { unsubscribed, membership: null } };
 }

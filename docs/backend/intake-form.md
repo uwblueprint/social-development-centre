@@ -56,6 +56,16 @@ empty list rather than an error. Service role (the Supabase dashboard) bypasses 
 It upserts on `submission_id`, and raises `22023` if the names are blank or the email isn't an
 address.
 
+Limits, added in `supabase/migrations/20261202000200_join_intake_hardening.sql` because anyone can
+call the function (tests: `supabase/tests/intake_limits.test.sql`):
+
+- Names are at most 100 characters each, the email at most 254 with no separators, quotes or brackets, and `answers` at most 16,000 bytes as JSON text (the form's largest is under
+  7,500). Anything over raises `22023` and stores nothing. The action checks the names and email
+  first, so the person is sent to the details step.
+- Ten new submissions an hour per email address. One over the limit is not stored and does not
+  raise, so the form still ends on its thank-you step; Postgres logs a warning with the submission
+  id. Saving a submission that is already stored (a retry) is never counted or refused.
+
 The details are validated three times, because the form is public: in the browser (so the person
 sees which field is wrong, on the step where they can fix it), in the server action
 (`src/features/intake/actions.ts`), and inside `submit_intake` itself. The pattern the browser and

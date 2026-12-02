@@ -5,7 +5,7 @@ Every tag in one list, ordered by colour then A to Z (`sortTags`), with how many
 
 ## Wired
 - Tags: `listDirectoryTags()` (`src/features/members/queries.ts`), `tags.id, name, color`.
-- People per tag: `countPeopleByTag()` (`src/features/tags/queries.ts`) reads every `memberships` row with its person's `member_tags.tag_id`, page by page, and counts in the server. It counts current members only; People also lists cancelled people (#104), so a tag's People link leaves Cancelled out on real data (`EVERY_MEMBERSHIP` in `parts.tsx`) and the two pages agree.
+- People per tag: `countPeopleByTag()` (`src/features/tags/queries.ts`) calls `tag_people_counts()` (admins only, `20261202000300_tag_counts.sql`), which counts current members per tag in the database. A tag nobody has is left out and reads as 0.
 - Emails per tag: `listAutomaticEmails()` (name and `description`, shown in the hover card), read in the browser by `emailUsesByTag()` (`src/features/tags/usage.ts`) the way the email editor reads a rule: `trigger_tag_id` of a `tag_added` email is "Starts when added"; `conditions.only/require/never` are "Send to", "Must have", "Exclude", counted only while their row is in `conditions.rows`. Trashed emails don't count.
 - Create, rename, recolour, delete: the existing actions in `src/features/members/actions.ts` (`createTag`, `renameTag`, `setTagColor`, `deleteTag`), unchanged. Create with a colour is `create_tag` then `set_tag_color`.
 - Each of the three reads fails on its own: tags failing shows "Couldn't load tags"; people or emails failing shows a dash in that column on every row and one "Couldn't load …" line with Try again above the list.
