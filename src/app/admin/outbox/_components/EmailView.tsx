@@ -421,6 +421,16 @@ export function EmailView({ send, open, onChange, onBack, onSave, onApprove, onR
   const why = reason;
   // The button that started the action in flight says so and is disabled, with no reason (its own label explains).
   const doing = (kind: NonNullable<typeof busy>["kind"]) => (busy?.kind === kind ? busy : null);
+  // The kit disables only a Button it wraps directly, so while the action is unavailable the shortcut's tooltip gives way to the reason.
+  const primaryButton = (kind: "approve" | "resend", onClick: (() => void) | undefined, label: string) => {
+    const gate = doing(kind) ? null : why(kind);
+    const button = (
+      <Button $variant="primary" onClick={onClick} disabled={!!doing(kind)} aria-busy={!!doing(kind) || undefined}>
+        {doing(kind)?.label ?? label}
+      </Button>
+    );
+    return gate ? <OfflineGate reason={gate}>{button}</OfflineGate> : <Tooltip content="Shortcut: A">{button}</Tooltip>;
+  };
   const fieldErrors = [
     ...(errors?.subject ? [{ fieldId: subjectId, message: errors.subject }] : []),
     ...(errors?.body ? [{ fieldId: bodyId, message: errors.body }] : []),
@@ -601,24 +611,8 @@ export function EmailView({ send, open, onChange, onBack, onSave, onApprove, onR
               {doing("delete")?.label ?? "Delete email"}
             </Button>
           </OfflineGate>
-          {primary === "approve" && (
-            <OfflineGate reason={doing("approve") ? null : why("approve")}>
-              <Tooltip content="Shortcut: A">
-                <Button $variant="primary" onClick={onApprove} disabled={!!doing("approve")} aria-busy={!!doing("approve") || undefined}>
-                  {doing("approve")?.label ?? "Approve"}
-                </Button>
-              </Tooltip>
-            </OfflineGate>
-          )}
-          {primary === "resend" && (
-            <OfflineGate reason={doing("resend") ? null : why("resend")}>
-              <Tooltip content="Shortcut: A">
-                <Button $variant="primary" onClick={onResend} disabled={!!doing("resend")} aria-busy={!!doing("resend") || undefined}>
-                  {doing("resend")?.label ?? "Resend"}
-                </Button>
-              </Tooltip>
-            </OfflineGate>
-          )}
+          {primary === "approve" && primaryButton("approve", onApprove, "Approve")}
+          {primary === "resend" && primaryButton("resend", onResend, "Resend")}
         </Actions>
       )}
       </Column>
