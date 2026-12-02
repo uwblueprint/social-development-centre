@@ -58,13 +58,15 @@ export interface Submit {
   conflict?: ConflictInfo;
   /** Run a submit: simulates the lab's saving, failing and conflict states, then calls `commit` as usual. */
   run: (commit: () => void) => void;
+  /** Like `run` for a save that answers later: saving until it settles, then the message it resolves with as the error. */
+  runAsync: (commit: () => Promise<string | undefined>) => void;
   retry: () => void;
   keepMine: () => void;
   useTheirs: () => void;
 }
 
-const SAVE_FAILED = "Couldn't save. Your changes are still here. Try again in a moment.";
-const SESSION_EXPIRED = "You've been signed out. Sign in again in another tab, then try again. Your changes are still here.";
+export const SAVE_FAILED = "Couldn't save. Your changes are still here. Try again in a moment.";
+export const SESSION_EXPIRED = "You've been signed out. Sign in again in another tab, then try again. Your changes are still here.";
 const OFFLINE = "You're offline. Reconnect, then try again. Your changes are still here.";
 
 /**
@@ -101,12 +103,29 @@ export function useSubmit(lab: LabFlags, conflict?: ConflictInfo): Submit {
     } else finish();
   };
 
+  const runAsync = (commit: () => Promise<string | undefined>) =>
+    run(() => {
+      setMessage(undefined);
+      setPhase("saving");
+      commit().then(
+        (failed) => {
+          setMessage(failed);
+          setPhase(failed ? "error" : "idle");
+        },
+        () => {
+          setMessage(SAVE_FAILED);
+          setPhase("error");
+        },
+      );
+    });
+
   return {
     phase,
     busy: phase === "saving",
     message,
     conflict,
     run,
+    runAsync,
     retry: () => last.current && run(last.current),
     keepMine: () => {
       setPhase("idle");
