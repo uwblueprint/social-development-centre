@@ -2180,6 +2180,10 @@ export type Database = {
         Args: { p_name: string; p_tag_id: string }
         Returns: string
       }
+      renew_membership: {
+        Args: { p_ends_at: string; p_person_id: string }
+        Returns: undefined
+      }
       resubscribe_by_token: { Args: { p_token: string }; Returns: string }
       set_tag_color: { Args: { p_color: string; p_tag_id: string }; Returns: string }
       set_membership_end: {
