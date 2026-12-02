@@ -95,7 +95,7 @@ The number at the top right (like **2 members will get this**) shows who is line
 - **Stored in** `automatic_emails.conditions` (`only` = Send to, `require` = Must have, `never` = Exclude, `joined`); checked by `automatic_email_matches()` in `prepare_due_sends` / `outbox_upcoming`. Only members match
 - **Tag emails:** the starting tag is ignored in its own lists
 - **Count:** published emails only; drafts show no count
-- **Not available:** sending by tier (use a tag per tier); see `docs/launch/gaps/automatic-emails.md`
+- **Not available:** sending by tier (use a tag per tier); see `docs/launch/backend-needed.md`
 :::
 
 ## Review emails before they send

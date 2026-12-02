@@ -22,7 +22,7 @@
 - **URL state:** `?q=`, `?tags=`, `?tier=`, sort and page; keys in `src/app/admin/people/listKeys.ts`, quick filters in `quickFilters.ts`
 - **Data:** `listDirectory()` and `listDirectoryTags()` in `src/features/members/queries.ts` (tables `people`, `memberships`, `membership_cancellations`, `member_tags`, `tags`, `payments`, `referrals`, `tiers`; read in pages of 1,000). Shapes mapped in `src/app/admin/people/real.ts`
 - **Lifetime contribution** = sum of `payments.amount_cents` where `kind = 'payment'`
-- **More:** `docs/backend/member-directory.md`, `docs/launch/gaps/people.md`
+- **More:** `docs/backend/member-directory.md`, `docs/launch/backend-needed.md`
 :::
 
 ## Find someone
@@ -80,7 +80,7 @@ Close it with **×** or **Esc**. Press **J** or **K** to move to the next or pre
 - **Screen:** `src/app/admin/people/MemberSheet.tsx`; opens with `?person=<id>` (Back closes it)
 - **Action:** `loadPerson(id)` in `src/features/members/actions.ts` → `getMember` (views `member_timeline`, `member_email_history`, `member_notes`, `referrals`) + `listPayments(id)`
 - **Activity mapping:** `toActivity` / `activityOf` in `src/app/admin/people/real.ts` (tag rows by one admin within 2 minutes merge into one line; `tier_chosen` and `bounce_cleared` aren't shown); payment lines in `MemberSheet.tsx`
-- **Hidden in production:** the Community survey tab (`docs/launch/gaps/people.md`)
+- **Hidden in production:** the Community survey tab (`docs/launch/backend-needed.md`)
 :::
 
 ## Add a person
@@ -107,7 +107,7 @@ They're added and their panel opens. Their welcome emails start, so check the **
 - **Action:** `addPerson(first, last, email)` in `src/features/members/actions.ts` → RPC `add_member` (join emails on), then `create_tag` / `tag_members` for tags picked
 - **Database:** `people`, `memberships`; logs `member_timeline`; queues `email_sends` for published "joins" emails; notifies admins (`notify_admins`)
 - **Errors:** duplicate email (case-insensitive) or an address that can't be emailed (`supabase/migrations/20261202000500_usable_email.sql`)
-- **Hidden in production:** Tier and First payment fields (`docs/launch/gaps/people.md`)
+- **Hidden in production:** Tier and First payment fields (`docs/launch/backend-needed.md`)
 :::
 
 ## Import people from a spreadsheet

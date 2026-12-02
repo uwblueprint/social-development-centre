@@ -14,7 +14,7 @@ How someone joins online, and what happens if they cancel on PayPal, are already
 - **Screen:** `src/features/join-page/JoinPageEditor.tsx` (real data: `src/app/admin/join-page/JoinPageLive.tsx`; demo: `JoinPageDemo.tsx`)
 - **Data:** `getJoinPage` → RPC `get_join_page`; saved with `publishJoinPage` → RPC `publish_join_page` (content and tiers in one go; `supabase/migrations/20261128000400_join_page.sql`)
 - **Public page:** `/join` (`src/app/join/page.tsx`, content in `src/features/join-page/JoinContent.tsx`); thank-you page `src/app/join/thank-you/page.tsx`
-- **More:** `docs/backend/join.md`, `docs/launch/gaps/join-page.md`
+- **More:** `docs/backend/join.md`, `docs/launch/backend-needed.md`
 :::
 
 ## Heading and subheading
@@ -37,7 +37,7 @@ How someone joins online, and what happens if they cancel on PayPal, are already
 **Status:** changing the photo from Potluck isn't available yet, so this section doesn't show. The current photo stays in place. To change it, ask the person who looks after Potluck.
 
 :::dev
-- **Hidden in production:** only `JoinPageDemo` passes the editor's `photo` prop. Needs photo storage: `docs/launch/gaps/join-page.md`, "Community photo"
+- **Hidden in production:** only `JoinPageDemo` passes the editor's `photo` prop. Needs photo storage: `docs/launch/backend-needed.md`, "Community photo"
 :::
 
 ## Membership benefits

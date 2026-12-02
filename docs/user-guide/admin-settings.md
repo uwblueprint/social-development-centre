@@ -8,7 +8,7 @@ Changes save when you select **Save** at the bottom of the screen. If your chang
 
 :::dev
 - **Screen:** `src/app/admin/settings/SettingsPage.tsx` (rows in `parts.tsx`, `HintedRow.tsx`)
-- **More:** `docs/backend/settings.md`, `docs/launch/gaps/settings-admins.md`
+- **More:** `docs/backend/settings.md`, `docs/launch/backend-needed.md`
 :::
 
 ## Choose your email alerts

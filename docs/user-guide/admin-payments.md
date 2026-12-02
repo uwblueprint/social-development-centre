@@ -11,7 +11,7 @@ Membership is yearly: each member pays once a year, PayPal renews it automatical
 - **Data:** `src/features/payments/queries.ts` (tables `payments`, `subscriptions`, `memberships`, `people`); totals in the browser (`src/app/admin/payments/data.ts`)
 - **How payments arrive:** PayPal webhook `src/app/api/webhooks/paypal/route.ts` → `handleEvent` in `src/features/payments/webhook.ts`; each event logged once in `paypal_events`
 - **URL state:** `?tab=transactions`, period, filters and page (`src/app/admin/payments/url.ts`)
-- **More:** `docs/backend/payments.md`, `docs/launch/gaps/payments.md`
+- **More:** `docs/backend/payments.md`, `docs/launch/backend-needed.md`
 :::
 
 ## See how much SDC raised
