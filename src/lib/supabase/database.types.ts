@@ -1012,6 +1012,7 @@ export type Database = {
           id: string
           kind: string
           method: string
+          needs_review: boolean
           note: string | null
           paid_at: string
           payer_email: string | null
@@ -1029,6 +1030,7 @@ export type Database = {
           id?: string
           kind?: string
           method?: string
+          needs_review?: boolean
           note?: string | null
           paid_at: string
           payer_email?: string | null
@@ -1046,6 +1048,7 @@ export type Database = {
           id?: string
           kind?: string
           method?: string
+          needs_review?: boolean
           note?: string | null
           paid_at?: string
           payer_email?: string | null
@@ -1306,7 +1309,9 @@ export type Database = {
           cancelled_at: string | null
           cancelled_by: string | null
           created_at: string
+          expected_amount_cents: number | null
           failed_attempts: number
+          gifts_membership: boolean
           id: string
           last_failed_at: string | null
           next_billing_at: string | null
@@ -1323,7 +1328,9 @@ export type Database = {
           cancelled_at?: string | null
           cancelled_by?: string | null
           created_at?: string
+          expected_amount_cents?: number | null
           failed_attempts?: number
+          gifts_membership?: boolean
           id?: string
           last_failed_at?: string | null
           next_billing_at?: string | null
@@ -1340,7 +1347,9 @@ export type Database = {
           cancelled_at?: string | null
           cancelled_by?: string | null
           created_at?: string
+          expected_amount_cents?: number | null
           failed_attempts?: number
+          gifts_membership?: boolean
           id?: string
           last_failed_at?: string | null
           next_billing_at?: string | null
@@ -1956,6 +1965,7 @@ export type Database = {
       tier_plans: {
         Row: {
           created_at: string
+          includes_gift: boolean
           live: boolean
           paypal_plan_id: string
           price_cad: number
@@ -1963,6 +1973,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          includes_gift?: boolean
           live: boolean
           paypal_plan_id: string
           price_cad: number
@@ -1970,6 +1981,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          includes_gift?: boolean
           live?: boolean
           paypal_plan_id?: string
           price_cad?: number
@@ -2086,6 +2098,7 @@ export type Database = {
         Args: {
           p_email: string
           p_first_name: string
+          p_gift?: boolean
           p_last_name: string
           p_paypal_plan_id: string
           p_paypal_subscription_id: string
@@ -2099,6 +2112,29 @@ export type Database = {
       complete_join: {
         Args: { p_next_billing_at?: string; p_paypal_subscription_id: string }
         Returns: string
+      }
+      gifts_ready: { Args: never; Returns: boolean }
+      record_gift_money_back: {
+        Args: {
+          p_amount_cents: number
+          p_currency: string
+          p_kind: string
+          p_paid_at: string
+          p_paypal_transaction_id: string
+          p_sale_id: string
+        }
+        Returns: undefined
+      }
+      record_gift_sale: {
+        Args: {
+          p_amount_cents: number
+          p_currency: string
+          p_fee_cents: number | null
+          p_paid_at: string
+          p_paypal_transaction_id: string
+          p_subscription_id: string
+        }
+        Returns: undefined
       }
       join_referrer: { Args: { p_referral_id: string }; Returns: string }
       choose_tier: { Args: { p_tier_id: string }; Returns: string }

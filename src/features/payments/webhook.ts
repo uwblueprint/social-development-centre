@@ -3,7 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import { FAILED_ATTEMPTS_BEFORE_SUSPEND } from "./config";
 import { completeJoin } from "@/features/join/complete";
-import { getSubscription, PayPalError, stopSubscription, suspendSubscription, toCents, type PayPalSubscription } from "./paypal";
+import { recordMoneyBack, recordSale, type Refund, type Sale } from "./money";
+import { getSubscription, PayPalError, stopSubscription, suspendSubscription, type PayPalSubscription } from "./paypal";
 
 /**
  * What each PayPal webhook does to our records. The route (src/app/api/webhooks/paypal) has already
@@ -48,9 +49,9 @@ export async function handleEvent(db: Db, event: PayPalEvent): Promise<void> {
     case "PAYMENT.SALE.COMPLETED":
       return saleCompleted(db, event.resource as unknown as Sale);
     case "PAYMENT.SALE.REFUNDED":
-      return moneyBack(db, event.resource as unknown as Refund, "refund");
+      return recordMoneyBack(db, event.resource as unknown as Refund, "refund");
     case "PAYMENT.SALE.REVERSED":
-      return moneyBack(db, event.resource as unknown as Refund, "reversal");
+      return recordMoneyBack(db, event.resource as unknown as Refund, "reversal");
     default:
       return;
   }
@@ -167,53 +168,10 @@ async function subscriptionEnded(db: Db, paypalId: string): Promise<void> {
 
 // ---------- money ----------
 
-interface Sale {
-  id: string;
-  amount: { total: string; currency: string };
-  transaction_fee?: { value: string; currency: string };
-  billing_agreement_id?: string;
-  create_time: string;
-}
-
-interface Refund {
-  id: string;
-  sale_id?: string;
-  amount: { total: string; currency: string };
-  create_time: string;
-}
-
 /** A subscription payment went through: record it and clear any payment problem. */
 async function saleCompleted(db: Db, sale: Sale): Promise<void> {
   const subscription = sale.billing_agreement_id ? await findSubscription(db, sale.billing_agreement_id) : null;
-  const amount = toCents(sale.amount.total);
-  if (amount === null) throw new Error(`Sale ${sale.id} has no amount`);
-  const fee = toCents(sale.transaction_fee?.value);
-
-  const { error } = await db.from("payments").upsert(
-    {
-      person_id: subscription?.person_id ?? null,
-      subscription_id: subscription?.id ?? null,
-      tier_id: subscription?.tier_id ?? null,
-      kind: "payment",
-      amount_cents: amount,
-      fee_cents: fee,
-      currency: sale.amount.currency,
-      paid_at: sale.create_time,
-      paypal_transaction_id: sale.id,
-    },
-    { onConflict: "paypal_transaction_id", ignoreDuplicates: true },
-  );
-  if (error) throw error;
-  // A later delivery of the same sale can carry the fee the first one lacked. Never overwrites a fee.
-  if (fee !== null) {
-    const backfill = await db
-      .from("payments")
-      .update({ fee_cents: fee })
-      .eq("paypal_transaction_id", sale.id)
-      .eq("kind", "payment")
-      .is("fee_cents", null);
-    if (backfill.error) throw backfill.error;
-  }
+  await recordSale(db, sale, subscription);
   // Recorded either way. A paused (cancelling) one only goes back to active through RE-ACTIVATED.
   if (!subscription || subscription.status === "cancelled" || subscription.status === "cancelling") return;
 
@@ -240,38 +198,6 @@ async function saleCompleted(db: Db, sale: Sale): Promise<void> {
     .eq("id", subscription.id);
   if (update.error) throw update.error;
   await renewMembership(db, subscription.person_id, nextBillingAt);
-}
-
-/** A refund (from SDC) or a reversal (a chargeback): a negative row, on the same member as the sale. */
-async function moneyBack(db: Db, refund: Refund, kind: "refund" | "reversal"): Promise<void> {
-  const cents = toCents(refund.amount.total);
-  if (cents === null) throw new Error(`${kind} ${refund.id} has no amount`);
-
-  let original: { person_id: string | null; subscription_id: string | null; tier_id: string | null } | null = null;
-  if (refund.sale_id) {
-    const { data, error } = await db
-      .from("payments")
-      .select("person_id, subscription_id, tier_id")
-      .eq("paypal_transaction_id", refund.sale_id)
-      .maybeSingle();
-    if (error) throw error;
-    original = data;
-  }
-
-  const { error } = await db.from("payments").upsert(
-    {
-      person_id: original?.person_id ?? null,
-      subscription_id: original?.subscription_id ?? null,
-      tier_id: original?.tier_id ?? null,
-      kind,
-      amount_cents: -Math.abs(cents),
-      currency: refund.amount.currency,
-      paid_at: refund.create_time,
-      paypal_transaction_id: refund.id,
-    },
-    { onConflict: "paypal_transaction_id", ignoreDuplicates: true },
-  );
-  if (error) throw error;
 }
 
 // ---------- shared ----------

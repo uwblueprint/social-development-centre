@@ -839,12 +839,11 @@ function valuesOf(m: Member, key: CheckKey): string[] {
 
 /**
  * The Tier filter's values: the tiers in their order (the demo's list; real data has no tier list here), any other
- * tier someone has, "Gifted membership" (demo only: real data records no gifts yet), then "No tier".
+ * tier someone has, "Gifted membership", then "No tier".
  */
 function tierValues(pool: Member[]): string[] {
   const known = DEMO_DATA ? demoTiers.map((t) => t.name) : [];
-  // On real data a tier SDC names "Gifted membership" is a tier like any other, so it stays in the list.
-  const gifted = DEMO_DATA ? [GIFTED_MEMBERSHIP] : [];
+  const gifted = [GIFTED_MEMBERSHIP];
   const others = [...new Set(pool.flatMap((m) => (m.tier ? [m.tier.name] : [])))].filter((n) => !known.includes(n) && !gifted.includes(n)).sort((a, b) => a.localeCompare(b));
   return [...known, ...others, ...gifted, NO_TIER];
 }
