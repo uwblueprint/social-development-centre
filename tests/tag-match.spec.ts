@@ -26,3 +26,8 @@ test("the import keeps a tag as written unless it is the same tag", () => {
   expect(splitTags("Speakers;  Speakers ; speakers", known)).toEqual(["Speakers"]);
   expect(splitTags("  New   tag  ;;", known)).toEqual(["New tag"]);
 });
+
+test("the import drops a tag name too long to be a tag, and keeps the rest", () => {
+  expect(splitTags(`Board;${"x".repeat(61)};Speaker`, known)).toEqual(["Board", "Speaker"]);
+  expect(splitTags("x".repeat(60), known)).toEqual(["x".repeat(60)]);
+});

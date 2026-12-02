@@ -1,3 +1,6 @@
+/** Longest tag name the database takes (`tags_name_check`). */
+export const MAX_TAG_NAME = 60;
+
 /** A tag name reduced for comparing: no case, spaces or punctuation ("Ride-for-Refuge " and "ride for refuge" match). */
 export const tagKey = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
