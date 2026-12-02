@@ -35,7 +35,9 @@ export type Trigger =
   | { kind: "refers" }
   | { kind: "referral_joins" }
   /** Sends once, on a set date (the automatic email's `on_date` trigger). */
-  | { kind: "date" };
+  | { kind: "date" }
+  /** Starts when someone cancels their membership. */
+  | { kind: "cancelled" };
 export type DelayUnit = "days" | "weeks" | "months" | "years";
 export interface Rule {
   trigger: Trigger;
@@ -395,6 +397,8 @@ export function whyOf(s: Send, m: Member, rule: Rule): Why {
       return { who, rule: `${delayText(rule)} someone they referred joins`, detail: event("Their referral joined") };
     case "date":
       return { who, rule: "On a set date", detail: send };
+    case "cancelled":
+      return { who, rule: `${delayText(rule)} they cancel`, detail: event("Cancelled") };
   }
 }
 
