@@ -3,7 +3,7 @@ import { globalStyle } from "next-yak";
 // Neutrals are Tailwind Taupe (converted from its OKLCH values). Accent is Tailwind Orange; statuses use the -700 step for 4.5:1 text on white.
 globalStyle`
   :root {
-    --font-sans: "Switzer", "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-sans: "Geist Variable", "Switzer", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     --font-display: var(--font-sans);
     --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; /* system mono (owner, 23 Nov 2026): SF Mono on Mac, Consolas on Windows */
 
