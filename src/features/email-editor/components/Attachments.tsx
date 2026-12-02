@@ -20,6 +20,8 @@ export interface AttachmentItem {
   status: "uploading" | "done" | "failed";
   /** 0 to 1 while uploading. */
   progress: number;
+  /** The host's id for the saved file, once uploadAttachment has stored it. */
+  storedId?: string;
 }
 
 const KIND_BY_EXTENSION: Record<(typeof ATTACHMENT_EXTENSIONS)[number], AttachmentKind> = {
@@ -43,7 +45,12 @@ export function splitName(name: string): [string, string] {
 }
 
 export function attachmentKind(file: File): AttachmentKind | null {
-  const ext = splitName(file.name)[1].slice(1).toLowerCase() as keyof typeof KIND_BY_EXTENSION;
+  return attachmentKindOf(file.name);
+}
+
+/** The kind a file name stands for, by its extension. */
+export function attachmentKindOf(name: string): AttachmentKind | null {
+  const ext = splitName(name)[1].slice(1).toLowerCase() as keyof typeof KIND_BY_EXTENSION;
   return KIND_BY_EXTENSION[ext] ?? null;
 }
 
