@@ -28,7 +28,10 @@ function check<T>(what: string, result: { data: T | null; error: { code?: string
 /** The red count on the bell: not done, newer than this admin's last look. */
 export async function loadNewCount(): Promise<number> {
   const supabase = await createClient();
-  return check("load the notification count", await supabase.rpc("admin_notifications_new_count")) ?? 0;
+  const result = await supabase.rpc("admin_notifications_new_count");
+  // The bell asks on its own (on focus), so a signed-out admin isn't sent to sign in mid-task: the count just fails.
+  if (result.error?.code === NOT_ADMIN) throw new Error("Couldn't load the notification count");
+  return check("load the notification count", result) ?? 0;
 }
 
 /** Opening the panel: the first page, now seen for this admin (open_admin_notifications). */
