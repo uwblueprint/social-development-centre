@@ -416,6 +416,15 @@ const SelectionBar = styled.div`
   box-shadow: var(--shadow-lg);
   font-size: var(--text-sm);
 
+  /* On a phone every button stays on screen: no gaps, and a second row if the count is long. */
+  @media (max-width: 479px) {
+    width: max-content;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0;
+    padding-inline: var(--space-1);
+  }
+
   &[data-state="open"] {
     animation: ${rise} var(--duration) var(--ease);
   }
