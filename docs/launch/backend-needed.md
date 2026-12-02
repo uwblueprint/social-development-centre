@@ -413,9 +413,10 @@ Until a page's migration is applied, that page shows its error state with Try ag
    46. `20261202002010_swap_tier_names.sql`
    47. `20261202002200_gift_plans.sql`
    48. `20261202002210_gift_payments.sql`
-   - Then every later file in `supabase/migrations/`, in filename order. #143 adds `20261202002300_survey_intro.sql` (the survey's welcome letter, after 9).
+   49. `20261202002300_unsubscribe_why.sql`
+   - Then every later file in `supabase/migrations/`, in filename order. #143 adds `20261202002400_survey_intro.sql` (the survey's welcome letter, after 9).
    - Then run `notify pgrst, 'reload schema';`.
-2. **sdc-dev** had all of them except 9, 17 and 19, the community survey's three, when it was checked on 1 Dec. Nobody has checked it against files 21 to 48 since. #134 says it has the payment update links migration and #129 says it does not, so run `supabase migration list` against it first. `supabase db push --include-all` applies whatever is missing, in order.
+2. **sdc-dev** had all of them except 9, 17 and 19, the community survey's three, when it was checked on 1 Dec. Nobody has checked it against files 21 to 49 since. #134 says it has the payment update links migration and #129 says it does not, so run `supabase migration list` against it first. `supabase db push --include-all` applies whatever is missing, in order.
 3. **Production:** unknown, except that #129 says the payment update links migration was applied by hand on 1 Dec and recorded as `20261202033603`. Merge #129 so the file's version matches that record. Run `supabase migration list` against production first. If it shows payments recorded as `20261124000000` (#100), record `20261124000100` as applied instead of running it again: `supabase migration repair --status applied 20261124000100`.
    - `payment_update_links` was renamed from `20261202000400` to `20261202000450`, because `refer_invite_after_link` has `20261202000400` too. A database that already has `subscriptions.update_token` but no `20261202000450` in its history needs it recorded, not run again: `supabase migration repair --status applied 20261202000450`. Check that `20261202000400_refer_invite_after_link` really ran too (`referrals.invite_asked_at` exists).
 4. After applying, regenerate `src/lib/supabase/database.types.ts`. Today it matches the migrations.
