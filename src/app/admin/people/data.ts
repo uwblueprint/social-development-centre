@@ -159,6 +159,8 @@ export interface Member {
   joinedAt: string;
   /** Set when they cancelled: they leave the members list but stay findable. */
   cancelledAt?: string;
+  /** Their PayPal payment failed (real data): the status and the token for the link that fixes it. */
+  paymentProblem?: { status: "payment_problem" | "suspended"; updateToken: string };
   /** Their membership tier; none for people added by hand without one (prospects). */
   tier?: TierRef;
   /** False once they unsubscribe from member emails. They are still a member. */

@@ -1223,6 +1223,7 @@ export type Database = {
           person_id: string | null
           status: string
           tier_id: string | null
+          update_token: string
           updated_at: string
         }
         Insert: {
@@ -1239,6 +1240,7 @@ export type Database = {
           person_id?: string | null
           status?: string
           tier_id?: string | null
+          update_token?: string
           updated_at?: string
         }
         Update: {
@@ -1255,6 +1257,7 @@ export type Database = {
           person_id?: string | null
           status?: string
           tier_id?: string | null
+          update_token?: string
           updated_at?: string
         }
         Relationships: [

@@ -60,6 +60,7 @@ export function toMembers(people: DirectoryPerson[], payments: PersonPayment[]):
     referredBy: p.referredBy ?? undefined,
     referrals: [],
     tier: p.tier ?? undefined,
+    ...(p.paymentProblem ? { paymentProblem: p.paymentProblem } : {}),
   }));
 }
 

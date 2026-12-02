@@ -92,3 +92,39 @@ export const adminCopy = {
     paypalDown: "We couldn’t reach PayPal, so nothing changed. Try again in a few minutes.",
   },
 };
+
+/**
+ * The payment update link (/update-payment/<token>) and the People panel line that copies it. Drafts:
+ * confirm the wording with SDC (AGENTS.md: user-facing copy comes from the product owner).
+ */
+export const updatePaymentCopy = {
+  pageTitle: "Update your payment",
+  greeting: (firstName: string | null) => (firstName ? `Hi ${firstName},` : "Hi,"),
+  problem: {
+    title: "Your membership payment didn’t go through",
+    description:
+      "PayPal will try again in a few days. To make sure it works, update the card or bank account PayPal uses for your SDC membership.",
+  },
+  suspended: {
+    title: "Your membership payments are paused",
+    description:
+      "Two payments didn’t go through, so PayPal stopped trying. Update your payment method in PayPal, then come back here and resume your membership.",
+  },
+  active: { title: "Your payments are up to date", description: "There’s nothing to fix. Thank you for supporting SDC." },
+  ended: { title: "There’s nothing to update", description: "These membership payments have ended. Contact SDC if you have questions." },
+  unknown: { title: "This link doesn’t work", description: "Ask SDC for a new link to update your payment." },
+  unread: { title: "We couldn’t load this page", description: "Try again in a few minutes." },
+  openPayPal: "Update your payment method in PayPal",
+  payPalHint: "Opens PayPal. Find Social Development Centre under your automatic payments and change the payment method.",
+  resume: "Resume membership",
+  resumed: { title: "Your membership is active again", description: "PayPal will charge your updated payment method on your next billing date." },
+  /* People → a person → Payments. */
+  admin: {
+    problemTitle: "Last payment didn’t go through.",
+    suspendedTitle: "Payments paused after two failed payments.",
+    description: "Send them this link to update their payment method in PayPal. It works without signing in.",
+    copy: "Copy link",
+    copied: "Link copied",
+    copyFailed: "Couldn't copy. Select it below to copy it yourself",
+  },
+};
