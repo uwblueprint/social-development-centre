@@ -74,7 +74,7 @@ panel loads it once, then again on a page change or when the window regains focu
 
 | `type` | Written when | `group_key` | Status |
 |---|---|---|---|
-| `memberJoins` | `member_events.joined` with no referral and "Send join emails" on. Timed when recorded, so a backdated member still shows as new | `memberJoins:<event id>` | Built |
+| `memberJoins` | `member_events.joined` with no referral and "Send join emails" on. Timed when recorded, so a backdated member still shows as new. `data.source` is the signup link's name when they joined through one | `memberJoins:<event id>` | Built |
 | `referralJoins` | `member_events.joined` with a referral (instead of `memberJoins`) | `referralJoins:<event id>` | Built |
 | `unsubscribes` | `subscription_events.unsubscribed`: the member's own unsubscribe or a spam complaint. Not imports or an admin's unsubscribe | `unsubscribes:<event id>` | Built |
 | `outboxWaiting` | Daily run: any review email due within 2 days. `count` is every email waiting | one open row; see below | Built |
