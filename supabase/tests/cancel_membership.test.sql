@@ -91,7 +91,7 @@ select t.ok('more than 200 refused', t.raises(
 reset role;
 
 -- ---------- who may call what ----------
--- ---------- the member's cancellation email (20261201000100_cancellation_email) ----------
+-- ---------- the member's cancellation email (20261201000150_cancellation_email) ----------
 -- Everything cancelled above is from "before": settle it, as the migration does for real ones.
 update public.membership_cancellations set email_settled_at = now();
 insert into public.people (id, email, first_name) values
