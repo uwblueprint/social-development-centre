@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { DOC_LIMITS, docIntent, normalize, rank, scoreText } from "../src/features/search/rank";
+import { DOC_LIMITS, docIntent, namesPlace, normalize, rank, scoreText } from "../src/features/search/rank";
 
 /* Unit tests for the palette's ranking (no browser). */
 
@@ -70,4 +70,25 @@ test("a page name keeps the page first, and people still loading count as a pers
   expect(docIntent("joan", { peopleLoaded: false, peopleMatches: 0, navMatch: false })).toBe("person");
   expect(DOC_LIMITS.task.max).toBeGreaterThan(DOC_LIMITS.person.max);
   expect(DOC_LIMITS.person.minScore).toBeGreaterThan(DOC_LIMITS.task.minScore);
+});
+
+/* The palette's real page, setting and action names. A query that names one keeps it first. */
+const PLACES = [
+  "People", "Outbox", "Automatic emails", "Tags", "Join page", "Payments", "Community survey", "Signup links", "Admins",
+  "Settings", "Documentation", "Email footer", "Theme", "Reply-to address", "Delete account", "Notifications", "Sign out",
+];
+const intentFor = (q: string, peopleMatches = 0) =>
+  docIntent(q, { peopleLoaded: true, peopleMatches, navMatch: namesPlace(q, PLACES) });
+
+test("a page, setting or action name keeps it above the guides", () => {
+  for (const q of ["tags", "payments", "survey", "community survey", "notifications", "email footer", "footer", "outbox"]) {
+    expect(intentFor(q), q).toBe("nav");
+  }
+  expect(intentFor("dan petrov", 1)).toBe("person");
+});
+
+test("a question or task still puts the guides first", () => {
+  for (const q of ["refund", "agm", "cancel", "how do I cancel a membership", "voting list"]) {
+    expect(intentFor(q), q).toBe("task");
+  }
 });

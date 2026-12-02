@@ -128,8 +128,8 @@ const TASK_WORDS = new Set([
  *   first, then a small Documentation group only if a guide matches very well.
  * - "task": 3+ words, a task or question word anywhere ("how", "can't", "cancel", "refund", "email", "payment", "AGM"…),
  *   or no one matches. Documentation first.
- * - "nav": the query is (the start of) a page or setting name, so the page stays first and Documentation trails.
- * Order of checks: person shape, then task words, then 3+ words, then page match, then people match.
+ * - "nav": the query names a page, setting or action (or a word of one), so it stays first and Documentation trails.
+ * Order of checks: person shape, then page match, then task words, then 3+ words, then people match.
  * While people are still loading, a one or two word query with no task word counts as a person.
  */
 export function docIntent(
@@ -139,11 +139,17 @@ export function docIntent(
   const q = normalize(query).trim();
   const words = q.split(/\s+/).filter(Boolean);
   if (/@/.test(q) || (q.match(/\d/g) ?? []).length >= 3) return "person";
+  if (navMatch) return "nav";
   if (words.some((w) => TASK_WORDS.has(w))) return "task";
   if (words.length >= 3) return "task";
-  if (navMatch) return "nav";
   if (!peopleLoaded) return "person";
   return peopleMatches > 0 ? "person" : "task";
+}
+
+/** Whether the query names one of these pages, settings or actions, or a word of one ("footer" for Email footer). */
+export function namesPlace(query: string, labels: readonly string[]): boolean {
+  const q = normalize(query).trim().replace(/\s+/g, " ");
+  return labels.some((label) => scoreText(label, q).score >= SCORE.laterWord);
 }
 
 /** How many Documentation results each intent shows, and how well they must match (searchDocs score). */

@@ -16,7 +16,7 @@ import {
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { searchDocs } from "@/features/documentation/search";
-import { DOC_LIMITS, docIntent, normalize, rank, scoreText, type Range } from "./rank";
+import { DOC_LIMITS, docIntent, namesPlace, normalize, rank, scoreText, type Range } from "./rank";
 import { readRecent, saveRecent, type RecentResult, type ResultKind } from "./recent";
 import { settingsFor } from "./settings";
 import { arrive, emailHref, personHref } from "./targets";
@@ -214,8 +214,7 @@ export function SearchPalette({
     const intent = docIntent(q, {
       peopleMatches: peopleHits.length,
       peopleLoaded: index.people.status === "ok",
-      // A page, setting or action named by the query, or by one of its words (Admins, footer, Notifications), is where they want to go.
-      navMatch: [...pages, ...settings, ...actions].some((p) => scoreText(p.label, nq).score >= 70),
+      navMatch: namesPlace(q, [...pages, ...settings, ...actions].map((p) => p.label)),
     });
     const { max, minScore } = DOC_LIMITS[intent];
     const docHits = searchDocs(docs, q, max * 2)
