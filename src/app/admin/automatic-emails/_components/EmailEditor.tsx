@@ -33,7 +33,6 @@ import type { StoredAttachment } from "@/features/automatic-emails/files";
 import { REFER_LINK_DEMO_TEXT } from "@/features/email-footer/doc";
 import { DEMO_DATA } from "@/lib/demoData";
 import { peopleHref } from "@/lib/links";
-import { SEND_TIME } from "@/app/admin/outbox/_data";
 import { sortTags } from "@/lib/sortTags";
 import type { Recipient } from "@/features/automatic-emails/model";
 import {
@@ -1035,7 +1034,7 @@ export function EmailEditor({
       <ToBox>
         <ToLabel><Icon icon={Clock} size={14} />Send on</ToLabel>
         <ToDivider aria-hidden />
-        <SendOnValue>Once, at {SEND_TIME}</SendOnValue>
+        <SendOnValue>Once, around 10:30 am</SendOnValue>
       </ToBox>
       <DateInput>
         <DatePicker aria-label="Send date" value={e.sendOn ?? ""} onValueChange={(v) => onUpdate({ sendOn: v })} min={todayIso()} disabled={ro} />
