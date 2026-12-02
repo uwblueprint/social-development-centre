@@ -9,7 +9,7 @@ import { DisabledReason } from "@/components/ui/DisabledReason";
 import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
-import { tagKey } from "@/lib/tagMatch";
+import { MAX_TAG_NAME, tagKey } from "@/lib/tagMatch";
 import { Popover, PopoverActions, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
 import type { StateLab } from "@/app/design/_state-lab/useStateLab";
 import { BusyButton, SubmitNote, useSubmit } from "../people/DialogStates";
@@ -124,6 +124,7 @@ export function NewTag({
               <Input
                 {...props}
                 autoComplete="off"
+                maxLength={MAX_TAG_NAME}
                 value={name}
                 onChange={(e) => {
                   setName(e.target.value);

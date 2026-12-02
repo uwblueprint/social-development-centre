@@ -102,6 +102,8 @@ export interface TagComboboxProps {
   extraPills?: TagComboboxExtraPill[];
   /** Reports the text typed in the field, e.g. so the caller can offer a leadingOption for it. */
   onQueryChange?: (query: string) => void;
+  /** Most characters the field takes, e.g. the longest name a new tag can have. */
+  maxLength?: number;
   /**
    * Turns a typed shortcut (e.g. "-board") into a mode where the list is every option matching `filter` (the text
    * after the prefix), under a small `heading`, each with `icon` before it. Picking calls `onPick` instead of adding
@@ -454,6 +456,7 @@ export function TagCombobox({
   reorderable,
   onExtraMove,
   onQueryChange,
+  maxLength,
   queryMode,
   leadingOption: leadingOptionProp,
   leadingOptionAlways,
@@ -987,6 +990,7 @@ export function TagCombobox({
             autoComplete="off"
             aria-activedescendant={open && count ? `${listId}-${activeIndex}` : undefined}
             value={query}
+            maxLength={maxLength}
             placeholder={value.length || extraPills.length ? undefined : placeholder}
             disabled={disabled}
             onChange={(event) => {

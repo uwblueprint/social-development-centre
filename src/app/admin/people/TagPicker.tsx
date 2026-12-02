@@ -6,7 +6,7 @@ import { Icon } from "@/components/ui/Icon";
 import type { TagColor } from "@/components/ui/Tag";
 import { Tag } from "@/components/ui/Tag";
 import { TagCombobox } from "@/components/ui/TagCombobox";
-import { existingTag } from "@/lib/tagMatch";
+import { MAX_TAG_NAME, existingTag } from "@/lib/tagMatch";
 
 /**
  * The kit's TagCombobox, plus "Create “name”" for a typed name that isn't a tag yet. A typed name that is an
@@ -70,6 +70,7 @@ export function TagPicker({
       getColor={(t) => colors[t]}
       onQueryChange={setQuery}
       leadingOption={create}
+      maxLength={createLabel ? MAX_TAG_NAME : undefined}
     />
   );
 }

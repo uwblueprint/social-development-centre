@@ -10,7 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/Popover
 import { SearchField } from "@/components/ui/SearchField";
 import { Tag } from "@/components/ui/Tag";
 import { sortTagNames } from "@/lib/sortTags";
-import { existingTag } from "@/lib/tagMatch";
+import { MAX_TAG_NAME, existingTag } from "@/lib/tagMatch";
 import type { Member, TagColor } from "./data";
 import { SubmitNote, useSubmit } from "./DialogStates";
 import { Skeleton, VisuallyHidden } from "./SheetStates";
@@ -229,6 +229,7 @@ export function BulkTagsPopover({
           ref={searchRef}
           aria-label="Search or create a tag"
           placeholder="Search or create a tag"
+          maxLength={MAX_TAG_NAME}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onSearch={(v) => setQuery(v)}
