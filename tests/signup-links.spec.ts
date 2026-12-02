@@ -12,11 +12,16 @@ test("slugs are lowercase, unaccented and hyphenated", () => {
   expect(slugify("  Library pop-up: Kitchener!  ")).toBe("library-pop-up-kitchener");
   expect(slugify("Soirée des nouveaux arrivants")).toBe("soiree-des-nouveaux-arrivants");
   expect(slugify("🎉")).toBe("link");
+  expect(slugify("Straße Łódź Øre")).toBe("strasse-lodz-ore");
+  expect(slugify("a".repeat(500))).toHaveLength(60);
+  expect(slugify("Ride for Refuge community fundraising walk and ride, Kitchener-Waterloo 2026")).toBe("ride-for-refuge-community-fundraising-walk-and-ride");
 });
 
 test("conversion is joins over clicks, and a dash before anyone clicks", () => {
   expect(conversion({ clicks: 0, joins: 0 })).toBe("–");
   expect(conversion({ clicks: 3, joins: 1 })).toBe("33%");
+  expect(conversion({ clicks: 201, joins: 1 })).toBe("<1%");
+  expect(conversion({ clicks: 201, joins: 0 })).toBe("0%");
 });
 
 test("the CSV quotes commas and keeps formulas as text", () => {
