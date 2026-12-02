@@ -7,7 +7,7 @@ import { discardDraft, publish, saveDraft } from "@/features/community-survey/ac
 import { CommunitySurveyPage, LOAD_FAILED, type LoadFailed } from "@/features/community-survey/components/CommunitySurveyPage";
 import { QuestionsTab } from "@/features/community-survey/components/QuestionsTab";
 import { ResponsesTab } from "@/features/community-survey/components/ResponsesTab";
-import { getAnswersInsights, getEditor, getSendsInsights, listAllQuestions, listResponses } from "@/features/community-survey/queries";
+import { getAnswersInsights, getEditor, getSendsInsights, listAllQuestions, listResponses, newestVersionWithResponses } from "@/features/community-survey/queries";
 import { insightFilters, isFiltered, normaliseView, parseSurveyView, responseFilters } from "@/features/community-survey/url";
 
 export const metadata: Metadata = { title: "Community survey" };
@@ -31,14 +31,17 @@ export default async function CommunitySurveyRoute({ searchParams }: PageProps<"
   const latestVersion = failed(editor) ? (view.version ?? 1) : (editor.published?.number ?? 0);
   const filters = insightFilters(view, latestVersion);
 
-  const [tagOptions, answers, sends, responses, allQuestions] = await Promise.all([
+  const [tagOptions, answers, sends, responses, allQuestions, answered] = await Promise.all([
     listTagOptions().catch(() => []),
     view.tab === "answers" ? settle(getAnswersInsights(filters)) : undefined,
     view.tab === "sends" ? settle(getSendsInsights(filters)) : undefined,
     view.tab === "responses" ? settle(listResponses(responseFilters(view, latestVersion), view.response)) : undefined,
     // Only names the drill-down chips; without it they still work, just say "A question".
     view.tab === "responses" ? listAllQuestions().catch(() => undefined) : undefined,
+    // Where the responses are, when the newest version (the one shown) has none yet.
+    view.tab === "answers" || view.tab === "responses" ? newestVersionWithResponses().catch(() => null) : null,
   ]);
+  const answeredVersion = answered !== null && answered < latestVersion ? answered : undefined;
   const tags = tagOptions.map((t) => ({ id: t.id, name: t.name }));
 
   return (
@@ -46,6 +49,7 @@ export default async function CommunitySurveyRoute({ searchParams }: PageProps<"
       view={view}
       tags={tags}
       latestVersion={latestVersion}
+      answeredVersion={answeredVersion}
       responsesTotal={responses && !failed(responses) ? responses.total : undefined}
       answers={answers}
       sends={sends}
@@ -70,6 +74,7 @@ export default async function CommunitySurveyRoute({ searchParams }: PageProps<"
               questions={allQuestions}
               filtered={isFiltered(normaliseView(view, latestVersion))}
               nothingPublished={latestVersion === 0}
+              answeredVersion={answeredVersion}
             />
           )
         ) : undefined
