@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
 import { Icon } from "@/components/ui/Icon";
+import { escapeClosedToast } from "@/components/ui/Toast";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { EmailEditor as DemoEmailEditor } from "@/app/design/email-editor";
 import { EmailEditor } from "@/features/email-editor";
@@ -413,7 +414,7 @@ export function EmailView({ send, open, onChange, onBack, onSave, onApprove, onR
       else if (k === "a" && primary && !locked) (primary === "approve" ? onApprove : onResend)?.();
       else if ((k === "delete" || k === "backspace") && !locked) onDelete();
       // Escape belongs to whatever has focus, so it goes back only from the email itself (a toast's Escape just closes the toast).
-      else if (k === "escape" && (!el || el === document.body || el.closest("[data-email-view]"))) onBack();
+      else if (k === "escape" && !escapeClosedToast(e) && (!el || el === document.body || el.closest("[data-email-view]"))) onBack();
       else return;
       e.preventDefault();
     };

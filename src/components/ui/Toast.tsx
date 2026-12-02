@@ -232,6 +232,13 @@ function registerUndoable(entry: { run: () => void }) {
   };
 }
 
+const toastEscapes = new WeakSet<Event>();
+
+/** True when this Escape key press closed a toast. A page's own Escape handler then does nothing, so one press doesn't also close what the toast's Undo would go back to. */
+export function escapeClosedToast(event: Event) {
+  return toastEscapes.has(event);
+}
+
 export function Toast({
   children,
   closable = true,
@@ -242,6 +249,7 @@ export function Toast({
   duration = DURATION,
   onPause,
   onResume,
+  onEscapeKeyDown,
   ...props
 }: ToastPrimitive.ToastProps & {
   /** Set when the toast's action is Undo: Ctrl+Z (Cmd+Z) then runs this and closes the toast. Pass the same function as the action's onClick. */
@@ -281,6 +289,10 @@ export function Toast({
       {...props}
       open={open}
       onOpenChange={setOpen}
+      onEscapeKeyDown={(event) => {
+        onEscapeKeyDown?.(event);
+        if (!event.defaultPrevented) toastEscapes.add(event);
+      }}
       duration={persistent ? Infinity : duration}
       data-paused={paused ? "" : undefined}
       data-no-close={closable && !persistent ? undefined : ""}
