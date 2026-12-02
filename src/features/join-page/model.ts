@@ -59,8 +59,7 @@ export const DEFAULT_JOIN_PAGE: JoinPageContent = {
     { id: "first", icon: "Lightbulb", name: "Hear about it first", description: "Campaigns, workshops and community events." },
   ],
   steps: [
-    { id: "email", icon: "Mail", name: "Check your email", description: "We sent your receipt and a sign-in link to your email address." },
-    { id: "sign-in", icon: "UsersRound", name: "Sign in to your member area", description: "See what's happening and update your details." },
+    { id: "email", icon: "Mail", name: "Check your email", description: "We sent your receipt to your email address." },
     { id: "event", icon: "CalendarDays", name: "Come to an event", description: "Meet other members at an upcoming workshop or community event." },
   ],
 };
