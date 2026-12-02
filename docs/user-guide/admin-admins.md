@@ -2,7 +2,7 @@
 
 **Admins** lists everyone who can sign in to Potluck. Every admin can see and change everything, including inviting and removing other admins. Select **Admins** near the bottom of the sidebar to open it.
 
-![The Admins page: one card per admin, showing whether they're Active or Invited](img/admin-admins/overview.png "Each admin, with Active or Invited.")
+![The Admins page: one card per admin, showing whether they're Active or Invited](img/admin-admins/overview.png "Each card shows one admin, with Active or Invited.")
 
 Each card shows a status: **Active** (they've signed in) or **Invited** (they haven't yet).
 
@@ -19,7 +19,7 @@ Each card shows a status: **Active** (they've signed in) or **Invited** (they ha
 
 They get an email with a sign-in link and show as **Invited** until they use it.
 
-![The Invite admin form](img/admin-admins/invite-a-new-admin.png "Inviting an admin.")
+![The Invite admin form](img/admin-admins/invite-a-new-admin.png "Use this form to invite an admin.")
 
 :::dev
 - **Action:** `addAdmin` → RPC `add_admin`, then emails a sign-in link; **Resend invite** → `resendSignInLink` in `src/features/people/actions.ts`
@@ -68,5 +68,5 @@ Email alerts only go to admins. To send alerts to someone, they need to be an ad
 
 :::related
 - [Hand Potluck over to a new staff member](./admin-common-jobs.md#hand-potluck-over-to-a-new-staff-member) — Invite, move alerts, then remove the old admin.
-- [Choose your email alerts](./admin-settings.md#choose-your-email-alerts) — Who gets told about what.
+- [Choose your email alerts](./admin-settings.md#choose-your-email-alerts) — This shows who gets told about what.
 :::

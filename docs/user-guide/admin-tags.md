@@ -2,11 +2,11 @@
 
 Tags are labels you put on people, like **Volunteer**, **Board** or **Do not contact**. They let you find a group in **People** and decide who gets which [automatic email](./admin-automatic-emails.md). Select **Tags** in the sidebar to see every tag in one place.
 
-![The Tags page: one card per tag, with its colour and how many people have it](img/admin-tags/overview.png "Every tag, with how many people have it.")
+![The Tags page: one card per tag, with its colour and how many people have it](img/admin-tags/overview.png "Each card shows a tag and how many people have it.")
 
 Each card shows the tag's name, how many people have it, and small icons with how many automatic emails use it (to start, send to, require or exclude).
 
-**Tags that work well at SDC:** how someone paid (**Paid cash**), their role (**Volunteer**, **Board**), an event (**Fall fair 2026**), a group (**Organisation**, **Leadership donor**) and a preference (**Do not contact**). Members never see their tags.
+**Tags that work well at SDC** show how someone paid (**Paid cash**), their role (**Volunteer**, **Board**), an event (**Fall fair 2026**), a group (**Organisation**, **Leadership donor**) or a preference (**Do not contact**). Members never see their tags.
 
 :::dev
 - **Screen:** `src/app/admin/tags/TagsScreen.tsx` (cards in `parts.tsx`, new tag `NewTag.tsx`)
@@ -22,7 +22,7 @@ Each card shows the tag's name, how many people have it, and small icons with ho
 
 You can also make one while tagging someone in [People](./admin-people.md#tag-people): type a new name and press **Enter**.
 
-![The New tag form, with a name and colours to choose from](img/admin-tags/make-a-new-tag.png "A new tag: a name and a colour.")
+![The New tag form, with a name and colours to choose from](img/admin-tags/make-a-new-tag.png "Give a new tag a name and a colour.")
 
 :::dev
 - **Action:** `createTag(name)` → RPC `create_tag` (a name that exists in another case reuses that tag), then `set_tag_color`
@@ -76,10 +76,12 @@ An automatic email starts when that tag is added. That's expected. If you didn't
 
 Tags can't be merged. Tag everyone who has the old one with the other one (filter **People** by the old tag, select all, add the other tag), then delete the old one.
 
+> **Watch out:** adding the other tag counts as a new tag for each of those people. Any automatic email that starts when that tag is added will go to all of them. Check **Automatic emails** first, and check the **Outbox** after tagging.
+
 ## Related guides
 
 :::related
 - [Tag people](./admin-people.md#tag-people) — Add tags to one person or many.
-- [Choose who gets an email](./admin-automatic-emails.md#choose-who-gets-an-email) — How tags pick an email's audience, with examples.
-- [Handle an organisation's membership](./admin-common-jobs.md#handle-an-organisations-membership) — Using a tag for an organisation's representatives.
+- [Choose who gets an email](./admin-automatic-emails.md#choose-who-gets-an-email) — This explains how tags pick an email's audience, with examples.
+- [Handle an organisation's membership](./admin-common-jobs.md#handle-an-organisations-membership) — Use a tag for an organisation's representatives.
 :::

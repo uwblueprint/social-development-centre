@@ -18,7 +18,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Browser, Locator, Page } from "@playwright/test";
 
-const BASE = "http://localhost:3000";
+// DOCS_BASE points the script at a server that is already running (for example a demo-data worktree).
+const BASE = process.env.DOCS_BASE ?? "http://localhost:3000";
 const ROOT = path.resolve(import.meta.dirname, "..");
 const OUT = path.join(ROOT, "docs/user-guide/img");
 const VIEWPORT = { width: 1280, height: 800 };
@@ -138,6 +139,7 @@ const G = {
   links: "admin-signup-links",
   admins: "admin-admins",
   settings: "admin-settings",
+  member: "admin-member-side",
 };
 
 const SHOTS: Shot[] = [
@@ -453,6 +455,61 @@ const SHOTS: Shot[] = [
     region: (p) => [p.getByRole("combobox", { name: "Theme" }), p.getByRole("switch", { name: "Developer mode" })],
     pad: 24,
   },
+
+  // ---- What members see (real public routes; the refer and survey pages need a database, so no shots) ----
+  {
+    guide: G.member, slug: "joining-sdc", url: "/join",
+    target: (p) => p.getByRole("button", { name: "Become a member" }).first(),
+    region: (p) => [p.getByText("Membership benefits"), p.getByRole("button", { name: "Become a member" }).first()],
+    pad: 48,
+  },
+  {
+    guide: G.member, slug: "unsubscribing-from-emails", url: "/unsubscribe/11111111-1111-4111-8111-111111111111",
+    target: (p) => p.getByRole("button", { name: "Unsubscribe", exact: true }),
+    region: () => ["viewport"],
+  },
+  {
+    guide: G.member, slug: "cancelling-a-membership", url: "/cancel/11111111-1111-4111-8111-111111111111",
+    target: (p) => p.getByRole("button", { name: "Continue", exact: true }),
+    region: () => ["viewport"],
+  },
+  {
+    guide: G.member, slug: "cancelling-a-membership-confirm", url: "/cancel/11111111-1111-4111-8111-111111111111",
+    act: async (p) => {
+      await p.getByRole("button", { name: "Continue", exact: true }).click();
+      await p.getByRole("button", { name: "Confirm cancellation" }).waitFor();
+    },
+    target: (p) => p.getByRole("button", { name: "Confirm cancellation" }),
+    region: () => ["viewport"],
+  },
+  // These need the real backend and a test member's links, passed in so no link is ever saved in this file:
+  // DOCS_MEMBER_TOKEN (people.unsubscribe_token), DOCS_SURVEY_TOKEN (survey_invites.token), DOCS_SUBSCRIPTION_ID.
+  // Without them the shots are skipped. "unsubscribed" really unsubscribes that test member: resubscribe them after.
+  ...(process.env.DOCS_MEMBER_TOKEN && process.env.DOCS_SURVEY_TOKEN && process.env.DOCS_SUBSCRIPTION_ID
+    ? ([
+        {
+          guide: G.member, slug: "joining-sdc-thank-you", url: `/join/thank-you?subscription_id=${process.env.DOCS_SUBSCRIPTION_ID}`,
+          region: () => ["viewport"],
+        },
+        {
+          guide: G.member, slug: "inviting-a-friend", url: `/refer/${process.env.DOCS_MEMBER_TOKEN}`,
+          region: () => ["viewport"],
+        },
+        {
+          guide: G.member, slug: "answering-the-community-survey", url: `/survey/${process.env.DOCS_SURVEY_TOKEN}`,
+          region: () => ["viewport"],
+        },
+        {
+          guide: G.member, slug: "unsubscribing-from-emails-done", url: `/unsubscribe/${process.env.DOCS_MEMBER_TOKEN}`,
+          act: async (p) => {
+            await p.getByRole("button", { name: "Unsubscribe", exact: true }).click();
+            await p.getByRole("button", { name: /resubscribe/i }).waitFor();
+          },
+          target: (p) => p.getByRole("button", { name: /resubscribe/i }),
+          region: () => ["viewport"],
+        },
+      ] satisfies Shot[])
+    : []),
 ];
 
 // ---------- capture ----------

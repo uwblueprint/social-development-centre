@@ -2,13 +2,13 @@
 
 A signup link is a link to SDC's join page made for one event or campaign. Share it, or print its QR code, and Potluck counts how many people opened it and how many joined. Select **Signup links** in the sidebar to open it.
 
-![The Signup links list, with clicks, joins and conversion for each link](img/admin-signup-links/overview.png "Every signup link, with how well it did.")
+![The Signup links list, with clicks, joins and conversion for each link](img/admin-signup-links/overview.png "Each signup link shows how well it did.")
 
 | Column | What it means |
 |---|---|
-| **Clicks** | How many times the link was opened. Every opening counts, including the same person twice. |
-| **Joins** | How many people joined and paid through it. Each person counts once. |
-| **Conversion** | Joins as a share of clicks. |
+| **Clicks** | This is how many times the link was opened. Every opening counts, including the same person twice. |
+| **Joins** | This is how many people joined and paid through it. Each person counts once. |
+| **Conversion** | This is joins as a share of clicks. |
 
 :::dev
 - **Screen:** `src/features/signup-links/SignupLinksPage.tsx`
@@ -40,7 +40,7 @@ The link and its QR code appear right away.
 
 To copy a link without opening it, select the copy button at the end of its line.
 
-![A link opened, with its QR code, Download QR code and Copy link](img/admin-signup-links/share-a-link-or-its-qr-code.png "A link's QR code, ready to download.")
+![A link opened, with its QR code, Download QR code and Copy link](img/admin-signup-links/share-a-link-or-its-qr-code.png "Each link has a QR code that is ready to download.")
 
 ## Download the numbers
 <!-- search: export, csv, download, report -->
@@ -59,6 +59,11 @@ People opened the link but didn't finish paying, or joined later from the main j
 
 They may have paid cash (add them in **People** instead) or used a different link. Joins only count once PayPal confirms the payment, which can take a few minutes.
 
+### I want to tag everyone who joined through a link
+<!-- search: tag joins, who joined, joined through link, filter by link, signup source, people from event -->
+
+Potluck counts who joined through each link, but it doesn't show their names yet, so you can't filter **People** by link. If you collected names at the event, [import them with a tag for the event](./admin-people.md#import-people-from-a-spreadsheet).
+
 ### I made a link with the wrong name
 <!-- search: wrong name, rename link, delete link, typo -->
 
@@ -67,6 +72,6 @@ Links can't be renamed or deleted. Make a new one with the right name and use th
 ## Related guides
 
 :::related
-- [Run a signup drive at an event](./admin-common-jobs.md#run-a-signup-drive-at-an-event) — The whole job, including paper sign-up sheets.
-- [Join page](./admin-join-page.md) — What people see when they open the link.
+- [Run a signup drive at an event](./admin-common-jobs.md#run-a-signup-drive-at-an-event) — This covers the whole job, including paper sign-up sheets.
+- [Join page](./admin-join-page.md) — This shows what people see when they open the link.
 :::

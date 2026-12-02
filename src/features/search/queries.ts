@@ -2,7 +2,8 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { demoMembers, fullName } from "@/app/admin/people/data";
 import { DEMO_EMAILS } from "./demo";
-import type { EmailHit, Loaded, PersonHit, SearchIndex } from "./types";
+import { loadGuides } from "@/features/documentation/load";
+import type { DocHit, EmailHit, Loaded, PersonHit, SearchIndex } from "./types";
 import { DEMO_DATA } from "@/lib/demoData";
 
 /** On demo data (src/lib/demoData.ts), search runs on the demo people and emails. */
@@ -17,9 +18,10 @@ const PAGE = 1000;
  * when to change that). Row-level security limits both tables to admins, on top of the route's check.
  */
 export async function getSearchIndex(): Promise<SearchIndex> {
+  const docs = await getDocs();
   if (demo()) {
     const items = demoMembers.map((m): PersonHit => ({ id: m.id, name: fullName(m) === m.email ? null : fullName(m), email: m.email }));
-    return { people: { status: "ok", items }, emails: { status: "ok", items: DEMO_EMAILS } };
+    return { people: { status: "ok", items }, emails: { status: "ok", items: DEMO_EMAILS }, docs };
   }
 
   const supabase = await createClient();
@@ -42,6 +44,7 @@ export async function getSearchIndex(): Promise<SearchIndex> {
   ]);
 
   return {
+    docs,
     people: loaded(people, (rows) =>
       rows
         .filter(({ person }) => !person.deleted_at)
@@ -49,6 +52,20 @@ export async function getSearchIndex(): Promise<SearchIndex> {
     ),
     emails: loaded(emails, (rows): EmailHit[] => rows),
   };
+}
+
+/** Documentation reads the same guide files in demo and real mode. Read once per server in production. */
+let docsCache: Promise<DocHit[]> | null = null;
+async function getDocs(): Promise<Loaded<DocHit>> {
+  try {
+    const read = () => loadGuides().then(({ entries }) => entries);
+    const entries = process.env.NODE_ENV === "production" ? await (docsCache ??= read()) : await read();
+    return { status: "ok", items: entries };
+  } catch (error) {
+    docsCache = null;
+    console.error("[search] documentation", error);
+    return { status: "error" };
+  }
 }
 
 function loaded<Row, T>(

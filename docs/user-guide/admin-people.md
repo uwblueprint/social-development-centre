@@ -2,7 +2,7 @@
 
 **People** lists everyone in SDC's community: members who joined online, people you added by hand and people who cancelled. Use it to look someone up, keep notes, tag people into groups, and act when someone asks to unsubscribe, cancel or be removed. Select **People** at the top of the sidebar to open it.
 
-![The People list: a search box and filters at the top, then one line per person with their email, tags and lifetime contribution](img/admin-people/overview.png "The People list. Select a name to open that person's details.")
+![The People list: a search box and filters at the top, then one line per person with their email, tags and lifetime contribution](img/admin-people/overview.png "This is the People list. Select a name to open that person's details.")
 
 ## Parts of the page
 <!-- search: columns, list, filters, panel, what is, lifetime contribution, tier column -->
@@ -11,11 +11,11 @@
 |---|---|---|
 | Search box | Finds people by name, email or tag as you type. | It searches the whole list, not only the page you're on. |
 | **Tags**, **Joined**, **Membership**, **Tier** filters | Narrow the list to a group, like everyone tagged Volunteer or everyone who cancelled. | **Membership** has **Subscribed**, **Unsubscribed** and **Cancelled**. Filters combine: Volunteer *and* Cancelled shows cancelled volunteers. |
-| **More filters** | Less common filters. | |
+| **More filters** | These are the filters people use less often. | |
 | Copy and download buttons (top right) | Copy everyone's email address, or download the list as a spreadsheet. | Both use the list as filtered. |
 | **Add person** and its arrow | Add one person, or (from the arrow) import a spreadsheet or make a signup link. | |
-| The list | One line per person: name, email, tags and **Lifetime contribution** (everything they've paid online). | Add or hide columns, like **Joined** or **Tier**, with **Show columns** at the right end of the headings. Your choice is remembered on this computer. |
-| The person's panel | Opens when you select a name. Their details, tags, note, activity and payments. | See [See someone's details](#see-someones-details). |
+| The list | It shows one line per person: name, email, tags and **Lifetime contribution** (everything they've paid online). | Add or hide columns, like **Joined** or **Tier**, with **Show columns** at the right end of the headings. Your choice is remembered on this computer. |
+| The person's panel | It opens when you select a name and shows their details, tags, note, activity and payments. | See [See someone's details](#see-someones-details). |
 
 :::dev
 - **Screen:** `src/app/admin/people/MemberDirectory.tsx` (list, search, filters); page `src/app/admin/people/page.tsx`
@@ -34,7 +34,7 @@
 
 The number beside **People** shows how many match.
 
-![The Tags filter open, with tags to pick from](img/admin-people/find-someone.png "The Tags filter. Pick one or more tags, then Apply.")
+![The Tags filter open, with tags to pick from](img/admin-people/find-someone.png "This is the Tags filter. Pick one or more tags, then Apply.")
 
 > **Tip:** Your search, filters and sort are saved in the page address. Bookmark it, or send it to another admin, and they'll see the same list.
 
@@ -46,17 +46,17 @@ The number beside **People** shows how many match.
 ## See someone's details
 <!-- search: profile, panel, member details, history, activity, what happened, payments tab, emails tab -->
 
-Select a person's name to open their panel. It shows:
+Select a person's name to open their panel. It has these parts:
 
-- Their email (select it to copy), lifetime contribution and tier.
-- **Tags**, and your team's **Note** about them.
-- **Activity**: everything that's happened with them, newest first. Search it with the box at the top.
-- **Emails**: the emails Potluck has sent them or will send them.
-- **Payments**: every payment, newest first.
+- The top shows their email (select it to copy), lifetime contribution and tier. Lifetime contribution adds up every online payment they've ever made, across every membership, minus any money taken back.
+- **Tags** and **Note** show their tags and your team's note about them. Members never see either.
+- **Activity** lists everything that's happened with them, newest first. Search it with the box at the top.
+- **Emails** lists the emails Potluck has sent them or will send them.
+- **Payments** lists every payment, newest first.
 
 Close it with **×** or **Esc**. Press **J** or **K** to move to the next or previous person.
 
-![A person's panel, with their tags, note and activity](img/admin-people/see-someones-details.png "A person's panel. Activity is newest first.")
+![A person's panel, with their tags, note and activity](img/admin-people/see-someones-details.png "This is a person's panel. Activity is newest first.")
 
 ### What each Activity line means
 <!-- search: activity, timeline, history, log, joined, referred, bounced, unsubscribed, tagged, chargeback -->
@@ -73,7 +73,7 @@ Close it with **×** or **Esc**. Press **J** or **K** to move to the next or pre
 | **Resubscribed** | They started getting emails again. |
 | **An email bounced** | An email couldn't be delivered to their address. Check it's spelled right. |
 | **Cancelled membership** | Their membership ended, by them or by an admin. |
-| **Paid ${amount}** | A payment, with how they paid and the tier. |
+| **Paid ${amount}** | They made a payment, and the line shows how they paid and the tier. |
 | **Chargeback of ${amount}** | Their bank took a payment back. |
 
 :::dev
@@ -90,12 +90,17 @@ Use this for someone who joined in person or paid by cash or e-transfer.
 
 1. Select **Add person** at the top right.
 2. Fill in **First name**, **Last name** and **Email**.
-3. Optional: pick or type **Tags** for them, like **Paid cash**.
+3. If you like, pick or type **Tags** for them, like **Paid cash**.
 4. Select **Add person**.
 
 They're added and their panel opens. Their welcome emails start, so check the **Outbox** if you want to review them first.
 
-![The Add person form](img/admin-people/add-a-person.png "The Add person form.")
+
+:::demo add-person
+Select Add person, fill in their name and email, then select Add person. They appear at the top of People.
+:::
+
+![The Add person form](img/admin-people/add-a-person.png "This is the Add person form.")
 
 **If something goes wrong**
 
@@ -123,7 +128,7 @@ Turn a sign-up sheet into people in Potluck, up to 1,000 at a time.
 
 People are added with today's join date. Imported people **don't** get the welcome emails. Anyone already in Potluck is skipped, but gets the tags from your file.
 
-![The import window, with its four steps](img/admin-people/import-people-from-a-spreadsheet.png "Importing a spreadsheet: download the template, upload, match columns, review.")
+![The import window, with its four steps](img/admin-people/import-people-from-a-spreadsheet.png "Importing a spreadsheet takes four steps: download the template, upload, match columns and review.")
 
 **If something goes wrong**
 
@@ -192,7 +197,7 @@ If someone asks you to stop emailing them:
 
 They stop getting emails and their upcoming emails leave the **Outbox**. They stay a member and keep their vote. Required notices, like the AGM notice, still reach them if that email is set to.
 
-![The More actions menu in a person's panel](img/admin-people/unsubscribe-someone-who-asks.png "More actions in a person's panel.")
+![The More actions menu in a person's panel](img/admin-people/unsubscribe-someone-who-asks.png "The More actions menu sits in a person's panel.")
 
 :::dev
 - **Action:** `unsubscribeMembers(ids)` → RPC `unsubscribe_member` per person
@@ -205,7 +210,7 @@ They stop getting emails and their upcoming emails leave the **Outbox**. They st
 1. Open their panel.
 2. Select **More actions** (⋯), then **Cancel membership**, then confirm.
 
-Their membership and vote end right away, and PayPal stops charging them. There's no refund. They stay in **People** marked **Cancelled**, with all their history, and can join again later (which starts a new year). They aren't told, so let them know yourself.
+Their membership and vote end right away, and PayPal stops charging them. There's no refund. They stay in **People** marked **Cancelled**, with all their history, and can join again later (which starts a new year). If they join again with the same email, they stay the same person in Potluck. Their tags, note and payments carry over, and Activity shows the cancellation followed by the new join. They aren't told, so let them know yourself.
 
 To cancel several people, tick them and use **More actions** (⋯) in the bar at the bottom.
 
@@ -224,12 +229,12 @@ To cancel several people, tick them and use **More actions** (⋯) in the bar at
 2. Type **I understand** in the box.
 3. Select **Delete person**.
 
-They leave the list and get no more emails. Their payments stay in **Payments** as from a deleted person. If they pay through PayPal, their payments stop first.
+They leave the list and get no more emails. Their payments stay in **Payments** and show as coming from a deleted person. If they pay through PayPal, their payments stop first.
 
 ![The delete confirmation, asking you to type I understand](img/admin-people/delete-someone-who-asks-to-be-forgotten.png "Deleting needs you to type I understand.")
 
 :::diagram person-states
-What unsubscribe, cancel and delete each do. Only delete can't be undone.
+This diagram shows what unsubscribe, cancel and delete each do. Only a delete can't be undone.
 :::
 
 :::dev
@@ -261,6 +266,21 @@ Lifetime contribution only counts online payments. Cash and e-transfer payments 
 
 Check whether the email is a required notice: automatic emails with **Also send to unsubscribed members** ticked still reach them. Otherwise, look in their **Emails** tab: an email sent before you unsubscribed them may have arrived later in their inbox.
 
+### I need to change someone's name or email
+<!-- search: edit, change name, change email, typo, wrong email, update details, edit person -->
+
+Editing someone's name or email isn't available yet. Ask the person who looks after Potluck to correct it for you.
+
+### I need to change someone's tier
+<!-- search: change tier, upgrade, downgrade, switch tier, wrong tier -->
+
+Changing someone's tier isn't available yet. Someone who pays through PayPal changes tier by cancelling and joining again on the tier they want.
+
+### An email in their Activity says "Not sent"
+<!-- search: not sent, didn't send, email not sent, why not sent -->
+
+That automatic email didn't go to them. Usually they unsubscribed, stopped matching the email's rules (a tag was removed, for example), or someone unpublished the email or removed them from it in the **Outbox**. Potluck doesn't show which reason yet.
+
 ### "Saved" didn't stick, or I see "Couldn't save"
 <!-- search: couldn't save, error, didn't save, failed, offline -->
 
@@ -269,8 +289,8 @@ Your connection dropped or your sign-in expired. Your change was put back. Reloa
 ## Related guides
 
 :::related
-- [Unsubscribe, cancel or delete](./admin-common-jobs.md#someone-wants-to-stop-hearing-from-sdc-or-leave) — Which one to use when someone asks to be removed.
+- [Unsubscribe, cancel or delete](./admin-common-jobs.md#someone-wants-to-stop-hearing-from-sdc-or-leave) — This shows which one to use when someone asks to be removed.
 - [Get ready for the AGM](./admin-common-jobs.md#get-ready-for-the-agm) — Export who can vote.
 - [Tags](./admin-tags.md) — Rename, recolour or delete the tags you use here.
-- [Link a payment to a person](./admin-payments.md#link-a-payment-to-a-person) — When a payment shows as Not linked.
+- [Link a payment to a person](./admin-payments.md#link-a-payment-to-a-person) — Read this when a payment shows as Not linked.
 :::
