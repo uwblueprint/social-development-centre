@@ -17,14 +17,14 @@ This diagram shows how one person's automatic email reaches them and the labels 
 |---|---|---|
 | **For review** tab | It holds emails waiting for your approval. Nothing here sends until someone approves it. | It shows only emails whose automatic email has **Wait for approval before sending** ticked. |
 | **All** tab | It shows every email going out in the next 30 days, approved or not. | |
-| **Couldn't send** tab | It holds emails that failed 3 times. | It only shows when there are some. A red number shows how many. |
+| **Couldn't send** tab | It holds emails that failed 3 times, or that went to an address that bounced. | It only shows when there are some. A red number shows how many. |
 | Search and filter | Find one person's emails, or one automatic email's. | |
 | Calendar | It shows how many emails go out each day. Select a day to see them. | Red items are emails that didn't send. |
 | **2 days late** (orange) | It marks an email past its day that still needs approval. | It never sends on its own. Approve it and it goes the next morning. |
-| **Edited** | Someone changed this one person's email. | It keeps its own words if the automatic email changes. |
+| **Personalized** | Someone changed this one person's email. | Its edits are lost if the automatic email is unpublished to change it. |
 
 :::dev
-- **Screen:** `src/app/admin/outbox/_components/OutboxPage.tsx`; URL state `?tab=review|all|failed`
+- **Screen:** `src/app/admin/outbox/_components/OutboxPage.tsx`; URL state `?tab=all|couldnt-send` (For review is the default, with no `?tab=`)
 - **Data:** `loadOutbox` in `src/features/outbox/queries.ts` → RPCs `outbox_upcoming`, `outbox_not_sent` (`supabase/migrations/20261119000000_outbox.sql`)
 - **Daily run:** `src/app/api/automatic-emails/run/route.ts`: `start_email_run` → `prepare_due_sends` → send (`src/features/automatic-emails/sender.ts`) → `record_send_result` → `finish_email_run`. Vercel cron at 14:30 and 15:30 UTC (`vercel.json`), so it's 10:30 am Toronto time in winter and summer
 - **More:** `docs/backend/outbox.md`, `docs/backend/emails-engine.md`
@@ -74,11 +74,11 @@ Use this to add a personal line for one person. Only their email changes.
 2. Change the subject or the message.
 3. Select **Save edits**.
 
-It's marked **Edited** and keeps your words even if the automatic email changes later. To go back to the automatic email's words, select **Reset to original template**.
+It's marked **Personalized**. To go back to the automatic email's words, select **Reset to original template**.
 
 ![An email open for editing, with Save edits at the top](img/admin-outbox/change-one-persons-email.png "You can edit one person's email here.")
 
-> **Good to know:** To change the email for everyone, edit the [automatic email](./admin-automatic-emails.md#change-a-published-email) instead. Emails you haven't edited pick up the change.
+> **Good to know:** To change the email for everyone, edit the [automatic email](./admin-automatic-emails.md#change-a-published-email) instead. Emails in the Outbox pick up the change, and unpublishing it to make the change undoes edits like this one.
 
 :::dev
 - **Action:** commit route → RPC `edit_send` (stores the edited subject and body on the `email_sends` row and stops following the template). Error `55000`: the send left the Outbox before the edit landed
@@ -123,7 +123,7 @@ The Outbox can't send immediately. Approve before 10:30 am for today. After that
 ### There's a Couldn't send tab
 <!-- search: couldn't send, failed, error sending, bounced, delivery failed -->
 
-Potluck tried 3 times and couldn't send these. Open the tab to see who missed out and why, and reach them another way (phone or your own email). If many emails failed at once, tell the person who looks after Potluck: it's usually a problem with SDC's email account, not the members.
+Potluck couldn't send these: it tried 3 times, or the person's address bounced. Open the tab to see who missed out and why, and reach them another way (phone or your own email). If many emails failed at once, tell the person who looks after Potluck: it's usually a problem with SDC's email account, not the members.
 
 ### "That email had already changed"
 <!-- search: already changed, conflict, someone else, another admin -->

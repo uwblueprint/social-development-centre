@@ -44,8 +44,6 @@ To read one person's answers, open **Responses** and select their line. It shows
 
 ![A person's answers, opened from the Responses tab](img/admin-community-survey/see-what-people-said.png "One person's answers. Stopped here marks where they left off.")
 
-**Download spreadsheet** at the top right gives you the tab you're on, with your filters.
-
 ## Change the questions
 <!-- search: edit questions, add question, change survey, new version, publish survey -->
 

@@ -194,7 +194,7 @@ The page doesn't ask why they're unsubscribing. That question isn't available ye
 3. The next page, **Cancel your membership?**, says their voting rights and member benefits end immediately and they won't be charged again. They select **Confirm cancellation**.
 4. The last page says **Your membership has been cancelled**, thanks them, and shows how long they were a member. It has a **rejoin** link.
 
-On either of the first two pages, **Keep membership** stops the cancellation and shows **Your membership is active again**.
+On either of the first two pages, **Keep membership** stops the cancellation and shows **You're still a member**.
 
 ![The first cancel page asks for the main reason and offers Keep membership beside Continue.](img/admin-member-side/cancelling-a-membership.png "The first cancel page asks why they are leaving, and it always offers Keep membership.")
 

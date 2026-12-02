@@ -49,7 +49,7 @@ On your own card (marked **(you)**), select **Leave** and confirm. You're signed
 
 Ask them to check spam. Then select **Resend invite** on their card for a fresh link. If you see a message that the email couldn't be sent, check the address for typos; remove them and invite them again if it's wrong.
 
-### "Already an admin"
+### "This person is already an admin."
 <!-- search: already an admin, duplicate admin -->
 
 That email already has access. Look for their card.

@@ -29,7 +29,7 @@ The link and its QR code appear right away.
 > **Heads up:** Links can't be deleted, so their numbers stay in your records. Check the name before you create it. Include the year if the event repeats.
 
 :::dev
-- **Action:** `createSignupLink(name)` → RPC `create_signup_link` (a readable slug; a repeat name gets `-2`). Link: `<join url>/join?source=<slug>`, from `NEXT_PUBLIC_JOIN_URL`
+- **Action:** `createSignupLink(name)` → RPC `create_signup_link` (a readable slug; a repeat name gets `-2`). Link: `<join url>?source=<slug>`, from `NEXT_PUBLIC_JOIN_URL` (which ends in `/join`; `signupLinkUrl` in `src/features/signup-links/links.ts`)
 :::
 
 ## Share a link or its QR code

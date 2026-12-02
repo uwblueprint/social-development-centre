@@ -25,7 +25,7 @@ You can also make one while tagging someone in [People](./admin-people.md#tag-pe
 ![The New tag form, with a name and colours to choose from](img/admin-tags/make-a-new-tag.png "Give a new tag a name and a colour.")
 
 :::dev
-- **Action:** `createTag(name)` → RPC `create_tag` (a name that exists in another case reuses that tag), then `set_tag_color`
+- **Action:** `createNewTag(name)` → RPC `create_new_tag` (a name that exists in any case is refused as taken), then `set_tag_color`
 :::
 
 ## See who has a tag

@@ -8,7 +8,7 @@ Membership is yearly: each member pays once a year, PayPal renews it automatical
 
 :::dev
 - **Screen:** `src/app/admin/payments/PaymentsPage.tsx` (cards and tables `parts.tsx`, chart `Chart.tsx`); loads in `load.ts`
-- **Data:** `src/features/payments/queries.ts` (tables `payments`, `subscriptions`, `memberships`, `people`); totals in the browser (`src/app/admin/payments/data.ts`)
+- **Data:** `src/app/admin/payments/load.ts` (tables `payments`, `subscriptions`, `memberships`, `people`, `tiers`); totals in the browser (`src/app/admin/payments/data.ts`)
 - **How payments arrive:** PayPal webhook `src/app/api/webhooks/paypal/route.ts` → `handleEvent` in `src/features/payments/webhook.ts`; each event logged once in `paypal_events`
 - **URL state:** `?tab=transactions`, period, filters and page (`src/app/admin/payments/url.ts`)
 - **More:** `docs/backend/payments.md`, `docs/launch/backend-needed.md`
@@ -39,7 +39,7 @@ To change the period, select the dates at the top right and pick a month, a year
 
 1. Select the **Transactions** tab.
 2. Search for a name, or use the **Type** and **Status** filters.
-3. Select a payment to open the person who made it.
+3. Select a payment to see its details and the person who made it.
 
 ![The Transactions tab, listing each payment](img/admin-payments/find-a-payment.png "Transactions lists every payment, newest first.")
 
@@ -57,7 +57,7 @@ It now counts toward their lifetime contribution.
 ![The Match payment window, asking who paid](img/admin-payments/link-a-payment-to-a-person.png "Match a payment to the person who made it.")
 
 :::dev
-- **Action:** `assignPayment` in `src/app/admin/payments/actions.ts` → RPC `assign_payment`
+- **Action:** `matchPayment` in `src/app/admin/payments/actions.ts` → RPC `assign_payment`
 :::
 
 ## Download a spreadsheet
@@ -80,7 +80,7 @@ PayPal hasn't sent the fee for some payments yet, so Potluck can't work out the 
 - **Check the period:** the payment may be outside the dates picked at the top right.
 - **Check for Not linked:** it may be here but not linked to the person.
 
-### "Couldn't match the payment" or "Another admin matched this payment"
+### "Couldn't match the payment"
 <!-- search: couldn't match, already matched, conflict -->
 
 Another admin matched it while you were choosing. The page refreshes; check who they picked.

@@ -12,7 +12,7 @@ This diagram shows how someone joins online and what happens if they cancel on P
 
 :::dev
 - **Screen:** `src/features/join-page/JoinPageEditor.tsx` (real data: `src/app/admin/join-page/JoinPageLive.tsx`; demo: `JoinPageDemo.tsx`)
-- **Data:** `getJoinPage` → RPC `get_join_page`; saved with `publishJoinPage` → RPC `publish_join_page` (content and tiers in one go; `supabase/migrations/20261128000400_join_page.sql`)
+- **Data:** `loadJoinPage` (`getJoinPage` for `/join`) in `src/features/join-page/queries.ts` → RPC `get_join_page`; saved with `publishJoinPage` → RPC `publish_join_page` (content and tiers in one go; `supabase/migrations/20261128000400_join_page.sql`)
 - **Public page:** `/join` (`src/app/join/page.tsx`, content in `src/features/join-page/JoinContent.tsx`); thank-you page `src/app/join/thank-you/page.tsx`
 - **More:** `docs/backend/join.md`, `docs/launch/backend-needed.md`
 :::
@@ -114,7 +114,7 @@ Two tiers can't have the same name. Rename one. If you're swapping two tiers' na
 ### Publish isn't showing
 <!-- search: no publish button, can't publish, publish missing -->
 
-It only shows once you've changed something. If a photo is still uploading, it waits until that's done.
+It only shows once you've changed something.
 
 ## Related guides
 

@@ -23,7 +23,7 @@ The list has three tabs: **Published** (sending), **Drafts** (not sending yet) a
 5. Under **What it says**, write the **Subject** and the message. Use **Personalize** in the toolbar to add the person's first name or their community survey link.
 6. Select **Preview** to see it as a member will.
 
-Potluck saves as you type; **Saved** shows at the top. It stays a draft until you [publish it](#publish-an-email).
+Potluck saves as you type; **Saved as a draft** shows at the top. It stays a draft until you [publish it](#publish-an-email).
 
 ![A new automatic email, with Who gets it, When it sends and What it says](img/admin-automatic-emails/write-a-new-automatic-email.png "This is a new automatic email. It saves as you type.")
 
@@ -45,7 +45,7 @@ Potluck saves as you type; **Saved** shows at the top. It stays a draft until yo
 :::dev
 - **Actions:** `createAutomaticEmail` → RPC `create_automatic_email` (on the first change); `saveAutomaticEmail` → `save_automatic_email` (autosave)
 - **Triggers:** `automatic_emails.trigger` (`supabase/migrations/20261111000000_automatic_emails.sql`), set date `20261128000300_automatic_email_date_trigger.sql`, cancel `20261201000100_cancellation_trigger.sql`
-- **Delay limits:** 365 days (or the unit's maximum)
+- **Delay limits:** 365 days, 52 weeks, 24 months or 5 years
 - **Personal text:** backup text when a value is missing (first name → "there") via `setEmailFallback` → `set_email_fallback`
 :::
 
@@ -135,11 +135,11 @@ It moves to **Published** and works from now on. If something's missing, like a 
 
 Published emails are read-only, so a half-finished change never goes out.
 
-1. Open it and select **Unpublish to edit**. Sending stops while it's unpublished.
+1. Open it and select **Unpublish to edit**, then **Unpublish**. Sending stops while it's unpublished.
 2. Make your changes. They save as you type.
 3. Select **Publish** again.
 
-Emails already in the Outbox pick up the change, unless someone edited that person's email by hand.
+Emails already in the Outbox pick up the change. Unpublishing undoes any edits or approvals made to them in the Outbox; the confirmation says how many.
 
 ![A published email, with Unpublish to edit at the bottom](img/admin-automatic-emails/change-a-published-email.png "A published email is read-only until you unpublish it.")
 
@@ -155,7 +155,7 @@ Emails already in the Outbox pick up the change, unless someone edited that pers
 From the list, select **More actions** (⋯) beside an email:
 
 - **Duplicate** makes a copy as a draft.
-- **Move to trash** stops it and moves it to **Trash**. Select **Undo** within a few seconds if you didn't mean to.
+- **Move to trash** stops it and moves it to **Trash**. A draft that was never published says **Discard** instead. Select **Undo** within a few seconds if you didn't mean to.
 
 ![The More actions menu beside an automatic email](img/admin-automatic-emails/copy-or-delete-an-email.png "The More actions menu sits beside each email in the list.")
 
@@ -176,7 +176,7 @@ From the list, select **More actions** (⋯) beside an email:
 ### Publish is greyed out
 <!-- search: can't publish, publish disabled, greyed out, won't publish -->
 
-Hover over it to see what's missing. It's usually a subject, a message, the tag for a tag email, or a delay over a year.
+Hover over it to see what's missing. It's usually a title, a subject, a message, the tag for a tag email, or a delay that's too long.
 
 ### "Not saved"
 <!-- search: not saved, couldn't save, retry, lost changes -->

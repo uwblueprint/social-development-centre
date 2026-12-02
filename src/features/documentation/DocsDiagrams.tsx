@@ -192,7 +192,7 @@ function EmailJourney() {
               <strong>If you approve it,</strong> it becomes Scheduled.
             </li>
             <li>
-              <strong>If you edit it,</strong> it&apos;s marked <Badge>Edited</Badge> and keeps your words.
+              <strong>If you edit it,</strong> it&apos;s marked <Badge>Personalized</Badge>.
             </li>
             <li>
               <strong>If its day passes,</strong> it shows <Badge $variant="warning">2 days late</Badge> and still waits for you.
@@ -259,7 +259,7 @@ function PersonStates() {
             </>
           }
         >
-          They are still a member and can vote, but they get only required notices, like the AGM notice. Resubscribe undoes it.
+          They are still a member and can vote, but they get only required notices, like the AGM notice.
         </Step>
         <Step n={3} via="Cancel membership" title={<Badge $variant="warning">Cancelled</Badge>}>
           Their membership and vote end right away, and PayPal stops. They stay in People with their history.

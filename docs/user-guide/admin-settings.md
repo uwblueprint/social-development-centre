@@ -51,17 +51,17 @@ Email alerts tell admins about important things by email, so nobody has to keep 
 The footer is the text at the bottom of every email: SDC's name and address, and the links members use to manage their membership.
 
 1. Under **Email sending**, edit the **Email footer**. Use the toolbar for bold, italic or underline.
-2. To reword the "Invite a friend" link, select it and type new words.
+2. To reword the **Refer a friend** link, select it, type new words and select **Save for all emails**.
 3. Select **Save for all admins**.
 
 Every email sent from then on uses it, including emails already waiting in the Outbox.
 
 ![The email footer editor](img/admin-settings/change-the-email-footer.png "This is the footer. The links at the end can be reworded but not removed.")
 
-> **Good to know:** **Unsubscribe from emails**, **Cancel membership** and the invite link can't be removed. The law requires a way to unsubscribe, and members need a way to cancel.
+> **Good to know:** **Unsubscribe from emails**, **Cancel membership** and the refer link can't be removed. The law requires a way to unsubscribe, and members need a way to cancel.
 
 :::dev
-- **Action:** `saveEmailFooter(doc)` → RPC `set_email_footer` (table `email_footer`); read when each email goes out (`src/features/automatic-emails/footer.ts`)
+- **Action:** `saveEmailFooter(doc)` → RPC `set_email_footer` (table `email_footer`); read when each email goes out (`src/app/api/automatic-emails/run/route.ts`)
 :::
 
 ## Change your name or theme
@@ -89,7 +89,7 @@ Every email sent from then on uses it, including emails already waiting in the O
 ## Delete your account
 <!-- search: delete account, close account, leave potluck -->
 
-Under **Account**, select **Delete**, then **Delete account**. You're signed out and lose access. If it's greyed out, you're the only admin: [invite another admin](./admin-admins.md#invite-a-new-admin) first.
+Under **Account**, select **Delete**, type "I acknowledge", then select **Delete account**. You're signed out and lose access. If it's greyed out, you're the only admin: [invite another admin](./admin-admins.md#invite-a-new-admin) first.
 
 ## Troubleshooting
 

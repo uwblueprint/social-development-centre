@@ -19,9 +19,9 @@
 
 :::dev
 - **Screen:** `src/app/admin/people/MemberDirectory.tsx` (list, search, filters); page `src/app/admin/people/page.tsx`
-- **URL state:** `?q=`, `?tags=`, `?tier=`, sort and page; keys in `src/app/admin/people/listKeys.ts`, quick filters in `quickFilters.ts`
+- **URL state:** `?q=`, `?tags=`, `?tier=`, sort and page; read and written by `readPeopleParams` / `writePeopleParams` in `src/lib/links.ts`, quick filters in `quickFilters.ts`
 - **Data:** `listDirectory()` and `listDirectoryTags()` in `src/features/members/queries.ts` (tables `people`, `memberships`, `membership_cancellations`, `member_tags`, `tags`, `payments`, `referrals`, `tiers`; read in pages of 1,000). Shapes mapped in `src/app/admin/people/real.ts`
-- **Lifetime contribution** = sum of `payments.amount_cents` where `kind = 'payment'`
+- **Lifetime contribution** = sum of the person's `payments.amount_cents`, chargebacks and refunds included (negative)
 - **More:** `docs/backend/member-directory.md`, `docs/launch/backend-needed.md`
 :::
 
@@ -40,7 +40,7 @@ The number beside **People** shows how many match.
 
 :::dev
 - **Filtering and sorting:** in the browser, on the loaded list
-- **Quick search words:** "subscribed", "unsubscribed", "cancelled", `tier:` in the search box (`src/app/admin/people/quickFilters.ts`)
+- **Quick search words:** `tag:`, `-tag:`, `membership:`, `tier:`, `joined:` in the search box (`src/app/admin/people/quickFilters.ts`)
 :::
 
 ## See someone's details
@@ -105,7 +105,6 @@ Select Add person, fill in their name and email, then select Add person. They ap
 **If something goes wrong**
 
 - **An error on the email:** that address is already in Potluck, or it can't receive email (for example, it's missing the part after @). Search for it instead.
-- **A two-word first name, like Mary Ann,** may be saved as first name "Mary". Check the panel after adding.
 - **Recording what they paid** isn't available yet. Keep your own record of cash payments for now.
 
 :::dev
@@ -126,7 +125,7 @@ Turn a sign-up sheet into people in Potluck, up to 1,000 at a time.
 4. If Potluck asks, match each column to the right field, then select **Continue**.
 5. Check the list, then select **Add 12 people** (the number is how many will be added).
 
-People are added with today's join date. Imported people **don't** get the welcome emails. Anyone already in Potluck is skipped, but gets the tags from your file.
+People are added with today's join date. Imported people **don't** get the welcome emails. Anyone already in Potluck is skipped. To give them the tags from your file, tick **Add their tags to the people already added**.
 
 ![The import window, with its four steps](img/admin-people/import-people-from-a-spreadsheet.png "Importing a spreadsheet takes four steps: download the template, upload, match columns and review.")
 
@@ -147,7 +146,7 @@ People are added with today's join date. Imported people **don't** get the welco
 
 Tags group people, like **Volunteer** or **Board**. Automatic emails use them to decide who gets what.
 
-**One person:** open their panel, select **Add a tag** (or **Edit tags**), pick a tag or type a new name and press **Enter**, then select **Save tags** or close the panel.
+**One person:** open their panel, select **Add tag** (or **Edit tags**), pick a tag or type a new name and press **Enter**, then select **Save tags** or close the panel.
 
 **Many people:** tick the box beside each person (or the box at the top for everyone in the list), select the tag button in the bar at the bottom, and pick tags to add or remove.
 
@@ -210,14 +209,14 @@ They stop getting emails and their upcoming emails leave the **Outbox**. They st
 1. Open their panel.
 2. Select **More actions** (⋯), then **Cancel membership**, then confirm.
 
-Their membership and vote end right away, and PayPal stops charging them. There's no refund. They stay in **People** marked **Cancelled**, with all their history, and can join again later (which starts a new year). They aren't told, so let them know yourself.
+Their membership and vote end right away, and PayPal stops charging them. There's no refund. They stay in **People** marked **Cancelled**, with all their history, and can join again later (which starts a new year). Potluck emails them that their membership is cancelled.
 
 To cancel several people, tick them and use **More actions** (⋯) in the bar at the bottom.
 
 :::dev
 - **Action:** `cancelMemberships(ids)`: live PayPal subscriptions → `cancelMemberSubscription` (PayPal cancel, then RPC `end_paid_membership`), then RPC `cancel_memberships`
 - **Database:** `membership_cancellations` (`supabase/migrations/20261129000000_cancel_membership.sql`)
-- **Side effects:** starts "a member cancels" automatic emails; an admin's own cancel doesn't notify admins
+- **Side effects:** starts "a member cancels" automatic emails; sends "Your SDC membership is cancelled" (`sendCancellationEmails` in `src/features/cancel-membership/email.ts`) unless one of those emails covers it; an admin's own cancel doesn't notify admins
 :::
 
 ## Delete someone who asks to be forgotten
