@@ -315,20 +315,45 @@ export async function resumeMyMembership(): Promise<ActionState> {
     .maybeSingle();
   if (error) return failed("resumeMyMembership lookup", error);
   if (!live) return { status: "error", message: memberCopy.errors.nothingToResume };
+  return resume(db, live);
+}
 
+/**
+ * Resume from the payment update link (/update-payment/<token>), after the member fixed their payment method
+ * in PayPal. No sign-in: the subscription's update_token is the proof, and it can only resume that one.
+ */
+export async function resumeByToken(token: string): Promise<ActionState> {
+  if (!UUID.test(token)) return { status: "error", message: memberCopy.errors.nothingToResume };
+  const db = secretClient();
+  const { data: live, error } = await db
+    .from("subscriptions")
+    .select("id, paypal_subscription_id")
+    .eq("update_token", token)
+    .eq("status", "suspended")
+    .maybeSingle();
+  if (error) return failed("resumeByToken lookup", error);
+  if (!live) return { status: "error", message: memberCopy.errors.nothingToResume };
+  const resumed = await resume(db, live);
+  if (resumed.status === "success") revalidatePath(`/update-payment/${token}`);
+  return resumed;
+}
+
+/** Turns a suspended subscription back on in PayPal, then here. */
+async function resume(db: Db, live: { id: string; paypal_subscription_id: string }): Promise<ActionState> {
   try {
     await activateSubscription(live.paypal_subscription_id, "Resumed by the member");
   } catch (cause) {
-    return paypalFailed("resumeMyMembership", cause, memberCopy.errors.resumeFailed);
+    return paypalFailed("resume", cause, memberCopy.errors.resumeFailed);
   }
   const updated = await db
     .from("subscriptions")
     .update({ status: "active", failed_attempts: 0, last_failed_at: null, updated_at: now() })
     .eq("id", live.id);
-  if (updated.error) return failed("resumeMyMembership save", updated.error);
+  if (updated.error) return failed("resume save", updated.error);
 
   revalidatePath("/");
   revalidatePath("/admin/payments");
+  revalidatePath("/admin/people");
   return { status: "success" };
 }
 
