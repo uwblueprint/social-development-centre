@@ -3289,7 +3289,12 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 /* Not a delete: the address may be someone SDC already knew (a past member, or intake answers), and a delete would take their history too. Only the membership the add made comes off. */
                 const undo = () => removeMember(id);
                 const opened = () => setOpenId((o) => (o === id ? null : o));
-                if (!d.tags.length) return undoable(`Added ${nameOf(m)}`, { before: [], created: [id] }, `Removed ${nameOf(m)}`, opened, undo);
+                /* Someone who had cancelled gets no Undo: removing the membership would take their cancellation with it. */
+                const added = () =>
+                  prior?.cancelledAt
+                    ? toast({ title: `Added ${nameOf(m)}` })
+                    : undoable(`Added ${nameOf(m)}`, { before: [], created: [id] }, `Removed ${nameOf(m)}`, opened, undo);
+                if (!d.tags.length) return added();
                 /* The person is added; their tags are a second save. If it fails, the toast says so and the tags come off. */
                 const ok = await commit(null, () => saveTagChanges(d.tags.map((t): [string, string[]] => [t, [id]]), []));
                 if (!ok) {
@@ -3297,7 +3302,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                   dropNewTags();
                 }
                 void fetchDetail(id);
-                undoable(`Added ${nameOf(m)}`, { before: [], created: [id] }, `Removed ${nameOf(m)}`, opened, undo);
+                added();
               })();
               return;
             }
