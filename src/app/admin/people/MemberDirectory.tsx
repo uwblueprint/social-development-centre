@@ -1941,8 +1941,9 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     const fresh = (m: Member) => (byEmail.get(m.email.trim().toLowerCase()) ?? []).filter((t) => !m.tags.some((x) => x.toLowerCase() === t.toLowerCase()));
     const retagged = touched.filter((m) => fresh(m).length);
     const freshTags = [...new Set(retagged.flatMap(fresh))];
+    const added = `Added ${whom(created)}`;
     const title = created.length
-      ? `Added ${whom(created)}${madeTags.size ? ` and ${plural(madeTags.size, "new tag")}` : ""}`
+      ? `${added}${madeTags.size ? ` and ${plural(madeTags.size, "new tag")}` : ""}`
       : retagged.length
         ? `Tagged ${whom(retagged)} ${freshTags.join(", ")}`
         : null;
@@ -1960,8 +1961,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
       return result;
     }).then((ok) => {
       if (!ok) return;
-      // With nobody new, the toast is about the tags: not shown when they didn't all save.
-      if (title && !(tagsFailed && !people.length)) toast({ title });
+      // With nobody new, the toast is about the tags: not shown when they didn't all save. With people, it leaves out the tags.
+      if (title && !(tagsFailed && !people.length)) toast({ title: tagsFailed ? added : title });
       if (!tagsFailed) return;
       toast({ title: SAVE_FAILED, tone: "danger" });
       router.refresh();
