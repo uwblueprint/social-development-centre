@@ -40,8 +40,8 @@ export async function sendAdminInvite(input: string, sentBy: { id: string }): Pr
   }
 
   try {
-    // Their login, made now so they can sign in even if new sign-ups are turned off. Unconfirmed: the first link proves the address.
-    const { error: userError } = await secret.auth.admin.createUser({ email });
+    // Their login, made now and confirmed, so asking for a link works even if new sign-ups are turned off. Opening a link still proves the address.
+    const { error: userError } = await secret.auth.admin.createUser({ email, email_confirm: true });
     if (userError && userError.code !== "email_exists" && userError.code !== "user_already_exists") {
       console.error("Admin invite: couldn't make their login:", userError.code ?? userError.message);
       return false;
