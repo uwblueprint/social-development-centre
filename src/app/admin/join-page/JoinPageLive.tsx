@@ -29,7 +29,7 @@ function Editor({ published, tiers, version }: Loaded) {
   const [loaded, setLoaded] = useState(version);
   async function publish(content: JoinPageContent, drafts: TierDraft[]) {
     const result = await publishJoinPage(content, drafts, loaded);
-    if (result.status === "success") setLoaded(result.data?.version ?? null);
+    if (result.status === "success") setLoaded(result.data?.version ?? "");
     return result;
   }
   return <JoinPageEditor published={published} tiers={tiers} publish={publish} onPublished={() => router.refresh()} />;

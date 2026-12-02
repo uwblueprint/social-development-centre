@@ -78,8 +78,10 @@ export async function publishJoinPage(content: JoinPageContent, tiers: TierDraft
     return { status: "error", message: error.code === "22023" ? copy.invalid : copy.failed };
   }
   refresh();
-  const after = await supabase.rpc("get_join_page");
-  if (after.error) console.error("[join-page] get_join_page failed:", after.error.message);
-  const next = (after.data as { version?: string } | null)?.version ?? null;
-  return { status: "success", data: { publishedAt: data, version: next } };
+  const published = data as { published_at?: string; version?: string } | string | null;
+  if (typeof published === "object" && typeof published?.version === "string") {
+    return { status: "success", data: { publishedAt: published.published_at, version: published.version } };
+  }
+  // A database without 20261202000800 returns only the time: no version, so the next publish from this editor is refused, not unchecked.
+  return { status: "success", data: { publishedAt: typeof published === "string" ? published : undefined, version: "" } };
 }
