@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { missingSurveyLink, renderDelivery, type Delivery, type Fallbacks } from "@/features/automatic-emails/render";
-import { canSend, createSender } from "@/features/automatic-emails/sender";
+import { deliveryFiles } from "@/features/automatic-emails/deliveryFiles";
+import { canSend, createSender, type SendResult } from "@/features/automatic-emails/sender";
 import { withReferLink, type FooterDoc } from "@/features/email-footer/doc";
 import { renderDigest, type Digest } from "@/features/notifications/digest";
 import { createSecretClient } from "@/lib/supabase/secret";
@@ -73,13 +74,22 @@ export async function GET(request: NextRequest) {
   // A footer saved before the refer link existed still sends it.
   const footer = savedFooter ? withReferLink(savedFooter) : undefined;
 
+  const sends = deliveries.data as unknown as Delivery[];
+  let files: Awaited<ReturnType<typeof deliveryFiles>>;
+  try {
+    files = await deliveryFiles(supabase, sends.map((d) => d.send_id));
+  } catch (error) {
+    console.error("[automatic-emails] loading attachments failed:", error instanceof Error ? error.message : error);
+    return Response.json({ error: "Couldn't load sends" }, { status: 500 });
+  }
+
   const sender = createSender();
   const started = Date.now();
   let sent = 0;
   let failed = 0;
   let held = 0;
   // One at a time: Gmail throttles bursts, and SDC sends a few hundred a day at most.
-  for (const delivery of deliveries.data as unknown as Delivery[]) {
+  for (const delivery of sends) {
     if (Date.now() - started > TIME_BUDGET_MS) break;
     // Never send the survey email without its link: it stays ready and goes in the next run.
     if (missingSurveyLink(delivery)) {
@@ -87,7 +97,14 @@ export async function GET(request: NextRequest) {
       held++;
       continue;
     }
-    const result = await sender.send(renderDelivery(delivery, request.nextUrl.origin, fallbacks, footer));
+    // A file that can't be read fails the send (tried again next run), so it never goes out without it.
+    let result: SendResult;
+    try {
+      const attachments = await files.filesFor(delivery.send_id);
+      result = await sender.send({ ...renderDelivery(delivery, request.nextUrl.origin, fallbacks, footer), attachments });
+    } catch (error) {
+      result = { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
     const recorded = await supabase.rpc("record_send_result", {
       p_send_id: delivery.send_id,
       p_provider_message_id: result.ok ? result.messageId : null,
