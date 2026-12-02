@@ -949,6 +949,9 @@ export interface PanelDetail {
   loading: boolean;
   failed: boolean;
   onRetry: () => void;
+  /** The text of a note whose save failed: the editor opens again with it. */
+  noteDraft?: string;
+  onNoteDraftShown: () => void;
 }
 
 type SheetLab = StateLab<"activity-failed" | "notes-failed" | "survey-failed" | "email-body-failed" | "slow-activity">;
@@ -1021,6 +1024,20 @@ function MemberPanel({
   const detailFailed = Boolean(detail?.failed) && !sectionsLoading;
   const waiting = sectionsLoading || failed;
   const [editingNote, setEditingNote] = React.useState(false);
+  const [noteStart, setNoteStart] = React.useState<string | null>(null);
+  const noteDraft = detail?.noteDraft;
+  const onNoteDraftShown = detail?.onNoteDraftShown;
+  const [seenDraft, setSeenDraft] = React.useState<string | undefined>(undefined);
+  if (noteDraft !== seenDraft) {
+    setSeenDraft(noteDraft);
+    if (noteDraft !== undefined) {
+      setNoteStart(noteDraft);
+      setEditingNote(true);
+    }
+  }
+  React.useEffect(() => {
+    if (noteDraft !== undefined) onNoteDraftShown?.();
+  }, [noteDraft, onNoteDraftShown]);
   const noteTitleId = React.useId();
   const tagsTitleId = React.useId();
   const noteTrigger = useReturnFocus<HTMLButtonElement>(editingNote);
@@ -1166,10 +1183,14 @@ function MemberPanel({
               ) : editingNote ? (
                 <NoteEditor
                   labelledBy={noteTitleId}
-                  initial={m.note?.text ?? ""}
-                  onCancel={() => setEditingNote(false)}
+                  initial={noteStart ?? m.note?.text ?? ""}
+                  onCancel={() => {
+                    setNoteStart(null);
+                    setEditingNote(false);
+                  }}
                   onSave={(text) => {
                     actions.onSaveNote(text);
+                    setNoteStart(null);
                     setEditingNote(false);
                   }}
                 />

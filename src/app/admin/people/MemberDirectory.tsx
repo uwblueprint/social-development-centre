@@ -1620,6 +1620,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   /* Real data: the panel's activity, note and payments are read when it opens (loadPerson). */
   const [details, setDetails] = React.useState<Record<string, PersonDetail>>({});
   const [detailFailed, setDetailFailed] = React.useState<Record<string, true>>({});
+  /* A note whose save failed, by person: the panel opens its editor again with this text. */
+  const [noteDrafts, setNoteDrafts] = React.useState<Record<string, string>>({});
   /* The read in flight for each person, and who needs one more read after it (a save landed while it ran). */
   const fetching = React.useRef(new Map<string, Promise<void>>());
   const fetchAgain = React.useRef(new Set<string>());
@@ -3139,6 +3141,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 loading: !details[openRow.id] && !detailFailed[openRow.id],
                 failed: !details[openRow.id] && Boolean(detailFailed[openRow.id]),
                 onRetry: () => setDetailFailed((f) => withoutId(f, openRow.id)),
+                noteDraft: noteDrafts[openRow.id],
+                onNoteDraftShown: () => setNoteDrafts((d) => withoutKey(d, openRow.id)),
               }
             : undefined
         }
@@ -3163,12 +3167,13 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
               const notes = text ? [{ id: noteId ?? "new", body: text, createdAt: now, createdBy: null, editedAt: noteId ? now : null }, ...kept] : kept;
               setDetails((d) => ({ ...d, [id]: { ...before, member: { ...before.member, notes } } }));
             }
-            void commit(null, async () => {
-              const result = noteId ? (text ? await editNote(id, noteId, text) : await deleteNote(id, noteId)) : await addNote(id, text);
-              if (result.status === "error" && before) setDetails((d) => ({ ...d, [id]: before }));
-              return result;
-            }).then((ok) => {
-              if (ok) void fetchDetail(id);
+            setNoteDrafts((d) => withoutKey(d, id));
+            void commit(null, async () =>
+              noteId ? (text ? await editNote(id, noteId, text) : await deleteNote(id, noteId)) : await addNote(id, text),
+            ).then((ok) => {
+              if (ok) return void fetchDetail(id);
+              if (before) setDetails((d) => ({ ...d, [id]: before }));
+              setNoteDrafts((d) => ({ ...d, [id]: text }));
             });
           },
           /* Real data: editing details, cancelling and payments have no backend yet (docs/launch/gaps/people.md). */
