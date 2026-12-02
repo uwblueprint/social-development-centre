@@ -28,6 +28,8 @@ A test file raises on the first failed check and prints each check that passes. 
 | `claim_sends.test.sql` | Two runs at once never get the same send; a claim lasts 15 minutes; `claim_sends` hands out what `email_deliveries` does (needs `dblink`, part of Postgres) |
 | `email_run_errors.test.sql` | `fail_email_run` records a run that stopped, without marking it finished |
 | `renew_membership.test.sql` | `renew_membership` and `complete_join` move `memberships.ends_at` to the next billing date, never back |
+| `queue_for_current_members.test.sql` | Publishing a join email queues it for current members whose date is after today: who, due dates, republishing, joins during publishing, conditions, referrals, review (needs `dblink`) |
+| `queue_for_current_members_volume.test.sql` | Publishing with 2,000 members and the daily run after it, with timings |
 | `trash_twice.test.sql` | Trashing an automatic email that is already in trash is done; an unknown id is still an error |
 
 Not in CI yet.

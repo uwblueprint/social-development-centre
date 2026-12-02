@@ -156,7 +156,7 @@ All admin functions raise `42501` for non-admins and `55000` when the email is i
 | `create_automatic_email()` → `uuid` | A blank draft. |
 | `save_automatic_email(id, patch jsonb)` | Autosave: applies only the fields present in `patch`. Drafts only. An unknown field or bad conditions raise `22023`. |
 | `duplicate_automatic_email(id)` → `uuid` | A draft named "Copy of …". History stays with the original. |
-| `publish_automatic_email(id)` → `text[]` | Returns what's still missing, in the editor's words (`add a name`, `pick a tag`, `pick a date`, `pick a date that hasn't passed`, `add a subject`, `fix the alert email`). Empty = published. No backfill: only events after publishing count. |
+| `publish_automatic_email(id)` → `text[]` | Returns what's still missing, in the editor's words (`add a name`, `pick a tag`, `pick a date`, `pick a date that hasn't passed`, `add a subject`, `fix the alert email`). Empty = published. A join email (`join_*`) is also queued for every current member whose date (join date + delay) is after today, as if it had been published when they joined: same key, `event_at` and due date, so nobody gets two. Not someone whose date is today or has passed, so a welcome with no delay reaches no existing member and a 1-day email only people who joined today; not members added with join emails off. Other triggers count only events after publishing (`20261202001900_queue_for_current_members.sql`). |
 | `unpublish_automatic_email(id)` | Back to draft, and no longer live: nothing sends and new events aren't recorded until it's published again. What was already queued waits, paused. Outbox edits and approvals are deleted. |
 | `trash_automatic_email(id)` | Everyone in its Outbox, and anything in flight, is recorded Not sent (`trashed`). Occurrences are cancelled; history is kept. |
 | `restore_automatic_email(id)` | Back to Drafts. Nothing from while it was in trash comes back. |
@@ -166,7 +166,8 @@ All admin functions raise `42501` for non-admins and `55000` when the email is i
 - Date occurrences take the current `send_on`; members who joined while it was unpublished are queued.
 - Event occurrences queued before the unpublish get due dates from the current delay. Any whose
   date has passed are due today with `missed = true`, so they wait for review whatever the mode.
-  Events from while it was unpublished were never recorded, so they don't come back.
+  Events from while it was unpublished were never recorded, so they don't come back, except joins: members who joined
+  meanwhile are queued like any current member, when their date is after today.
 - Rejoining is a new join: a member who's removed and added again gets the join emails again.
 
 ### Outbox (admin)
