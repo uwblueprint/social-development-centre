@@ -214,7 +214,8 @@ export function SearchPalette({
     const intent = docIntent(q, {
       peopleMatches: peopleHits.length,
       peopleLoaded: index.people.status === "ok",
-      navMatch: [...pages, ...settings].some((p) => scoreText(p.label, nq).score >= 80),
+      // A page, setting or action named by the query (Admins, Email footer, Notifications) is where they want to go.
+      navMatch: [...pages, ...settings, ...actions].some((p) => scoreText(p.label, nq).score >= 80),
     });
     const { max, minScore } = DOC_LIMITS[intent];
     const docHits = searchDocs(docs, q, max * 2)
