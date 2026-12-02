@@ -80,7 +80,7 @@ export function describe(n: AdminNotification): NotificationCopy {
     }
     case "outboxFailed": {
       // The daily run tries a send once a day; the third failure is final (record_send_result). Bounces aren't
-      // counted here: nothing detects them today (docs/launch/gaps/notifications.md).
+      // counted here: nothing detects them today (docs/launch/backend-needed.md, section 16, item 7).
       const one = n.data.count === 1;
       return {
         area: "Outbox",

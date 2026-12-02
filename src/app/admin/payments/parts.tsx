@@ -685,7 +685,7 @@ export function Figures({ view, pl, refreshing }: { view: PaymentsView; pl: Paym
         payingCovered,
       ),
     },
-    // Real data has no gifted memberships yet (docs/launch/gaps/payments.md): that card isn't drawn.
+    // Real data has no gifted memberships yet (docs/launch/backend-needed.md, section 6): that card isn't drawn.
     ...(data.live ? [] : [{ key: "gifts", label: "Gifted memberships", value: show(gifted, formatMoney), reason: noFee(feesMissing(inRange)), note: partial, change: null }]),
   ];
 
@@ -924,7 +924,7 @@ export function Transactions({
       render: (p) => (p.kind === "declined" ? <Zero>{formatMoney(0)}</Zero> : <Num>{formatMoney(p.amount)}</Num>),
     },
   ];
-  // Real data has no tier on a payment yet: no Tier column or filter (docs/launch/gaps/payments.md).
+  // Real data has no tier on a payment yet: no Tier column or filter (docs/launch/backend-needed.md, section 6).
   const columns = data.live ? allColumns.filter((c) => c.key !== "tier") : allColumns;
 
   const tierOptions = data.tiers.map((t) => ({
@@ -960,7 +960,7 @@ export function Transactions({
         {!data.live && <CheckFilter label="Tier" options={tierOptions} value={tiers} onApply={view.setTierFilter} />}
         <CheckFilter label="Type" options={typeOptions} value={types} onApply={view.setTypeFilter} />
         <CheckFilter label="Status" options={statusOptions} value={statuses} onApply={view.setStatusFilter} />
-        {/* Real data is all PayPal until manual payments are stored (docs/launch/gaps/payments.md). */}
+        {/* Real data is all PayPal until manual payments are stored (docs/launch/backend-needed.md, section 6). */}
         {!data.live && <CheckFilter label="Paid by" options={methodOptions} value={methods} onApply={view.setMethodFilter} />}
         {bucket && <DateFilter title={bucket.title} onClear={() => view.setBucket(null)} />}
       </FilterToolbar>
@@ -1089,7 +1089,7 @@ const NONE = "none";
 /**
  * A payment's tier and amount. Editable for one an admin recorded (cash, cheque or e-transfer): picking a tier fills in its
  * yearly price, which the admin can still change. A PayPal payment shows both read-only with the reason. Demo data
- * only: there's no update_payment RPC yet (docs/launch/gaps/payments.md).
+ * only: there's no update_payment RPC yet (docs/launch/backend-needed.md, section 6).
  */
 function PaymentEditor({
   view,
