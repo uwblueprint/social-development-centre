@@ -30,11 +30,22 @@ export async function sendAdminInvite(input: string, sentBy: { id: string }): Pr
     console.error("Admin invite not sent: SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASSWORD are not all set");
     return false;
   }
-  const db = createSecretClient() ?? (await createClient());
+  const secret = createSecretClient();
+  const db = secret ?? (await createClient());
   const { data: allowed, error } = await db.rpc("can_sign_in", { p_email: email, p_portal: "admin" });
   if (error || !allowed) return false;
+  if (!secret) {
+    console.error("Admin invite not sent: SUPABASE_SECRET_KEY is not set, so their login can't be made");
+    return false;
+  }
 
   try {
+    // Their login, made now so they can sign in even if new sign-ups are turned off. Unconfirmed: the first link proves the address.
+    const { error: userError } = await secret.auth.admin.createUser({ email });
+    if (userError && userError.code !== "email_exists" && userError.code !== "user_already_exists") {
+      console.error("Admin invite: couldn't make their login:", userError.code ?? userError.message);
+      return false;
+    }
     const adder = await whoAdded(db, email, sentBy.id);
     if (!adder) return false;
     const result = await createSender().send(renderAdminInvite(email, adder, await requestOrigin()));
