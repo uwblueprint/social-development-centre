@@ -118,15 +118,20 @@ function Flow({ lookup, onCancel }: CancelFlowProps) {
       return (
         <Template screenKey={step} order={ORDER[step]} heading={copy.cancelled.heading}>
           <PhotoCard photo={sdcPhoto} title={copy.cancelled.overlay}>
-            {membership && membership.months > 0 && (
-              <Lead>
-                {copy.cancelled.membership(
-                  membership.since,
-                  membership.until,
-                  copy.cancelled.length(Math.floor(membership.months / 12), membership.months),
-                )}
-              </Lead>
-            )}
+            {/* How long they've been a member: years, or months under a year. Under a month, it isn't said. */}
+            <Lead>
+              {copy.cancelled.sorry}
+              {membership && membership.months >= 1 && (
+                <>
+                  {" "}
+                  {copy.cancelled.membership(
+                    membership.since,
+                    copy.cancelled.length(Math.floor(membership.months / 12), membership.months),
+                    lookup.status === "found" && !lookup.member ? membership.until : undefined,
+                  )}
+                </>
+              )}
+            </Lead>
             <Lead>{copy.cancelled.thanks(<InlineLink href="/join">{copy.cancelled.rejoinLink}</InlineLink>)}</Lead>
           </PhotoCard>
         </Template>
