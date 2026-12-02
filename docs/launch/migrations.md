@@ -38,6 +38,7 @@ Everything before `20261120000000_referrals.sql` is older and was already on mai
 
 - Every version number is unique now. #100 renamed payments from `20261124000000` to `20261124000100`. #104 removed `20261008000000_page_visits.sql` and `20261027000000_rename_page_visit_link_token.sql` (`20261027000000_intake_page_visits.sql` replaces that table), so a fresh database replays from scratch.
 - Production may have payments recorded under its old version, `20261124000000` (#100 says it had on 28 Nov). If `migration list` shows that, record the new version as applied instead of running it again: `supabase migration repair --status applied 20261124000100`.
+- `payment_update_links` was renamed from `20261202000400` to `20261202000450`, because `refer_invite_after_link` has `20261202000400` too. A database that already has `subscriptions.update_token` but no `20261202000450` in its history needs it recorded, not run again: `supabase migration repair --status applied 20261202000450`. Check with `supabase migration list` that `20261202000400_refer_invite_after_link` really ran too (`referrals.invite_asked_at` exists); a database that recorded `20261202000400` for the payments file alone will skip it.
 
 ## Applying them
 

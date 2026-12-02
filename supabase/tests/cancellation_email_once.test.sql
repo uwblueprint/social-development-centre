@@ -85,7 +85,7 @@ select t.cancel('Bo');
 select t.ok('bounced: neither', t.claimed() = '' and (select email_settled_at is not null and not email_superseded from t.row('Bo')));
 select t.cancel('Old');
 select t.claimed();
-update public.membership_cancellations set cancelled_at = now() - interval '4 days' where id = (t.row('Old')).id;
+update public.membership_cancellations set cancelled_at = now() - interval '5 days' where id = (t.row('Old')).id;
 -- Superseded, then a member again before either went.
 select t.cancel('Ray');
 select t.ok('Ray superseded', t.claimed() = '' and (t.row('Ray')).email_superseded);

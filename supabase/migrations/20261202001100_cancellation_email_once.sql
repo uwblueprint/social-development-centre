@@ -28,7 +28,8 @@ as $$
 $$;
 
 -- As in 20261201000150_cancellation_email.sql, plus: one an automatic email covers is settled as superseded,
--- and handed out again if, within three days of the cancel, that automatic email no longer covers it
+-- and handed out again if, within four days of the cancel (three, plus a day for the next daily run to
+-- come round), that automatic email no longer covers it
 -- (unpublished, trashed, or the person can no longer get it).
 create or replace function public.claim_cancellation_emails(p_limit integer default 5)
 returns table (cancellation_id uuid, to_email text, first_name text, unsubscribe_token uuid, unsubscribed boolean)
@@ -40,7 +41,7 @@ begin
   update public.membership_cancellations c
   set email_settled_at = null, email_superseded = false
   where c.email_superseded
-    and c.cancelled_at > now() - interval '3 days'
+    and c.cancelled_at > now() - interval '4 days'
     and not public.cancellation_email_covered(c.id);
 
   update public.membership_cancellations c
