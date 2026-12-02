@@ -100,11 +100,11 @@ export interface Payment {
   /** The tier a recorded payment was for, so Payments counts it under that tier. */
   tier?: TierRef;
   /**
-   * A chargeback: their bank took a payment back. Negative, as in Payments, so the lifetime contribution matches its
-   * total. Never a refund: SDC doesn't refund.
+   * Money that went back: a chargeback (their bank took a payment back) or, with `refund`, a payment reversed in
+   * PayPal. Negative, as in Payments, so the lifetime contribution matches its total.
    */
   chargeback?: boolean;
-  /** With `chargeback`: the money went back as a refund made in PayPal, not taken by their bank. Counted the same. */
+  /** With `chargeback`: the payment was reversed in PayPal, not taken by their bank. Counted the same. */
   refund?: boolean;
   /** The PayPal charge it belongs to: a gifter's charge is two rows (their own membership and the gift), shown as two lines, the gift under the payment. */
   chargeId?: string;

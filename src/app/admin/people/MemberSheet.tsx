@@ -1615,7 +1615,7 @@ const matchedText = (p: Payment) => p.matched && `Came in not linked, matched to
  * The member's payments as timeline rows, newest first. A paid row: amount, then method, tier, note. A PayPal charge
  * that also paid for a gifted membership is two lines, side by side: "Paid $25" for their own membership, then
  * "Gifted $25" for the gift's share (PM, 1 Dec), so the gift reads like the tier does. A chargeback is money their
- * bank took back; a refund made in PayPal reads as a refund.
+ * bank took back; a payment reversed in PayPal reads "Reversed", as on Payments.
  */
 function paymentRows(m: Member, where: "activity" | "payments" = "payments"): Row[] {
   /* Matching is about the payment, not the person (PM, 28 Nov): the Payments tab says so, Activity doesn't. */
@@ -1628,7 +1628,7 @@ function paymentRows(m: Member, where: "activity" | "payments" = "payments"): Ro
       const back = formatMoney(Math.abs(p.amount));
       rows.push(
         p.refund
-          ? { id: p.id, kind: "payment", title: `Refund of ${back}`, at: p.date, detail: "Refunded through PayPal", payment: p, tone: "danger" }
+          ? { id: p.id, kind: "payment", title: `Reversed ${back}`, at: p.date, detail: "This payment was reversed in PayPal", payment: p, tone: "danger" }
           : { id: p.id, kind: "payment", title: `Chargeback of ${back}`, at: p.date, detail: "Their bank took this money back", payment: p, tone: "danger" },
       );
       continue;
