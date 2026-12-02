@@ -547,16 +547,14 @@ export interface JoinPageProps {
   /** Back from PayPal without paying: open on the form, details kept, with a note. */
   cancelled?: boolean;
   /**
-   * Shows "Support gifted memberships". Off by default: turn it on for a real join page only once every
-   * offered tier has a PayPal gift plan at exactly double its price, and startJoin refuses a gift it has no
-   * plan for (docs/launch/backend-needed.md, section 17, "Gifted memberships"). Otherwise the page would show double while
-   * PayPal charges single.
+   * Shows "Support gifted memberships". The real page turns it on with the server's switch (src/features/join/gifts.ts)
+   * once gifts_ready(); startJoin then charges a gift only on a plan PayPal confirms is exactly double the price shown.
    */
   giftEnabled?: boolean;
   /** The first name of the member whose referral link this is. The design's stand-in name without it. */
   referrer?: string;
   /** The real Pay: starts the PayPal subscription and answers with PayPal's page. The design's stand-in without it. */
-  start?: (details: JoinDetails) => Promise<{ url: string } | { error: string }>;
+  start?: (details: JoinDetails & { shownPrice?: number }) => Promise<{ url: string } | { error: string }>;
 }
 
 export function JoinPage({
@@ -636,7 +634,7 @@ export function JoinPage({
       return;
     }
     setFailed(undefined);
-    startJoin(values)
+    startJoin({ ...values, gift, ...(gift && plan ? { shownPrice: plan.price } : {}) })
       .catch(() => ({ error: memberCopy.errors.generic }))
       .then((result) => {
         if ("url" in result) return window.location.assign(result.url);

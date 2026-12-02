@@ -8,7 +8,7 @@ import type { Payment, PaymentsData, Person, Status, Tier } from "./data";
 /*
  * The real Payments page data, mapped into the design's shapes. Reads only what exists today: `payments`,
  * `subscriptions`, `memberships`, `people` and `tiers`. What the design shows that the backend can't answer yet
- * (signup links, gifted memberships, declined cards) is left out here and hidden on the
+ * (signup links, declined cards) is left out here and hidden on the
  * page; docs/launch/backend-needed.md, section 6 lists each one.
  */
 
@@ -204,7 +204,7 @@ async function loadCore(db: Db, tiers: Tier[], today: string) {
     // it: only a range holding that sale shows Raised as a dash with the reason, and the spreadsheets leave the
     // cell empty. PayPal keeps its fee on a refund or a chargeback, and the webhook stores none for them, so
     // nothing comes back to SDC beyond the amount.
-    fee: p.fee_cents !== null ? p.fee_cents / 100 : p.kind === "payment" ? NaN : 0,
+    fee: p.fee_cents !== null ? p.fee_cents / 100 : p.kind === "payment" || (p.kind === "gift" && p.amount_cents > 0) ? NaN : 0,
     paidAt: dayKey(p.paid_at),
     payerEmail: p.payer_email ?? "",
     paypalId: p.paypal_transaction_id ?? undefined,

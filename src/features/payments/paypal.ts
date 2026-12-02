@@ -226,10 +226,3 @@ export async function verifyWebhook(headers: Headers, event: unknown): Promise<b
   });
   return result.verification_status === "SUCCESS";
 }
-
-/** PayPal money amounts are decimal strings ("25.00"). */
-export function toCents(value: string | undefined): number | null {
-  if (value === undefined) return null;
-  const amount = Number(value);
-  return Number.isFinite(amount) ? Math.round(amount * 100) : null;
-}
