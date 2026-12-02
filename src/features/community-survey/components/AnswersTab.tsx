@@ -173,7 +173,7 @@ function QuestionStats({ item, view }: { item: QuestionInsight; view: SurveyView
           type="button"
           $variant="ghost"
           $size="sm"
-          aria-label="Stats for nerds"
+          aria-label="Statistics"
           onPointerEnter={enter}
           onPointerLeave={leave}
           onClick={(e) => {
@@ -202,8 +202,8 @@ function QuestionStats({ item, view }: { item: QuestionInsight; view: SurveyView
           if (byPointer()) e.preventDefault();
         }}
       >
-        <div ref={content} tabIndex={-1} aria-label="Stats for nerds" style={{ outline: "none" }}>
-          <StatsHeading>Stats for nerds</StatsHeading>
+        <div ref={content} tabIndex={-1} aria-label="Statistics" style={{ outline: "none" }}>
+          <StatsHeading>Statistics</StatsHeading>
           <QuestionHealthDetails item={item} view={view} />
         </div>
       </PopoverContent>
@@ -598,6 +598,7 @@ const Quote = styled.p`
   font-size: var(--text-md);
   line-height: var(--leading-body);
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 `;
 
 const Byline = styled.span`

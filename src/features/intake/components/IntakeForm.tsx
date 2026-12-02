@@ -30,7 +30,7 @@ import {
   type IntakeVisitExit,
 } from "../analytics";
 import { submitIntake } from "../actions";
-import { EMAIL_PATTERN, toSubmission } from "../submit";
+import { EMAIL_PATTERN, NOT_ONE_ADDRESS, toSubmission } from "../submit";
 import { QUESTION_COUNT, emptyAnswers, type ContactField, type IntakeAnswers, type Step } from "../types";
 import { CheckCardGroup } from "./CheckCardGroup";
 import { Envelope } from "./Envelope";
@@ -342,7 +342,7 @@ function contactErrorsIn(
   if (!a.lastName.trim()) errors.lastName = copy.errors.lastName;
   const email = a.email.trim();
   if (!email) errors.email = copy.errors.emailMissing;
-  else if (!EMAIL_PATTERN.test(email)) errors.email = copy.errors.emailInvalid;
+  else if (email.length > 254 || !EMAIL_PATTERN.test(email) || NOT_ONE_ADDRESS.test(email)) errors.email = copy.errors.emailInvalid;
   return errors;
 }
 

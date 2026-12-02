@@ -521,11 +521,19 @@ test.describe("question input values", () => {
     expect(toValue({ kind: "choices", choices: ["other"], other: "" })).toEqual({ kind: "choices", choices: ["other"] });
   });
 
+  test("a ranking with a typed topic ranks Other last, and comes back without it in the list", () => {
+    const saved = toValue({ kind: "rank", ranked: ["b", "a"], other: "  Transit  " });
+    expect(saved).toEqual({ kind: "rank", ranked: ["b", "a", "other"], other: "Transit" });
+    expect(toDraft(rank, saved)).toEqual({ kind: "rank", ranked: ["b", "a"], other: "Transit" });
+    expect(toValue(toDraft(rank, saved))).toEqual(saved);
+    expect(toValue({ kind: "rank", ranked: ["b", "a"], other: "   " })).toEqual({ kind: "rank", ranked: ["b", "a"] });
+  });
+
   test("a ranking nobody touched is a skip; a ranking keeps its order", () => {
     expect(toValue({ kind: "rank", ranked: null, other: "" })).toBeNull();
     expect(toValue({ kind: "rank", ranked: [], other: "" })).toBeNull();
     expect(toValue({ kind: "rank", ranked: ["r-c1", "r-c0"], other: "" })).toEqual({ kind: "rank", ranked: ["r-c1", "r-c0"] });
-    expect(toValue({ kind: "rank", ranked: ["r-c1"], other: " x " })).toEqual({ kind: "rank", ranked: ["r-c1"], other: "x" });
+    expect(toValue({ kind: "rank", ranked: ["r-c1"], other: " x " })).toEqual({ kind: "rank", ranked: ["r-c1", "other"], other: "x" });
   });
 
   test("an answer already given becomes the control's starting point, and no answer an empty one", () => {

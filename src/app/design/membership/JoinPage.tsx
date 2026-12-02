@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Image from "next/image";
+import { useSearchParams } from "next/navigation";
 import { styled } from "next-yak";
 import paypalMark from "./paypal-mark.svg";
 import { PhotoPanel, Split } from "./PhotoPanel";
@@ -19,7 +20,8 @@ import { EmailInput } from "./EmailInput";
 import { capitalizeField } from "./typing";
 import { saveDetails, useSavedDetails, withChannel, type JoinDetails } from "./checkout";
 import { memberCopy } from "@/features/payments/copy";
-import { offeredTiers, referralWelcome, WELCOME, type Channel, type JoinTier } from "./plans";
+import { usableEmail } from "@/lib/email";
+import { dollars, offeredTiers, referralWelcome, WELCOME, type Channel, type JoinTier } from "./plans";
 
 /**
  * The welcome's heading and opening line. The website's are the join page's content; social keeps its
@@ -44,6 +46,14 @@ function welcomeFor(channel: Channel, content: JoinPageProps["content"], referre
  */
 
 type Screen = "why" | "details";
+
+/**
+ * The screen is `?step=` in the URL, so the browser's Back and Forward move between them. Without it, the page
+ * opens on the welcome, or on the form when PayPal's Cancel sent them back; `?step=why` is only needed then.
+ */
+function screenFrom(step: string | null, cancelled: boolean): Screen {
+  return step === "why" || step === "details" ? step : cancelled ? "details" : "why";
+}
 
 /* The form on the left, why join on the right, so the benefits stay in view while they fill it in.
    Stacked on phones, form first. */
@@ -210,9 +220,7 @@ const PayPalMark = styled(Image)`
   flex: none;
 `;
 
-const tierOptions = (tiers: JoinTier[]) => tiers.map((p) => ({ value: p.id, label: `${p.name}: $${p.price} a year` }));
-
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const tierOptions = (tiers: JoinTier[]) => tiers.map((p) => ({ value: p.id, label: `${p.name}: ${dollars(p.price)} a year` }));
 
 type Errors = Partial<Record<keyof JoinDetails, string>>;
 
@@ -221,7 +229,7 @@ function check(d: JoinDetails): Errors {
   if (!d.firstName.trim()) e.firstName = "Enter your first name.";
   if (!d.lastName.trim()) e.lastName = "Enter your last name.";
   if (!d.email.trim()) e.email = "Enter your email address.";
-  else if (!EMAIL.test(d.email.trim())) e.email = "Enter an email address like name@example.com.";
+  else if (!usableEmail(d.email)) e.email = "Enter an email address like name@example.com.";
   if (!d.planId) e.planId = "Choose a membership tier.";
   return e;
 }
@@ -328,7 +336,7 @@ function Skyline({ pinned = false, floor = false }: { pinned?: boolean; floor?: 
 }
 
 /* The form screen: the form and benefits, then the skyline along the bottom of the window. */
-const Screen = styled.div`
+const Screen = styled.main`
   position: relative;
   display: flex;
   flex-direction: column;
@@ -472,7 +480,7 @@ function OrderSummary({ plan, gift }: { plan: JoinTier; gift: boolean }) {
           {/* The PayPal subscription renews every year (PM, 1 Dec). */}
           <small>1 year · Auto-renews</small>
         </span>
-        <span>${plan.price}</span>
+        <span>{dollars(plan.price)}</span>
       </SummaryLine>
       {gift && (
         <SummaryLine>
@@ -480,13 +488,14 @@ function OrderSummary({ plan, gift }: { plan: JoinTier; gift: boolean }) {
             <strong>Gifted memberships</strong>
             <small>1 year</small>
           </span>
-          <span>${plan.price}</span>
+          <span>{dollars(plan.price)}</span>
         </SummaryLine>
       )}
       <SummaryLine data-total="">
         <span>Total</span>
         <span>
-          <Currency>CAD</Currency>${yearly(plan, gift)}
+          <Currency>CAD</Currency>
+          {dollars(yearly(plan, gift))}
         </span>
       </SummaryLine>
     </SummaryBox>
@@ -564,7 +573,8 @@ export function JoinPage({
   const prices = tiers.map((t) => t.price);
   const welcome = welcomeFor(channel, content, referrer);
   const saved = useSavedDetails();
-  const [screen, setScreen] = React.useState<Screen>(cancelled ? "details" : "why");
+  const params = useSearchParams();
+  const screen = screenFrom(params.get("step"), cancelled);
   const [details, setDetails] = React.useState<JoinDetails | null>(null);
   const [errors, setErrors] = React.useState<Errors>({});
   const [leaving, setLeaving] = React.useState(false);
@@ -588,6 +598,20 @@ export function JoinPage({
     }
     headingRef.current?.focus();
   }, [screen]);
+
+  // The browser's own history, not router.push: a new server render of /join would count the signup link's click again.
+  function show(next: Screen) {
+    const query = new URLSearchParams(params);
+    if (next === "why" && !cancelled) query.delete("step");
+    else query.set("step", next);
+    window.history.pushState(next === "details" ? { joinFromWhy: true } : null, "", `?${query}`);
+  }
+
+  // Back to the welcome they came from, or to a new one when the page opened on the form.
+  function back() {
+    if (window.history.state?.joinFromWhy) window.history.back();
+    else show("why");
+  }
 
   function set<K extends keyof JoinDetails>(key: K, value: JoinDetails[K]) {
     setDetails({ ...values, [key]: value });
@@ -637,8 +661,8 @@ export function JoinPage({
                 {welcome.lede.split("{range}")[0]}
                 <strong>
                   {Math.min(...prices) === Math.max(...prices)
-                    ? `$${Math.min(...prices)} a year`
-                    : `$${Math.min(...prices)} to $${Math.max(...prices)} a year`}
+                    ? `${dollars(Math.min(...prices))} a year`
+                    : `${dollars(Math.min(...prices))} to ${dollars(Math.max(...prices))} a year`}
                 </strong>
                 {welcome.lede.split("{range}")[1]}
               </>
@@ -652,7 +676,7 @@ export function JoinPage({
           <Skyline pinned />
           <SideInner>
             <MembershipBenefits benefits={content.benefits} />
-            <Button type="button" $size="lg" onClick={() => setScreen("details")}>
+            <Button type="button" $size="lg" onClick={() => show("details")}>
               Become a member
               <Icon icon={ArrowRight} />
             </Button>
@@ -667,7 +691,7 @@ export function JoinPage({
       <Clouds margins />
       <Page>
         <BackRow>
-          <BackButton type="button" $variant="ghost" $size="sm" onClick={() => setScreen("why")}>
+          <BackButton type="button" $variant="ghost" $size="sm" onClick={back}>
             <Icon icon={ArrowLeft} />
             Back
           </BackButton>
@@ -693,12 +717,11 @@ export function JoinPage({
           )}
 
           <NameRow>
-            <Field label={<RequiredLabel>First name</RequiredLabel>} error={errors.firstName}>
+            <Field id="join-firstName" label={<RequiredLabel>First name</RequiredLabel>} error={errors.firstName}>
               {(p) => (
                 <Input
                   {...p}
                   required
-                  id="join-firstName"
                   name="firstName"
                   maxLength={100}
                   placeholder="e.g. Alex"
@@ -708,12 +731,11 @@ export function JoinPage({
                 />
               )}
             </Field>
-            <Field label={<RequiredLabel>Last name</RequiredLabel>} error={errors.lastName}>
+            <Field id="join-lastName" label={<RequiredLabel>Last name</RequiredLabel>} error={errors.lastName}>
               {(p) => (
                 <Input
                   {...p}
                   required
-                  id="join-lastName"
                   name="lastName"
                   maxLength={100}
                   placeholder="e.g. Morgan"
@@ -724,14 +746,13 @@ export function JoinPage({
               )}
             </Field>
           </NameRow>
-          <Field label={<RequiredLabel>Email address</RequiredLabel>} error={errors.email}>
+          <Field id="join-email" label={<RequiredLabel>Email address</RequiredLabel>} error={errors.email}>
             {/* Finishes common domains as they type ("alex@g" offers gmail.com; Tab, → or tapping the key
                 accepts it), the same field as the referral page's. */}
             {(p) => (
               <EmailInput
                 {...p}
                 required
-                id="join-email"
                 name="email"
                 maxLength={254}
                 placeholder="e.g. alex@example.com"
@@ -741,12 +762,11 @@ export function JoinPage({
               />
             )}
           </Field>
-          <Field label={<RequiredLabel>Membership tier</RequiredLabel>} error={errors.planId}>
+          <Field id="join-planId" label={<RequiredLabel>Membership tier</RequiredLabel>} error={errors.planId}>
             {(p) => (
               <Select
                 {...p}
                 required
-                id="join-planId"
                 name="planId"
                 options={tierOptions(tiers)}
                 placeholder="Choose a tier"
@@ -771,7 +791,7 @@ export function JoinPage({
                 onCheckedChange={(v) => set("gift", v === true)}
               />
               <GiftHint id="join-gift-hint">
-                Adds ${plan.price} a year, so you pay ${plan.price * 2} a year.
+                Adds {dollars(plan.price)} a year, so you pay {dollars(plan.price * 2)} a year.
               </GiftHint>
             </Gift>
           )}
@@ -779,7 +799,7 @@ export function JoinPage({
           <Pay>
             <Button type="submit" $size="lg" disabled={leaving}>
               <PayPalMark src={paypalMark} alt="" width={20} height={20} />
-              {plan ? `Pay $${yearly(plan, gift)} with PayPal` : "Pay with PayPal"}
+              {plan ? `Pay ${dollars(yearly(plan, gift))} with PayPal` : "Pay with PayPal"}
             </Button>
           </Pay>
         </DetailsForm>

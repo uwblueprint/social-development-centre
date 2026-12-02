@@ -44,7 +44,7 @@ The panel header has a filter (icon button beside Email alerts). It's the same s
 
 ## Wiring to check
 - Links (`copy.ts`) were changed to routes that exist:
-  - Payments reads its filters only on `?tab=transactions` (`src/app/admin/payments/url.ts`), so declined is `?tab=transactions&type=declined`, unmatched is `?tab=transactions&payment=<id>`, and a person's payments is `?tab=transactions&q=<name>` (Payments has no `person` param; `payment=` only opens if that id is in the loaded data).
+  - Payments reads its filters only on `?tab=transactions` (`src/app/admin/payments/url.ts`), so a declined card links to that person's payments (real data has no declined rows, so `type=declined` is dropped there), unmatched is `?tab=transactions&payment=<id>`, and a person's payments is `?tab=transactions&q=<name>` (Payments has no `person` param; `payment=` only opens if that id is in the loaded data).
   - People reads `q=` and `person=` (opens the member sheet), but has no `?download=members`. Person links are `/admin/people?q=<name>&person=<id>`. Cancels and tier changes link to the person instead of `?download=members`.
   - Outbox reads `?tab=`, so "couldn't send" links to `/admin/outbox?tab=couldnt-send`. A bell link clicked while already on the Outbox switches the tab too.
 - Fixed `NotificationsPanel.tsx`: a failed count load reset the once-a-minute throttle, so every navigation retried. It now waits the full interval.

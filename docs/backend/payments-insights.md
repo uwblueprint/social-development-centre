@@ -66,7 +66,9 @@ building around it.
 3. **Spreadsheet.** A dialog asks for the range (the page's current range, changeable inside) and shows the count.
    One row per transaction, oldest first, with no totals. Columns: Date, Time, Type, Status, Paid by, PayPal
    transaction ID, Name, Email, Tier, Gross, PayPal fee, Net, Currency, Signup link. Amounts are plain numbers.
-   It's named `potluck-payments-<from>-to-<to>.csv`.
+   It's named `potluck-payments-<from>-to-<to>.csv`. From Transactions it holds the rows the list's search and
+   filters find in the range, newest first like the list, and only the opened chart column's dates while the range
+   is still the list's own.
 
 ## What loads when
 
@@ -77,7 +79,7 @@ Keep the first load small. Load everything else only when someone asks for it.
 | Page load (server) | The numbers for the chosen period, Raised and Active members with the same number for the period before (Overview is the open tab) | One RPC returning a few numbers. No row lists. |
 | Overview charts shown or range changed | Kept per period in the range, by tier and by signup link (see below) | One RPC per chart per range (about a dozen rows each), cached in the browser |
 | Transactions tab opened | Page 1 of payments in the period | Paged on the server, 25 rows. Each page is fetched when it's asked for. |
-| Download spreadsheet clicked | Every payment in the period | Built on the server when the button is clicked, never preloaded |
+| Download spreadsheet clicked | Every payment in the period (from Transactions, the ones its search and filters find) | Built on the server when the button is clicked, never preloaded |
 | Match opened | Likely payers for that payment, then the full people list if "Someone else" is chosen | Suggestions query first, then a searched list |
 
 ## Where the money comes from

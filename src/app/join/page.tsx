@@ -7,7 +7,7 @@ import { parseUuid } from "@/features/referrals/types";
 import { createClient } from "@/lib/supabase/server";
 
 /**
- * Where anyone joins and pays: signup links (`?source=<slug>`, each load counts a click), a friend's
+ * Where anyone joins and pays: signup links (`?source=<slug>`, each load counts a click, except coming back from PayPal's Cancel), a friend's
  * referral link (`?ref=<referral id>`) and "rejoin" all land here. `?paypal=cancelled` is PayPal's
  * Cancel: the form again, details kept. docs/backend/join.md.
  */
@@ -16,11 +16,13 @@ export default async function Join({ searchParams }: PageProps<"/join">) {
   const { content, tiers } = await getJoinPage();
   const referralId = parseUuid(ref);
   const referrer = referralId ? await referrerName(referralId) : undefined;
-  const slug = typeof source === "string" ? source : undefined;
+  // As a link is typed or pasted: capitals, a trailing slash, or the parameter twice still find the link.
+  const typed = (Array.isArray(source) ? source[0] : source)?.trim().toLowerCase().replace(/\/+$/, "");
+  const slug = typed && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(typed) ? typed : undefined;
   const visit = crypto.randomUUID();
   return (
     <>
-      {slug && <SignupLinkClick source={slug} visit={visit} />}
+      {slug && paypal !== "cancelled" && <SignupLinkClick source={slug} visit={visit} />}
       <JoinPage
         content={{ heading: content.heading, subheading: content.subheading, benefits: withIcons(content.benefits) }}
         tiers={tiers}

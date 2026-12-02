@@ -2097,7 +2097,7 @@ export type Database = {
       }
       publish_join_page: {
         Args: { p_content: Json; p_tiers?: Json; p_version?: string }
-        Returns: string
+        Returns: Json
       }
       recheck_member: { Args: { p_person_id: string }; Returns: undefined }
       record_email_event: {
