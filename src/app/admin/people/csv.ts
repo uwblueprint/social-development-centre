@@ -17,7 +17,7 @@ export interface ImportTier {
 /** Most rows one import takes. The server enforces the same limit. */
 export const MAX_IMPORT_ROWS = 1000;
 
-/** The header line's separator: a semicolon (Excel's CSV in many locales) when it has semicolons and no commas outside quotes, else a comma. */
+/** The first line's separator: a semicolon (Excel's CSV in many locales) when it has semicolons and no commas outside quotes, else a comma. */
 function separatorOf(src: string): "," | ";" {
   let quoted = false;
   let semicolons = 0;
@@ -31,10 +31,13 @@ function separatorOf(src: string): "," | ";" {
   return semicolons ? ";" : ",";
 }
 
-/** Parses CSV text into rows of cells. Handles a BOM, CRLF or CR line endings, quoted fields, "" escapes, a comma or semicolon separator and separators or line breaks inside quotes. Blank lines are dropped. */
+/** Parses CSV text into rows of cells. Handles a BOM, CRLF or CR line endings, quoted fields, "" escapes, a comma or semicolon separator, Excel's "sep=" first line and separators or line breaks inside quotes. Blank lines are dropped. */
 export function parseCsv(text: string): string[][] {
-  const src = text.replace(/^﻿/, "");
-  const separator = separatorOf(src);
+  const bare = text.replace(/^﻿/, "");
+  const fromFirstLine = bare.slice(bare.match(/^(?:[ \t]*(?:\r\n|\r|\n))*/)![0].length);
+  const hint = fromFirstLine.match(/^[ \t]*sep=([^"\r\n])[ \t]*(?:\r\n|\r|\n|$)/i);
+  const src = hint ? fromFirstLine.slice(hint[0].length) : fromFirstLine;
+  const separator = hint ? hint[1] : separatorOf(src);
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";

@@ -48,3 +48,24 @@ test("a header whose only semicolon is inside quotes is read as comma-separated"
 test("a one-column file has no separator to find", () => {
   expect(parseCsv("Email\nana@x.org\n")).toEqual([["Email"], ["ana@x.org"]]);
 });
+
+test("a file that starts with a blank line finds its separator on the first line with text", () => {
+  expect(parseCsv("\r\n  \r\nName;Email\r\nAna;ana@x.org\r\n")).toEqual([
+    ["Name", "Email"],
+    ["Ana", "ana@x.org"],
+  ]);
+});
+
+test("Excel's sep=; first line sets the separator and isn't a row", () => {
+  expect(parseCsv("SEP=;\r\nName;Email\r\nLee, Ana;ana@x.org\r\n")).toEqual([
+    ["Name", "Email"],
+    ["Lee, Ana", "ana@x.org"],
+  ]);
+});
+
+test("Excel's sep=, first line before a comma file isn't a row", () => {
+  expect(parseCsv("\n sep=, \nName,Email\nAna,ana@x.org\n")).toEqual([
+    ["Name", "Email"],
+    ["Ana", "ana@x.org"],
+  ]);
+});
