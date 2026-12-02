@@ -79,11 +79,6 @@ const Tile = styled.span`
     fill: var(--art-texture);
     mix-blend-mode: color-burn;
   }
-  /* The concrete layer lightens instead: cream screened over the colour. */
-  .lighten {
-    fill: var(--illo-cream);
-    mix-blend-mode: screen;
-  }
 `;
 
 /* ---------- drawing primitives: each shape plus its echo ---------- */
@@ -422,20 +417,6 @@ function Wash({ id, seed }: { id: string; seed: number }) {
   );
 }
 
-/**
- * Worn concrete: broad, cloudy patches a touch lighter than the colour (screened in cream), like a weathered wall.
- * The specks and scratches of Grunge sit over it.
- */
-function Concrete({ id, seed }: { id: string; seed: number }) {
-  return (
-    <filter id={id} x="0" y="0" width="100%" height="100%">
-      <feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves={4} seed={seed} result="clouds" />
-      <feColorMatrix in="clouds" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 3.2 -1.3" result="patches" />
-      <feComposite in="SourceGraphic" in2="patches" operator="in" />
-    </filter>
-  );
-}
-
 /** The marker line: a slow wobble bends it like a hand-held stroke, and a finer one roughens its edges so the width varies. */
 function Marker({ id }: { id: string }) {
   return (
@@ -482,11 +463,9 @@ export function PageArt({ guide }: { guide: string }) {
         <defs>
           <Grunge id={`grunge-${id}`} seed={h % 97} />
           <Wash id={`wash-${id}`} seed={(h >> 3) % 89} />
-          <Concrete id={`concrete-${id}`} seed={(h >> 7) % 83} />
           <Marker id={`marker-${id}`} />
         </defs>
-        {/* Three texture layers, each covering the whole tile edge to edge; each tile's own seeds make them differ. */}
-        <rect className="lighten" width={240} height={150} filter={`url(#concrete-${id})`} opacity={0.2} />
+        {/* Two texture layers, each covering the whole tile edge to edge; each tile's own seeds make them differ. */}
         <rect className="grunge" width={240} height={150} filter={`url(#wash-${id})`} opacity={0.3} />
         <rect className="grunge" width={240} height={150} filter={`url(#grunge-${id})`} opacity={0.34} />
         <g ref={frame}>
