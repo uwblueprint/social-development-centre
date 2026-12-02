@@ -275,6 +275,7 @@ export function ChoiceList({ questionId, type, choices, allowOther, fieldId, inv
                       appearance="quiet"
                       id={domId(choices, index)}
                       aria-label={`Option ${index + 1}`}
+                      maxLength={300}
                       aria-invalid={invalid && (!choice.label.trim() || (index === 0 && !anyEmpty)) ? true : undefined}
                       aria-describedby={index === 0 ? describedBy : undefined}
                       autoComplete="off"

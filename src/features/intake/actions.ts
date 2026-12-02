@@ -4,10 +4,9 @@ import type { ActionState } from "@/lib/forms";
 import { parseUuid } from "@/features/referrals/types";
 import { createClient } from "@/lib/supabase/server";
 import { intakeCopy } from "./copy";
-import { EMAIL_PATTERN, isIntakeFormSource, type IntakeSubmission } from "./submit";
+import { EMAIL_PATTERN, NOT_ONE_ADDRESS, isIntakeFormSource, type IntakeSubmission } from "./submit";
 
 /** What `submit_intake` also refuses in an address: separators, quotes and brackets (a pasted "<name@example.org>"). */
-const NOT_ONE_ADDRESS = /[,;"<>()[\]\\]/;
 
 /**
  * Saves the intake form through `submit_intake`, which upserts one `intake_submissions` row keyed on
