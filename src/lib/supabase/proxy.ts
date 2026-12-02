@@ -35,7 +35,9 @@ export async function updateSession(request: NextRequest) {
   // Signed-out visitors go to their portal's sign-in page. Pages still check roles themselves.
   const { data } = await supabase.auth.getClaims();
   const signInPath = signInPathFor(request.nextUrl.pathname);
-  if (!data?.claims && signInPath) {
+  // A server action posted after the session ran out is left to answer for itself (each one checks the
+  // session and sends the admin to sign in): redirecting the POST here reaches the page as a failed save.
+  if (!data?.claims && signInPath && !request.headers.has("next-action")) {
     const url = new URL(signInPath, request.url);
     // Admins come back to the page they asked for after signing in.
     const next = request.nextUrl.pathname + request.nextUrl.search;
