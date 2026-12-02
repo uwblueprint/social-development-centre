@@ -1382,6 +1382,10 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   const tagSession = React.useRef<{ id: string; before: Member; tags: string[] } | null>(null);
   /** Tag saves sent and not yet answered, so closing the tab can warn while one is in flight. */
   const tagSavesInFlight = React.useRef(0);
+  /** Real data: each person's note saves so far, so a failure only acts if no newer save started since. */
+  const noteSaves = React.useRef(new Map<string, number>());
+  /** Real data: people being deleted. Closing their panel mustn't save a note being typed for them. */
+  const deleting = React.useRef(new Set<string>());
   /*
    * Real data: a fresh read from the server (after any save, or Try again) replaces the list. The open tag session's
    * unsaved changes go back on top of the fresh row, and the fresh row becomes the session's `before`, so the change
@@ -2644,6 +2648,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     /* Real data: no Undo yet (docs/launch/gaps/people.md). Anyone not deleted goes back on screen, and the list is read again. */
     if (real) {
       const all = [...ids];
+      all.forEach((id) => deleting.current.add(id));
       queue.current = queue.current.then(async () => {
         const removed = new Set<string>();
         const admins = new Set<string>();
@@ -2655,6 +2660,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
         }
         const gone = people.filter((p) => removed.has(p.id));
         const kept = people.filter((p) => !removed.has(p.id));
+        kept.forEach((p) => deleting.current.delete(p.id));
         if (gone.length) toast({ title: `Deleted ${whom(gone)}` });
         if (!kept.length) return;
         setMembers((list) => restore(list, { before: snap.before.filter((b) => !removed.has(b.member.id)) }));
@@ -3198,6 +3204,9 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
             if (!real) return update(open.id, (m) => ({ ...m, note: text ? { text, updatedAt: today, by: "Suhanya" } : undefined }));
             /* Real data: the running note is the person's latest stored note; saving it empty deletes it. */
             const id = open.id;
+            if (deleting.current.has(id)) return;
+            const save = (noteSaves.current.get(id) ?? 0) + 1;
+            noteSaves.current.set(id, save);
             const noteId = open.note?.id;
             const before = details[id];
             if (before) {
@@ -3207,9 +3216,13 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
               setDetails((d) => ({ ...d, [id]: { ...before, member: { ...before.member, notes } } }));
             }
             setNoteDrafts((d) => withoutKey(d, id));
-            void commit(null, async () =>
-              noteId ? (text ? await editNote(id, noteId, text) : await deleteNote(id, noteId)) : await addNote(id, text),
-            ).then((ok) => {
+            const latest = () => noteSaves.current.get(id) === save;
+            void commit(null, async () => {
+              const result = await (noteId ? (text ? editNote(id, noteId, text) : deleteNote(id, noteId)) : addNote(id, text)).catch(() => ({ status: "error" }));
+              /* A newer save of this note has started, so this one's outcome changes nothing. */
+              return latest() ? result : { status: "superseded" };
+            }).then((ok) => {
+              if (!latest()) return;
               if (ok) return void fetchDetail(id);
               if (before) setDetails((d) => ({ ...d, [id]: before }));
               setNoteDrafts((d) => ({ ...d, [id]: text }));
