@@ -53,6 +53,8 @@ export interface Person {
   cancelledAt: string | null;
   /** Real data only: whether they're a member now (only members can be matched to a payment). */
   member?: boolean;
+  /** Real data only: PayPal holds a subscription of theirs it can bill, so their tier is PayPal's. */
+  payPalLive?: boolean;
 }
 
 /**
@@ -96,8 +98,7 @@ export interface Payment {
   payerEmail: string;
   /**
    * How it was paid: "online" is PayPal; "cash", "cheque" and "etransfer" were recorded by an admin (Record payment, Add
-   * person) and are the only payments an admin can edit. Demo data only: every real row is a PayPal charge (it has a
-   * paypal_transaction_id), so a missing method means PayPal.
+   * person) and are the only payments an admin can edit. A missing method means PayPal.
    */
   method?: PayMethod;
   /** Real data only: PayPal's transaction id, the time it was paid (HH:MM, Toronto) and its currency. */
@@ -593,6 +594,8 @@ export function noTierRaised(data: PaymentsData, r: Range) {
 /** The words for the two, used everywhere on Payments. */
 export const NOT_LINKED = "Not linked to a person";
 export const NO_TIER = "No tier";
+/** The Tier filter's value for "No tier" (?tier=none). */
+export const NO_TIER_VALUE = "none";
 
 /** Kept from gifted memberships: money with no tier of its own, in its own row of Earned by tier. */
 export function giftedRaised(data: PaymentsData, r: Range) {

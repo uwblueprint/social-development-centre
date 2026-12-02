@@ -162,21 +162,6 @@ const Reveal = styled.span`
 `;
 
 /*
- * A revealed group that floats over the right end of its line instead of taking space, so it can cover text
- * underneath. It paints `--reveal-bg` (set by the surface it sits on) to hide what it covers.
- * The line it sits in needs `position: relative`.
- */
-const RevealOverlay = styled(Reveal)`
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  gap: var(--space-3);
-  padding-left: var(--space-3);
-  background: var(--reveal-bg);
-`;
-
-/*
  * Header grid: the name and email are one group, the lifetime contribution a step below. The name row is 32px (the kit's
  * header row) with its text centred, leaving --space-1 under the name; the email's negative margin takes back the
  * header's --space-2 gap and half of that, so the email line starts --space-1 / 2 under the name. The lifetime contribution
@@ -333,7 +318,6 @@ const Body = styled(SheetBody)`
  * block is --space-3 apart; a line and its own small print (a date, who did it) are --space-1 apart.
  */
 const Section = styled.section`
-  --reveal-bg: var(--section-bg);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -589,10 +573,13 @@ const TimelineDate = styled.time`
 `;
 
 /* A payment's date, with its edit pencil floating over it on hover. */
+/* A payment's date with its edit button beside it, so the button never covers the date. */
 const DateCell = styled.span`
-  position: relative;
   align-self: start;
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
 `;
 
 /*
@@ -2150,7 +2137,7 @@ function ActivityRow({
       {p && onEditPayment && rule !== "none" ? (
         <DateCell>
           {date}
-          <RevealOverlay>
+          <Reveal>
             {rule === "edit" ? (
               <IconButton type="button" $variant="ghost" $size="sm" aria-label="Edit payment" onClick={() => onEditPayment(p)}>
                 <Icon icon={Pencil} />
@@ -2162,7 +2149,7 @@ function ActivityRow({
                 </IconButton>
               </Tooltip>
             )}
-          </RevealOverlay>
+          </Reveal>
         </DateCell>
       ) : (
         date

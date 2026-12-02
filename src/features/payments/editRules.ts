@@ -10,6 +10,9 @@ export type EditMethod = "online" | "cash" | "cheque" | "etransfer" | undefined;
 /** What a payment row is, in both screens' words. */
 export type EditKind = "payment" | "gift" | "declined" | "chargeback";
 
+/** Why the Tier field is off for someone PayPal bills: their tier is PayPal's. */
+export const PAYPAL_TIER_REASON = "Pays through PayPal, so their tier can't be changed here. To change it, they cancel and join again at the new tier.";
+
 /** Why a PayPal payment's edit control is off. */
 export const PAYPAL_LOCK = "Paid through PayPal, so it can't be edited here.";
 
