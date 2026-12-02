@@ -178,7 +178,7 @@ function plural(count: number, one: string, many: string) {
 }
 
 
-function money(cents: Cents) {
+export function money(cents: Cents) {
   return new Intl.NumberFormat("en-CA", {
     style: "currency",
     currency: "CAD",
