@@ -395,7 +395,7 @@ export function comparedTo(period: Period, today: string): string {
   if (previous.from.slice(0, 7) !== previous.to.slice(0, 7)) return `${from} – ${to}`;
   // Same month: "Oct 1–22", with the year once at the end when it isn't this year.
   const year = previous.to.slice(0, 4) === today.slice(0, 4) ? "" : `, ${previous.to.slice(0, 4)}`;
-  return `${from.replace(/, d{4}$/, "")}–${Number(previous.to.slice(8))}${year}`;
+  return `${from.replace(/, \d{4}$/, "")}–${Number(previous.to.slice(8))}${year}`;
 }
 
 // ---------- chart ----------
