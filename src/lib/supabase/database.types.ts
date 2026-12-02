@@ -905,6 +905,7 @@ export type Database = {
         Row: {
           created_at: string
           ends_at: string
+          ends_at_base: string
           join_emails: boolean
           joined_at: string
           person_id: string
@@ -916,6 +917,7 @@ export type Database = {
         Insert: {
           created_at?: string
           ends_at?: string
+          ends_at_base?: string
           join_emails?: boolean
           joined_at?: string
           person_id: string
@@ -927,6 +929,7 @@ export type Database = {
         Update: {
           created_at?: string
           ends_at?: string
+          ends_at_base?: string
           join_emails?: boolean
           joined_at?: string
           person_id?: string

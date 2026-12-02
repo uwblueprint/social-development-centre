@@ -1,8 +1,7 @@
 -- Tests for 20261202001700_manual_payments.sql and 20261202001720_manual_payment_recompute.sql: record_manual_payment,
 -- update_payment, delete_payment, and the end date and tier worked out again after each. Each check raises if it fails.
--- After every change, t.inv checks the end date against the rule, written out again here on its own:
---   ends_at = latest of joined + 12 months, each manual payment of this membership + 12 months, a live subscription's
---   next billing date.
+-- After each step, t.is checks the end date, the base end date, the tier and the remembered tier against values
+-- written out in the test.
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'ada@example.org'),
@@ -56,17 +55,23 @@ create function t.tier(p uuid) returns text language sql security definer as $$
   from (select 1) one left join public.memberships m on m.person_id = p left join public.tiers tr on tr.id = m.tier_id $$;
 create function t.tier_events(p uuid) returns integer language sql security definer as $$
   select count(*)::integer from public.member_events where person_id = p and kind = 'tier_chosen' $$;
-create function t.formula(p uuid) returns date language sql security definer as $$
-  select greatest(
-    ((m.joined_at at time zone 'America/Toronto')::date + interval '12 months')::date,
-    (select max(((x.paid_at at time zone 'America/Toronto') + interval '12 months')::date) from public.payments x
-     where x.person_id = p and x.method in ('cash', 'cheque', 'etransfer') and x.created_at >= m.joined_at),
-    (select max((s.next_billing_at at time zone 'America/Toronto')::date) from public.subscriptions s
-     where s.person_id = p and s.status not in ('pending', 'cancelled')))
-  from public.memberships m where m.person_id = p $$;
-create function t.inv(p_label text, p uuid) returns void language plpgsql security definer as $$
+create function t.d12() returns date language sql stable as $$ select (t.today() + interval '12 months')::date $$;
+-- The membership as it is now, checked field by field against the values written out in each test.
+create function t.is(p_label text, p uuid, p_ends date, p_base_ends date, p_tier text, p_tier_before text, p_flag boolean)
+returns void language plpgsql security definer as $$
+declare
+  got text;
+  want text := format('ends %s, ends_at_base %s, tier %s, tier_before_manual %s, tier_set_by_manual %s', p_ends, p_base_ends, coalesce(p_tier, 'none'), coalesce(p_tier_before, 'none'), p_flag);
 begin
-  perform t.ok(p_label || ' [end date = the rule]', (select t.ends(p) is not distinct from t.formula(p)));
+  select format('ends %s, ends_at_base %s, tier %s, tier_before_manual %s, tier_set_by_manual %s', m.ends_at, m.ends_at_base,
+      coalesce(tr.name, 'none'), coalesce(tb.name, 'none'), m.tier_set_by_manual)
+    into got
+  from public.memberships m left join public.tiers tr on tr.id = m.tier_id left join public.tiers tb on tb.id = m.tier_before_manual
+  where m.person_id = p;
+  if got is distinct from want then
+    raise exception 'FAIL % (got: %; want: %)', p_label, coalesce(got, 'not a member'), want;
+  end if;
+  raise notice 'ok  % [%]', p_label, want;
 end;
 $$;
 create function t.rec(p_person uuid, p_cents integer, p_on date, p_method text, p_tier uuid, p_note text) returns uuid
@@ -138,7 +143,7 @@ select t.ok('record: a CAD payment with no fee, no PayPal id, the method, a trim
   and tier_id = '40000000-0000-0000-0000-000000000002' from public.payments where id = t.id('m1')));
 select t.ok('record: paid_at is noon in Toronto on the date', (select (paid_at at time zone 'America/Toronto') = '2026-11-20 12:00' from public.payments where id = t.id('m1')));
 select t.ok('record: the payment covers 12 months from its date (2027-11-20)', t.ends('20000000-0000-0000-0000-000000000001') = '2027-11-20');
-select t.inv('record', '20000000-0000-0000-0000-000000000001');
+select t.is('record', '20000000-0000-0000-0000-000000000001', '2027-11-20', '2027-03-01', 'Silver T', 'Bronze T', true);
 select t.ok('record: its tier becomes theirs, with one tier event', t.tier('20000000-0000-0000-0000-000000000001') = 'Silver T' and t.tier_events('20000000-0000-0000-0000-000000000001') = 1);
 select t.ok('record: an audit row', (select action = 'recorded' and by_person_id = '10000000-0000-0000-0000-0000000000a1' and ends_at_before = '2027-03-01'
   and ends_at_after = '2027-11-20' and tier_changed and after ->> 'amount_cents' = '2500' from public.payment_changes where payment_id = t.id('m1')));
@@ -172,14 +177,14 @@ select t.ok('record: the refused calls wrote nothing', (select count(*) = 2 from
 
 select t.ada();
 insert into t.ids values ('big', t.rec('20000000-0000-0000-0000-000000000004', 2147483647, '2026-04-01', 'cheque', null, '<script>alert(1)</script> & "quotes"'));
-insert into t.ids values ('cent', t.rec('20000000-0000-0000-0000-000000000004', 1, '1999-06-01', 'cash', null, repeat('é', 2000)));
+insert into t.ids values ('cent', t.rec('20000000-0000-0000-0000-000000000004', 1, '2000-01-01', 'cash', null, repeat('é', 2000)));
 reset role;
 select t.ok('record: 1 cent and the largest integer are kept exactly; HTML and 2,000 accented characters are kept as typed',
   (select array_agg(amount_cents order by amount_cents) = array[1, 2147483647] from public.payments where person_id = '20000000-0000-0000-0000-000000000004')
   and (select note = '<script>alert(1)</script> & "quotes"' from public.payments where id = t.id('big'))
   and (select length(note) = 2000 from public.payments where id = t.id('cent')));
 select t.ok('record: a far-past payment adds nothing: its 12 months ended long ago', t.ends('20000000-0000-0000-0000-000000000004') = '2027-04-01');
-select t.inv('record far past', '20000000-0000-0000-0000-000000000004');
+select t.is('record far past', '20000000-0000-0000-0000-000000000004', '2027-04-01', '2027-03-01', 'Bronze T', null, false);
 select t.ok('record: without a tier, their tier and tier events are untouched', t.tier('20000000-0000-0000-0000-000000000004') = 'Bronze T'
   and t.tier_events('20000000-0000-0000-0000-000000000004') = 0);
 
@@ -189,7 +194,7 @@ select t.ada();
 select t.rec('20000000-0000-0000-0000-0000000000a8', 2500, t.today(), 'cash', null, null);
 reset role;
 select t.ok('H: cash on the join day gives 12 months, not 24', t.ends('20000000-0000-0000-0000-0000000000a8') = (t.today() + interval '12 months')::date);
-select t.inv('H', '20000000-0000-0000-0000-0000000000a8');
+select t.is('H', '20000000-0000-0000-0000-0000000000a8', t.d12(), t.d12(), null, null, false);
 
 -- ======================================================================== C1 (tester): two same-day payments and a back-dated one, then delete them all
 select t.member('20000000-0000-0000-0000-0000000000c1', 'c1@example.org', t.today(), null);
@@ -200,22 +205,22 @@ insert into t.ids values ('c1c', t.rec('20000000-0000-0000-0000-0000000000c1', 1
 reset role;
 select t.ok('C1: two same-day payments still give 12 months', t.ends('20000000-0000-0000-0000-0000000000c1') = (t.today() + interval '12 months')::date);
 select t.ok('C1: a back-dated Bronze payment doesn''t change the tier (Silver)', t.tier('20000000-0000-0000-0000-0000000000c1') = 'Silver T');
-select t.inv('C1 after three', '20000000-0000-0000-0000-0000000000c1');
+select t.is('C1 after three', '20000000-0000-0000-0000-0000000000c1', t.d12(), t.d12(), 'Silver T', null, true);
 select t.ada();
 select public.delete_payment(t.id('c1c'));
 reset role;
-select t.inv('C1 delete the June one', '20000000-0000-0000-0000-0000000000c1');
+select t.is('C1 delete the June one', '20000000-0000-0000-0000-0000000000c1', t.d12(), t.d12(), 'Silver T', null, true);
 select t.ok('C1: still Silver', t.tier('20000000-0000-0000-0000-0000000000c1') = 'Silver T');
 select t.ada();
 select public.delete_payment(t.id('c1a'));
 reset role;
-select t.inv('C1 delete one of the two', '20000000-0000-0000-0000-0000000000c1');
+select t.is('C1 delete one of the two', '20000000-0000-0000-0000-0000000000c1', t.d12(), t.d12(), 'Silver T', null, true);
 select t.ada();
 select public.delete_payment(t.id('c1b'));
 reset role;
 select t.ok('C1: every payment deleted: 12 months from joining, no tier as before', t.ends('20000000-0000-0000-0000-0000000000c1') = (t.today() + interval '12 months')::date
   and t.tier('20000000-0000-0000-0000-0000000000c1') = '(none)');
-select t.inv('C1 all deleted', '20000000-0000-0000-0000-0000000000c1');
+select t.is('C1 all deleted', '20000000-0000-0000-0000-0000000000c1', t.d12(), t.d12(), null, null, false);
 
 -- ======================================================================== C2 (tester): tier follows the newest payment through edits and deletes
 select t.member('20000000-0000-0000-0000-0000000000c2', 'c2@example.org', '2026-03-01', '40000000-0000-0000-0000-000000000001');
@@ -223,7 +228,7 @@ select t.ada();
 insert into t.ids values ('c2gold', t.rec('20000000-0000-0000-0000-0000000000c2', 5000, t.today(), 'cash', '40000000-0000-0000-0000-000000000003', null));
 reset role;
 select t.ok('C2.1: Gold', t.tier('20000000-0000-0000-0000-0000000000c2') = 'Gold T');
-select t.inv('C2.1', '20000000-0000-0000-0000-0000000000c2');
+select t.is('C2.1', '20000000-0000-0000-0000-0000000000c2', t.d12(), '2027-03-01', 'Gold T', 'Bronze T', true);
 select t.ada();
 insert into t.ids values ('c2silver', t.rec('20000000-0000-0000-0000-0000000000c2', 2500, t.today(), 'cash', '40000000-0000-0000-0000-000000000002', null));
 reset role;
@@ -232,18 +237,18 @@ select t.ada();
 select public.delete_payment(t.id('c2gold'));
 reset role;
 select t.ok('C2.3: delete the Gold one: Silver', t.tier('20000000-0000-0000-0000-0000000000c2') = 'Silver T');
-select t.inv('C2.3', '20000000-0000-0000-0000-0000000000c2');
+select t.is('C2.3', '20000000-0000-0000-0000-0000000000c2', t.d12(), '2027-03-01', 'Silver T', 'Bronze T', true);
 select t.ada();
 insert into t.ids values ('c2bronze', t.rec('20000000-0000-0000-0000-0000000000c2', 1000, '2026-11-01', 'cash', '40000000-0000-0000-0000-000000000001', null));
 reset role;
 select t.ok('C2.4: a back-dated Bronze: still Silver', t.tier('20000000-0000-0000-0000-0000000000c2') = 'Silver T');
-select t.inv('C2.4', '20000000-0000-0000-0000-0000000000c2');
+select t.is('C2.4', '20000000-0000-0000-0000-0000000000c2', t.d12(), '2027-03-01', 'Silver T', 'Bronze T', true);
 select t.ada();
 select t.upd(t.id('c2silver'), '40000000-0000-0000-0000-000000000002', 2500, '2026-10-01', 'cash', null);
 reset role;
 select t.ok('C2.5: the Silver one moved to Oct 1: Bronze (Nov 1) is newest', t.tier('20000000-0000-0000-0000-0000000000c2') = 'Bronze T');
 select t.ok('C2.5: end date 12 months after Nov 1', t.ends('20000000-0000-0000-0000-0000000000c2') = '2027-11-01');
-select t.inv('C2.5', '20000000-0000-0000-0000-0000000000c2');
+select t.is('C2.5', '20000000-0000-0000-0000-0000000000c2', '2027-11-01', '2027-03-01', 'Bronze T', 'Bronze T', true);
 select t.ada();
 select t.upd(t.id('c2bronze'), '40000000-0000-0000-0000-000000000003', 1000, '2026-11-01', 'cash', null);
 reset role;
@@ -252,18 +257,18 @@ select t.ada();
 select t.upd(t.id('c2silver'), '40000000-0000-0000-0000-000000000001', 1234, '2026-10-01', 'cheque', 'fixed');
 reset role;
 select t.ok('C2.7: editing the older one: still Gold', t.tier('20000000-0000-0000-0000-0000000000c2') = 'Gold T');
-select t.inv('C2.7', '20000000-0000-0000-0000-0000000000c2');
+select t.is('C2.7', '20000000-0000-0000-0000-0000000000c2', '2027-11-01', '2027-03-01', 'Gold T', 'Bronze T', true);
 select t.ada();
 select public.delete_payment(t.id('c2bronze'));
 reset role;
 select t.ok('C2.8: delete the newest: the older one''s tier (Bronze)', t.tier('20000000-0000-0000-0000-0000000000c2') = 'Bronze T');
-select t.inv('C2.8', '20000000-0000-0000-0000-0000000000c2');
+select t.is('C2.8', '20000000-0000-0000-0000-0000000000c2', '2027-10-01', '2027-03-01', 'Bronze T', 'Bronze T', true);
 select t.ada();
 select public.delete_payment(t.id('c2silver'));
 reset role;
 select t.ok('C2.9: every payment deleted: back to 12 months from joining and Bronze, the tier from before', t.ends('20000000-0000-0000-0000-0000000000c2') = '2027-03-01'
   and t.tier('20000000-0000-0000-0000-0000000000c2') = 'Bronze T');
-select t.inv('C2.9', '20000000-0000-0000-0000-0000000000c2');
+select t.is('C2.9', '20000000-0000-0000-0000-0000000000c2', '2027-03-01', '2027-03-01', 'Bronze T', null, false);
 
 -- ======================================================================== A, A2 (reviewer): a newer payment wins; delete and re-record doesn't add a year
 select t.member('20000000-0000-0000-0000-00000000000a', 'a@example.org', '2026-03-01', null);
@@ -278,7 +283,7 @@ select t.rec('20000000-0000-0000-0000-00000000000a', 2500, '2026-06-01', 'cash',
 reset role;
 select t.ok('A: delete the old one and record it again: still Gold through 2027-11-01', t.tier('20000000-0000-0000-0000-00000000000a') = 'Gold T'
   and t.ends('20000000-0000-0000-0000-00000000000a') = '2027-11-01');
-select t.inv('A', '20000000-0000-0000-0000-00000000000a');
+select t.is('A', '20000000-0000-0000-0000-00000000000a', '2027-11-01', '2027-03-01', 'Gold T', null, true);
 
 select t.member('20000000-0000-0000-0000-0000000000a2', 'a2@example.org', '2026-03-01', null);
 select t.ada();
@@ -287,43 +292,43 @@ select t.rec('20000000-0000-0000-0000-0000000000a2', 2500, '2025-11-01', 'cash',
 reset role;
 select t.ok('A2: an older payment entered late doesn''t change the tier (Gold) or add a year', t.tier('20000000-0000-0000-0000-0000000000a2') = 'Gold T'
   and t.ends('20000000-0000-0000-0000-0000000000a2') = '2027-11-01');
-select t.inv('A2', '20000000-0000-0000-0000-0000000000a2');
+select t.is('A2', '20000000-0000-0000-0000-0000000000a2', '2027-11-01', '2027-03-01', 'Gold T', null, true);
 
 -- ======================================================================== B (reviewer + tester): someone PayPal bills
 select t.member('20000000-0000-0000-0000-00000000000b', 'b@example.org', '2026-03-01', '40000000-0000-0000-0000-000000000001');
 insert into public.subscriptions (person_id, paypal_subscription_id, paypal_plan_id, status, tier_id, next_billing_at) values
   ('20000000-0000-0000-0000-00000000000b', 'I-B', 'P-1', 'active', '40000000-0000-0000-0000-000000000001', '2027-03-01 12:00-05');
 select public.renew_membership('20000000-0000-0000-0000-00000000000b', '2027-03-01');
-select t.inv('B start', '20000000-0000-0000-0000-00000000000b');
+select t.is('B start', '20000000-0000-0000-0000-00000000000b', '2027-03-01', '2027-03-01', 'Bronze T', null, false);
 select t.ada();
 insert into t.ids values ('b1', t.rec('20000000-0000-0000-0000-00000000000b', 2500, '2026-12-01', 'cash', '40000000-0000-0000-0000-000000000003', 'meant for someone else'));
 reset role;
 select t.ok('B: PayPal billing them: the payment takes their tier (Bronze), not the one asked for', (select tier_id = '40000000-0000-0000-0000-000000000001' from public.payments where id = t.id('b1')));
 select t.ok('B: their tier is untouched and no tier event', t.tier('20000000-0000-0000-0000-00000000000b') = 'Bronze T' and t.tier_events('20000000-0000-0000-0000-00000000000b') = 0);
 select t.ok('B: through 2027-12-01 (the cash payment''s 12 months)', t.ends('20000000-0000-0000-0000-00000000000b') = '2027-12-01');
-select t.inv('B after cash', '20000000-0000-0000-0000-00000000000b');
+select t.is('B after cash', '20000000-0000-0000-0000-00000000000b', '2027-12-01', '2027-03-01', 'Bronze T', null, false);
 update public.subscriptions set next_billing_at = '2028-03-01 12:00-05' where paypal_subscription_id = 'I-B';
 select public.renew_membership('20000000-0000-0000-0000-00000000000b', '2028-03-01');
-select t.inv('B PayPal renews', '20000000-0000-0000-0000-00000000000b');
+select t.is('B PayPal renews', '20000000-0000-0000-0000-00000000000b', '2028-03-01', '2028-03-01', 'Bronze T', null, false);
 select t.ada();
 select t.ok('B: delete the mistaken cash', public.delete_payment(t.id('b1')) = 'deleted');
 reset role;
 select t.ok('B: never below what PayPal was paid through (2028-03-01)', t.ends('20000000-0000-0000-0000-00000000000b') = '2028-03-01');
-select t.inv('B after delete', '20000000-0000-0000-0000-00000000000b');
+select t.is('B after delete', '20000000-0000-0000-0000-00000000000b', '2028-03-01', '2028-03-01', 'Bronze T', null, false);
 select t.ada();
 insert into t.ids values ('b2', t.rec('20000000-0000-0000-0000-00000000000b', 2500, '2026-12-01', 'cash', null, null));
 select t.upd(t.id('b2'), '40000000-0000-0000-0000-000000000003', 2500, '2026-12-01', 'cash', null);
 reset role;
 select t.ok('B: an edit while PayPal bills them keeps the payment''s tier', (select tier_id = '40000000-0000-0000-0000-000000000001' from public.payments where id = t.id('b2'))
   and t.tier('20000000-0000-0000-0000-00000000000b') = 'Bronze T');
-select t.inv('B after edit', '20000000-0000-0000-0000-00000000000b');
+select t.is('B after edit', '20000000-0000-0000-0000-00000000000b', '2028-03-01', '2028-03-01', 'Bronze T', null, false);
 update public.subscriptions set status = 'suspended' where paypal_subscription_id = 'I-B';
 select t.ok('live: suspended still counts (PayPal holds it and can bill again)', public.has_live_subscription('20000000-0000-0000-0000-00000000000b'));
 update public.subscriptions set status = 'active' where paypal_subscription_id = 'I-B';
 select t.ada();
 select public.delete_payment(t.id('b2'));
 reset role;
-select t.inv('B renewals and manual changes in any order', '20000000-0000-0000-0000-00000000000b');
+select t.is('B renewals and manual changes in any order', '20000000-0000-0000-0000-00000000000b', '2028-03-01', '2028-03-01', 'Bronze T', null, false);
 
 -- A checkout nobody finished doesn't count.
 select t.member('20000000-0000-0000-0000-0000000000b9', 'pend@example.org', '2026-03-01', null);
@@ -335,7 +340,7 @@ select t.rec('20000000-0000-0000-0000-0000000000b9', 2500, '2026-11-01', 'cash',
 reset role;
 select t.ok('pending: the tier asked for is used and becomes theirs; the pending date is ignored', t.tier('20000000-0000-0000-0000-0000000000b9') = 'Silver T'
   and t.ends('20000000-0000-0000-0000-0000000000b9') = '2027-11-01');
-select t.inv('pending', '20000000-0000-0000-0000-0000000000b9');
+select t.is('pending', '20000000-0000-0000-0000-0000000000b9', '2027-11-01', '2027-03-01', 'Silver T', null, true);
 
 -- ======================================================================== C, D (reviewer): an old membership's payments don't touch a new one
 select t.member('20000000-0000-0000-0000-00000000000c', 'c@example.org', '2026-03-01', null);
@@ -350,7 +355,7 @@ select t.ada();
 select t.ok('C: delete the old membership''s payment', public.delete_payment(t.id('c1')) = 'deleted');
 reset role;
 select t.ok('C: the new membership keeps PayPal''s tier (Silver)', t.tier('20000000-0000-0000-0000-00000000000c') = 'Silver T');
-select t.inv('C', '20000000-0000-0000-0000-00000000000c');
+select t.is('C', '20000000-0000-0000-0000-00000000000c', t.d12(), t.d12(), 'Silver T', null, false);
 
 select t.member('20000000-0000-0000-0000-00000000000d', 'd@example.org', '2026-03-01', null);
 select t.ada();
@@ -370,7 +375,7 @@ select public.delete_payment(t.id('d1'));
 reset role;
 select t.ok('D: deleting it changes nothing either', t.ends('20000000-0000-0000-0000-00000000000d') = (t.today() + interval '12 months')::date
   and t.tier('20000000-0000-0000-0000-00000000000d') = '(none)' and t.tier_events('20000000-0000-0000-0000-00000000000d') = 1);
-select t.inv('D', '20000000-0000-0000-0000-00000000000d');
+select t.is('D', '20000000-0000-0000-0000-00000000000d', t.d12(), t.d12(), null, null, false);
 
 -- ======================================================================== E (reviewer): the payment's tier deleted in between
 select t.member('20000000-0000-0000-0000-00000000000e', 'e@example.org', '2026-03-01', '40000000-0000-0000-0000-000000000001');
@@ -384,7 +389,7 @@ select t.ok('E: their own deleted tier stays choosable while it''s theirs', t.up
 select public.delete_payment(t.id('e1'));
 reset role;
 select t.ok('E: deleted: back to Bronze, the tier from before', t.tier('20000000-0000-0000-0000-00000000000e') = 'Bronze T');
-select t.inv('E', '20000000-0000-0000-0000-00000000000e');
+select t.is('E', '20000000-0000-0000-0000-00000000000e', '2027-03-01', '2027-03-01', 'Bronze T', null, false);
 select t.ada();
 select t.ok('E: recording with the deleted tier now that it isn''t theirs is refused', t.err($$select t.rec('20000000-0000-0000-0000-00000000000e', 10000, '2026-11-01', 'cheque', '40000000-0000-0000-0000-000000000009', null)$$) = '22023:tier');
 reset role;
@@ -426,7 +431,7 @@ select public.delete_payment(t.id('f0'));
 reset role;
 select t.ok('F: every payment deleted: 12 months from joining and the tier from before (Bronze)', t.ends('20000000-0000-0000-0000-00000000000f') = '2027-03-01'
   and t.tier('20000000-0000-0000-0000-00000000000f') = 'Bronze T');
-select t.inv('F', '20000000-0000-0000-0000-00000000000f');
+select t.is('F', '20000000-0000-0000-0000-00000000000f', '2027-03-01', '2027-03-01', 'Bronze T', null, false);
 
 -- ======================================================================== stale edits and two admins
 select t.member('20000000-0000-0000-0000-000000000011', 's@example.org', '2026-03-01', null);
@@ -459,7 +464,7 @@ select t.ok('two admins: Ada''s edit of it is not_found', t.upd(t.id('s1'), null
 select t.ok('two admins: Ada''s delete of it is not_found', public.delete_payment(t.id('s1')) = 'not_found');
 reset role;
 select t.ok('two admins: back to no tier and 12 months from joining', t.tier('20000000-0000-0000-0000-000000000011') = '(none)' and t.ends('20000000-0000-0000-0000-000000000011') = '2027-03-01');
-select t.inv('two admins', '20000000-0000-0000-0000-000000000011');
+select t.is('two admins', '20000000-0000-0000-0000-000000000011', '2027-03-01', '2027-03-01', null, null, false);
 
 -- ======================================================================== update and delete: refusals
 insert into public.payments (person_id, amount_cents, fee_cents, currency, paid_at, paypal_transaction_id, tier_id)
@@ -538,8 +543,157 @@ reset role;
 select t.ok('every manual row is a positive CAD payment with fee 0 and no PayPal id', not exists (select 1 from public.payments where method <> 'online'
   and (kind <> 'payment' or amount_cents <= 0 or fee_cents <> 0 or currency <> 'CAD' or paypal_transaction_id is not null)));
 select t.ok('no notification was ever written for a manual payment', (select count(*) = 4 from public.admin_notifications where type in ('paymentReceived', 'paymentUnmatched', 'refunds')));
-select t.ok('every member touched here ends on the rule', not exists (select 1 from public.memberships m
-  where exists (select 1 from public.payment_changes c where c.person_id = m.person_id) and m.ends_at is distinct from t.formula(m.person_id)));
+
+-- ======================================================================== dates before 2000 are refused
+select t.member('20000000-0000-0000-0000-000000000031', 'old2@example.org', '2026-03-01', null);
+select t.ada();
+select t.ok('date floor: 1999-12-31 is refused', t.err($$select t.rec('20000000-0000-0000-0000-000000000031', 100, '1999-12-31', 'cash', null, null)$$) = '22023:date');
+select t.ok('date floor: 1899-01-01 is refused', t.err($$select t.rec('20000000-0000-0000-0000-000000000031', 100, '1899-01-01', 'cash', null, null)$$) = '22023:date');
+insert into t.ids values ('floor', t.rec('20000000-0000-0000-0000-000000000031', 100, '2000-01-01', 'cash', null, null));
+select t.ok('date floor: an edit to 1899-01-01 is invalid', t.upd(t.id('floor'), null, 100, '1899-01-01', 'cash', null) = 'invalid');
+reset role;
+select t.ok('date floor: 2000-01-01 is the earliest accepted, and the edit changed nothing', (select (paid_at at time zone 'America/Toronto')::date = '2000-01-01' from public.payments where id = t.id('floor')));
+
+-- ======================================================================== R1 (reviewer): an end date an admin set is kept
+select t.member('20000000-0000-0000-0000-000000000041', 'r1@example.org', t.today(), null);
+select t.ada();
+select public.set_membership_end('20000000-0000-0000-0000-000000000041', '2029-06-30');
+reset role;
+select t.is('R1 admin sets 2029-06-30', '20000000-0000-0000-0000-000000000041', '2029-06-30', '2029-06-30', null, null, false);
+select t.ada();
+insert into t.ids values ('r1', t.rec('20000000-0000-0000-0000-000000000041', 2500, t.today(), 'cash', null, null));
+reset role;
+select t.is('R1 a cash payment today keeps the admin''s 2029-06-30', '20000000-0000-0000-0000-000000000041', '2029-06-30', '2029-06-30', null, null, false);
+select t.ada();
+select public.set_membership_end('20000000-0000-0000-0000-000000000041', '2027-01-15');
+reset role;
+select t.is('R1 the admin moves it down to 2027-01-15: the payment still covers 12 months from today', '20000000-0000-0000-0000-000000000041', t.d12(), '2027-01-15', null, null, false);
+select t.ada();
+select t.upd(t.id('r1'), null, 2500, t.today(), 'cash', 'receipt 42');
+reset role;
+select t.is('R1 only a note added: nothing moves', '20000000-0000-0000-0000-000000000041', t.d12(), '2027-01-15', null, null, false);
+select t.ada();
+select public.delete_payment(t.id('r1'));
+reset role;
+select t.is('R1 payment deleted: the admin''s date', '20000000-0000-0000-0000-000000000041', '2027-01-15', '2027-01-15', null, null, false);
+select t.ada();
+select t.ok('set_membership_end: before they joined is still refused', t.err($$select public.set_membership_end('20000000-0000-0000-0000-000000000041', '2000-01-01')$$) = '22023');
+select t.ok('set_membership_end: not a member is still refused', t.err($$select public.set_membership_end('20000000-0000-0000-0000-000000000003', '2030-01-01')$$) = '22023');
+reset role;
+select t.sign_in('00000000-0000-0000-0000-0000000000b1');
+select t.ok('set_membership_end: still admins only', t.err($$select public.set_membership_end('20000000-0000-0000-0000-000000000041', '2030-01-01')$$) = '42501');
+reset role;
+select t.is('R1 the refused calls changed nothing', '20000000-0000-0000-0000-000000000041', '2027-01-15', '2027-01-15', null, null, false);
+
+-- ======================================================================== R1b (reviewer): imported member renewed by an admin, mistaken cash deleted
+select t.member('20000000-0000-0000-0000-000000000042', 'r1b@example.org', '2024-01-10', null);
+select t.is('R1b imported in 2024: lapsed 2025-01-10', '20000000-0000-0000-0000-000000000042', '2025-01-10', '2025-01-10', null, null, false);
+select t.ada();
+select public.set_membership_end('20000000-0000-0000-0000-000000000042', '2027-01-10');
+insert into t.ids values ('r1b', t.rec('20000000-0000-0000-0000-000000000042', 2500, '2026-01-05', 'cash', null, 'wrong person'));
+reset role;
+select t.is('R1b renewed by an admin to 2027-01-10; a payment of 2026-01-05 doesn''t move it', '20000000-0000-0000-0000-000000000042', '2027-01-10', '2027-01-10', null, null, false);
+select t.ada();
+select public.delete_payment(t.id('r1b'));
+reset role;
+select t.is('R1b the mistaken payment deleted: still 2027-01-10', '20000000-0000-0000-0000-000000000042', '2027-01-10', '2027-01-10', null, null, false);
+
+-- ======================================================================== R2 (reviewer): added with a joined date in the future
+insert into public.people (id, email, first_name, last_name) values ('20000000-0000-0000-0000-000000000043', 'r2@example.org', 'Test', 'Person');
+insert into public.memberships (person_id, join_emails, joined_at) values ('20000000-0000-0000-0000-000000000043', false, (t.today() + 30) + time '12:00');
+select t.ada();
+select t.rec('20000000-0000-0000-0000-000000000043', 5000, t.today(), 'cash', '40000000-0000-0000-0000-000000000003', null);
+reset role;
+select t.is('R2 a payment recorded before a future joined date still counts: Gold; the later joined date wins', '20000000-0000-0000-0000-000000000043',
+  (t.today() + 30 + interval '12 months')::date, (t.today() + 30 + interval '12 months')::date, 'Gold T', null, true);
+
+-- ======================================================================== R4 (reviewer): renewed by PayPal with no billing date stored
+select t.member('20000000-0000-0000-0000-000000000044', 'r4@example.org', '2026-03-01', '40000000-0000-0000-0000-000000000001');
+insert into public.subscriptions (person_id, paypal_subscription_id, paypal_plan_id, status, tier_id, next_billing_at) values
+  ('20000000-0000-0000-0000-000000000044', 'I-R4', 'P-1', 'active', '40000000-0000-0000-0000-000000000001', null);
+select public.renew_membership('20000000-0000-0000-0000-000000000044', '2028-06-01');
+select t.is('R4 renew_membership with no next_billing_at stored', '20000000-0000-0000-0000-000000000044', '2028-06-01', '2028-06-01', 'Bronze T', null, false);
+select t.ada();
+insert into t.ids values ('r4', t.rec('20000000-0000-0000-0000-000000000044', 2500, t.today(), 'cash', null, null));
+reset role;
+select t.is('R4 a cash payment keeps PayPal''s 2028-06-01', '20000000-0000-0000-0000-000000000044', '2028-06-01', '2028-06-01', 'Bronze T', null, false);
+select public.renew_membership('20000000-0000-0000-0000-000000000044', '2027-01-01');
+select t.is('R4 an older renewal date moves nothing back', '20000000-0000-0000-0000-000000000044', '2028-06-01', '2028-06-01', 'Bronze T', null, false);
+select t.ada();
+select public.delete_payment(t.id('r4'));
+reset role;
+select t.is('R4 deleted: 2028-06-01', '20000000-0000-0000-0000-000000000044', '2028-06-01', '2028-06-01', 'Bronze T', null, false);
+select t.member('20000000-0000-0000-0000-000000000045', 'r4b@example.org', '2026-03-01', null);
+select t.ada();
+select t.rec('20000000-0000-0000-0000-000000000045', 2500, '2026-11-01', 'cash', null, null);
+reset role;
+select public.renew_membership('20000000-0000-0000-0000-000000000045', '2027-06-01');
+select t.is('renew_membership below a manual payment''s term: the base still rises', '20000000-0000-0000-0000-000000000045', '2027-11-01', '2027-06-01', null, null, false);
+
+-- ======================================================================== live: a cancelling subscription past its cancel date doesn't count
+select t.member('20000000-0000-0000-0000-000000000046', 'cl@example.org', '2026-03-01', '40000000-0000-0000-0000-000000000001');
+insert into public.subscriptions (person_id, paypal_subscription_id, paypal_plan_id, status, tier_id, next_billing_at, cancel_at) values
+  ('20000000-0000-0000-0000-000000000046', 'I-CL', 'P-1', 'cancelling', '40000000-0000-0000-0000-000000000001', '2030-01-01 12:00-05', now() - interval '1 day');
+select t.ok('live: cancelling past cancel_at doesn''t count', not public.has_live_subscription('20000000-0000-0000-0000-000000000046'));
+select t.ada();
+select t.rec('20000000-0000-0000-0000-000000000046', 2500, '2026-11-01', 'cash', '40000000-0000-0000-0000-000000000002', null);
+reset role;
+select t.is('cancelling past cancel_at: the tier asked for is used; its billing date is ignored', '20000000-0000-0000-0000-000000000046', '2027-11-01', '2027-03-01', 'Silver T', 'Bronze T', true);
+update public.subscriptions set cancel_at = now() + interval '1 day' where paypal_subscription_id = 'I-CL';
+select t.ok('live: cancelling before cancel_at counts', public.has_live_subscription('20000000-0000-0000-0000-000000000046'));
+update public.subscriptions set cancel_at = null where paypal_subscription_id = 'I-CL';
+select t.ok('live: cancelling with no cancel_at doesn''t count (as isPastCancelDate)', not public.has_live_subscription('20000000-0000-0000-0000-000000000046'));
+
+-- ======================================================================== story A (tester): joined a year ago, pays by hand, then cancels
+select t.member('20000000-0000-0000-0000-000000000051', 'sa@example.org', '2025-12-02', null);
+select t.is('A0 added 2025-12-02', '20000000-0000-0000-0000-000000000051', '2026-12-02', '2026-12-02', null, null, false);
+select t.ada();
+select t.rec('20000000-0000-0000-0000-000000000051', 2500, '2025-12-10', 'cash', '40000000-0000-0000-0000-000000000002', 'paid at AGM, entered late');
+reset role;
+select t.is('A1 cash Silver dated 2025-12-10', '20000000-0000-0000-0000-000000000051', '2026-12-10', '2026-12-02', 'Silver T', null, true);
+select t.ada();
+select t.rec('20000000-0000-0000-0000-000000000051', 2500, '2026-11-25', 'cheque', '40000000-0000-0000-0000-000000000002', null);
+insert into t.ids values ('sa3', t.rec('20000000-0000-0000-0000-000000000051', 2500, '2026-11-25', 'cheque', '40000000-0000-0000-0000-000000000002', null));
+reset role;
+select t.is('A2-A3 renewal cheque 2026-11-25, and a duplicate', '20000000-0000-0000-0000-000000000051', '2027-11-25', '2026-12-02', 'Silver T', null, true);
+select t.ada();
+select public.delete_payment(t.id('sa3'));
+reset role;
+select t.is('A4 duplicate deleted', '20000000-0000-0000-0000-000000000051', '2027-11-25', '2026-12-02', 'Silver T', null, true);
+select t.ada();
+select t.rec('20000000-0000-0000-0000-000000000051', 5000, t.today(), 'etransfer', '40000000-0000-0000-0000-000000000003', null);
+reset role;
+select t.is('A5 Gold e-transfer today', '20000000-0000-0000-0000-000000000051', greatest('2027-11-25'::date, t.d12()), '2026-12-02', 'Gold T', null, true);
+select public.end_membership('20000000-0000-0000-0000-000000000051', 'admin');
+select t.ok('A6 cancelled: no membership, the three payments stay', not exists (select 1 from public.memberships where person_id = '20000000-0000-0000-0000-000000000051')
+  and (select count(*) = 3 from public.payments where person_id = '20000000-0000-0000-0000-000000000051'));
+
+-- ======================================================================== story B (tester): joined through PayPal, a mistaken cash payment recorded and deleted
+insert into public.people (id, email, first_name, last_name) values ('20000000-0000-0000-0000-000000000052', 'sb@example.org', 'Test', 'Person');
+insert into public.memberships (person_id, tier_id, join_emails, joined_at) values ('20000000-0000-0000-0000-000000000052', '40000000-0000-0000-0000-000000000002', false, '2025-12-15 12:00-05');
+insert into public.subscriptions (person_id, paypal_subscription_id, paypal_plan_id, status, tier_id, next_billing_at) values
+  ('20000000-0000-0000-0000-000000000052', 'I-SB', 'P-2', 'active', '40000000-0000-0000-0000-000000000002', '2026-12-15 12:00-05');
+select public.renew_membership('20000000-0000-0000-0000-000000000052', '2026-12-15');
+select t.is('B0 PayPal, next bill 2026-12-15', '20000000-0000-0000-0000-000000000052', '2026-12-15', '2026-12-15', 'Silver T', null, false);
+select t.ada();
+insert into t.ids values ('sb1', t.rec('20000000-0000-0000-0000-000000000052', 2500, t.today(), 'cash', '40000000-0000-0000-0000-000000000003', null));
+reset role;
+select t.is('B1 mistaken cash today: 12 months from today, tier untouched', '20000000-0000-0000-0000-000000000052', greatest('2026-12-15'::date, t.d12()), '2026-12-15', 'Silver T', null, false);
+select t.ok('B1 the payment took their tier, not Gold', (select tier_id = '40000000-0000-0000-0000-000000000002' from public.payments where id = t.id('sb1')));
+select t.ada();
+select public.delete_payment(t.id('sb1'));
+reset role;
+select t.is('B2 deleted: back to PayPal''s 2026-12-15', '20000000-0000-0000-0000-000000000052', '2026-12-15', '2026-12-15', 'Silver T', null, false);
+
+-- ======================================================================== the new helpers and the replaced functions keep their privileges
+select t.ok('privileges: the new helpers aren''t callable by the app', not has_function_privilege('authenticated', 'public.recompute_membership_end(uuid)', 'execute')
+  and not has_function_privilege('anon', 'public.recompute_membership_end(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.payment_in_current_membership(uuid, timestamptz)', 'execute'));
+select t.ok('privileges: renew_membership is the server''s only', not has_function_privilege('authenticated', 'public.renew_membership(uuid, date)', 'execute')
+  and not has_function_privilege('anon', 'public.renew_membership(uuid, date)', 'execute') and has_function_privilege('service_role', 'public.renew_membership(uuid, date)', 'execute'));
+select t.ok('privileges: set_membership_end for signed-in users (admin check inside), not anon', has_function_privilege('authenticated', 'public.set_membership_end(uuid, date)', 'execute')
+  and not has_function_privilege('anon', 'public.set_membership_end(uuid, date)', 'execute'));
+select t.ok('every membership has an ends_at_base', not exists (select 1 from public.memberships where ends_at_base is null));
 
 -- ======================================================================== lock order: record vs delete_people
 -- delete_people locks the person, then deletes the membership. record_manual_payment takes the person first too, so
@@ -566,5 +720,42 @@ select t.ok('lock order: the record then finds no member', dblink_error_message(
 select * from dblink_get_result('other', false) as r(id uuid);
 select dblink_disconnect('other');
 select t.ok('lock order: no payment was written', not exists (select 1 from public.payments where person_id = '20000000-0000-0000-0000-000000000021'));
+
+-- ======================================================================== lock order: update and delete vs delete_people
+-- delete_people locks the person, then (clearing payment notes) their payments. update_payment and delete_payment take
+-- the person first too, so they wait there instead of holding the payment.
+select t.member('20000000-0000-0000-0000-000000000022', 'lock2@example.org', '2026-03-01', null);
+select t.ada();
+insert into t.ids values ('lk1', t.rec('20000000-0000-0000-0000-000000000022', 2500, '2026-11-01', 'cash', null, 'a note'));
+insert into t.ids values ('lk2', t.rec('20000000-0000-0000-0000-000000000022', 2600, '2026-11-02', 'cash', null, 'another'));
+reset role;
+select dblink_connect('other', format('host=127.0.0.1 port=%s dbname=%s user=postgres', current_setting('port'), current_database()));
+select * from dblink('other', format('select set_config(%L, %L, false), set_config(%L, %L, false)',
+  'request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', 'request.jwt.claims',
+  jsonb_build_object('amr', jsonb_build_array(jsonb_build_object('method', 'otp', 'timestamp', extract(epoch from now())::bigint)))::text)) as x(a text, b text);
+select dblink_exec('other', 'set role authenticated');
+begin;
+select 1 from public.people where id = '20000000-0000-0000-0000-000000000022' for update;
+select dblink_send_query('other', format('select public.update_payment(%L, null, 3000, %L, %L, null, null)', t.id('lk1'), '2026-11-01', 'cash'));
+select pg_sleep(0.5);
+select t.ok('lock order: update_payment waits on the person row', dblink_is_busy('other') = 1);
+set local lock_timeout = '3s';
+update public.payments set note = null where person_id = '20000000-0000-0000-0000-000000000022' and note is not null;
+commit;
+select t.ok('lock order: the payments were updated without waiting on update_payment (no deadlock)', (select count(*) = 0 from public.payments where person_id = '20000000-0000-0000-0000-000000000022' and note is not null));
+select t.ok('lock order: update_payment then saves', (select x from dblink_get_result('other') as r(x text)) = 'updated');
+select * from dblink_get_result('other') as r(x text);
+begin;
+select 1 from public.people where id = '20000000-0000-0000-0000-000000000022' for update;
+select dblink_send_query('other', format('select public.delete_payment(%L)', t.id('lk2')));
+select pg_sleep(0.5);
+select t.ok('lock order: delete_payment waits on the person row', dblink_is_busy('other') = 1);
+set local lock_timeout = '3s';
+update public.payments set note = 'x' where person_id = '20000000-0000-0000-0000-000000000022';
+commit;
+select t.ok('lock order: delete_payment then deletes', (select x from dblink_get_result('other') as r(x text)) = 'deleted');
+select * from dblink_get_result('other') as r(x text);
+select dblink_disconnect('other');
+select t.ok('lock order: one payment left, at 3000', (select count(*) = 1 and min(amount_cents) = 3000 from public.payments where person_id = '20000000-0000-0000-0000-000000000022'));
 
 do $$ begin raise notice 'ALL MANUAL PAYMENTS TESTS PASSED'; end $$;
