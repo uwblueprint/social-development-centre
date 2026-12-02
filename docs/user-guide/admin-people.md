@@ -1,6 +1,6 @@
 # People
 
-**People** lists everyone in SDC's community: members who joined online, people you added by hand and people who cancelled. Use it to look someone up, keep notes, tag people into groups, and act when someone asks to unsubscribe, cancel or be removed. Select **People** at the top of the sidebar to open it.
+**People** lists everyone in SDC's community: members who joined online, people you added by hand and people who cancelled. Use it to look someone up, keep notes, tag people into groups, and act when someone asks to unsubscribe, cancel or be removed. Select **People** at the top of the sidebar to open it. It starts on subscribed people only: to see people who unsubscribed or cancelled, tick **Unsubscribed** or **Cancelled** under **Membership**.
 
 ![The People list: a search box and filters at the top, then one line per person with their email, tags and lifetime contribution](img/admin-people/overview.png "This is the People list. Select a name to open that person's details.")
 
@@ -65,7 +65,7 @@ Close it with **×** or **Esc**. Press **J** or **K** to move to the next or pre
 |---|---|
 | **Joined** | They became a member (online, added by an admin, or imported). |
 | **Joined through a referral from {name}** | They joined from a member's invite link. |
-| **Referred {friend}** | They invited a friend from the "Invite a friend" link in an email. |
+| **Referred {friend}** | They invited a friend from the "Refer a friend" link in an email. |
 | **{friend} joined from their invite** | A friend they invited became a member. |
 | An email's subject, like **Welcome to SDC** | Potluck sent them that email. A label shows if it hasn't gone yet: **Scheduled**, **Waiting for review** or **Not sent**. |
 | **Tagged {tags}** / **Removed tag {tag}** | An admin changed their tags. "By {name}" says who. |
@@ -104,7 +104,8 @@ Select Add person, fill in their name and email, then select Add person. They ap
 
 **If something goes wrong**
 
-- **An error on the email:** that address is already in Potluck, or it can't receive email (for example, it's missing the part after @). Search for it instead.
+- **This person is already added:** that address is already in Potluck. Search for it instead.
+- **An error on the email:** it can't receive email (for example, it's missing the part after @).
 - **Recording what they paid** isn't available yet. Keep your own record of cash payments for now.
 
 :::dev
@@ -230,6 +231,8 @@ To cancel several people, tick them and use **More actions** (⋯) in the bar at
 
 They leave the list and get no more emails. Their payments stay in **Payments** and show as coming from a deleted person. If they pay through PayPal, their payments stop first.
 
+Admins can't be deleted: you'll see **{name} is an admin, so they can't be deleted**.
+
 ![The delete confirmation, asking you to type I understand](img/admin-people/delete-someone-who-asks-to-be-forgotten.png "Deleting needs you to type I understand.")
 
 :::diagram person-states
@@ -245,7 +248,7 @@ This diagram shows what unsubscribe, cancel and delete each do. Only a delete ca
 ### I can't find someone
 <!-- search: missing, not in list, can't find, disappeared, where did they go -->
 
-1. Clear the search box and every filter (a filter can hide them).
+1. Clear the search box and every filter (a filter can hide them). Unsubscribed and cancelled people stay hidden until you tick **Unsubscribed** or **Cancelled** under **Membership**.
 2. Search by email instead of name. People sometimes join with a different spelling.
 3. If they joined online a minute ago, PayPal may still be confirming. Wait a few minutes and reload.
 4. If they're still missing, they were deleted, or never finished paying on PayPal.

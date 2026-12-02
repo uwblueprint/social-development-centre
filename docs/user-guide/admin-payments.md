@@ -85,6 +85,11 @@ PayPal hasn't sent the fee for some payments yet, so Potluck can't work out the 
 
 Another admin matched it while you were choosing. The page refreshes; check who they picked.
 
+### "{name} isn't a member any more"
+<!-- search: not a member, cancelled, can't match -->
+
+You can only match a payment to a current member. Choose who else paid.
+
 ### Someone wants a refund
 <!-- search: refund, money back, chargeback, dispute -->
 

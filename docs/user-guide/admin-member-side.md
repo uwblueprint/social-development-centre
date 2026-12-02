@@ -10,7 +10,7 @@ Members never sign in to Potluck. They only use pages that open from a link: the
 |---|---|---|
 | **Join page** | They open a link on SDC's website, a signup link or a friend's invite | Pay with PayPal and become a member. |
 | **Thank-you page** | PayPal sends them back here after paying | Confirms they're a member. |
-| **Invite a friend** | They select the invite link at the bottom of an email to a member | Invite a friend, by email or with a link. |
+| **Invite a friend** | They select the **Refer a friend** link at the bottom of an email to a member | Invite a friend, by email or with a link. |
 | **Unsubscribe** | They select **Unsubscribe from emails** at the bottom of any email | Stop getting emails. They stay a member. |
 | **Cancel membership** | They select **Cancel membership** at the bottom of an email or on the unsubscribe page | End their membership. |
 | **Community survey** | They select **Take the community survey** in an email | Answer SDC's questions. |
@@ -111,8 +111,6 @@ In [Signup links](./admin-signup-links.md), **Clicks** goes up when the page ope
    - **Send invite** under "We'll email {friend} for you". SDC sends one short note.
    - **Copy link** (**Share** on a phone) to send the friend their own link themselves.
 4. The page says **Thank you! We've emailed {friend} an invite.**, or **Thanks for sharing SDC with {friend}.** under a copied link.
-
-![The invite page greets the member by name and asks for their friend's name and email address.](img/admin-member-side/inviting-a-friend.png "The invite page greets the member by name and asks for their friend's name and email address.")
 
 The friend's email is from SDC. Its subject is "{member's name} invited you to join SDC". It tells them who invited them and links to the join page. It has an unsubscribe link, and it's the only email they get unless they join.
 

@@ -89,7 +89,7 @@ Say you have four members:
 - **Forgetting Exclude.** Add your **Do not contact** tag (or similar) to **Exclude** on every email.
 - **Expecting it to reach people who already joined.** A "joins" email only reaches people who join *after* you publish it. For everyone already in Potluck, use **a set date**.
 
-The number at the top right (like **2 members will get this**) shows who is lined up for a published email. Select it to see who.
+The number beside **Who gets it** (like **2 members will get this**) shows who is lined up for a published email. It only shows when someone qualifies. Select it to see who.
 
 :::dev
 - **Stored in** `automatic_emails.conditions` (`only` = Send to, `require` = Must have, `never` = Exclude, `joined`); checked by `automatic_email_matches()` in `prepare_due_sends` / `outbox_upcoming`. Only members match
@@ -122,7 +122,7 @@ Some notices, like the AGM notice, must reach every member, even people who unsu
 <!-- search: publish, go live, turn on, activate, start sending -->
 
 1. Open the draft and select **Publish**.
-2. Check who will get it, then confirm.
+2. Check when it sends and the **Who gets it** sentence, then select **Publish**.
 
 It moves to **Published** and works from now on. If something's missing, like a subject or the tag for a tag email, hover over **Publish** to see what to fix.
 
@@ -186,7 +186,7 @@ Your connection dropped. Your text stays on screen. Select **Retry** once you're
 ### The personal text shows "there" instead of a name
 <!-- search: first name missing, there, personalize, blank name -->
 
-That person has no first name in Potluck, so the backup text is used. Add their name in **People**, or change the backup text when you insert the first name.
+That person has no first name in Potluck, so the backup text is used. Change the backup text when you insert the first name.
 
 ### Can I send a test to myself?
 <!-- search: test email, send test, preview email -->

@@ -48,7 +48,7 @@ This diagram shows how someone joins online and what happens if they cancel on P
 **Why it matters:** it helps someone decide to join. Keep each to a few words people can scan.
 
 1. Change a benefit's name or description. Select its icon to choose a different one.
-2. To add one, select **Add benefit**. To remove one, select the **×** at the end of its line.
+2. To add one, select **Add benefit**. To remove one, select **Remove** (the bin) at the end of its line.
 3. Select **Publish**.
 
 You can have 3 to 5 benefits. Benefits show in the order you added them.
@@ -76,8 +76,8 @@ Remove every step to leave this part off the thank-you page.
 
 1. Scroll down to **Tiers**.
 2. Edit a tier's name or **Yearly amount**. Type the amount in dollars, like 25. "$25" and "25.00" work too.
-3. To add one, select **Add tier**. To remove one, select the **×** at the end of its line.
-4. Select **Publish**.
+3. To add one, select **Add tier**. To remove one, select **Remove** (the bin) at the end of its line.
+4. Select **Publish**. If you removed a tier, confirm the removal: members already on it keep it, and this can't be undone.
 
 ![The Tiers section, with each tier's name and yearly amount](img/admin-join-page/change-membership-options-and-prices.png "Each tier has a name and a yearly amount.")
 
