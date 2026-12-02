@@ -77,8 +77,26 @@ const MailBody = styled.div`
   font-size: var(--text-md);
   line-height: var(--leading-prose);
 
-  p {
+  p,
+  h1 {
     margin: 0;
+  }
+  /* Heading and quote as the editor shows them (src/features/email-editor/components/MessageField.tsx). */
+  h1 {
+    font-size: var(--text-lg);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-heading);
+  }
+  blockquote {
+    margin: 0;
+    padding-left: var(--space-3);
+    border-left: 2px solid var(--color-border-strong);
+    color: var(--color-text-muted);
+  }
+  img {
+    display: block;
+    max-width: 100%;
+    height: auto;
   }
   /* The survey link: made per person when it sends, so here it is link-styled words that go nowhere. */
   [data-link] {
