@@ -328,7 +328,7 @@ function Skyline({ pinned = false, floor = false }: { pinned?: boolean; floor?: 
 }
 
 /* The form screen: the form and benefits, then the skyline along the bottom of the window. */
-const Screen = styled.div`
+const Screen = styled.main`
   position: relative;
   display: flex;
   flex-direction: column;
@@ -693,12 +693,11 @@ export function JoinPage({
           )}
 
           <NameRow>
-            <Field label={<RequiredLabel>First name</RequiredLabel>} error={errors.firstName}>
+            <Field id="join-firstName" label={<RequiredLabel>First name</RequiredLabel>} error={errors.firstName}>
               {(p) => (
                 <Input
                   {...p}
                   required
-                  id="join-firstName"
                   name="firstName"
                   maxLength={100}
                   placeholder="e.g. Alex"
@@ -708,12 +707,11 @@ export function JoinPage({
                 />
               )}
             </Field>
-            <Field label={<RequiredLabel>Last name</RequiredLabel>} error={errors.lastName}>
+            <Field id="join-lastName" label={<RequiredLabel>Last name</RequiredLabel>} error={errors.lastName}>
               {(p) => (
                 <Input
                   {...p}
                   required
-                  id="join-lastName"
                   name="lastName"
                   maxLength={100}
                   placeholder="e.g. Morgan"
@@ -724,14 +722,13 @@ export function JoinPage({
               )}
             </Field>
           </NameRow>
-          <Field label={<RequiredLabel>Email address</RequiredLabel>} error={errors.email}>
+          <Field id="join-email" label={<RequiredLabel>Email address</RequiredLabel>} error={errors.email}>
             {/* Finishes common domains as they type ("alex@g" offers gmail.com; Tab, → or tapping the key
                 accepts it), the same field as the referral page's. */}
             {(p) => (
               <EmailInput
                 {...p}
                 required
-                id="join-email"
                 name="email"
                 maxLength={254}
                 placeholder="e.g. alex@example.com"
@@ -741,12 +738,11 @@ export function JoinPage({
               />
             )}
           </Field>
-          <Field label={<RequiredLabel>Membership tier</RequiredLabel>} error={errors.planId}>
+          <Field id="join-planId" label={<RequiredLabel>Membership tier</RequiredLabel>} error={errors.planId}>
             {(p) => (
               <Select
                 {...p}
                 required
-                id="join-planId"
                 name="planId"
                 options={tierOptions(tiers)}
                 placeholder="Choose a tier"
