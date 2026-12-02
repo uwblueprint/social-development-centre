@@ -210,7 +210,7 @@ export function SearchPalette({
       q,
       PER_GROUP,
     );
-    const nq = normalize(q).trim().replace(/s+/g, " ");
+    const nq = normalize(q).trim().replace(/\s+/g, " ");
     const intent = docIntent(q, {
       peopleMatches: peopleHits.length,
       peopleLoaded: index.people.status === "ok",
