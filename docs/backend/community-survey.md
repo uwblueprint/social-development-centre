@@ -38,7 +38,7 @@ Every write goes through a security definer function; tables have RLS with only 
 
 | Function | Who | What |
 |---|---|---|
-| `save_survey_draft(p_questions, p_intro)` → `timestamptz` | Admins | Saves the draft. Checks the shape (known types, a prompt up to 500 characters, 2 to 50 choices with unique ids and labels on choice types, none on text types, unique uuid ids, at most 100 questions) and stores only the model's fields, trimmed. `p_intro` is the welcome letter: required, at most 2000 characters, trimmed, line breaks kept (`20261202000800_survey_intro.sql`). |
+| `save_survey_draft(p_questions, p_intro)` → `timestamptz` | Admins | Saves the draft. Checks the shape (known types, a prompt up to 500 characters, 2 to 50 choices with unique ids and labels on choice types, none on text types, unique uuid ids, at most 100 questions) and stores only the model's fields, trimmed. `p_intro` is the welcome letter: required, at most 2000 characters, trimmed, line breaks kept (`20261202001900_survey_intro.sql`). |
 | `discard_survey_draft()` | Admins | Back to the latest version, its welcome letter included. |
 | `publish_survey_draft()` → number | Admins | Next version, with the draft's questions and welcome letter (a new letter alone is a new version). Refuses (55000) when nothing changed, an empty survey, and a question whose type doesn't match its saved type. Saves and publishes lock the draft, so two editors can't register one question id with two types. |
 | `survey_editor()` | Admins | `EditorData`: draft, latest version, health per question, links still in progress. |
