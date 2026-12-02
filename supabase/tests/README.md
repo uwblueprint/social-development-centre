@@ -24,5 +24,6 @@ A test file raises on the first failed check and prints each check that passes. 
 | `tag_readd.test.sql` | A tag removed and added again queues its tag-added email once |
 | `tag_two_admins.test.sql` | `create_new_tag`, and `rename_tag` on a deleted tag |
 | `retried_sends.test.sql` | A send left `sending` by a failed try is checked again before the next run hands it out |
+| `trash_twice.test.sql` | Trashing an automatic email that is already in trash is done; an unknown id is still an error |
 
 Not in CI yet.
