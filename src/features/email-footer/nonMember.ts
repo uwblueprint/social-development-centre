@@ -1,7 +1,7 @@
 import type { FooterDoc } from "./doc";
 
-/** The default footer's line for members (defaultFooterDoc in doc.ts). */
-const MEMBER_REASON = /You're getting this because you're an SDC member\.\s*/g;
+/** The footer's line for members: the default (defaultFooterDoc in doc.ts) or the launch wording (supabase/seed). */
+const MEMBER_REASON = /(?:You're getting this|You are receiving this email) because you(?:'re| are) an SDC member\.\s*/g;
 
 /**
  * The Settings footer for someone who isn't a member (a referred friend, someone who just cancelled).
