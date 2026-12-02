@@ -19,6 +19,7 @@ import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/Toast";
 import { VARIABLES } from "@/app/design/email-editor/variables";
 import { type AutomaticEmail, MEMBERS, upcomingRecipients, TODAY, textToDoc } from "../_data";
+import { REPLY_TO } from "@/features/automatic-emails/footer";
 import type { Recipient } from "@/features/automatic-emails/model";
 import { renderEmailDoc, renderEmailText } from "./renderEmail";
 
@@ -77,8 +78,26 @@ const MailBody = styled.div`
   font-size: var(--text-md);
   line-height: var(--leading-prose);
 
-  p {
+  p,
+  h1 {
     margin: 0;
+  }
+  /* Heading and quote as the editor shows them (src/features/email-editor/components/MessageField.tsx). */
+  h1 {
+    font-size: var(--text-lg);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-heading);
+  }
+  blockquote {
+    margin: 0;
+    padding-left: var(--space-3);
+    border-left: 2px solid var(--color-border-strong);
+    color: var(--color-text-muted);
+  }
+  img {
+    display: block;
+    max-width: 100%;
+    height: auto;
   }
   /* The survey link: made per person when it sends, so here it is link-styled words that go nowhere. */
   [data-link] {
@@ -129,8 +148,8 @@ export function EmailPreviewDialog({
   onOpenChange: (open: boolean) => void;
   email: AutomaticEmail;
   fallbacks: Record<string, string>;
-  /** Real data: the people the Outbox has queued (empty shows the sample member) and the saved footer. No test send. */
-  real?: { recipients: Recipient[]; footer: ReactNode };
+  /** Real data: the people the Outbox has queued (empty shows the sample member), the saved footer and reply-to, and the test send. */
+  real?: { recipients: Recipient[]; footer: ReactNode; replyTo: string | null; sendTest: (personId: string | null) => Promise<boolean> };
 }) {
   const { toast } = useToast();
   // Who it can be previewed as, by a stable value: the demo member's name, or the person's id.
@@ -140,6 +159,7 @@ export function EmailPreviewDialog({
     return real.recipients.flatMap((r) => (seen.has(r.personId) ? [] : (seen.add(r.personId), [{ value: r.personId, name: r.name, email: r.email, fields: r.fields }])));
   }, [email, real]);
   const [picked, setPicked] = useState("");
+  const [sending, setSending] = useState(false);
   const sample = people.length === 0;
   const member = people.find((p) => p.value === picked) ?? people[0];
   const asMember = member?.name ?? SAMPLE;
@@ -150,6 +170,19 @@ export function EmailPreviewDialog({
   const values = member?.fields ? { ...valuesFor(SAMPLE), first_name: "", last_name: "", full_name: "", join_date: "", ...member.fields } : valuesFor(asMember);
   const subjectDoc = email.subjectDoc ?? (email.subject ? textToDoc(email.subject) : undefined);
   const subject = renderEmailText(subjectDoc, values, fallbacks) || "(No subject yet)";
+  const sendTest = async () => {
+    if (!real) {
+      toast({ title: `Test sent to your inbox, previewed as ${asMember}` });
+      return;
+    }
+    if (sending) return;
+    setSending(true);
+    try {
+      if (await real.sendTest(sample ? null : (member?.value ?? null))) toast({ title: `Test sent to your inbox, previewed as ${asMember}` });
+    } finally {
+      setSending(false);
+    }
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -173,8 +206,12 @@ export function EmailPreviewDialog({
             <dd>
               {asMember} &lt;{address}&gt;
             </dd>
-            <dt>Reply-to</dt>
-            <dd>suhanya@waterlooregion.org</dd>
+            {(!real || real.replyTo !== null) && (
+              <>
+                <dt>Reply-to</dt>
+                <dd>{real?.replyTo ?? REPLY_TO}</dd>
+              </>
+            )}
             <dt>Subject</dt>
             <dd>
               <Strong>{subject}</Strong>
@@ -199,13 +236,10 @@ export function EmailPreviewDialog({
           </MailFooter>
         </Mail>
         <DialogActions>
-          {/* No backend sends a test yet (docs/launch/gaps/automatic-emails.md). */}
-          {!real && (
-            <Button $variant="outline" onClick={() => toast({ title: `Test sent to your inbox, previewed as ${asMember}` })}>
-              <Icon icon={Send} size={14} />
-              Send test to my inbox
-            </Button>
-          )}
+          <Button $variant="outline" onClick={() => void sendTest()} aria-disabled={sending || undefined} aria-busy={sending || undefined}>
+            <Icon icon={Send} size={14} />
+            Send test to my inbox
+          </Button>
           <DialogClose asChild>
             <Button>Done</Button>
           </DialogClose>

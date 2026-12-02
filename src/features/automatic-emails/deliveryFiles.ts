@@ -1,4 +1,6 @@
 import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/supabase/database.types";
 import type { createSecretClient } from "@/lib/supabase/secret";
 import { ATTACHMENT_BUCKET } from "./files";
 import type { OutgoingEmail } from "./sender";
@@ -34,7 +36,34 @@ export async function deliveryFiles(supabase: Client, sendIds: string[], downloa
     for (const a of data) listed.set(a.automatic_email_id, [...(listed.get(a.automatic_email_id) ?? []), a]);
   }
 
-  const download = (path: string) => {
+  const download = downloader(supabase, downloads);
+
+  return {
+    async filesFor(sendId: string): Promise<Attachment[]> {
+      const email = emailOf.get(sendId);
+      const files = (email && listed.get(email)) || [];
+      return Promise.all(files.map(async (f) => ({ filename: f.name, content: await download(f.path), contentType: f.content_type })));
+    },
+  };
+}
+
+/**
+ * One automatic email's attachments, for "Send test to my inbox": read with the admin's own access, which the
+ * bucket allows. Throws when a file can't be read, so the test never goes out without it.
+ */
+export async function emailAttachments(supabase: SupabaseClient<Database>, emailId: string): Promise<Attachment[]> {
+  const { data, error } = await supabase
+    .from("automatic_email_attachments")
+    .select("path, name, content_type")
+    .eq("automatic_email_id", emailId)
+    .order("created_at");
+  if (error) throw error;
+  const download = downloader(supabase, new Map());
+  return Promise.all(data.map(async (f) => ({ filename: f.name, content: await download(f.path), contentType: f.content_type })));
+}
+
+function downloader(supabase: SupabaseClient<Database>, downloads: Map<string, Promise<Buffer>>) {
+  return (path: string) => {
     let file = downloads.get(path);
     if (!file) {
       file = supabase.storage
@@ -47,13 +76,5 @@ export async function deliveryFiles(supabase: Client, sendIds: string[], downloa
       downloads.set(path, file);
     }
     return file;
-  };
-
-  return {
-    async filesFor(sendId: string): Promise<Attachment[]> {
-      const email = emailOf.get(sendId);
-      const files = (email && listed.get(email)) || [];
-      return Promise.all(files.map(async (f) => ({ filename: f.name, content: await download(f.path), contentType: f.content_type })));
-    },
   };
 }

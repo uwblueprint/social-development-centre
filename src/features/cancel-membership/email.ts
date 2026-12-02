@@ -1,5 +1,6 @@
 import "server-only";
 import { EMAIL_COLORS } from "@/features/automatic-emails/render";
+import { savedReplyTo } from "@/features/automatic-emails/replyTo";
 import { canSend, createSender, type OutgoingEmail, type Sender } from "@/features/automatic-emails/sender";
 import { defaultFooterDoc, footerHtml, footerText, type FooterDoc } from "@/features/email-footer/doc";
 import { nonMemberFooter } from "@/features/email-footer/nonMember";
@@ -39,7 +40,7 @@ const BATCH_NEEDS_MS = 10_000;
 export async function sendCancellationEmails(
   origin: string,
   db: Db | null = createSecretClient(),
-  sender: Sender = createSender(),
+  sender?: Sender,
   budgetMs = TIME_BUDGET_MS,
 ) {
   const result = { sent: 0, failed: 0 };
@@ -64,6 +65,7 @@ export async function sendCancellationEmails(
       }
       footer = (saved.data?.doc as unknown as FooterDoc | undefined) ?? defaultFooterDoc();
     }
+    sender ??= createSender(await savedReplyTo(db));
 
     for (const email of claimed.data) {
       let error: string | null;

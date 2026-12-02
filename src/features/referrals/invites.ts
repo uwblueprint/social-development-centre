@@ -1,5 +1,6 @@
 import "server-only";
 import { EMAIL_COLORS } from "@/features/automatic-emails/render";
+import { savedReplyTo } from "@/features/automatic-emails/replyTo";
 import { canSend, createSender, type OutgoingEmail, type Sender } from "@/features/automatic-emails/sender";
 import { countLinks, defaultFooterDoc, footerHtml, footerText, type FooterDoc } from "@/features/email-footer/doc";
 import { nonMemberFooter } from "@/features/email-footer/nonMember";
@@ -50,7 +51,7 @@ const BATCH = 5;
 export async function sendReferralInvites(
   origin: string,
   db: Db | null = createSecretClient(),
-  sender: Sender = createSender(),
+  sender?: Sender,
 ) {
   const result = { sent: 0, failed: 0 };
   if (!db || !canSend()) return result;
@@ -69,11 +70,12 @@ export async function sendReferralInvites(
     return result;
   }
   const footer = (saved.data?.doc as unknown as FooterDoc | undefined) ?? defaultFooterDoc();
+  const out = sender ?? createSender(await savedReplyTo(db));
 
   for (const invite of claimed.data) {
     let error: string | null;
     try {
-      const sent = await sender.send(renderInvite(invite, origin, footer));
+      const sent = await out.send(renderInvite(invite, origin, footer));
       error = sent.ok ? null : sent.error;
     } catch (thrown) {
       error = thrown instanceof Error ? thrown.message : String(thrown);
