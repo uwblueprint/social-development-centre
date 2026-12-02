@@ -1914,10 +1914,18 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
       }),
     ]);
     close();
-    /* One toast for the whole import: the people and any tags it created. */
+    /* One toast for the whole import: the people and any tags it created. With nobody new, the tagging toast. */
     const madeTags = new Set(newTags.filter((t) => !(t in tagColors)).map((t) => t.toLowerCase()));
-    const title = `Added ${whom(created)}${madeTags.size ? ` and ${plural(madeTags.size, "new tag")}` : ""}`;
-    if (!real) return undoable(title, snap, `Removed ${whom(created)}`);
+    const fresh = (m: Member) => (byEmail.get(m.email.trim().toLowerCase()) ?? []).filter((t) => !m.tags.some((x) => x.toLowerCase() === t.toLowerCase()));
+    const retagged = touched.filter((m) => fresh(m).length);
+    const freshTags = [...new Set(retagged.flatMap(fresh))];
+    const title = created.length
+      ? `Added ${whom(created)}${madeTags.size ? ` and ${plural(madeTags.size, "new tag")}` : ""}`
+      : retagged.length
+        ? `Tagged ${whom(retagged)} ${freshTags.join(", ")}`
+        : null;
+    const restored = created.length ? `Removed ${whom(created)}` : `Removed ${freshTags.join(", ")} from ${whom(retagged)}`;
+    if (!real) return title ? undoable(title, snap, restored) : undefined;
     /* Real data: no Undo yet (it would need the import's own ids back); the next read swaps in the stored people.
        If the people were added but a tag step failed, the added people stay and the read drops the unsaved tags. */
     let tagsFailed = false;
@@ -1930,7 +1938,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
       return result;
     }).then((ok) => {
       if (!ok) return;
-      toast({ title });
+      if (title) toast({ title });
       if (!tagsFailed) return;
       toast({ title: SAVE_FAILED, tone: "danger" });
       router.refresh();
