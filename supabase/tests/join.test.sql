@@ -89,11 +89,53 @@ select t.ok('sixth start refused', not public.begin_join('I-L6', 'P-GOLD', t.tie
 select t.ok('referrer first name', public.join_referrer('30000000-0000-0000-0000-000000000001') = 'Rae');
 select t.ok('unknown referral', public.join_referrer(gen_random_uuid()) is null);
 
+-- ---------- a first payment saved without a person after the join was completed (20261202000200) ----------
+-- PayPal's sale webhook read the subscription while it was pending, the thank-you page completed the join,
+-- then the webhook wrote the payment with no person and called complete_join.
+select public.begin_join('I-6', 'P-GOLD', t.tier('Gold'), 'Bea', 'Lin', 'bea@example.org');
+select t.ok('thank-you page completes first', public.complete_join('I-6', '2027-12-02 15:00+00') = 'joined');
+insert into public.payments (person_id, subscription_id, kind, amount_cents, currency, paid_at, paypal_transaction_id)
+select null, id, 'payment', 5000, 'CAD', now(), 'TXN-6' from public.subscriptions where paypal_subscription_id = 'I-6';
+select t.ok('the webhook''s call: handled before', public.complete_join('I-6', '2028-01-01 00:00+00') = 'done');
+select t.ok('the late payment is linked to the member',
+  (select person_id = t.person('bea@example.org') from public.payments where paypal_transaction_id = 'TXN-6'));
+select t.ok('and nothing else is done again', (select status = 'active' and next_billing_at = '2027-12-02 15:00+00'
+  from public.subscriptions where paypal_subscription_id = 'I-6')
+  and (select count(*) = 1 from public.member_events where person_id = t.person('bea@example.org') and kind = 'joined')
+  and (select count(*) = 1 from public.member_events where person_id = t.person('bea@example.org') and kind = 'tier_chosen'));
+select t.ok('repeat: still handled before', public.complete_join('I-6') = 'done'
+  and (select count(*) = 1 from public.payments where person_id = t.person('bea@example.org')));
+
+-- The duplicate of two paid joins never got a person: its payment stays unlinked for an admin.
+insert into public.payments (person_id, subscription_id, kind, amount_cents, currency, paid_at, paypal_transaction_id)
+select null, id, 'payment', 2500, 'CAD', now(), 'TXN-4' from public.subscriptions where paypal_subscription_id = 'I-4';
+select t.ok('duplicate: handled before', public.complete_join('I-4') = 'done');
+select t.ok('duplicate''s payment stays unlinked', (select person_id is null from public.payments where paypal_transaction_id = 'TXN-4'));
+
+-- ---------- a referrer with no first name on file is still credited ----------
+insert into public.people (id, email) values ('10000000-0000-0000-0000-0000000000a3', 'noname@example.org');
+insert into public.memberships (person_id) values ('10000000-0000-0000-0000-0000000000a3');
+insert into public.referrals (id, referrer_id, referred_email) values
+  ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-0000000000a3', 'pal@work.example');
+select t.ok('no name for the heading', public.join_referrer('30000000-0000-0000-0000-000000000002') is null);
+select public.begin_join('I-7', 'P-GOLD', t.tier('Gold'), 'Pal', 'Friend', 'pal@home.example', '30000000-0000-0000-0000-000000000002');
+select t.ok('friend joins', public.complete_join('I-7') = 'joined');
+select t.ok('referrer credited', (select referred_id = t.person('pal@home.example') from public.referrals
+  where id = '30000000-0000-0000-0000-000000000002'));
+
 -- ---------- who may call what ----------
 set role anon;
 select t.ok('anon: join_referrer allowed', public.join_referrer('30000000-0000-0000-0000-000000000001') = 'Rae');
 select t.ok('anon: begin_join', t.refused($$select public.begin_join('I-X', 'P', gen_random_uuid(), 'a', 'b', 'c@d.e')$$));
 select t.ok('anon: complete_join', t.refused($$select public.complete_join('I-1')$$));
+reset role;
+set role authenticated;
+select t.ok('signed in: complete_join', t.refused($$select public.complete_join('I-1')$$));
+reset role;
+set role service_role;
+select t.ok('server: complete_join allowed', public.complete_join('I-1') = 'done');
+reset role;
+set role anon;
 select t.ok('anon: record_signup_link_join', t.refused($$select public.record_signup_link_join('fall-fair', gen_random_uuid())$$));
 select t.ok('anon: cannot read join requests or plans', (select count(*) = 0 from public.join_requests)
   and (select count(*) = 0 from public.tier_plans));

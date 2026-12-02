@@ -19,8 +19,8 @@ function pageRoutes(dir = path.join(process.cwd(), "src", "app"), segments: stri
   return routes;
 }
 
-/** Routes that only redirect elsewhere. */
-const REDIRECTS = new Set(["/admin", "/admin/members"]);
+/** Routes that only redirect elsewhere: `/` to the admin portal, `/login` to the admin sign-in page. */
+const REDIRECTS = new Set(["/", "/login", "/admin", "/admin/members"]);
 
 /** Desktop, and the narrowest phone we support (reflow, WCAG 1.4.10). */
 const widths = [1280, 320];
@@ -53,6 +53,23 @@ async function checkA11y(page: import("@playwright/test").Page) {
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.length} × ${v.help}`)).toEqual([]);
 }
 
+/**
+ * Settles and scans. A page that navigates once more after it loads (a client redirect, a sign-in check)
+ * tears its document down mid-scan, which throws; the scan then runs again on the page it landed on.
+ */
+async function scan(page: import("@playwright/test").Page) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await settle(page);
+      await checkA11y(page);
+      return;
+    } catch (error) {
+      if (attempt >= 2 || !/Execution context was destroyed|Frame was detached/i.test(String(error))) throw error;
+      await page.waitForLoadState("load");
+    }
+  }
+}
+
 for (const route of pageRoutes()) {
   for (const width of widths) {
     test(`${route} at ${width}px has no WCAG 2.2 AA violations`, async ({ page }) => {
@@ -61,11 +78,10 @@ for (const route of pageRoutes()) {
       // A page that can't render here (e.g. it needs Supabase credentials CI doesn't have) is reported
       // as skipped, with its status, rather than scanned as an error page.
       test.skip(!response?.ok(), `${route} returned ${response?.status()}`);
-      // /admin and the old /admin/members redirect to People, which can land after the network goes idle:
-      // wait for it, or the scan runs on a page being torn down.
-      if (REDIRECTS.has(route)) await page.waitForURL((url) => url.pathname !== route);
-      await settle(page);
-      await checkA11y(page);
+      // These redirect, sometimes twice (/ to /admin to People), and the last hop can land after the network
+      // goes idle: wait until it has, or the scan runs on a page being torn down.
+      if (REDIRECTS.has(route)) await page.waitForURL((url) => !REDIRECTS.has(url.pathname));
+      await scan(page);
     });
   }
 }
@@ -75,8 +91,7 @@ test("the 404 page has no WCAG 2.2 AA violations", async ({ page }) => {
   // With Supabase credentials set, signed-out visitors are sent to sign in before any 404.
   test.skip(new URL(page.url()).pathname === "/login/admin", "redirected to sign in");
   expect(response?.status()).toBe(404);
-  await settle(page);
-  await checkA11y(page);
+  await scan(page);
 });
 
 test("the sign-in error state has no WCAG 2.2 AA violations", async ({ page }) => {

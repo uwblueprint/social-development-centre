@@ -6,8 +6,9 @@
 
 import type { JSONContent } from "@tiptap/react";
 import { VARIABLES, isAvailable, variableById, type EmailMoment } from "@/features/email-editor/variables";
+import type { StoredAttachment } from "./files";
 
-export type Trigger = "join_any" | "join_no_referral" | "join_referral" | "refers" | "referral_joins" | "tag_added" | "on_date";
+export type Trigger = "join_any" | "join_no_referral" | "join_referral" | "refers" | "referral_joins" | "tag_added" | "on_date" | "cancelled";
 export type Delay = "same" | "days";
 export type Unit = "days" | "weeks" | "months" | "years";
 export type JoinedOp = "any" | "before" | "after" | "between";
@@ -58,11 +59,15 @@ export interface AutomaticEmail {
   mode: Mode;
   /** Also send to members who unsubscribed: only for emails SDC is legally required to send. Bounced addresses never get it. */
   sendToUnsubscribed?: boolean;
+  /** Made by splitting another email by a tag (an id). Publishing it makes the original skip that tag. */
+  splitFrom?: { id: string; tag: string };
   state: EmailState;
   /** The subject as plain text ("Welcome, [First name]"), for the list and checks. Mirrors subjectDoc. */
   subject: string;
   subjectDoc?: JSONContent;
   body?: JSONContent;
+  /** Files attached to every send, oldest first. */
+  attachments?: StoredAttachment[];
   /** Outbox sends someone edited or approved, or that are waiting for review. Drive the unpublish warning. */
   edited: number;
   approved: number;
@@ -113,6 +118,7 @@ export const TRIGGER_OPTIONS: { value: Trigger; label: string; group: string }[]
   { value: "referral_joins", label: "a member's referral joins", group: "Referrals" },
   { value: "tag_added", label: "a tag is added to a member", group: "Tags" },
   { value: "on_date", label: "a set date", group: "Date" },
+  { value: "cancelled", label: "a member cancels", group: "Cancelling" },
 ];
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -122,6 +128,7 @@ export function momentFor(trigger: Trigger): EmailMoment {
   if (trigger === "join_referral") return "joins_referral";
   if (trigger === "refers") return "refers";
   if (trigger === "referral_joins") return "referral_joins";
+  if (trigger === "cancelled") return "cancelled";
   return "one_off";
 }
 
@@ -165,6 +172,7 @@ const TRIG: Partial<Record<Trigger, string>> = {
   join_referral: "a member joins through a referral",
   refers: "a member refers someone (sent to the referrer)",
   referral_joins: "a member's referral joins (sent to the referrer)",
+  cancelled: "a member cancels their membership",
 };
 
 export function pretty(dt: Date) {

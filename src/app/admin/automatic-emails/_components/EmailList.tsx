@@ -16,6 +16,7 @@ import { TruncatedText } from "@/components/ui/TruncatedText";
 import { ListEmptyState, ListPage, ListPageHeader, ListPageToolbar } from "@/components/patterns/ListPage";
 import { SkipLinks } from "@/components/patterns/SkipLinks";
 import { DEMO_DATA } from "@/lib/demoData";
+import { GIFTED_MEMBERSHIP } from "@/features/tiers/gifted";
 import { type AutomaticEmail, TIERS, dayOf, displayName, effectiveAudience, isDiscardable, timingLabel } from "../_data";
 import { type TagList, useTags } from "./tags";
 import { hasOldAutomaticEmailsParams, readAutomaticEmailsParams, withQuery, writeAutomaticEmailsParams, type AutomaticEmailsView } from "@/lib/links";
@@ -466,7 +467,7 @@ function matchesSearch(e: AutomaticEmail, q: string) {
 }
 
 const groupKey = (e: AutomaticEmail) =>
-  e.trigger.startsWith("join") ? "0" : e.trigger === "refers" ? "1" : e.trigger === "ref_joins" ? "2" : e.trigger === "on_date" ? "4" : `3-${e.tag}`;
+  e.trigger.startsWith("join") ? "0" : e.trigger === "refers" ? "1" : e.trigger === "ref_joins" ? "2" : e.trigger === "on_date" ? "4" : e.trigger === "cancelled" ? "5" : `3-${e.tag}`;
 
 /** The journey order: what starts it, then when. Pages cut this order, so a page continues the journey. */
 function journeyOrder(emails: AutomaticEmail[]) {
@@ -494,6 +495,8 @@ function journeys(ordered: AutomaticEmail[], tagColor: TagList["color"]): Group[
         "When someone's referral joins"
       ) : e.trigger === "on_date" ? (
         "On a set date"
+      ) : e.trigger === "cancelled" ? (
+        "When someone cancels"
       ) : (
         <>
           When
@@ -953,7 +956,7 @@ export function EmailList({
                   data-chip={key}
                   tabIndex={stopChip === key ? 0 : -1}
                   aria-pressed={!!state}
-                  aria-label={state === "has" ? `${t} tier: on this tier` : state === "not" ? `${t} tier: emails that leave it out` : `${t} tier`}
+                  aria-label={`${t === GIFTED_MEMBERSHIP ? t : `${t} tier`}${state === "has" ? `: ${t === GIFTED_MEMBERSHIP ? "pays for one" : "on this tier"}` : state === "not" ? ": emails that leave it out" : ""}`}
                   onClick={() => clickChip(key)}
                 >
                   {/* Outlined like the tier pills on each email; solid when picked, as a picked tag is. */}

@@ -25,6 +25,8 @@ import {
 } from "@/features/automatic-emails/actions";
 import type { Recipient } from "@/features/automatic-emails/model";
 import { FooterContent } from "@/features/email-footer/FooterContent";
+import { addAttachment, removeAttachment, startAttachmentUpload, startImageUpload } from "@/features/automatic-emails/fileActions";
+import { putFile } from "@/features/automatic-emails/files";
 import { type AutomaticEmail, SEED, audienceSentence, displayName, effectiveAudience, isDiscardable, upcomingRecipients, missingAttachment, newEmail, timingPhrase } from "../_data";
 import { type RealInitial, type TagCatalog, tagCatalog, toDesign, toEligible, toPatch } from "../_real";
 import { EmailEditor, type RealEditor } from "./EmailEditor";
@@ -257,6 +259,15 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
     if (result.ok) snapshot(latest);
     return result.ok;
   }
+  /** Real data: the email's database id, saving a new email first so a file has an email to belong to. */
+  async function savedId(key: string): Promise<string | null> {
+    const e = byKey(emailsRef.current, key);
+    if (e && !isNew(e.id)) return e.id;
+    await enqueue(() => persistSafe(key));
+    const after = byKey(emailsRef.current, key);
+    return after && !isNew(after.id) ? after.id : null;
+  }
+
   /** persist, but a thrown server action (network blip, 5xx, deploy) counts as a failed save. */
   async function persistSafe(key: string): Promise<boolean> {
     try {
@@ -705,6 +716,22 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
           fallbacks,
           onFallbackChange: changeFallback,
           footer: initial?.footer ? <FooterContent doc={initial.footer} /> : null,
+          uploadImage: uploadMessageImage,
+          uploadAttachment: async (file, onProgress) => {
+            const start = await startAttachmentUpload(file.name);
+            if (!start.ok) throw new Error("Couldn't start the upload");
+            await putFile(start.signedUrl, file, start.contentType, onProgress);
+            const id = await savedId(stableKey(cur));
+            if (!id) throw new Error("Couldn't save the email");
+            const added = await addAttachment(id, start.path, file.name);
+            if (!added.ok) throw new Error("Couldn't attach the file");
+            return added.id;
+          },
+          removeAttachment: (id) => {
+            void removeAttachment(id).then((r) => {
+              if (!r.ok) toast({ title: "Couldn't remove the attachment", description: "Reload the page and try again." });
+            });
+          },
         }
       : undefined;
 
@@ -771,8 +798,7 @@ function confirmCopy(kind: ModalKind, e: AutomaticEmail, real: boolean) {
     if (e.waiting) lines.push(`${e.waiting}${e.waiting === 1 ? " email waiting for review comes" : " emails waiting for review come"} back when you publish.`);
     return { title: `Unpublish “${name}”?`, lines, confirm: "Unpublish", cancel: "Cancel", danger: false };
   }
-  // Real data has no attachments (nothing stores them yet), so there's nothing to forget.
-  if (kind === "publish" && !real && missingAttachment(e)) {
+  if (kind === "publish" && missingAttachment(e)) {
     return {
       title: "Publish without an attachment?",
       lines: ["The email mentions an attachment, but nothing is attached."],
@@ -906,4 +932,12 @@ function NotFound({ onBack }: { onBack: () => void }) {
       <p style={{ margin: 0, color: "var(--color-text-muted)" }}>It may have been moved to trash and removed, or the link is wrong.</p>
     </Page>
   );
+}
+
+/** Stores an image placed in a message and returns the public URL members' mail apps load it from. */
+async function uploadMessageImage(file: File): Promise<string> {
+  const start = await startImageUpload(file.name);
+  if (!start.ok) throw new Error("Couldn't start the upload");
+  await putFile(start.signedUrl, file, start.contentType);
+  return start.publicUrl;
 }

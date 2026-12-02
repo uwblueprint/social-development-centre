@@ -312,7 +312,7 @@ function WelcomeBody({ planId, gift = false, steps, tiers: published, renews = "
                     <span>{step.icon}</span>
                     <span>
                       <strong>{step.name}</strong>
-                      {step.description === EMAIL_STEP ? `We sent your receipt and a sign-in link to ${person.email || "your email address"}.` : step.description}
+                      {step.description === EMAIL_STEP ? `We sent your receipt to ${person.email || "your email address"}.` : step.description}
                     </span>
                   </NextStep>
                 ))}

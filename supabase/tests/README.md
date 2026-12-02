@@ -20,5 +20,6 @@ A test file raises on the first failed check and prints each check that passes. 
 | `link_survey_responses.test.sql` | Survey answers linked to the person who gave them |
 | `cancel_membership.test.sql` | `end_membership`, `cancel_memberships`, `cancel_by_token`, the `cancels` notification |
 | `join.test.sql` | `begin_join`, `complete_join`, `tier_plans` |
+| `add_members.test.sql` | Which addresses `add_member` and `add_members` store |
 
 Not in CI yet.

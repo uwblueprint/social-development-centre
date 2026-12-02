@@ -49,6 +49,13 @@ export function ButtonDemos() {
           </Button>
         </DisabledReason>
       </Row>
+      <Row>
+        <Button disabled aria-busy="true">Primary</Button>
+        <Button $variant="secondary" disabled aria-busy="true">Secondary</Button>
+        <Button $variant="outline" disabled aria-busy="true">Outline</Button>
+        <Button $variant="ghost" disabled aria-busy="true">Ghost</Button>
+        <Button $variant="danger" disabled aria-busy="true">Delete</Button>
+      </Row>
     </Stack>
   );
 }

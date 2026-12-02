@@ -465,7 +465,7 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
                 </Cell>
               </Row>
               {/* A preference of this browser, saved at once like Theme (not by Save). Review tool: removed before launch. */}
-              <HintedRow id={settingTargetId("developer-mode")} label="Developer mode" hint="Shows comments, the State lab and DialKit.">
+              <HintedRow id={settingTargetId("developer-mode")} label="Developer mode" hint="Shows comments, the State lab, DialKit and the developer reference in Documentation.">
                 <Field label="Developer mode">
                   {(props) => (
                     <ControlLine>

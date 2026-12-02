@@ -36,6 +36,7 @@ import {
   lastEmailedAt,
   formatMoney,
   fullName,
+  hasGiftedMembership,
   joinedTitle,
   plural,
   tagLine,
@@ -48,6 +49,7 @@ import {
 } from "./data";
 import { restore, snapshotOf, useUndoableUpdate, type Snapshot } from "./undo";
 import { DEMO_DATA } from "@/lib/demoData";
+import { GIFTED_MEMBERSHIP } from "@/features/tiers/gifted";
 import type { ActionState } from "@/lib/forms";
 import type { PersonDetail } from "@/features/members/types";
 import {
@@ -59,6 +61,7 @@ import {
   editNote,
   importPeople as importPeopleAction,
   loadPerson,
+  removeMember,
   tagMembers,
   cancelMemberships as cancelMembershipsAction,
   unsubscribeMembers,
@@ -733,7 +736,7 @@ interface Filters {
   notTags: string[];
   /** Which people show. Subscribed and unsubscribed (everyone but people who cancelled) is the default view, not an applied filter. */
   membership: Membership[];
-  /** Tier names; "No tier" matches people without one. */
+  /** Tier names; "No tier" matches people without one, "Gifted membership" people who pay for one. */
   tier: string[];
 }
 
@@ -801,17 +804,28 @@ const noFilters: Filters = {
 
 type CheckKey = "membership" | "tier";
 
+/**
+ * Their tier as the Tier column and filter read it: the tier (or "No tier"), then "Gifted membership" when they pay for
+ * one. A gifted membership sits beside a tier, like a tag, so a Supporter who gifts matches both.
+ */
+const tiersOf = (m: Member): string[] => [tierLabel(m), ...(hasGiftedMembership(m) ? [GIFTED_MEMBERSHIP] : [])];
+
 /** The values one person has for a checkbox filter. */
 function valuesOf(m: Member, key: CheckKey): string[] {
   if (key === "membership") return membershipsOf(m);
-  return [tierLabel(m)];
+  return tiersOf(m);
 }
 
-/** The Tier filter's values: the tiers in their order (the demo's list; real data has no tier list here), any other tier someone has, then "No tier". */
+/**
+ * The Tier filter's values: the tiers in their order (the demo's list; real data has no tier list here), any other
+ * tier someone has, "Gifted membership" (demo only: real data records no gifts yet), then "No tier".
+ */
 function tierValues(pool: Member[]): string[] {
   const known = DEMO_DATA ? demoTiers.map((t) => t.name) : [];
-  const others = [...new Set(pool.flatMap((m) => (m.tier ? [m.tier.name] : [])))].filter((n) => !known.includes(n)).sort((a, b) => a.localeCompare(b));
-  return [...known, ...others, NO_TIER];
+  // On real data a tier SDC names "Gifted membership" is a tier like any other, so it stays in the list.
+  const gifted = DEMO_DATA ? [GIFTED_MEMBERSHIP] : [];
+  const others = [...new Set(pool.flatMap((m) => (m.tier ? [m.tier.name] : [])))].filter((n) => !known.includes(n) && !gifted.includes(n)).sort((a, b) => a.localeCompare(b));
+  return [...known, ...others, ...gifted, NO_TIER];
 }
 
 const has = (value: string, query: string) => value.toLowerCase().includes(query.trim().toLowerCase());
@@ -826,7 +840,7 @@ function matches(m: Member, f: Filters, q: string) {
     if (f.tagMode === "any" && !f.tags.some(hasTag)) return false;
   }
   if (f.notTags.length && f.notTags.some((t) => m.tags.some((x) => x.toLowerCase() === t.toLowerCase()))) return false;
-  if (f.tier.length && !f.tier.some((t) => t.toLowerCase() === tierLabel(m).toLowerCase())) return false;
+  if (f.tier.length && !f.tier.some((t) => tiersOf(m).some((v) => v.toLowerCase() === t.toLowerCase()))) return false;
   if (!joinedMatches(f.joined, m.joinedAt)) return false;
   return true;
 }
@@ -1439,7 +1453,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     return run;
   }
   /**
-   * Real data: a bulk unsubscribe or delete, already on screen, sent BULK_BATCH people per call, one call after another.
+   * Real data: a bulk unsubscribe or cancel, already on screen, sent BULK_BATCH people per call, one call after another.
    * It stops at the first failure. People in batches never sent go back on screen; the rest is read again from the
    * server, because a call that failed or timed out may still have changed some of its people. Resolves true when
    * every batch saved.
@@ -2347,7 +2361,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   /** How many people are on each tier, for the Tier column filter. */
   const tierCounts = React.useMemo(() => {
     const out = new Map<string, number>();
-    for (const m of pool) out.set(tierLabel(m), (out.get(tierLabel(m)) ?? 0) + 1);
+    for (const m of pool) for (const t of tiersOf(m)) out.set(t, (out.get(t) ?? 0) + 1);
     return out;
   }, [pool]);
 
@@ -2481,7 +2495,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 selected: filters.tier,
                 onChange: (tiers) => setFilter("tier", tiers),
               },
-              render: (m) => <TruncatedText tooltip>{tierLabel(m)}</TruncatedText>,
+              /* A gifted membership shows with the tier: "Supporter · Gifted membership". */
+              render: (m) => <TruncatedText tooltip>{tiersOf(m).join(" · ")}</TruncatedText>,
             };
           case "joined":
             return { key, width: "calc(var(--space-8) * 2)", header: label, sortKey: key, defaultSortDirection: "desc", render: (m) => <Ends>{formatDate(m.joinedAt)}</Ends> };
@@ -2581,9 +2596,29 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     setMembers((list) => list.filter((m) => !ids.has(m.id)));
     setSelected((s) => new Set([...s].filter((id) => !ids.has(id))));
     if (openId && ids.has(openId)) closePanel();
-    /* Real data: no Undo. A delete that failed part way reads the list again. */
+    /* Real data: no Undo. Anyone not deleted goes back on screen, and the list is read again. */
     if (real) {
-      void commitInBatches([...ids], snap, (batch) => deletePeopleAction(batch)).then((ok) => ok && toast({ title: `Deleted ${whom(people)}` }));
+      const all = [...ids];
+      queue.current = queue.current.then(async () => {
+        const removed = new Set<string>();
+        const admins = new Set<string>();
+        for (let i = 0; i < all.length; i += BULK_BATCH) {
+          const result = await deletePeopleAction(all.slice(i, i + BULK_BATCH)).catch(() => null);
+          result?.data?.removed.forEach((id) => removed.add(id));
+          result?.data?.admins.forEach((id) => admins.add(id));
+          if (!result?.data) break;
+        }
+        const gone = people.filter((p) => removed.has(p.id));
+        const kept = people.filter((p) => !removed.has(p.id));
+        if (gone.length) toast({ title: `Deleted ${whom(gone)}` });
+        if (!kept.length) return;
+        setMembers((list) => restore(list, { before: snap.before.filter((b) => !removed.has(b.member.id)) }));
+        router.refresh();
+        const keptAdmins = kept.filter((p) => admins.has(p.id));
+        const others = kept.filter((p) => !admins.has(p.id));
+        if (keptAdmins.length) toast({ title: `${whom(keptAdmins)} ${keptAdmins.length === 1 ? "is an admin" : "are admins"}, so they can't be deleted`, tone: "danger" });
+        if (others.length) toast({ title: `Couldn't delete ${whom(others)}`, tone: "danger" });
+      });
       return;
     }
     // Stopping someone's payments can't be taken back, so a delete that includes anyone who pays has no Undo.
@@ -3187,7 +3222,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 };
                 setMembers((list) => (list.some((x) => x.id === id) ? list : [m, ...list]));
                 setOpenId(id);
-                const undo = () => deletePeopleAction([id]);
+                /* Not a delete: the address may be someone SDC already knew (a past member, or intake answers), and a delete would take their history too. Only the membership the add made comes off. */
+                const undo = () => removeMember(id);
                 const opened = () => setOpenId((o) => (o === id ? null : o));
                 if (!d.tags.length) return undoable(`Added ${nameOf(m)}`, { before: [], created: [id] }, `Removed ${nameOf(m)}`, opened, undo);
                 /* The person is added; their tags are a second save. If it fails, the toast says so and the tags come off. */

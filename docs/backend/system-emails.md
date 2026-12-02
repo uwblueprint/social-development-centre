@@ -142,7 +142,15 @@ No table changes.
 
 Cancelling takes effect at once, from a link with no account to check, so the member needs proof it worked.
 
-**Send** wherever a membership ends, once per cancellation: `cancelByToken` (the cancel page, `/cancel/[token]`, `src/features/payments/actions.ts`), `cancelMemberships` (an admin cancels from People, `src/features/members/actions.ts`), and the PayPal webhook's `CANCELLED` when the member cancels in PayPal (`end_paid_membership`). All three end in `end_membership()` (`supabase/migrations/20261129000000_cancel_membership.sql`), which returns true only the first time, so our cancel and PayPal's echo can send one email. Key it like the `cancels` notification: `cancels:<person id>:<joined_at>`.
+**Built** (`src/features/cancel-membership/email.ts`, `20261201000150_cancellation_email.sql`). Every cancellation is one `membership_cancellations` row, written once by `end_membership()` however the cancel came in, so the sender works from those rows: one email per row.
+
+- **Sent right away** after a cancel from the cancel page (`cancelByToken`), an admin's cancel from People (`cancelMemberships`) and any PayPal webhook, once the response has gone. The daily run (`/api/automatic-emails/run`) sends any that failed, in the time it has left.
+- **Claimed, then marked sent.** `claim_cancellation_emails(p_limit)` (service role) keeps other runs off a row for 15 minutes; `mark_cancellation_email_sent(id)` records it. One that failed, or whose run died, is claimed again after that. If a run dies after the email left, it can go twice.
+- **Not sent** to an address that bounces, to someone who is a member again by the time it would go (re-added, or rejoined), or when it was tried and still hasn't gone after three days. Someone who had unsubscribed isn't told "You'll keep getting SDC emails". Cancellations from before this existed get none.
+- **Sent to people who unsubscribed too**: it's about their money.
+- **Footer:** the Settings footer as admins wrote it, without the default "you're an SDC member" sentence and without the refer and cancel links, which are for current members (`nonMemberFooter`).
+- **Delete from People sends nothing**: deleting removes the cancellation with the person's membership. (If the email is already on its way when a paying member is deleted, it still goes; what it says is true.)
+- A call sends five at a time until none are left or about 40 seconds have passed (roughly 20 to 35 emails). After a big bulk cancel the rest go with the next cancel, PayPal event or daily run, which can take days; they are never dropped for waiting.
 
 | Part    | Copy                                                                                                                                                          |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -151,8 +159,8 @@ Cancelling takes effect at once, from a link with no account to check, so the me
 | Heading | Your membership is cancelled                                                                                                                                  |
 | Body    | Hi {first name}, we've cancelled your membership. You won't be charged again. (No first name: "We've cancelled your membership. You won't be charged again.") |
 | Body    | You'll keep getting SDC emails unless you unsubscribe.                                                                                                        |
-| Button  | Rejoin SDC → the join page (docs/launch/backend-needed.md, section 8)                                                                                                        |
-| Footer  | The member footer, with Unsubscribe and Refer a friend, without the cancel link                                                                               |
+| Link    | Rejoin SDC → the join page (a text link: SDC's emails have no buttons)                                                                                                        |
+| Footer  | The Settings footer with Unsubscribe; no refer or cancel link, since they're no longer a member                                                                               |
 
 ## 5. Your membership changed
 

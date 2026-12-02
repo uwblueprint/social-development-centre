@@ -95,6 +95,54 @@ export type Database = {
           },
         ]
       }
+      automatic_email_attachments: {
+        Row: {
+          automatic_email_id: string
+          content_type: string
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+          path: string
+          size: number
+        }
+        Insert: {
+          automatic_email_id: string
+          content_type: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name: string
+          path: string
+          size: number
+        }
+        Update: {
+          automatic_email_id?: string
+          content_type?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name?: string
+          path?: string
+          size?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "automatic_email_attachments_automatic_email_id_fkey"
+            columns: ["automatic_email_id"]
+            isOneToOne: false
+            referencedRelation: "automatic_emails"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "automatic_email_attachments_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       automatic_emails: {
         Row: {
           alert_enabled: boolean
@@ -744,6 +792,8 @@ export type Database = {
         Row: {
           cancelled_at: string
           cancelled_by: string | null
+          email_claimed_at: string | null
+          email_settled_at: string | null
           id: string
           joined_at: string
           person_id: string
@@ -754,6 +804,8 @@ export type Database = {
         Insert: {
           cancelled_at?: string
           cancelled_by?: string | null
+          email_claimed_at?: string | null
+          email_settled_at?: string | null
           id?: string
           joined_at: string
           person_id: string
@@ -764,6 +816,8 @@ export type Database = {
         Update: {
           cancelled_at?: string
           cancelled_by?: string | null
+          email_claimed_at?: string | null
+          email_settled_at?: string | null
           id?: string
           joined_at?: string
           person_id?: string
@@ -975,6 +1029,7 @@ export type Database = {
           bounce_detail: string | null
           bounced_at: string | null
           created_at: string
+          deleted_at: string | null
           email: string
           first_name: string | null
           first_signed_in_at: string | null
@@ -991,6 +1046,7 @@ export type Database = {
           bounce_detail?: string | null
           bounced_at?: string | null
           created_at?: string
+          deleted_at?: string | null
           email: string
           first_name?: string | null
           first_signed_in_at?: string | null
@@ -1007,6 +1063,7 @@ export type Database = {
           bounce_detail?: string | null
           bounced_at?: string | null
           created_at?: string
+          deleted_at?: string | null
           email?: string
           first_name?: string | null
           first_signed_in_at?: string | null
@@ -1025,8 +1082,11 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          invite_asked_at: string | null
           invite_requested_at: string | null
+          invite_claimed_at: string | null
           invite_sent_at: string | null
+          invite_token: string
           joined_at: string | null
           referred_email: string
           referred_first_name: string | null
@@ -1037,8 +1097,11 @@ export type Database = {
         Insert: {
           created_at?: string
           id?: string
+          invite_asked_at?: string | null
           invite_requested_at?: string | null
+          invite_claimed_at?: string | null
           invite_sent_at?: string | null
+          invite_token?: string
           joined_at?: string | null
           referred_email: string
           referred_first_name?: string | null
@@ -1049,8 +1112,11 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
+          invite_asked_at?: string | null
           invite_requested_at?: string | null
+          invite_claimed_at?: string | null
           invite_sent_at?: string | null
+          invite_token?: string
           joined_at?: string | null
           referred_email?: string
           referred_first_name?: string | null
@@ -1074,6 +1140,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      sign_in_link_requests: {
+        Row: {
+          created_at: string
+          email: string
+          id: number
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          id?: never
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          id?: never
+        }
+        Relationships: []
       }
       signup_link_events: {
         Row: {
@@ -1838,6 +1922,10 @@ export type Database = {
       }
     }
     Functions: {
+      add_automatic_email_attachment: {
+        Args: { p_email_id: string; p_name: string; p_path: string }
+        Returns: string
+      }
       admin_alert_digests: {
         Args: never
         Returns: {
@@ -1980,6 +2068,7 @@ export type Database = {
       create_tag: { Args: { p_name: string }; Returns: string }
       current_person_id: { Args: never; Returns: string }
       delete_note: { Args: { p_note_id: string }; Returns: undefined }
+      delete_people: { Args: { p_person_ids: string[] }; Returns: number }
       delete_tag: { Args: { p_tag_id: string }; Returns: string }
       edit_note: {
         Args: { p_body: string; p_note_id: string }
@@ -1997,12 +2086,13 @@ export type Database = {
       is_admin: { Args: never; Returns: boolean }
       get_join_page: { Args: never; Returns: Json }
       join_page_content_valid: { Args: { p_content: Json }; Returns: boolean }
+      join_page_version: { Args: never; Returns: string }
       join_page_item_valid: {
         Args: { p_description_max: number; p_item: Json }
         Returns: boolean
       }
       publish_join_page: {
-        Args: { p_content: Json; p_tiers?: Json }
+        Args: { p_content: Json; p_tiers?: Json; p_version?: string }
         Returns: string
       }
       recheck_member: { Args: { p_person_id: string }; Returns: undefined }
@@ -2026,6 +2116,28 @@ export type Database = {
         }
         Returns: undefined
       }
+      claim_cancellation_emails: {
+        Args: { p_limit?: number }
+        Returns: {
+          cancellation_id: string
+          first_name: string
+          to_email: string
+          unsubscribe_token: string
+          unsubscribed: boolean
+        }[]
+      }
+      mark_cancellation_email_sent: { Args: { p_cancellation_id: string }; Returns: undefined }
+      claim_referral_invites: {
+        Args: { p_limit?: number }
+        Returns: {
+          friend_email: string
+          invite_token: string
+          referral_id: string
+          referrer_first_name: string
+          referrer_name: string
+        }[]
+      }
+      mark_referral_invite_sent: { Args: { p_referral_id: string }; Returns: undefined }
       refer_friend: {
         Args: {
           p_email: string
@@ -2061,6 +2173,7 @@ export type Database = {
         Args: { p_ends_at: string; p_person_id: string }
         Returns: undefined
       }
+      sign_in_link_allowed: { Args: { p_email: string }; Returns: boolean }
       split_name: {
         Args: { p_full_name: string }
         Returns: Record<string, unknown>
@@ -2081,6 +2194,13 @@ export type Database = {
         Args: { p_person_ids: string[]; p_tag_id: string }
         Returns: number
       }
+      tag_people_counts: {
+        Args: never
+        Returns: {
+          people: number
+          tag_id: string
+        }[]
+      }
       unsubscribe_by_token: { Args: { p_token: string }; Returns: string }
       unsubscribe_member: { Args: { p_person_id: string }; Returns: undefined }
       untag_members: {
@@ -2091,6 +2211,7 @@ export type Database = {
         Args: { p_first_name: string; p_last_name: string }
         Returns: undefined
       }
+      usable_email: { Args: { p_email: string }; Returns: boolean }
       assign_payment: {
         Args: { p_payment_id: string; p_person_id: string }
         Returns: undefined
@@ -2261,6 +2382,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      remove_automatic_email_attachment: { Args: { p_id: string }; Returns: string }
       record_send_result: {
         Args: {
           p_error: string | null

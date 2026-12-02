@@ -24,7 +24,7 @@ People shows each person's tier (`tierLabel`, `src/app/admin/people/`).
 ## Not used any more
 
 - **`TiersSection`** (the old Settings section, with `addTier`, `updateTier`, `deleteTier`, `reorderTiers`, `getTierMembers`) isn't mounted anywhere.
-- **`/tiers`** (`TierPicker`, `chooseTier`, `choose_tier`) is for a signed-in member picking a tier. Members don't sign in, so nothing reaches it.
+- **`/tiers`** is gone (1 Dec): the page, `TierPicker` and `chooseTier` were removed, because members don't sign in. The database functions behind it, `choose_tier`, `list_offered_tiers` and `my_tier_id`, are still there but nobody can call them (`20261202000600_retire_tier_picker.sql`): signed-in users could, which let a member with no tier give themselves one without paying.
 
 ## Not built yet
 

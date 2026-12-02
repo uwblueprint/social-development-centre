@@ -17,21 +17,31 @@ A member refers a friend from an email. The page is `/refer/<token>` (`src/app/r
 | `invalid_email` | Not one plain address (no separators or quotes; domain of letters, digits, dots, hyphens), or over 254 characters | Field error |
 | `own_email` | The referrer's own address | Field error |
 | `limit` | Ten new referrals in the last 24 hours | Form error |
-| `emailed` | New referral, member chose email | "Thanks for inviting {name}" |
-| `message` | Member chose to send it, or a repeat referral (`referred_on` set) | The message with the friend's link |
+| `emailed` | Member chose email, for a new referral or one they had only copied the link for | "Thanks for inviting {name}" |
+| `message` | Member chose to send it, or a repeat referral (`referred_on` set): any repeat except the first ask for an email | The message with the friend's link |
 
 ## Rules
 - **Never reveals anything about the friend.** Already a member, unsubscribed, bounced or suppressed: the same `emailed` answer, and `invite_requested_at` stays empty, so nothing is sent.
 - **At most one referral email per friend address, ever, whoever refers them** (CASL's refer-a-friend exemption, to confirm with SDC; and no group of members can bombard one address). Enforced by the unique index `referrals_one_invite_per_address`. A second member referring the same friend still gets their own referral (and credit if the friend joins through their link), just no second email. A repeat referral by the same member returns the same referral and link.
+- **Copy link, then Send invite** (`20261202000400_refer_invite_after_link`): the referral Copy link made is asked to email the friend under the same rules as a new one (same lock, same test, `emailed` either way), and doesn't count toward the daily limit. `referrals.invite_asked_at` records that the member asked, whether or not the email could go; once it's set, every later ask answers `message`, so asking twice can't show who can't be emailed. That includes a request withdrawn later: the same member isn't asked again, another member's referral can be. Referrals made before this migration don't record whether the member copied or sent, so all of them count as asked: a Send invite for one answers `message` and sends nothing.
 - **SDC's email to the friend never includes the name the member typed** ("Hi," not "Hi Sam,"), so the name can't carry a link into an email from SDC. The member's own copied message does include it.
 - **Ten new referrals per referrer per day.** Repeats don't count. Serialized per referrer, so parallel requests can't pass it.
 - **Credit:** the link they used, else the earliest referral of their address. One referral per person, ever (rejoining doesn't credit twice). Two people joining at once through one forwarded link: the first takes it.
 
-## For the sender (#52)
-Nothing sends referral invites yet: `refer_friend` sets `invite_requested_at` and nothing reads it. Gap: [../launch/backend-needed.md](../launch/backend-needed.md), section 12.
-- **Referral invites:** send rows of `referrals` with `invite_requested_at` set and `invite_sent_at` empty (index `referrals_invites_due`), then set `invite_sent_at`. Before sending, re-check the friend can still be emailed (they may have joined or unsubscribed since). The email greets the friend without the typed name, names the referrer in full (`people.full_name` of `referrer_id`), says it's sent because they referred them, links to `/join?ref=<referrals.id>`, and has an unsubscribe link. One email; no reminders.
+## Member emails
 - **Footer:** done (#99): **Refer a friend** → `/refer/<unsubscribe_token>`, after Unsubscribe.
 - **Don't configure a "Member refers someone" (`refers`) email** for SDC: the decision is to email the referrer only when their friend joins.
+
+## Invite emails
+- **Sent right away.** When `refer_friend` answers `emailed`, the `referFriend` action sends what's due once the response has gone (`sendReferralInvites`, `src/features/referrals/invites.ts`). The daily run (`/api/automatic-emails/run`) sends any that failed, five at a time.
+- **Claimed, then marked sent.** `claim_referral_invites(p_limit)` (service role) keeps other runs off an invite for 15 minutes; `mark_referral_invite_sent(referral_id)` records it once it has gone. One that failed, or whose run died, is claimed again after that, behind any not tried yet. If a run dies, or the database can't record it, after the email left, that invite can go twice.
+- **Withdrawn** (`withdraw_referral_invites`: `invite_requested_at` cleared, so a later referral can ask again) when the friend can no longer be emailed (joined, unsubscribed, bounced or suppressed since) or the invite has waited three days without going. The member isn't told. `claim_referral_invites` and `refer_friend` both run it; one being sent right now is left alone.
+- **The referrer's name** is left out ("An SDC member invited you") when it's empty or could read as a link or hide characters (a dot followed by a letter, `< > / \ : @`, control or invisible characters): the join form doesn't check names, and this email goes out under SDC's name. "J.R. Smith" is caught by the same rule.
+- **The email** (`renderInvite`) uses the design's words (`/design/referrals/email`): it greets with "Hi there," (never the typed name), names the referrer in full and links to `/join?ref=<referrals.id>`.
+- **Its footer** is the Settings footer as admins wrote it, so SDC's name and mailing address are always there, with three changes: the default sentence "You're getting this because you're an SDC member." is removed, the refer and cancel links drop out, and a last line says why the friend got it. If admins reword the member sentence, their wording stays in the invite.
+- **The friend's unsubscribe link** is `/unsubscribe/<referrals.invite_token>`, the same page members use. A friend who has joined since is unsubscribed or resubscribed as that person. Otherwise `unsubscribe_by_token` puts the address on the suppression list (no member's referral emails it again, and they start unsubscribed if they join) and `resubscribe_by_token` takes it off; an address deleted at its owner's request stays on: the page shows it as unsubscribed, and Resubscribe answers "This link doesn't work". If the referrer's person record is ever deleted, the referral goes with it (`on delete cascade`) and the link stops working: whoever builds real deletion should keep the referral.
+- **The daily retry** runs last in `/api/automatic-emails/run`, five at a time, only if the run has time left and nothing earlier in it failed.
+- Outside production, only `EMAIL_TEST_ALLOWLIST` addresses really get one; the rest are logged and recorded as sent.
 
 ## Design additions (Justin, Nov 2026)
 From the PM's notes. The layout now runs at `/refer/[token]` ([The redesigned page](#the-redesigned-page-nov-2026)). The backend asks below are not built unless a line says so.
@@ -177,6 +187,7 @@ paragraphs, the link as text (no button), a thin line, then the footer. What the
 | Ten referrals today | "You've referred 10 people today…" under the email | `refer_friend` (`limit`) |
 | Copy link before anything is recorded | The link field is empty ("Their link appears here when you copy it"), then fills | `refer_friend` with `delivery: "self"` records it and returns the link |
 | Copy link after the email went out (thank-you screen) | Copies their link; no second email | A second `refer_friend` call returns the existing referral's link |
+| Copy link, then Send invite for the same friend | The thank-you screen, as for a new referral | `refer_friend` (`emailed`): the invite is requested if they can be emailed |
 | The browser blocks the copy (Safari after a network wait) | The link shown, selected, with "copy it yourself" | Page |
 | Phones | Share (the system share sheet) instead of Copy link | Page: a touch screen that can share |
 | Two tabs or double clicks | One referral, one email | `refer_friend` (locks and the unique index) |
@@ -193,7 +204,7 @@ paragraphs, the link as text (no button), a thin line, then the footer. What the
 - Showing the friend's link before anything is recorded would need the backend to hand out a link ahead of the referral. Not worth it yet: the empty field explains itself.
 
 ## Tests
-`supabase/tests/`: replays every migration on a local Postgres and checks every rule above (72 checks, including the name splitting), see its README. Also checked by hand: 15 parallel requests create exactly 10 referrals; 8 parallel requests for one friend create one referral and one invite; 12 members referring one friend at once create 12 referrals and one invite; two people joining at once through one link credit one. An independent review found no security issues; its three email-option findings are fixed.
+`supabase/tests/`: replays every migration on a local Postgres and checks every rule above (including the name splitting, and copying a link before Send invite), see its README. Also checked by hand: 15 parallel requests create exactly 10 referrals; 8 parallel requests for one friend create one referral and one invite; 12 members referring one friend at once create 12 referrals and one invite; two people joining at once through one link credit one. An independent review found no security issues; its three email-option findings are fixed.
 
 ## Open
 - Later (PM, Nov 23): a friend who joins with a different email, or through a link passed on to someone else, and how admins see referrals on a member's profile. Not designed yet.

@@ -700,6 +700,7 @@ export function JoinPage({
                   required
                   id="join-firstName"
                   name="firstName"
+                  maxLength={100}
                   placeholder="e.g. Alex"
                   autoComplete="given-name"
                   value={values.firstName}
@@ -714,6 +715,7 @@ export function JoinPage({
                   required
                   id="join-lastName"
                   name="lastName"
+                  maxLength={100}
                   placeholder="e.g. Morgan"
                   autoComplete="family-name"
                   value={values.lastName}
@@ -731,6 +733,7 @@ export function JoinPage({
                 required
                 id="join-email"
                 name="email"
+                maxLength={254}
                 placeholder="e.g. alex@example.com"
                 autoComplete="email"
                 value={values.email}

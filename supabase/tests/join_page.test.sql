@@ -133,4 +133,23 @@ reset role;
 select t.eq('content unchanged after a failure', (select content ->> 'heading' from public.join_page), 'Join us');
 select t.eq('tiers unchanged after a failure', (select count(*) from public.tiers where archived_at is null), 3::bigint);
 
+-- ---------- a publish from an older copy (20261202000700_join_page_version) ----------
+select t.as_user('00000000-0000-0000-0000-0000000000a1', 'authenticated');
+create temp table v as select public.get_join_page() ->> 'version' as loaded;
+select t.eq('the version is given', (select loaded ~ '^[0-9a-f]{32}$' from v), true);
+select t.eq('publishing with the version loaded', t.code(format($$select public.publish_join_page(t.page('First'), null, %L)$$, (select loaded from v))), 'none');
+select t.eq('the version moved', (select loaded <> public.get_join_page() ->> 'version' from v), true);
+select t.eq('publishing again from the older copy: refused', t.code(format($$select public.publish_join_page(t.page('Second'), '[{"id": null, "name": "Only", "price_cad": 1}]', %L)$$, (select loaded from v))), '55000');
+reset role;
+select t.eq('and nothing changed', (select content ->> 'heading' from public.join_page) || '|' || (select count(*) from public.tiers where archived_at is null), 'First|3');
+-- A tier changed from Payments since the editor loaded.
+select t.as_user('00000000-0000-0000-0000-0000000000a1', 'authenticated');
+create temp table v2 as select public.get_join_page() ->> 'version' as loaded;
+select public.update_tier((select id from public.tiers where name = 'Gold'), 'Gold', 75);
+select t.eq('a price changed elsewhere: refused', t.code(format($$select public.publish_join_page(t.page('Third'), null, %L)$$, (select loaded from v2))), '55000');
+select t.eq('with the current version: published', t.code(format($$select public.publish_join_page(t.page('Third'), null, %L)$$, public.get_join_page() ->> 'version')), 'none');
+select t.eq('no version given: published, as before', t.code($$select public.publish_join_page(t.page('Fourth'))$$), 'none');
+select t.eq('the version function itself is not callable', t.code($$select public.join_page_version()$$), '42501');
+reset role;
+
 select 'ALL JOIN PAGE TESTS PASSED';

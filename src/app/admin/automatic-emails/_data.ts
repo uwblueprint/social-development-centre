@@ -9,7 +9,9 @@ import type { TagColor } from "@/components/ui/Tag";
 import { sortTagNames } from "@/lib/sortTags";
 import { VARIABLES, isAvailable, variableById, type EmailMoment } from "@/app/design/email-editor/variables";
 import { DELAY_MAX } from "@/features/automatic-emails/model";
+import type { StoredAttachment } from "@/features/automatic-emails/files";
 import { DEMO_DATA } from "@/lib/demoData";
+import { GIFTED_MEMBERSHIP, GIFTED_TIER_ID } from "@/features/tiers/gifted";
 import {
   CAST,
   DEMO_EMAILS,
@@ -21,12 +23,13 @@ import {
   isCancelled,
   latestJoin,
   nameOf,
+  paymentsOf,
   tierById,
   currentTier,
   type WorldEmail,
 } from "@/lib/demo/world";
 
-export type Trigger = "join_any" | "join_noref" | "join_ref" | "refers" | "ref_joins" | "tag" | "on_date";
+export type Trigger = "join_any" | "join_noref" | "join_ref" | "refers" | "ref_joins" | "tag" | "on_date" | "cancelled";
 export type Delay = "same" | "days";
 export type Unit = "days" | "weeks" | "months" | "years";
 export type JoinedOp = "any" | "before" | "after" | "between";
@@ -40,7 +43,8 @@ export type Mode = "auto" | "review";
  * - "require" (Must have) is AND within itself: the member needs every tag in it.
  * - "never" subtracts last.
  * - Tiers work like tags: "tier" is "on any of these tiers", "notTier" subtracts, like "never". A person has one
- *   tier (or none, who "notTier" never leaves out).
+ *   tier (or none, who "notTier" never leaves out). "Gifted membership" is one more choice in the tier lists: it
+ *   matches people who pay for a gifted membership, whatever their tier.
  * The admin adds conditions one kind at a time; each kind appears once, so rows never need merging.
  * More kinds (interests) can be added as rows later. Mistakes are read for intent,
  * never flagged: an empty condition is no filter, a tag lives in one list only (picking it in the
@@ -93,6 +97,8 @@ export interface AutomaticEmail {
   body?: JSONContent;
   /** How many files are attached (the editor owns the files themselves). */
   attachments?: number;
+  /** Real data: the attachments saved on the email, for the editor to open with. */
+  files?: StoredAttachment[];
   /** Outbox emails someone edited, approved, or that are waiting for review. Drives the unpublish warning. */
   edited: number;
   approved: number;
@@ -123,8 +129,8 @@ const TAG_COLORS: Record<string, TagColor> = Object.fromEntries(DEMO_TAGS.flatMa
 /** Tags for dropdowns, in the one tag order (src/lib/sortTags.ts). */
 export const TAGS = sortTagNames(DEMO_TAGS.map((t) => t.name), TAG_COLORS);
 
-/** The demo's membership tiers, cheapest first: the same as the Payments demo. */
-export const TIERS = DEMO_TIERS.map((t) => t.name);
+/** The demo's membership tiers, cheapest first (the same as the Payments demo), then "Gifted membership", chosen like a tier. */
+export const TIERS = [...DEMO_TIERS.map((t) => t.name), GIFTED_MEMBERSHIP];
 
 export function tagColor(tag: string): TagColor | undefined {
   return TAG_COLORS[tag];
@@ -136,6 +142,8 @@ export interface Member {
   tags: string[];
   /** Their membership tier; none for someone who hasn't chosen one. */
   tier?: string;
+  /** Their payment included a gifted membership, and it went through. */
+  gifted?: boolean;
   ref?: boolean;
   /** Demo events, in days ago: when this member last referred someone, when that referral joined, and when each tag was added. */
   referredDaysAgo?: number;
@@ -160,6 +168,7 @@ export const MEMBERS: Member[] = CAST.filter((p) => !isCancelled(p) && !p.unsubs
     d: ago(latestJoin(p)),
     tags: Object.keys(p.tags ?? {}),
     ...(tier ? { tier: tier.name } : {}),
+    ...(paymentsOf(p).some((x) => x.kind === "gift") ? { gifted: true } : {}),
     ...(p.referredBy ? { ref: true } : {}),
     ...(latest ? { referredDaysAgo: ago(latest), referralJoinedDaysAgo: ago(latest) } : {}),
     tagsAdded: Object.fromEntries(Object.entries(p.tags ?? {}).map(([t, d]) => [t, ago(d)])),
@@ -174,6 +183,7 @@ export const TRIGGER_OPTIONS: { value: Trigger; label: string; group: string }[]
   { value: "ref_joins", label: "a member's referral joins", group: "Referrals" },
   { value: "tag", label: "a tag is added to a member", group: "Tags" },
   { value: "on_date", label: "a set date", group: "Date" },
+  { value: "cancelled", label: "a member cancels", group: "Cancelling" },
 ];
 
 
@@ -185,6 +195,7 @@ export function momentFor(trigger: Trigger): EmailMoment {
   if (trigger === "join_ref") return "joins_referral";
   if (trigger === "refers") return "refers";
   if (trigger === "ref_joins") return "referral_joins";
+  if (trigger === "cancelled") return "cancelled";
   return "one_off";
 }
 
@@ -228,6 +239,7 @@ const TRIG: Partial<Record<Trigger, string>> = {
   join_ref: "a member joins through a referral",
   refers: "a member refers someone (sent to the referrer)",
   ref_joins: "a member's referral joins (sent to the referrer)",
+  cancelled: "a member cancels their membership",
 };
 
 function daysAgo(d: number) {
@@ -281,6 +293,22 @@ export function tierPhrase(tiers: string[]) {
   return `the ${orList(tiers)} tier`;
 }
 
+/**
+ * A tier condition in words, for "Members who ...": "are on the Friend tier", "pay for a gifted membership", or
+ * "are on the Friend tier or pay for a gifted membership".
+ */
+export function onTiersPhrase(tiers: string[]) {
+  const named = tiers.filter((t) => t !== GIFTED_MEMBERSHIP);
+  return [named.length ? `are on ${tierPhrase(named)}` : "", tiers.includes(GIFTED_MEMBERSHIP) ? "pay for a gifted membership" : ""].filter(Boolean).join(" or ");
+}
+
+/** The people an Exclude tier leaves out: "anyone on the Friend tier", "anyone who pays for a gifted membership". */
+function leftOutByTiers(tiers: string[], who: "anyone" | "members") {
+  const named = tiers.filter((t) => t !== GIFTED_MEMBERSHIP);
+  const gifted = tiers.includes(GIFTED_MEMBERSHIP) ? `${who} who ${who === "anyone" ? "pays" : "pay"} for a gifted membership` : "";
+  return [named.length ? `${who} on ${tierPhrase(named)}` : "", gifted].filter(Boolean);
+}
+
 export function joinedText({ op, from, to }: JoinedRule) {
   if (op === "any" || (!from && !to) || (op !== "between" && !from)) return "";
   if (op === "before" || op === "after") return `joined ${op} ${prettyIso(from)}`;
@@ -321,7 +349,7 @@ export function summarize(e: AutomaticEmail) {
   const tiers = a.tiers ?? [];
   const notTiers = a.notTiers ?? [];
   const conds = [
-    tiers.length ? `are on ${tierPhrase(tiers)}` : "",
+    tiers.length ? onTiersPhrase(tiers) : "",
     a.only.length ? `have the tag ${orList(a.only)}` : "",
     a.require.length ? `${a.only.length ? "also have" : "have"} ${requireTags(a.require)}` : "",
     jt,
@@ -333,8 +361,8 @@ export function summarize(e: AutomaticEmail) {
     s = d + t;
     if (conds.length) s += `, if they ${conds.join(" and ")}`;
   }
-  const except = [a.never.length ? `members with the tag ${orList(a.never)}` : "", notTiers.length ? `members on ${tierPhrase(notTiers)}` : ""].filter(Boolean);
-  if (except.length) s += `, except ${except.join(" and ")}`;
+  const except = [a.never.length ? `members with the tag ${orList(a.never)}` : "", ...leftOutByTiers(notTiers, "members")].filter(Boolean);
+  if (except.length) s += `, except ${andList(except)}`;
   return `${s}.`;
 }
 
@@ -368,21 +396,23 @@ export function audienceSentence(a: Audience) {
   const when = joinedPhrase(a.joined);
   const quals = [
     when ? `joined ${when}` : "",
-    tiers.length ? `are on ${tierPhrase(tiers)}` : "",
+    tiers.length ? onTiersPhrase(tiers) : "",
     a.only.length ? `have the ${orList(a.only)} tag` : "",
     a.require.length ? `${a.only.length ? "also have" : "have"} ${requireTags(a.require)}` : "",
   ].filter(Boolean);
   let s = quals.length ? `Members who ${andList(quals)}` : "Every member";
-  const except = [a.never.length ? `anyone with the ${orList(a.never)} tag` : "", notTiers.length ? `anyone on ${tierPhrase(notTiers)}` : ""].filter(Boolean);
-  if (except.length) s += `, except ${except.join(" and ")}`;
+  const except = [a.never.length ? `anyone with the ${orList(a.never)} tag` : "", ...leftOutByTiers(notTiers, "anyone")].filter(Boolean);
+  if (except.length) s += `, except ${andList(except)}`;
   return `${s}.`;
 }
 
 function matches(e: AutomaticEmail, m: Member) {
   const joined = iso(daysAgo(m.d));
   const { only, require, never, joined: j, tiers = [], notTiers = [] } = effectiveAudience(e);
-  if (m.tier && notTiers.includes(m.tier)) return false;
-  if (tiers.length && !(m.tier && tiers.includes(m.tier))) return false;
+  // "Gifted membership" sits beside their tier, so it's one more tier they can be on.
+  const on = [...(m.tier ? [m.tier] : []), ...(m.gifted ? [GIFTED_MEMBERSHIP] : [])];
+  if (on.some((t) => notTiers.includes(t))) return false;
+  if (tiers.length && !on.some((t) => tiers.includes(t))) return false;
   if (never.some((t) => m.tags.includes(t))) return false;
   if (!require.every((t) => m.tags.includes(t))) return false;
   if (only.length && !only.some((t) => m.tags.includes(t))) return false;
@@ -409,6 +439,8 @@ export interface EligibleMember {
  */
 export function upcomingRecipients(e: AutomaticEmail, now: Date = TODAY): EligibleMember[] {
   if (e.trigger === "on_date") return e.sendOn && e.sendOn >= iso(now) ? dateRecipients(e) : [];
+  // The demo members haven't cancelled, so nobody is waiting for a cancellation email.
+  if (e.trigger === "cancelled") return [];
   const offset = e.delay === "same" ? 1 : delayDays(e);
   if (offset === null) return [];
   const out: EligibleMember[] = [];
@@ -498,7 +530,7 @@ function fromWorld(w: WorldEmail): AutomaticEmail {
       require: a.require ?? [],
       never: a.never ?? [],
       joined: a.joinedAfter ? { op: "after", from: a.joinedAfter, to: "" } : EVERYONE.joined,
-      tiers: (a.tiers ?? []).map((id) => tierById(id)?.name ?? id),
+      tiers: (a.tiers ?? []).map((id) => (id === GIFTED_TIER_ID ? GIFTED_MEMBERSHIP : (tierById(id)?.name ?? id))),
     },
     mode: w.mode,
     state: w.state,
@@ -545,6 +577,7 @@ export function requireTags(tags: string[]) {
 /** Who this email already went to: their trigger happened and its send date has passed. Newest first. */
 export function sentRecipients(e: AutomaticEmail, now: Date = TODAY): EligibleMember[] {
   if (e.trigger === "on_date") return e.state === "published" && e.sendOn && e.sendOn < iso(now) ? dateRecipients(e) : [];
+  if (e.trigger === "cancelled") return [];
   const offset = e.delay === "same" ? 1 : delayDays(e);
   if (offset === null || e.state !== "published") return [];
   const out: EligibleMember[] = [];

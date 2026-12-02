@@ -7,6 +7,9 @@ import { localDay, toMembers, type PeopleInitial } from "./real";
 
 export const metadata: Metadata = { title: "People" };
 
+// Room for the emails this page's actions send once their response has gone.
+export const maxDuration = 60;
+
 /**
  * Member directory: the list of everyone, with each person's page in a side panel (?person=<id>). On demo data
  * (NEXT_PUBLIC_DEMO_DATA=1) it runs on the demo people and the State lab; otherwise it reads Supabase. The list and

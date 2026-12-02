@@ -27,6 +27,7 @@ import { demoStore } from "./store";
 const copy = {
   invalid: "Some fields can't be published yet. Check the ones marked",
   failed: "Couldn't publish. Your changes are still here",
+  stale: "Someone else published changes. Reload to view them.",
   session: "You've been signed out. Sign in again in another tab, then try again. Your changes are still here",
 };
 
@@ -48,7 +49,8 @@ function checks(content: JoinPageContent, tiers: TierDraft[]): boolean {
   return counts && icons && validate(content).length === 0 && validateTiers(tiers).length === 0;
 }
 
-export async function publishJoinPage(content: JoinPageContent, tiers: TierDraft[]): Promise<ActionResult> {
+/** `version`: the one the editor loaded (loadJoinPage). A publish from an older copy is refused and changes nothing. */
+export async function publishJoinPage(content: JoinPageContent, tiers: TierDraft[], version?: string | null): Promise<ActionResult> {
   const clean = toPublish(content);
   if (!checks(clean, tiers)) return { status: "error", message: copy.invalid };
 
@@ -66,13 +68,18 @@ export async function publishJoinPage(content: JoinPageContent, tiers: TierDraft
   const { data, error } = await supabase.rpc("publish_join_page", {
     p_content: clean as unknown as Json,
     p_tiers: tiersToPublish(tiers) as unknown as Json,
+    p_version: version ?? undefined,
   });
   if (error) {
     if (error.code === "42501") return { status: "error", message: copy.session };
+    if (error.code === "55000") return { status: "error", message: copy.stale };
     if (error.code === "23505") return { status: "error", message: TIER_TAKEN_ERROR };
     console.error("[join-page] publish_join_page failed:", error.message);
     return { status: "error", message: error.code === "22023" ? copy.invalid : copy.failed };
   }
   refresh();
-  return { status: "success", data: { publishedAt: data } };
+  const after = await supabase.rpc("get_join_page");
+  if (after.error) console.error("[join-page] get_join_page failed:", after.error.message);
+  const next = (after.data as { version?: string } | null)?.version ?? null;
+  return { status: "success", data: { publishedAt: data, version: next } };
 }

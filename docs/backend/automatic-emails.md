@@ -103,7 +103,7 @@ Stored on `automatic_emails.conditions` and validated on save (`22023` if malfor
 | `subject_doc`, `body` | Email Editor JSON ([email-editor.md](./email-editor.md)). Publishing requires a message and refuses personalized text the trigger can't fill. |
 | `description` | One line (≤ 80 characters) saying what the email is, shown under its name on the list. Blank by default; publishing doesn't require it. Duplicates keep it (`20261121000100_automatic_email_description.sql`). |
 | `state` | `draft`, `published`, `trash`. Only drafts can be edited. |
-| `trigger` | Events: `join_any`, `join_no_referral`, `join_referral`, `refers`, `referral_joins` (both referral triggers send to the referrer), `tag_added` (with `trigger_tag_id`). `on_date`: once, on `send_on`, to every member who matches then (Gaurav, 27 Nov 2026). |
+| `trigger` | Events: `join_any`, `join_no_referral`, `join_referral`, `refers`, `referral_joins` (both referral triggers send to the referrer), `tag_added` (with `trigger_tag_id`). `on_date`: once, on `send_on`, to every member who matches then (Gaurav, 27 Nov 2026). `cancelled`: when someone's membership is cancelled (by them, an admin or PayPal), to them, while they're still not a member; tag conditions apply as usual and Joined and @Join date use the cancelled membership. Everything else stops at the cancel: sends are checked on their day and non-members are recorded Not sent (`not_a_member`) (Gaurav, 1 Dec 2026; `20261201000100_cancellation_trigger.sql`). |
 | `send_on` | The `on_date` email's day. Publishing needs one that hasn't passed; it queues an occurrence (`date:<person>`) for every member, and `queue_join_occurrences` queues anyone who joins before the date, join emails on or off. Delay is ignored (`20261128000300_automatic_email_date_trigger.sql`). |
 | `delay_amount`, `delay_unit` | `days` ≤ 365, `weeks` ≤ 52, `months` ≤ 24, `years` ≤ 5. Calendar months and years: 31 Jan + 1 month = 28 Feb. |
 | `conditions` | See above. |
@@ -255,10 +255,35 @@ there). Reads in `src/features/automatic-emails/queries.ts`, writes in `actions.
 - **Duplicate** opens the copy (`duplicate_automatic_email`).
 - **Description** and **Also send to unsubscribed members** are saved with the draft.
 
+## Images and attachments
+
+`20261201000000_email_files.sql`, in Supabase Storage. Limits are the editor's
+(`src/features/email-editor/copy.ts`), checked again in the database.
+
+| Bucket | Access | Holds |
+| --- | --- | --- |
+| `email-images` | Public (5 MB, PNG/JPG/GIF/WebP) | Images placed in a message. Mail apps load them by URL, so the path is a random id. |
+| `email-attachments` | Private (10 MB a file; PDF, image, TXT, CSV, DOCX) | Files attached to an email. |
+
+- **Uploading** (`fileActions.ts`): a server action makes a signed upload URL with the admin's own
+  session (admin-only Storage policies apply), and the browser PUTs the file straight to Storage, so
+  the editor shows real progress. An attachment is then recorded with
+  `add_automatic_email_attachment(email, path, name)`, which reads its size and type from Storage and
+  refuses an 11th file or more than 20 MB in all. A new email is saved first so the file has an email.
+- **`automatic_email_attachments`**: the files on each email. Like the subject and message, only
+  drafts change them, and every send of a published email carries the same files. A duplicate shares
+  its original's files (same paths); `remove_automatic_email_attachment(id)` returns the path once no
+  email uses it, and the app deletes the file through the Storage API.
+- **Sending** (`deliveryFiles.ts`): the daily run downloads each email's files once and attaches them
+  to its sends. A file it can't read fails that send (tried again next run, three tries in all), so an
+  email never goes out without its attachment.
+- **Not handled yet:** images removed from a message stay in `email-images` (nothing tracks which
+  messages use an image), and Outbox edits to one send can't change its attachments.
+
 ## Not built
 - **A draft's audience** ("N members will get this" for a draft): `automatic_email_preview(p_patch jsonb)`.
 - **Members missed while unpublished** (the republish dialog): `automatic_email_missed(p_id uuid)`.
-- **Send test to my inbox**, **images and attachments**, **tiers as a condition**: specs in
+- **Send test to my inbox** and **tiers as a condition**: specs in
   [backend-needed.md](../launch/backend-needed.md#5-automatic-emails-adminautomatic-emails).
 - **One email's recipients**, past and future, if another page wants it. `outbox_upcoming()` stops at the days asked
   for, and nothing lists past sends per email. Proposal: `automatic_email_recipients(p_email_id)` →

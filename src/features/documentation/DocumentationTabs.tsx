@@ -2,7 +2,21 @@
 
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
-import { BookOpen, BriefcaseBusiness, Building, ChartColumnIncreasing, Compass, UsersRound, type LucideIcon } from "lucide-react";
+import {
+  BookOpen,
+  ClipboardList,
+  Compass,
+  CreditCard,
+  LayoutTemplate,
+  Link2,
+  Mail,
+  Send,
+  Settings,
+  Tags,
+  UserCog,
+  UsersRound,
+  type LucideIcon,
+} from "lucide-react";
 import { styled } from "next-yak";
 import {
   ListPage,
@@ -11,15 +25,21 @@ import {
 } from "@/components/patterns/ListPage";
 import { Icon } from "@/components/ui/Icon";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
+import { useDeveloperMode } from "@/lib/developerMode";
 
-/** The same icons as the sidebar items (AdminShell / PartnerShell); guides not in the nav get a compass. */
+/** The same icons as the sidebar items (adminNav.ts); guides not in the nav get a book. */
 const GUIDE_ICON: Record<string, LucideIcon> = {
-  "getting-around": Compass,
   "getting-started": Compass,
-  opportunities: BriefcaseBusiness,
-  insights: ChartColumnIncreasing,
-  community: UsersRound,
-  partners: Building,
+  people: UsersRound,
+  outbox: Send,
+  "automatic-emails": Mail,
+  tags: Tags,
+  "join-page": LayoutTemplate,
+  payments: CreditCard,
+  "community-survey": ClipboardList,
+  "signup-links": Link2,
+  admins: UserCog,
+  settings: Settings,
 };
 
 export interface TocEntry {
@@ -259,6 +279,50 @@ const Prose = styled.article`
   tr:last-child td {
     border-bottom: 0;
   }
+
+  /* The developer reference under each task (:::dev in the Markdown): only with Developer mode on. */
+  .doc-dev {
+    display: none;
+  }
+  &[data-developer="on"] .doc-dev {
+    display: block;
+    margin: 0 0 var(--space-4);
+    padding: var(--space-3);
+    border: 1px dashed var(--color-border-strong);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-hover);
+    font-size: var(--text-xs);
+    line-height: var(--leading-ui);
+  }
+  .doc-dev-title {
+    margin: 0 0 var(--space-2);
+    font-weight: var(--weight-medium);
+    color: var(--color-text);
+  }
+  .doc-dev ul {
+    margin: 0;
+    padding-left: var(--space-4);
+  }
+  .doc-dev strong {
+    font-size: var(--text-xs);
+  }
+  .doc-dev code {
+    background: var(--color-bg);
+    word-break: break-word;
+  }
+  .doc-dev a code {
+    text-decoration: inherit;
+  }
+`;
+
+const DevNote = styled.p`
+  margin: 0 0 var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  font-size: var(--text-xs);
+  line-height: var(--leading-ui);
+  color: var(--color-text-muted);
 `;
 
 /** The id of the last heading scrolled past the top of the viewport, for the contents highlight. */
@@ -290,6 +354,7 @@ function useActiveHeading(ids: string[]) {
 }
 
 function GuideView({ guide }: { guide: DocumentationGuide }) {
+  const developer = useDeveloperMode();
   const ids = React.useMemo(() => guide.toc.map((t) => t.id), [guide.toc]);
   const active = useActiveHeading(ids);
   // Sub-headings only show under the section you're reading, so long guides don't become a wall of links.
@@ -324,7 +389,15 @@ function GuideView({ guide }: { guide: DocumentationGuide }) {
           </TocList>
         </Toc>
       )}
-      <Prose dangerouslySetInnerHTML={{ __html: guide.html }} />
+      <div>
+        {developer && (
+          <DevNote>
+            Developer mode is on: each task ends with its developer reference (screen, server action, database). Turn
+            it off in Settings.
+          </DevNote>
+        )}
+        <Prose data-developer={developer ? "on" : undefined} dangerouslySetInnerHTML={{ __html: guide.html }} />
+      </div>
     </Layout>
   );
 }
