@@ -37,7 +37,13 @@ export async function updateSession(request: NextRequest) {
   const signInPath = signInPathFor(request.nextUrl.pathname);
   // A server action posted after the session ran out is left to answer for itself (each one checks the
   // session and sends the admin to sign in): redirecting the POST here reaches the page as a failed save.
-  if (!data?.claims && signInPath && !request.headers.has("next-action")) {
+  const { pathname } = request.nextUrl;
+  const serverAction =
+    request.method === "POST" &&
+    request.headers.has("next-action") &&
+    !pathname.startsWith("/api/") &&
+    !pathname.startsWith("/documentation-assets");
+  if (!data?.claims && signInPath && !serverAction) {
     const url = new URL(signInPath, request.url);
     // Admins come back to the page they asked for after signing in.
     const next = request.nextUrl.pathname + request.nextUrl.search;
