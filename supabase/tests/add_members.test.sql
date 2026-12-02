@@ -41,6 +41,7 @@ create table t.before as select (select count(*) from public.people) as people, 
 create table t.bad (typed text);
 insert into t.bad values
   ('<name@x.org>'), ('mailto:name@x.org'), ('name@x.org.'),
+  (U&'\200Bname@x.org'), (U&'na\200Dme@x.org'), (U&'na\00ADme@x.org'), (E'na\x01me@x.org'),
   ('name@.x.org'), ('name@x..org'), ('Name <name@x.org>'), ('name@x.org, other@x.org'), ('name@x.org;other@x.org'),
   ('na me@x.org'), ('name@x .org'), ('"name"@x.org'), ('''name@x.org'''), ('(name)@x.org'), ('name@[10.0.0.1]'),
   ('name@x'), ('name@x.o'), ('name@@x.org'), ('name.x.org'), ('@x.org'), ('name@'), (''),

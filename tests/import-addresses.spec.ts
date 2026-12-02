@@ -26,6 +26,10 @@ const refused = [
   "@x.org",
   "name@",
   `${"a".repeat(249)}@x.org`,
+  "\u200bname@x.org",
+  "na\u200dme@x.org",
+  "na\u00adme@x.org",
+  "na\u0001me@x.org",
 ];
 
 const accepted: [typed: string, stored: string][] = [

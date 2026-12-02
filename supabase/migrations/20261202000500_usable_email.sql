@@ -2,7 +2,8 @@
 -- could store <name@x.org>, mailto:name@x.org or name@x.org. as someone's address. Both now ask
 -- usable_email, the rule refer_friend uses plus no colon before the @. Rows already stored are not touched.
 
--- One plain address, already trimmed and lowercased: no spaces, separators, quotes, brackets or colon,
+-- One plain address, already trimmed and lowercased: no spaces, separators, quotes, brackets or colon, no
+-- control or invisible characters (a zero-width space pasted in from a web page),
 -- a domain of letters, digits and hyphens joined by single dots, ending in letters. At most 254 characters.
 create function public.usable_email(p_email text)
 returns boolean
@@ -10,7 +11,7 @@ language sql immutable set search_path = ''
 as $$
   select coalesce(
     char_length(p_email) <= 254
-      and p_email ~ '^[^\s@,;:"<>()\[\]\\]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$',
+      and p_email ~ '^[^\s@,;:"<>()\[\]\\[:cntrl:]­​-‏‪-‮⁠-⁩﻿]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$',
     false)
 $$;
 
