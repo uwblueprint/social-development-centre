@@ -26,6 +26,7 @@ export const GUIDES = [
   { id: "common-jobs", label: "Common jobs", group: "Start here" },
   { id: "getting-started", label: "Getting started", group: "Start here" },
   { id: "people", label: "People", group: "Everyday" },
+  { id: "member-side", label: "What members see", group: "Your team" },
   { id: "outbox", label: "Outbox", group: "Everyday" },
   { id: "automatic-emails", label: "Automatic emails", group: "Set up" },
   { id: "tags", label: "Tags", group: "Set up" },
@@ -129,16 +130,32 @@ function parseGuide(md: string, guideId: string, guideLabel: string): { html: st
             .split("\n")
             .map((line) => /^-\s*\[(.+?)\]\((.+?)\)\s*[—–-]\s*(.+)$/.exec(line.trim()))
             .filter((x): x is RegExpExecArray => !!x)
-            .map(([, title, href, why]) => ({ title, href, why }));
+            .map(([, title, href]) => ({ title, href }));
           return { type: "related", raw: m[0], items };
         },
         renderer(token) {
-          const cards = (token.items as { title: string; href: string; why: string }[]).map(({ title, href, why }) => {
+          const cards = (token.items as { title: string; href: string }[]).map(({ title, href }) => {
             const target = guideHref(href, guideId) ?? href;
             const guide = /^\.?\/?admin-([a-z-]+)\.md/.exec(href)?.[1] ?? guideId;
-            return `<li><a class="doc-card" href="${escapeHtml(target)}"><span class="doc-card-eyebrow">${escapeHtml(LABELS[guide] ?? "")}</span><span class="doc-card-title">${escapeHtml(title)}</span><span class="doc-card-why">${escapeHtml(why)}</span></a></li>`;
+            const where = LABELS[guide] ?? "";
+            // The picture is drawn by PageArt (DocumentationTabs portals it into data-art), the same as the home page's tiles.
+            return `<li><a class="doc-card" href="${escapeHtml(target)}"><span class="doc-card-art" data-art="${escapeHtml(guide)}"></span><span class="doc-card-title">${escapeHtml(title)}</span>${where && where !== title ? `<span class="doc-card-eyebrow">${escapeHtml(where)}</span>` : ""}</a></li>`;
           });
           return `<ul class="doc-cards" aria-label="Related">${cards.join("")}</ul>\n`;
+        },
+      },
+      {
+        name: "demo",
+        level: "block",
+        start: (src: string) => src.match(/^:::demo/m)?.index,
+        tokenizer(src: string) {
+          const m = /^:::demo ([a-z-]+)[ \t]*\n([\s\S]*?)\n:::[ \t]*(?:\n|$)/.exec(src);
+          if (!m) return undefined;
+          return { type: "demo", raw: m[0], name: m[1], caption: m[2].trim() };
+        },
+        renderer(token) {
+          // A short looping animation of one action, drawn by ActionDemos.tsx.
+          return `<figure class="doc-figure"><div class="doc-demo" data-demo="${escapeHtml(token.name as string)}"></div><figcaption>${escapeHtml(token.caption as string)}</figcaption></figure>\n`;
         },
       },
       {
@@ -243,7 +260,7 @@ function parseGuide(md: string, guideId: string, guideLabel: string): { html: st
       continue;
     }
     pendingKeywords = false;
-    if (t.type === "dev" || t.type === "related" || t.type === "diagram") continue;
+    if (t.type === "dev" || t.type === "related" || t.type === "diagram" || t.type === "demo") continue;
     if (!current.summary && t.type === "paragraph") current.summary = plain(t.raw);
     current.text = `${current.text} ${plain(t.raw)}`.trim();
   }

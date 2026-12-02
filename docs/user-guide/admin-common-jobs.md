@@ -20,13 +20,13 @@ When someone joins online, Potluck does most of the work. Your job is to set up 
 3. Add a follow-up, like a check-in after 30 days or the [community survey](./admin-community-survey.md#send-the-survey-to-members) after 3 months.
 
 :::diagram email-journey
-How one person's automatic email reaches them. The middle box is where you can step in: approve, edit or delete it before 10:30 am.
+This diagram shows how one person's automatic email reaches them. While it waits in the Outbox, you can approve, edit or delete it before 10:30 am.
 :::
 
 :::related
 - [Write a new automatic email](./admin-automatic-emails.md#write-a-new-automatic-email) — Set up the welcome email itself.
 - [Review and approve an email](./admin-outbox.md#review-and-approve-an-email) — Add a personal touch before it goes.
-- [Someone didn't get an email](./admin-outbox.md#someone-didnt-get-an-email) — If a new member says nothing arrived.
+- [Someone didn't get an email](./admin-outbox.md#someone-didnt-get-an-email) — Read this if a new member says nothing arrived.
 :::
 
 ## Add someone who paid by cash or e-transfer
@@ -41,9 +41,9 @@ Use this for people who joined in person, at an event or by e-transfer.
 > **Good to know:** Recording the amount someone paid by cash or e-transfer isn't available yet. Their lifetime contribution stays at $0 and they don't show on **Payments**. Keep your own record of offline payments for now.
 
 :::related
-- [Add a person](./admin-people.md#add-a-person) — The form, field by field.
-- [Import people from a spreadsheet](./admin-people.md#import-people-from-a-spreadsheet) — For a stack of sign-up sheets.
-- [Remind members to renew](#remind-members-to-renew) — Why the Paid cash tag matters later.
+- [Add a person](./admin-people.md#add-a-person) — This walks through the form field by field.
+- [Import people from a spreadsheet](./admin-people.md#import-people-from-a-spreadsheet) — Use this for a stack of sign-up sheets.
+- [Remind members to renew](#remind-members-to-renew) — This explains why the Paid cash tag matters later.
 :::
 
 ## Help a cash member start paying online
@@ -55,25 +55,25 @@ Someone who paid cash can switch to paying online at any time.
 2. Ask them to use **the same email address** that's in Potluck.
 3. They pick a tier and pay with PayPal.
 
-Potluck recognises the email and updates the same person: no duplicate. Their tier shows in **People** and the payment shows in **Payments**. Remove their **Paid cash** tag so they get the online renewal email instead.
+Potluck recognises the email and updates the same person, so there is no duplicate. Their tier shows in **People** and the payment shows in **Payments**. Remove their **Paid cash** tag so they get the online renewal email instead.
 
 If they used a different email, PayPal's payment may show as **Not linked** on **Payments**. [Link it to the right person](./admin-payments.md#link-a-payment-to-a-person).
 
 :::diagram join-flow
-How someone joins online, and what happens if they cancel on PayPal, are already in Potluck, or PayPal is slow.
+This diagram shows how someone joins online and what happens if they cancel on PayPal, are already in Potluck, or PayPal is slow.
 :::
 
 ## Get ready for the AGM
 <!-- search: agm, annual general meeting, voting list, who can vote, members list, notice, bylaws, quorum, board -->
 
-Two jobs: know who can vote, and send the notice to every member.
+You have two jobs: to find out who can vote and to send the notice to every member.
 
-**Who can vote:** everyone whose membership is current. People who cancelled can't vote. Unsubscribing from emails doesn't change anyone's vote.
+**Who can vote:** Everyone whose membership is current can vote. People who cancelled can't vote. Unsubscribing from emails doesn't change anyone's vote.
 
 1. In **People**, open the **Membership** filter and tick **Subscribed** and **Unsubscribed**. Leave **Cancelled** unticked.
 2. Select the download button for a spreadsheet of exactly that list. Bring it to the meeting.
 
-**Send the notice to everyone, even people who unsubscribed:**
+**To send the notice to everyone, even people who unsubscribed:**
 
 1. [Write a new automatic email](./admin-automatic-emails.md#write-a-new-automatic-email). For **Starts when**, pick **a set date** and choose the day it should go.
 2. Leave **Who gets it** empty, so every member gets it.
@@ -83,9 +83,9 @@ Two jobs: know who can vote, and send the notice to every member.
 > **Heads up:** Only use **Also send to unsubscribed members** for notices SDC must legally send. People who unsubscribed asked not to get anything else.
 
 :::related
-- [Find someone](./admin-people.md#find-someone) — How the Membership filter works.
-- [Send a required notice to everyone](./admin-automatic-emails.md#send-a-required-notice-to-everyone) — The setting, in detail.
-- [Unsubscribe, cancel or delete](#someone-wants-to-stop-hearing-from-sdc-or-leave) — Who keeps a vote and who doesn't.
+- [Find someone](./admin-people.md#find-someone) — This explains how the Membership filter works.
+- [Send a required notice to everyone](./admin-automatic-emails.md#send-a-required-notice-to-everyone) — This describes the setting in detail.
+- [Unsubscribe, cancel or delete](#someone-wants-to-stop-hearing-from-sdc-or-leave) — This shows who keeps a vote and who doesn't.
 :::
 
 ## Remind members to renew
@@ -101,8 +101,8 @@ Send each group its own reminder about a month before:
 > **Good to know:** "11 months after joining" works for a member's first year. A reminder for later years isn't available yet. Until it is, check **People** each month for members coming up on another year: use the **Joined** filter, or add the **Joined** column with **Show columns** (at the right end of the column headings) and sort by it.
 
 :::related
-- [Choose who gets an email](./admin-automatic-emails.md#choose-who-gets-an-email) — Send to versus Exclude, with examples.
-- [Add someone who paid by cash or e-transfer](#add-someone-who-paid-by-cash-or-e-transfer) — Where the Paid cash tag comes from.
+- [Choose who gets an email](./admin-automatic-emails.md#choose-who-gets-an-email) — This compares Send to with Exclude, with examples.
+- [Add someone who paid by cash or e-transfer](#add-someone-who-paid-by-cash-or-e-transfer) — This explains where the Paid cash tag comes from.
 :::
 
 ## Someone wants to stop hearing from SDC, or leave
@@ -112,14 +112,30 @@ People say "take me off the list" and mean different things. Ask which one they 
 
 | They want to… | Do this | Their vote | Their history |
 |---|---|---|---|
-| Stop getting emails but stay a member | [Unsubscribe them](./admin-people.md#unsubscribe-someone-who-asks) | Keeps it | Kept |
-| End their membership | [Cancel their membership](./admin-people.md#cancel-someones-membership) | Ends right away | Kept, they can rejoin |
-| Be removed from SDC's records | [Delete them](./admin-people.md#delete-someone-who-asks-to-be-forgotten) | Ends | Deleted for good (payments stay) |
+| Stop getting emails but stay a member | [Unsubscribe them](./admin-people.md#unsubscribe-someone-who-asks) | They keep it | Potluck keeps it |
+| End their membership | [Cancel their membership](./admin-people.md#cancel-someones-membership) | It ends right away | Potluck keeps it, and they can rejoin |
+| Be removed from SDC's records | [Delete them](./admin-people.md#delete-someone-who-asks-to-be-forgotten) | It ends | Potluck deletes it for good (payments stay) |
 
 Members can also do the first two themselves from the links at the bottom of every email.
 
 :::diagram person-states
-What unsubscribe, cancel and delete each do. Only delete can't be undone.
+This diagram shows what unsubscribe, cancel and delete each do. Only a delete can't be undone.
+:::
+
+## Help a member who's stuck
+<!-- search: member stuck, member can't, link doesn't work, paid but not in people, can't cancel, can't unsubscribe, member needs help, member called, member emailed -->
+
+Members have no account to sign in to, so when something goes wrong they contact you. Find out which page they're on, then fix it from **People**.
+
+1. Ask what they see. Match it to a page in [What members see](./admin-member-side.md#the-pages-members-can-reach).
+2. Look them up in [People](./admin-people.md#find-someone) by the email they used, and open their panel to check **Activity** and **Payments**.
+3. If a link doesn't work, do the job for them: [unsubscribe](./admin-people.md#unsubscribe-someone-who-asks) or [cancel](./admin-people.md#cancel-someones-membership) them.
+4. If they paid but aren't in People, check [Payments](./admin-payments.md#link-a-payment-to-a-person) for a payment marked **Not linked**.
+
+:::related
+- [They say the link doesn't work](./admin-member-side.md#they-say-the-link-doesnt-work) — This explains what each error page means.
+- [They paid but aren't in People](./admin-member-side.md#they-paid-but-arent-in-people) — This explains where a payment goes when it can't find a person.
+- [They want to stop emails but stay a member](./admin-member-side.md#they-want-to-stop-emails-but-stay-a-member) — Use unsubscribe, not cancel.
 :::
 
 ## Send an urgent email to everyone
@@ -131,7 +147,7 @@ Potluck sends emails once a day, at about 10:30 am. There's no way to send one i
 - **For tomorrow morning or a set day:** make an automatic email that starts on **a set date**. It goes out at about 10:30 am that day.
 
 :::diagram daily-send
-What happens at the daily send. Anything approved after 10:30 am goes out the next day.
+This diagram shows what happens at the daily send. Anything you approve after 10:30 am goes out the next day.
 :::
 
 ## Run a signup drive at an event
@@ -178,7 +194,7 @@ An organisation's membership covers two representatives who share one vote. Potl
 ## Thank a group of members differently
 <!-- search: donor, major donor, leadership, gifted, sponsor, vip, thank you, special email, segment -->
 
-For example, a personal thank-you to people who gave $1,000 or more.
+For example, you can send a personal thank-you to people who gave $1,000 or more.
 
 1. [Tag them](./admin-people.md#tag-people), for example **Leadership donor**.
 2. [Write an automatic email](./admin-automatic-emails.md#write-a-new-automatic-email) that starts when **a tag is added to a member** and pick that tag.

@@ -2,7 +2,7 @@
 
 Potluck is where SDC staff keep track of members, send them emails and see how memberships are going. This guide covers signing in, finding your way around, and getting help.
 
-![The Potluck admin portal: the sidebar on the left lists every section, and the People list fills the rest of the screen](img/admin-getting-started/overview.png "Potluck, open on People. The sidebar lists every section.")
+![The Potluck admin portal: the sidebar on the left lists every section, and the People list fills the rest of the screen](img/admin-getting-started/overview.png "Potluck is open on People. The sidebar lists every section.")
 
 ## Sign in
 <!-- search: sign in, log in, login, password, magic link, sign-in link, can't log in -->
@@ -29,20 +29,20 @@ The sidebar lists every section, grouped by how often you'll use them:
 
 | Section | What it's for |
 |---|---|
-| **People** | Everyone in SDC's community: find, add, tag and look after people. |
+| **People** | Find, add, tag and look after everyone in SDC's community. |
 | **Outbox** | Check emails before they go out. |
-| **Automatic emails** | Emails that send themselves when something happens. |
-| **Tags** | Labels that group people. |
-| **Join page** | What people see when they join, including prices. |
-| **Payments** | What SDC has raised through PayPal. |
-| **Community survey** | The survey members answer, and their answers. |
-| **Signup links** | Links and QR codes for events. |
-| **Admins** | Who can use Potluck. |
-| **Settings** | Email alerts, the email footer and your account. |
+| **Automatic emails** | Write emails that send themselves when something happens. |
+| **Tags** | Group people with labels. |
+| **Join page** | Change what people see when they join, including prices. |
+| **Payments** | See what SDC has raised through PayPal. |
+| **Community survey** | Read members' answers and change the survey questions. |
+| **Signup links** | Make links and QR codes for events. |
+| **Admins** | Control who can use Potluck. |
+| **Settings** | Change your email alerts, the email footer and your account. |
 
 Hover over a sidebar item to see what it's for. On a phone, select the menu button at the top.
 
-![The sidebar, with People selected](img/admin-getting-started/find-your-way-around.png "The sidebar.")
+![The sidebar, with People selected](img/admin-getting-started/find-your-way-around.png "The sidebar shows every section.")
 
 ## Search for anything
 <!-- search: search, ctrl k, command k, find person, jump to, quick search -->
@@ -68,7 +68,7 @@ The bell at the top of the sidebar shows what happened while you were away: some
 
 To get some of these by email too, see [Choose your email alerts](./admin-settings.md#choose-your-email-alerts).
 
-![The notifications panel, listing new joins, payments and emails waiting for review](img/admin-getting-started/see-what-needs-you.png "The notifications panel.")
+![The notifications panel, listing new joins, payments and emails waiting for review](img/admin-getting-started/see-what-needs-you.png "The notifications panel lists what is new.")
 
 :::dev
 - **Screen:** `src/features/notifications/NotificationsPanel.tsx`; RPCs `admin_notifications_new_count`, `open_admin_notifications`, `admin_notifications_page`, `set_admin_notification_done`, written by `notify_admins`
@@ -77,14 +77,14 @@ To get some of these by email too, see [Choose your email alerts](./admin-settin
 ## Share a link to any part of this documentation
 <!-- search: share docs, copy link, link to section, send to admin -->
 
-Select any heading in a guide. A link to it is copied, ready to paste into a message to another admin.
+Select any heading in a guide. Potluck copies a link to it, ready to paste into a message to another admin.
 
 ## Troubleshooting
 
 ### My sign-in link says it expired
 <!-- search: link expired, sign in link expired, old link -->
 
-Links work for 1 hour, once. On the page that opens, ask for a new link and use the newest email.
+Each link works once, for 1 hour. On the page that opens, ask for a new link and use the newest email.
 
 ### I didn't get the sign-in email
 <!-- search: no sign in email, didn't get link, login email missing -->
@@ -109,6 +109,6 @@ Your sign-in lasts about a week. Sign in again; anything you hadn't saved needs 
 ## Related guides
 
 :::related
-- [Common jobs](./admin-common-jobs.md) — The jobs staff do most, start to finish.
-- [People](./admin-people.md) — Where you'll spend most of your time.
+- [Common jobs](./admin-common-jobs.md) — This covers the jobs staff do most, start to finish.
+- [People](./admin-people.md) — This is where you'll spend most of your time.
 :::

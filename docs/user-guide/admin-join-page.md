@@ -2,12 +2,12 @@
 
 The **Join page** section controls the public page where people become SDC members: the heading, the benefits, the membership options and prices (tiers), and what people see after they pay. Select **Join page** in the sidebar to open it.
 
-![The Join page editor: the heading and subheading at the top, then benefits, next steps and tiers](img/admin-join-page/overview.png "The top of the Join page editor.")
+![The Join page editor: the heading and subheading at the top, then benefits, next steps and tiers](img/admin-join-page/overview.png "This is the top of the Join page editor.")
 
 Nothing you change here goes live until you select **Publish**, which appears once you've made a change. If you leave the page before publishing, your changes are dropped. Press **Ctrl Z** (**⌘ Z** on a Mac) to undo a change before you publish.
 
 :::diagram join-flow
-How someone joins online, and what happens if they cancel on PayPal, are already in Potluck, or PayPal is slow.
+This diagram shows how someone joins online and what happens if they cancel on PayPal, are already in Potluck, or PayPal is slow.
 :::
 
 :::dev
@@ -20,7 +20,7 @@ How someone joins online, and what happens if they cancel on PayPal, are already
 ## Heading and subheading
 <!-- search: heading, title, subheading, intro text, headline, join page text, wording -->
 
-**What it does:** the large title and the sentence under it, at the top of the join page.
+**What it does:** It sets the large title and the sentence under it, at the top of the join page.
 
 **Why it matters:** it's the first thing someone reads when they open a signup link or QR code. Say why joining matters in one sentence, and the price range in the subheading.
 
@@ -32,7 +32,7 @@ How someone joins online, and what happens if they cancel on PayPal, are already
 ## Community photo
 <!-- search: photo, image, picture, community photo, referral page photo, banner -->
 
-**What it does:** the photo at the top of the page members see when they invite a friend from an email.
+**What it does:** It sets the photo at the top of the page members see when they invite a friend from an email.
 
 **Status:** changing the photo from Potluck isn't available yet, so this section doesn't show. The current photo stays in place. To change it, ask the person who looks after Potluck.
 
@@ -43,7 +43,7 @@ How someone joins online, and what happens if they cancel on PayPal, are already
 ## Membership benefits
 <!-- search: benefits, why join, perks, membership benefits, icons, what members get -->
 
-**What it does:** the list of what members get (like voting for the board), each with an icon, a name and a one-line description.
+**What it does:** It lists what members get (like voting for the board), each with an icon, a name and a one-line description.
 
 **Why it matters:** it helps someone decide to join. Keep each to a few words people can scan.
 
@@ -53,12 +53,12 @@ How someone joins online, and what happens if they cancel on PayPal, are already
 
 You can have 3 to 5 benefits. Benefits show in the order you added them.
 
-![The Membership benefits section, each with an icon, a name and a description](img/admin-join-page/change-the-heading-or-benefits.png "Membership benefits: an icon, a name and a short description each.")
+![The Membership benefits section, each with an icon, a name and a description](img/admin-join-page/change-the-heading-or-benefits.png "Each benefit has an icon, a name and a short description.")
 
 ## What happens next
 <!-- search: thank you page, after paying, next steps, confirmation page, receipt -->
 
-**What it does:** up to 3 steps people see on the thank-you page right after paying, like "Check your email" or "Come to an event".
+**What it does:** It shows up to 3 steps people see on the thank-you page right after paying, like "Check your email" or "Come to an event".
 
 **Why it matters:** it tells new members what to expect, so they don't wonder whether it worked.
 
@@ -70,7 +70,7 @@ Remove every step to leave this part off the thank-you page.
 ## Tiers: membership options and prices
 <!-- search: tiers, prices, pricing, amount, membership options, yearly, change price, add tier, remove tier, sliding scale -->
 
-**What it does:** the options people choose from on the join page, each with a name and a yearly amount in dollars. PayPal charges that amount once a year until they cancel.
+**What it does:** It sets the options people choose from on the join page, each with a name and a yearly amount in dollars. PayPal charges that amount once a year until they cancel.
 
 **Why it matters:** this is what members pay. A change affects everyone who joins after you publish.
 
@@ -79,15 +79,15 @@ Remove every step to leave this part off the thank-you page.
 3. To add one, select **Add tier**. To remove one, select the **×** at the end of its line.
 4. Select **Publish**.
 
-![The Tiers section, with each tier's name and yearly amount](img/admin-join-page/change-membership-options-and-prices.png "Tiers: a name and a yearly amount each.")
+![The Tiers section, with each tier's name and yearly amount](img/admin-join-page/change-membership-options-and-prices.png "Each tier has a name and a yearly amount.")
 
 **What happens to existing members:**
 
 | You… | People already on that tier |
 |---|---|
-| Change its price | Keep paying their old price. New members pay the new one. |
-| Rename it | Show the new name in People. Their PayPal receipt keeps the old name. |
-| Remove it | Keep it until they cancel. New people can't pick it. You can't bring a removed tier back, so add a new one instead. |
+| Change its price | They keep paying their old price. New members pay the new one. |
+| Rename it | They show the new name in People. Their PayPal receipt keeps the old name. |
+| Remove it | They keep it until they cancel. New people can't pick it. You can't bring a removed tier back, so add a new one instead. |
 
 :::dev
 - **Database:** `tiers`; removing archives the tier (rules applied inside `publish_join_page`), so People still shows it for those on it
@@ -119,7 +119,7 @@ It only shows once you've changed something. If a photo is still uploading, it w
 ## Related guides
 
 :::related
-- [Help a cash member start paying online](./admin-common-jobs.md#help-a-cash-member-start-paying-online) — Sending someone the join page when they're already in Potluck.
+- [Help a cash member start paying online](./admin-common-jobs.md#help-a-cash-member-start-paying-online) — Send someone the join page when they're already in Potluck.
 - [Payments](./admin-payments.md) — See what people paid on each tier.
-- [Signup links](./admin-signup-links.md) — Links and QR codes that open this page and count who joins.
+- [Signup links](./admin-signup-links.md) — These links and QR codes open this page and count who joins.
 :::

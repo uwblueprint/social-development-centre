@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
-import { CircleAlert, CookingPot, Mail, RotateCw, SearchX, Settings, UsersRound, WifiOff } from "lucide-react";
+import { BookOpen, CircleAlert, CookingPot, Mail, RotateCw, SearchX, Settings, UsersRound, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import {
   CommandPalette,
@@ -15,7 +15,8 @@ import {
 } from "@/components/ui/CommandPalette";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
-import { rank, type Range } from "./rank";
+import { searchDocs } from "@/features/documentation/search";
+import { DOC_LIMITS, docIntent, normalize, rank, scoreText, type Range } from "./rank";
 import { readRecent, saveRecent, type RecentResult, type ResultKind } from "./recent";
 import { settingsFor } from "./settings";
 import { arrive, emailHref, personHref } from "./targets";
@@ -130,6 +131,7 @@ export function SearchPalette({
   });
   const people = index.people.status === "ok" ? index.people.items : [];
   const emails = index.emails.status === "ok" ? index.emails.items : [];
+  const docs = index.docs?.status === "ok" ? index.docs.items : [];
   const personResult = (p: (typeof people)[number], range?: Range | null): Result => ({
     kind: "person",
     id: p.id,
@@ -137,6 +139,15 @@ export function SearchPalette({
     detail: p.name ? p.email : undefined,
     href: personHref(p.id),
     icon: UsersRound,
+    range,
+  });
+  const docResult = (d: (typeof docs)[number], range?: Range | null): Result => ({
+    kind: "doc",
+    id: `${d.guide}#${d.id}`,
+    label: d.title,
+    detail: d.guideLabel,
+    href: docHref(d),
+    icon: BookOpen,
     range,
   });
   const emailResult = (e: (typeof emails)[number], range?: Range | null): Result => ({
@@ -158,6 +169,10 @@ export function SearchPalette({
       const setting = settings.find((s) => s.key === r.id);
       return setting ? settingResult(setting) : null;
     }
+    if (r.kind === "doc") {
+      const doc = docs.find((d) => `${d.guide}#${d.id}` === r.id);
+      return doc ? docResult(doc) : null;
+    }
     const list = r.kind === "person" ? index.people : index.emails;
     if (list.status === "ok") {
       if (r.kind === "person") {
@@ -175,36 +190,7 @@ export function SearchPalette({
 
   const query = search.trim();
   const groups: { heading: string; results: Result[] }[] = query
-    ? [
-        {
-          heading: "Pages",
-          results: rank(pages, query, PER_GROUP).map(({ item, range }) => pageResult(item, range)),
-        },
-        {
-          heading: "Actions",
-          results: rank(actions, query, PER_GROUP).map(({ item, range }) => actionResult(item, range)),
-        },
-        {
-          heading: "Settings",
-          results: rank(settings, query, PER_GROUP).map(({ item, range }) => settingResult(item, range)),
-        },
-        {
-          heading: "People",
-          results: rank(
-            people.map((p) => ({ ...p, label: p.name ?? p.email, detail: p.name ? p.email : undefined })),
-            query,
-            PER_GROUP,
-          ).map(({ item, range }) => personResult(item, range)),
-        },
-        {
-          heading: "Automatic emails",
-          results: rank(
-            emails.map((e) => ({ ...e, label: e.name })),
-            query,
-            PER_GROUP,
-          ).map(({ item, range }) => emailResult(item, range)),
-        },
-      ]
+    ? searchGroups(query)
     : [
         {
           heading: "Recent",
@@ -212,6 +198,53 @@ export function SearchPalette({
         },
         { heading: "Jump to", results: pages.map((p) => pageResult(p)) },
       ];
+
+  /**
+   * Search results by group. Documentation shows only when the query asks for it (docIntent in rank.ts): first for
+   * a question or task, second after People for a person, and last for a page name.
+   */
+  function searchGroups(q: string): { heading: string; results: Result[] }[] {
+    const pageHits = rank(pages, q, PER_GROUP);
+    const peopleHits = rank(
+      people.map((p) => ({ ...p, label: p.name ?? p.email, detail: p.name ? p.email : undefined })),
+      q,
+      PER_GROUP,
+    );
+    const nq = normalize(q).trim().replace(/s+/g, " ");
+    const intent = docIntent(q, {
+      peopleMatches: peopleHits.length,
+      peopleLoaded: index.people.status === "ok",
+      navMatch: [...pages, ...settings].some((p) => scoreText(p.label, nq).score >= 80),
+    });
+    const { max, minScore } = DOC_LIMITS[intent];
+    const docHits = searchDocs(docs, q, max * 2)
+      .filter((d) => d.score >= minScore)
+      .slice(0, max);
+    const make = {
+      docs: { heading: "Documentation", results: docHits.map((d) => docResult(d, scoreText(d.title, nq).range)) },
+      pages: { heading: "Pages", results: pageHits.map(({ item, range }) => pageResult(item, range)) },
+      actions: {
+        heading: "Actions",
+        results: rank(actions, q, PER_GROUP).map(({ item, range }) => actionResult(item, range)),
+      },
+      settings: {
+        heading: "Settings",
+        results: rank(settings, q, PER_GROUP).map(({ item, range }) => settingResult(item, range)),
+      },
+      people: { heading: "People", results: peopleHits.map(({ item, range }) => personResult(item, range)) },
+      emails: {
+        heading: "Automatic emails",
+        results: rank(
+          emails.map((e) => ({ ...e, label: e.name })),
+          q,
+          PER_GROUP,
+        ).map(({ item, range }) => emailResult(item, range)),
+      },
+    };
+    if (intent === "task") return [make.docs, make.pages, make.actions, make.settings, make.people, make.emails];
+    if (intent === "person") return [make.people, make.docs, make.pages, make.actions, make.settings, make.emails];
+    return [make.pages, make.actions, make.settings, make.people, make.emails, make.docs];
+  }
 
   const remote: { heading: string; noun: string; state: Remote<unknown> }[] = [
     { heading: "People", noun: "people", state: index.people },
@@ -246,7 +279,7 @@ export function SearchPalette({
       open={open}
       onOpenChange={onOpenChange}
       label="Search"
-      placeholder="Search pages, people, settings and emails"
+      placeholder="Search pages, people, settings, emails and guides"
       search={search}
       onSearchChange={setSearch}
       value={selected}
@@ -317,6 +350,9 @@ export function SearchPalette({
     </CommandPalette>
   );
 }
+
+/** Opens the article, like the Documentation page's own links. */
+const docHref = (d: { guide: string; id: string }) => `/admin/documentation?guide=${d.guide}#${d.id}`;
 
 const valueOf = (heading: string, r: Result) => `${heading}:${r.kind}:${r.id}`;
 

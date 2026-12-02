@@ -2,12 +2,12 @@
 
 The **Outbox** shows every email Potluck will send in the next 30 days, so you can check, personalise or stop them before they go. Emails go out once a day, at about 10:30 am. Select **Outbox** in the sidebar to open it.
 
-![The Outbox: emails waiting for review on the left, and a calendar of upcoming emails on the right](img/admin-outbox/overview.png "The Outbox. The list on the left, a calendar of the next 30 days on the right.")
+![The Outbox: emails waiting for review on the left, and a calendar of upcoming emails on the right](img/admin-outbox/overview.png "The Outbox shows the list on the left and a calendar of the next 30 days on the right.")
 
 You don't write emails here. They come from [automatic emails](./admin-automatic-emails.md): when something happens, like someone joining, Potluck waits the time you set, then puts that person's email here.
 
 :::diagram email-journey
-How one person's automatic email reaches them, with the labels you'll see in the Outbox on the way.
+This diagram shows how one person's automatic email reaches them and the labels you'll see in the Outbox on the way.
 :::
 
 ## Parts of the page
@@ -15,12 +15,12 @@ How one person's automatic email reaches them, with the labels you'll see in the
 
 | Part | What it's for | Good to know |
 |---|---|---|
-| **For review** tab | Emails waiting for your approval. Nothing here sends until someone approves it. | Only emails whose automatic email has **Wait for approval before sending** ticked. |
-| **All** tab | Every email going out in the next 30 days, approved or not. | |
-| **Couldn't send** tab | Emails that failed 3 times. | Only shows when there are some. A red number shows how many. |
+| **For review** tab | It holds emails waiting for your approval. Nothing here sends until someone approves it. | It shows only emails whose automatic email has **Wait for approval before sending** ticked. |
+| **All** tab | It shows every email going out in the next 30 days, approved or not. | |
+| **Couldn't send** tab | It holds emails that failed 3 times. | It only shows when there are some. A red number shows how many. |
 | Search and filter | Find one person's emails, or one automatic email's. | |
-| Calendar | How many emails go out each day. Select a day to see them. | Red items are emails that didn't send. |
-| **2 days late** (orange) | An email past its day that still needs approval. | It never sends on its own. Approve it and it goes the next morning. |
+| Calendar | It shows how many emails go out each day. Select a day to see them. | Red items are emails that didn't send. |
+| **2 days late** (orange) | It marks an email past its day that still needs approval. | It never sends on its own. Approve it and it goes the next morning. |
 | **Edited** | Someone changed this one person's email. | It keeps its own words if the automatic email changes. |
 
 :::dev
@@ -39,10 +39,10 @@ How one person's automatic email reaches them, with the labels you'll see in the
 
 It's scheduled for the next 10:30 am send. A message at the bottom confirms it, with **Undo** for a few seconds.
 
-![An email open for review, with the Approve button](img/admin-outbox/review-and-approve-an-email.png "An email open for review. Approve is at the bottom right.")
+![An email open for review, with the Approve button](img/admin-outbox/review-and-approve-an-email.png "This email is open for review. Approve is at the bottom right.")
 
 :::diagram daily-send
-What happens at the daily send. Approve before 10:30 am for the email to go today.
+This diagram shows what happens at the daily send. If you approve an email before 10:30 am, it goes out today.
 :::
 
 :::dev
@@ -59,7 +59,7 @@ What happens at the daily send. Approve before 10:30 am for the email to go toda
 
 ![The bar at the bottom, with the emails you ticked ready to approve](img/admin-outbox/approve-many-emails-at-once.png "Tick emails, then Approve in the bar at the bottom.")
 
-> **Tip:** Keyboard shortcuts: **A** approves the selection, **Shift+A** selects all, **Delete** deletes it.
+> **Tip:** Use these keyboard shortcuts: **A** approves the selection, **Shift+A** selects all, **Delete** deletes it.
 
 :::dev
 - **Screen:** `SelectionBar.tsx`, confirm `BulkDialog.tsx`; sent in chunks (`keepaliveChunks` in `src/features/outbox/commit.ts`)
@@ -76,7 +76,7 @@ Use this to add a personal line for one person. Only their email changes.
 
 It's marked **Edited** and keeps your words even if the automatic email changes later. To go back to the automatic email's words, select **Reset to original template**.
 
-![An email open for editing, with Save edits at the top](img/admin-outbox/change-one-persons-email.png "Editing one person's email.")
+![An email open for editing, with Save edits at the top](img/admin-outbox/change-one-persons-email.png "You can edit one person's email here.")
 
 > **Good to know:** To change the email for everyone, edit the [automatic email](./admin-automatic-emails.md#change-a-published-email) instead. Emails you haven't edited pick up the change.
 
@@ -138,7 +138,7 @@ Your connection dropped. The email goes back to how it was, and your edits stay 
 ## Related guides
 
 :::related
-- [Automatic emails](./admin-automatic-emails.md) — Where every Outbox email comes from.
+- [Automatic emails](./admin-automatic-emails.md) — This is where every Outbox email comes from.
 - [Cover for someone who's away](./admin-common-jobs.md#cover-for-someone-whos-away) — Make sure emails waiting for review still get approved.
 - [Choose your email alerts](./admin-settings.md#choose-your-email-alerts) — Get an email when something is waiting for you.
 :::

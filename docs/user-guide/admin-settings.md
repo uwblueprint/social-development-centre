@@ -2,7 +2,7 @@
 
 **Settings** holds the email alerts each admin gets, the footer at the bottom of every email SDC sends, and your own account. Select **Settings** near the bottom of the sidebar to open it.
 
-![The Settings page: email alerts at the top, then email sending and your account](img/admin-settings/overview.png "Settings: alerts, email sending and your account.")
+![The Settings page: email alerts at the top, then email sending and your account](img/admin-settings/overview.png "Settings holds alerts, email sending and your account.")
 
 Changes save when you select **Save** at the bottom of the screen. If your change affects every admin (like the footer), the button says **Save for all admins**. Theme and Developer mode save as soon as you change them.
 
@@ -56,7 +56,7 @@ The footer is the text at the bottom of every email: SDC's name and address, and
 
 Every email sent from then on uses it, including emails already waiting in the Outbox.
 
-![The email footer editor](img/admin-settings/change-the-email-footer.png "The footer. The links at the end can be reworded but not removed.")
+![The email footer editor](img/admin-settings/change-the-email-footer.png "This is the footer. The links at the end can be reworded but not removed.")
 
 > **Good to know:** **Unsubscribe from emails**, **Cancel membership** and the invite link can't be removed. The law requires a way to unsubscribe, and members need a way to cancel.
 
@@ -107,5 +107,5 @@ Your other changes were saved; the footer stayed as your draft. Select **Save fo
 
 :::related
 - [Cover for someone who's away](./admin-common-jobs.md#cover-for-someone-whos-away) — Move alerts to whoever is covering.
-- [Admins](./admin-admins.md) — Who can be added to alerts.
+- [Admins](./admin-admins.md) — This shows who can be added to alerts.
 :::

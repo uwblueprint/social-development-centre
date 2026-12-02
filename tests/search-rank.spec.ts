@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { normalize, rank, scoreText } from "../src/features/search/rank";
+import { DOC_LIMITS, docIntent, normalize, rank, scoreText } from "../src/features/search/rank";
 
 /* Unit tests for the palette's ranking (no browser). */
 
@@ -49,4 +49,25 @@ test("extra spaces are ignored and the limit holds", () => {
   expect(labels("  jo   sm ")).toEqual(["Joan Smith"]);
   expect(rank(people, "o", 2)).toHaveLength(0);
   expect(rank([...Array(10)].map((_, i) => ({ label: `Row ${i}` })), "row", 5)).toHaveLength(5);
+});
+
+/* Documentation in the palette: the query decides whether guides show and where. */
+test("a name shows people first, a task shows Documentation first", () => {
+  const known = { peopleLoaded: true, navMatch: false };
+  expect(docIntent("joan", { ...known, peopleMatches: 1 })).toBe("person");
+  expect(docIntent("joan smith", { ...known, peopleMatches: 1 })).toBe("person");
+  expect(docIntent("joan@example.com", { ...known, peopleMatches: 0 })).toBe("person");
+  expect(docIntent("416 555 0199", { ...known, peopleMatches: 0 })).toBe("person");
+  expect(docIntent("how do I cancel a membership", { ...known, peopleMatches: 1 })).toBe("task");
+  expect(docIntent("refund", { ...known, peopleMatches: 0 })).toBe("task");
+  expect(docIntent("AGM", { ...known, peopleMatches: 0 })).toBe("task");
+  expect(docIntent("voting list", { ...known, peopleMatches: 0 })).toBe("task");
+  expect(docIntent("zzzz", { ...known, peopleMatches: 0 })).toBe("task");
+});
+
+test("a page name keeps the page first, and people still loading count as a person", () => {
+  expect(docIntent("people", { peopleLoaded: true, peopleMatches: 0, navMatch: true })).toBe("nav");
+  expect(docIntent("joan", { peopleLoaded: false, peopleMatches: 0, navMatch: false })).toBe("person");
+  expect(DOC_LIMITS.task.max).toBeGreaterThan(DOC_LIMITS.person.max);
+  expect(DOC_LIMITS.person.minScore).toBeGreaterThan(DOC_LIMITS.task.minScore);
 });

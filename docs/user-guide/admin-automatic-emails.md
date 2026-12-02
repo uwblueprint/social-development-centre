@@ -2,7 +2,7 @@
 
 An automatic email sends itself when something happens: someone joins, refers a friend, gets a tag, cancels, or a date arrives. You write it once and Potluck sends it to each person at the right time. Select **Automatic emails** in the sidebar to open it.
 
-![The Automatic emails list, grouped by when each email sends](img/admin-automatic-emails/overview.png "The list of automatic emails, grouped by what starts them and how long after.")
+![The Automatic emails list, grouped by when each email sends](img/admin-automatic-emails/overview.png "The list groups automatic emails by what starts them and how long after.")
 
 The list has three tabs: **Published** (sending), **Drafts** (not sending yet) and **Trash**. Every email a published automatic email creates goes through the [Outbox](./admin-outbox.md) first.
 
@@ -25,20 +25,20 @@ The list has three tabs: **Published** (sending), **Drafts** (not sending yet) a
 
 Potluck saves as you type; **Saved** shows at the top. It stays a draft until you [publish it](#publish-an-email).
 
-![A new automatic email, with Who gets it, When it sends and What it says](img/admin-automatic-emails/write-a-new-automatic-email.png "A new automatic email. It saves as you type.")
+![A new automatic email, with Who gets it, When it sends and What it says](img/admin-automatic-emails/write-a-new-automatic-email.png "This is a new automatic email. It saves as you type.")
 
 ### What can start an email
 <!-- search: trigger, starts when, joins, referral, tag added, set date, cancels, when does it send -->
 
 | Starts when | It's for | Example |
 |---|---|---|
-| **a member joins (any way)** | Everyone who joins online or is added by an admin. | A welcome email. |
-| **a member joins without a referral** / **through a referral** | Only one kind of new member. | Thank people who came through a friend. |
-| **a member refers someone** | The member who sent the invite. | "Thanks for spreading the word." |
-| **a member's referral joins** | The member whose friend joined. | "Your friend Tara just joined!" |
-| **a tag is added to a member** | Anyone who gets that tag from now on. | A thank-you when you tag someone **Leadership donor**. |
-| **a set date** | Every member who matches, on that date. | The AGM notice. |
-| **a member cancels** | People whose membership has just ended. | A goodbye email. |
+| **a member joins (any way)** | It goes to everyone who joins online or is added by an admin. | Use it for a welcome email. |
+| **a member joins without a referral** / **through a referral** | It goes to only one kind of new member. | Thank people who came through a friend. |
+| **a member refers someone** | It goes to the member who sent the invite. | "Thanks for spreading the word." |
+| **a member's referral joins** | It goes to the member whose friend joined. | "Your friend Tara just joined!" |
+| **a tag is added to a member** | It goes to anyone who gets that tag from now on. | Send a thank-you when you tag someone **Leadership donor**. |
+| **a set date** | It goes to every member who matches, on that date. | Use it for the AGM notice. |
+| **a member cancels** | It goes to people whose membership has just ended. | Use it for a goodbye email. |
 
 > **Good to know:** People you import from a spreadsheet don't trigger "joins" emails. People you add one at a time do.
 
@@ -54,14 +54,14 @@ Potluck saves as you type; **Saved** shows at the top. It stays a draft until yo
 
 Under **Who gets it**:
 
-- **Send to:** people with *at least one* of these tags.
-- **Must have:** people with *every one* of these tags.
-- **Exclude:** people with *none* of these tags. **Exclude always wins.**
-- **Join date:** only people who joined before, after or between the dates you pick.
+- **Send to:** The email goes to people with *at least one* of these tags.
+- **Must have:** The email goes to people with *every one* of these tags.
+- **Exclude:** The email goes to people with *none* of these tags. **Exclude always wins.**
+- **Join date:** The email goes only to people who joined before, after or between the dates you pick.
 
 Leave everything empty to send to every member. Rows combine: someone must pass every row you fill in.
 
-![The Who gets it section, with Send to, Must have, Exclude and Join date](img/admin-automatic-emails/choose-who-gets-an-email.png "Who gets it. Add tags to a row, or add a Must have, Exclude or Join date row.")
+![The Who gets it section, with Send to, Must have, Exclude and Join date](img/admin-automatic-emails/choose-who-gets-an-email.png "This is the Who gets it section. Add tags to a row, or add a Must have, Exclude or Join date row.")
 
 ### Examples
 <!-- search: example, worked example, who gets it example, send to vs must have, exclude example -->
@@ -157,7 +157,7 @@ From the list, select **More actions** (⋯) beside an email:
 - **Duplicate** makes a copy as a draft.
 - **Move to trash** stops it and moves it to **Trash**. Select **Undo** within a few seconds if you didn't mean to.
 
-![The More actions menu beside an automatic email](img/admin-automatic-emails/copy-or-delete-an-email.png "More actions beside an email in the list.")
+![The More actions menu beside an automatic email](img/admin-automatic-emails/copy-or-delete-an-email.png "The More actions menu sits beside each email in the list.")
 
 :::dev
 - **Actions:** `duplicateAutomaticEmail` → RPC `duplicate_automatic_email`; `trashAutomaticEmail` → `trash_automatic_email` after the 5-second Undo (keepalive via `src/app/api/automatic-emails/trash/route.ts`)
@@ -176,7 +176,7 @@ From the list, select **More actions** (⋯) beside an email:
 ### Publish is greyed out
 <!-- search: can't publish, publish disabled, greyed out, won't publish -->
 
-Hover over it to see what's missing: usually a subject, a message, the tag for a tag email, or a delay over a year.
+Hover over it to see what's missing. It's usually a subject, a message, the tag for a tag email, or a delay over a year.
 
 ### "Not saved"
 <!-- search: not saved, couldn't save, retry, lost changes -->
@@ -191,13 +191,13 @@ That person has no first name in Potluck, so the backup text is used. Add their 
 ### Can I send a test to myself?
 <!-- search: test email, send test, preview email -->
 
-Not yet. Select **Preview** to see it exactly as a member will.
+No, you can't yet. Select **Preview** to see it exactly as a member will.
 
 ## Related guides
 
 :::related
-- [Outbox](./admin-outbox.md) — Where each person's email waits before it sends.
-- [Remind members to renew](./admin-common-jobs.md#remind-members-to-renew) — Two emails, one for online payers and one for cash payers.
-- [Tags](./admin-tags.md) — The tags you choose from in Who gets it.
-- [Change the email footer](./admin-settings.md#change-the-email-footer) — The text at the bottom of every email.
+- [Outbox](./admin-outbox.md) — This is where each person's email waits before it sends.
+- [Remind members to renew](./admin-common-jobs.md#remind-members-to-renew) — This uses two emails, one for online payers and one for cash payers.
+- [Tags](./admin-tags.md) — These are the tags you choose from in Who gets it.
+- [Change the email footer](./admin-settings.md#change-the-email-footer) — This is the text at the bottom of every email.
 :::

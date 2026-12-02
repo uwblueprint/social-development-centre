@@ -2,7 +2,7 @@
 
 **Payments** shows the money SDC raises from memberships through PayPal. Use it to report to the board or finance, and to link payments that came in without a match to a person. Select **Payments** in the sidebar to open it.
 
-![The Payments overview: money raised, active members and a chart of what was earned each month](img/admin-payments/overview.png "The Overview tab for the last 12 months.")
+![The Payments overview: money raised, active members and a chart of what was earned each month](img/admin-payments/overview.png "The Overview tab shows the last 12 months.")
 
 Membership is yearly: each member pays once a year, PayPal renews it automatically, and cancelling ends it right away with no refund. Only online (PayPal) payments show here; cash and e-transfer payments can't be recorded yet.
 
@@ -21,10 +21,10 @@ The **Overview** tab shows, for the period you pick:
 
 | Part | What it means |
 |---|---|
-| **Raised** | Money in, after PayPal's fees and minus any money taken back. |
-| **Active members** | People with a membership right now. |
-| **Earned** | A bar for each month. Renewal months are bigger, because everyone pays once a year. |
-| Green or red number | The change from the period before. |
+| **Raised** | This is the money in, after PayPal's fees and minus any money taken back. |
+| **Active members** | This counts the people with a membership right now. |
+| **Earned** | Each bar is one month. Renewal months are bigger, because everyone pays once a year. |
+| Green or red number | This is the change from the period before. |
 
 To change the period, select the dates at the top right and pick a month, a year or your own dates. It starts on the last 12 months, so quiet months don't look empty.
 
@@ -41,7 +41,7 @@ To change the period, select the dates at the top right and pick a month, a year
 2. Search for a name, or use the **Type** and **Status** filters.
 3. Select a payment to open the person who made it.
 
-![The Transactions tab, listing each payment](img/admin-payments/find-a-payment.png "Transactions: every payment, newest first.")
+![The Transactions tab, listing each payment](img/admin-payments/find-a-payment.png "Transactions lists every payment, newest first.")
 
 ## Link a payment to a person
 <!-- search: not linked, unmatched, match payment, unknown payer, different email, paypal email -->
@@ -54,7 +54,7 @@ A payment is marked **Not linked** when PayPal's email address isn't one in Potl
 
 It now counts toward their lifetime contribution.
 
-![The Match payment window, asking who paid](img/admin-payments/link-a-payment-to-a-person.png "Matching a payment to the person who made it.")
+![The Match payment window, asking who paid](img/admin-payments/link-a-payment-to-a-person.png "Match a payment to the person who made it.")
 
 :::dev
 - **Action:** `assignPayment` in `src/app/admin/payments/actions.ts` → RPC `assign_payment`
@@ -93,12 +93,12 @@ Membership fees aren't refundable. If someone's bank takes a payment back (a cha
 ### A deleted person's payments are still here
 <!-- search: deleted person payments, deleted person -->
 
-That's expected. Payments stay as from a deleted person, because the money really came in.
+That's expected. Payments stay and show as coming from a deleted person, because the money really came in.
 
 ## Related guides
 
 :::related
 - [Join page](./admin-join-page.md) — Set the tiers and prices people pay.
-- [Help a cash member start paying online](./admin-common-jobs.md#help-a-cash-member-start-paying-online) — Moving someone from cash to PayPal.
+- [Help a cash member start paying online](./admin-common-jobs.md#help-a-cash-member-start-paying-online) — This explains how to move someone from cash to PayPal.
 - [Choose your email alerts](./admin-settings.md#choose-your-email-alerts) — Get emailed about declined cards and unmatched payments.
 :::

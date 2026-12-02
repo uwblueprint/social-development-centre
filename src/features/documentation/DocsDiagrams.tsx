@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ArrowDown, ArrowRight, Clock, CornerDownRight } from "lucide-react";
+import { ArrowDown } from "lucide-react";
 import { styled } from "next-yak";
 import { Badge } from "@/components/ui/Badge";
 import { Icon } from "@/components/ui/Icon";
@@ -9,306 +9,284 @@ import { Icon } from "@/components/ui/Icon";
 /*
  * Diagrams for the Documentation page, drawn with the kit so they match the product: the same status words and
  * badges staff see on screen, in both themes, as real text (so they're searchable, zoomable and read aloud).
- * A guide places one with `:::diagram <name>` and a caption (load.ts). Each answers a question staff actually ask:
- * "when will it send?", "why didn't they get it?", "what's the difference between cancel and delete?".
+ * A guide places one with `:::diagram <name>` and a caption (load.ts).
+ *
+ * Every diagram is one vertical timeline that fits the text column: numbered steps on a single line, one short
+ * sentence each, side cases as a small indented list under the step they belong to, and at most one tinted note for
+ * when things stop. No grid of boxes.
  */
 
-const Flow = styled.div`
-  display: grid;
-  gap: var(--space-3);
-  min-width: 520px;
-  font-size: var(--text-xs);
-  line-height: var(--leading-ui);
+const Timeline = styled.ol`
+  /* Doubled so the guide's own list spacing (Prose ol, li + li) doesn't indent or space the timeline. */
+  && {
+    margin: 0;
+    padding: 0;
+  }
+  && > li {
+    margin: 0;
+  }
+  list-style: none;
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
   color: var(--color-text-muted);
 `;
 
-const Row = styled.div`
+const Marker = styled.span`
+  position: relative;
+  z-index: 1;
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  align-items: stretch;
-  gap: var(--space-2);
-`;
-
-const Node = styled.div<{ $tone?: "focus" | "stop" }>`
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
   background: var(--color-bg);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+`;
 
-  ${({ $tone }) =>
-    $tone === "focus" &&
+const Item = styled.li<{ $focus?: boolean }>`
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: var(--space-3);
+  padding-bottom: var(--space-5);
+
+  /* The line joining this step to the next. */
+  &:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    top: 28px;
+    bottom: 0;
+    left: 13.5px;
+    width: 1px;
+    background: var(--color-border-strong);
+  }
+  &:last-child {
+    padding-bottom: 0;
+  }
+
+  ${({ $focus }) =>
+    $focus &&
     `
-    border-color: var(--color-border-strong);
-    box-shadow: inset 3px 0 0 var(--color-text);
-  `}
-  ${({ $tone }) =>
-    $tone === "stop" &&
-    `
-    border-style: dashed;
+    & > span:first-child {
+      border-color: var(--color-primary);
+      background: var(--color-primary);
+      color: var(--color-on-primary);
+    }
   `}
 `;
 
-const NodeTitle = styled.span`
+const Body = styled.div`
+  display: grid;
+  gap: var(--space-1);
+  padding-top: 3px;
+`;
+
+const Title = styled.span`
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
-  font-size: var(--text-sm);
+  gap: var(--space-2);
   font-weight: var(--weight-medium);
   color: var(--color-text);
 `;
 
-const Step = styled.span`
+/** What moves someone to this step ("Unsubscribe", "Cancel membership"), above its title. */
+const Via = styled.span`
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-`;
-
-const Connector = styled.div`
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
+  font-size: var(--text-xs);
   color: var(--color-text-muted);
 `;
 
-const Lane = styled.div`
+const Aside = styled.ul`
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-2) var(--space-3);
-`;
+  gap: var(--space-1);
+  && {
+    margin: var(--space-2) 0 0;
+    padding: 0 0 0 var(--space-3);
+  }
+  && > li {
+    margin: 0;
+  }
+  border-left: 2px solid var(--color-border);
+  list-style: none;
 
-const LaneLabel = styled.span`
-  padding-top: var(--space-2);
-  font-weight: var(--weight-medium);
-  color: var(--color-text);
-`;
-
-const List = styled.ul`
-  margin: 0;
-  padding-left: var(--space-4);
-
-  li + li {
-    margin-top: 2px;
+  strong {
+    font-weight: var(--weight-medium);
+    color: var(--color-text);
   }
 `;
 
-/** An arrow between two boxes in a row, with what makes it happen. */
-function Arrow({ label }: { label?: string }) {
+const Note = styled.div`
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-subtle);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+
+  ul {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding-left: var(--space-4);
+  }
+`;
+
+function Step({
+  n,
+  title,
+  via,
+  focus,
+  children,
+}: {
+  n: React.ReactNode;
+  title: React.ReactNode;
+  via?: string;
+  focus?: boolean;
+  children?: React.ReactNode;
+}) {
   return (
-    <Connector aria-hidden={!label || undefined}>
-      <Icon icon={ArrowRight} size={14} />
-      {label}
-    </Connector>
+    <Item $focus={focus}>
+      <Marker>{n}</Marker>
+      <Body>
+        {via && (
+          <Via>
+            <Icon icon={ArrowDown} size={12} />
+            {via}
+          </Via>
+        )}
+        <Title>{title}</Title>
+        {children}
+      </Body>
+    </Item>
   );
 }
 
 /** How one person's automatic email gets to them, with the statuses the Outbox shows on the way. */
 function EmailJourney() {
   return (
-    <Flow role="group" aria-label="How an automatic email reaches one person">
-      <Row style={{ gridTemplateColumns: "1fr auto 1fr auto 1.2fr auto 1fr" }}>
-        <Node>
-          <NodeTitle>1. Something happens</NodeTitle>
-          They join, refer a friend, get a tag, cancel, or a set date arrives.
-        </Node>
-        <Arrow />
-        <Node>
-          <NodeTitle>2. Potluck waits</NodeTitle>
-          Within 24 hours, or the delay you chose (like 3 days or 11 months).
-        </Node>
-        <Arrow />
-        <Node $tone="focus">
-          <NodeTitle>3. In the Outbox</NodeTitle>
+    <div role="group" aria-label="How an automatic email reaches one person">
+      <Timeline>
+        <Step n={1} title="Something happens">
+          They join, refer a friend, get a tag or cancel, or a set date arrives.
+        </Step>
+        <Step n={2} title="Potluck waits">
+          It waits up to 24 hours, or for the delay you chose.
+        </Step>
+        <Step n={3} focus title="It waits in the Outbox">
           <span>
-            <Badge>Scheduled</Badge> if the email sends on its own.
+            It shows as <Badge>Scheduled</Badge> if it sends on its own, or <Badge $variant="warning">Waiting for review</Badge> if it
+            waits for you.
           </span>
-          <span>
-            <Badge $variant="warning">Waiting for review</Badge> if it waits for approval.
-          </span>
-        </Node>
-        <Arrow />
-        <Node>
-          <NodeTitle>4. Sent</NodeTitle>
-          In the next daily send, at about 10:30 am.
-        </Node>
-      </Row>
-      <Lane>
-        <LaneLabel>
-          <Step>
-            <Icon icon={CornerDownRight} size={14} />
-            While it waits
-          </Step>
-        </LaneLabel>
-        <Row>
-          <Node>
-            <NodeTitle>You approve it</NodeTitle>
-            It becomes Scheduled and goes in the next send.
-          </Node>
-          <Node>
-            <NodeTitle>You edit it</NodeTitle>
-            <span>
-              Marked <Badge>Edited</Badge>. It keeps your words even if the automatic email changes.
-            </span>
-          </Node>
-          <Node>
-            <NodeTitle>
-              Its day passes <Badge $variant="warning">2 days late</Badge>
-            </NodeTitle>
-            It still waits for you. Nothing is sent without approval.
-          </Node>
-        </Row>
-      </Lane>
-      <Lane>
-        <LaneLabel>
-          <Step>
-            <Icon icon={CornerDownRight} size={14} />
-            It stops if
-          </Step>
-        </LaneLabel>
-        <Row>
-          <Node $tone="stop">
-            <NodeTitle>
-              <Badge $variant="danger">Not sent</Badge>
-            </NodeTitle>
-            <List>
-              <li>You select Delete email</li>
-              <li>They unsubscribe (unless it&apos;s a required notice)</li>
-              <li>They no longer match Who gets it</li>
-              <li>The automatic email is unpublished or moved to trash</li>
-            </List>
-          </Node>
-          <Node $tone="stop">
-            <NodeTitle>
-              <Badge $variant="danger">Couldn&apos;t send</Badge>
-            </NodeTitle>
-            Potluck tried 3 times and stopped. It shows in the Couldn&apos;t send tab and the bell.
-          </Node>
-        </Row>
-      </Lane>
-    </Flow>
+          <Aside>
+            <li>
+              <strong>If you approve it,</strong> it becomes Scheduled.
+            </li>
+            <li>
+              <strong>If you edit it,</strong> it&apos;s marked <Badge>Edited</Badge> and keeps your words.
+            </li>
+            <li>
+              <strong>If its day passes,</strong> it shows <Badge $variant="warning">2 days late</Badge> and still waits for you.
+            </li>
+          </Aside>
+        </Step>
+        <Step n={4} title="It&apos;s sent">
+          It goes out in the next daily send, at about 10:30 am.
+        </Step>
+      </Timeline>
+      <Note>
+        <span>
+          <Badge $variant="danger">Not sent</Badge> It stops when:
+        </span>
+        <ul>
+          <li>you select Delete email</li>
+          <li>they unsubscribe (unless it&apos;s a required notice)</li>
+          <li>they no longer match Who gets it</li>
+          <li>the automatic email is unpublished or moved to trash</li>
+        </ul>
+        <span>
+          <Badge $variant="danger">Couldn&apos;t send</Badge> Potluck tried 3 times and stopped. It shows in the Couldn&apos;t send tab and
+          the bell.
+        </span>
+      </Note>
+    </div>
   );
 }
 
 /** What happens at the daily send, and what "approve before 10:30" means. */
 function DailySend() {
   return (
-    <Flow role="group" aria-label="What happens each day at about 10:30 am">
-      <Row style={{ gridTemplateColumns: "1fr auto 1.3fr auto 1fr" }}>
-        <Node>
-          <NodeTitle>Before 10:30 am</NodeTitle>
-          Anything you approve now goes out today.
-        </Node>
-        <Arrow />
-        <Node $tone="focus">
-          <NodeTitle>
-            <Icon icon={Clock} size={16} />
-            About 10:30 am: the daily send
-          </NodeTitle>
-          <List>
-            <li>Sends every Scheduled email due today or earlier</li>
-            <li>Tries failed emails again (3 tries in all)</li>
-            <li>Sends each admin their email alerts</li>
-          </List>
-        </Node>
-        <Arrow />
-        <Node>
-          <NodeTitle>After 10:30 am</NodeTitle>
-          Anything you approve now goes out tomorrow. There&apos;s no way to send sooner.
-        </Node>
-      </Row>
-    </Flow>
+    <Timeline role="group" aria-label="What happens each day at about 10:30 am">
+      <Step n={1} title="Before 10:30 am">
+        Anything you approve now goes out today.
+      </Step>
+      <Step n={2} focus title="At about 10:30 am, the daily send runs">
+        It sends every Scheduled email that&apos;s due, tries failed emails again (3 tries in all) and sends each admin their
+        email alerts.
+      </Step>
+      <Step n={3} title="After 10:30 am">
+        Anything you approve now goes out tomorrow.
+      </Step>
+    </Timeline>
   );
 }
 
 /** The four states a person can be in, and what moves them between them. */
 function PersonStates() {
   return (
-    <Flow role="group" aria-label="What unsubscribe, cancel and delete each do to a person">
-      <Row style={{ gridTemplateColumns: "1fr auto 1fr" }}>
-        <Node $tone="focus">
-          <NodeTitle>Member</NodeTitle>
-          Gets SDC&apos;s emails. Can vote. Shows in People.
-        </Node>
-        <Arrow label="Unsubscribe" />
-        <Node>
-          <NodeTitle>
-            Member, <Badge>Unsubscribed</Badge>
-          </NodeTitle>
-          Still a member and can vote. Gets only required notices, like the AGM notice. Resubscribe undoes it.
-        </Node>
-      </Row>
-      <Connector style={{ paddingLeft: "var(--space-4)" }}>
-        <Icon icon={ArrowDown} size={14} />
-        Cancel membership
-      </Connector>
-      <Row style={{ gridTemplateColumns: "1fr auto 1fr" }}>
-        <Node>
-          <NodeTitle>
-            <Badge $variant="warning">Cancelled</Badge>
-          </NodeTitle>
-          Membership and voting end right away. PayPal stops. No refund. Stays in People with all their history. Joining
-          again starts a new year.
-        </Node>
-        <Arrow label="Delete person" />
-        <Node $tone="stop">
-          <NodeTitle>Deleted</NodeTitle>
-          Gone from People, with their tags, notes and activity. Can&apos;t be undone. Their payments stay in Payments as
-          &quot;deleted person&quot;.
-        </Node>
-      </Row>
-    </Flow>
+    <Timeline role="group" aria-label="What unsubscribe, cancel and delete each do to a person">
+      <Step n={1} focus title="Member">
+        They get SDC&apos;s emails, can vote and show in People.
+      </Step>
+      <Step n={2} via="Unsubscribe" title={<>Member, <Badge>Unsubscribed</Badge></>}>
+        They are still a member and can vote, but they get only required notices, like the AGM notice. Resubscribe undoes it.
+      </Step>
+      <Step n={3} via="Cancel membership" title={<Badge $variant="warning">Cancelled</Badge>}>
+        Their membership and vote end right away, and PayPal stops. They stay in People with their history.
+      </Step>
+      <Step n={4} via="Delete person" title="Deleted">
+        They leave People with their tags and notes, and this can&apos;t be undone. Their payments stay in Payments.
+      </Step>
+    </Timeline>
   );
 }
 
 /** How someone joins online, and the detours that bring people to this guide. */
 function JoinFlow() {
   return (
-    <Flow role="group" aria-label="How someone joins online">
-      <Row style={{ gridTemplateColumns: "1fr auto 1fr auto 1fr" }}>
-        <Node>
-          <NodeTitle>Join page</NodeTitle>
-          From the website, a signup link or a QR code. They read your benefits, enter their name and email, and pick a
-          tier.
-        </Node>
-        <Arrow />
-        <Node>
-          <NodeTitle>PayPal</NodeTitle>
-          They pay on SDC&apos;s PayPal page. It renews every year.
-        </Node>
-        <Arrow />
-        <Node $tone="focus">
-          <NodeTitle>They&apos;re in</NodeTitle>
-          Thank-you page, then People (with their tier) and Payments. Welcome emails start.
-        </Node>
-      </Row>
-      <Lane>
-        <LaneLabel>
-          <Step>
-            <Icon icon={CornerDownRight} size={14} />
-            Detours
-          </Step>
-        </LaneLabel>
-        <Row>
-          <Node $tone="stop">
-            <NodeTitle>They cancel on PayPal</NodeTitle>
-            They&apos;re back on the join page with their details kept. Nothing is created.
-          </Node>
-          <Node $tone="stop">
-            <NodeTitle>Their email is already in Potluck</NodeTitle>
-            Same person, now paying online, with the new tier. No duplicate.
-          </Node>
-          <Node $tone="stop">
-            <NodeTitle>PayPal is slow</NodeTitle>
-            They can take a few minutes to show up in People and Payments.
-          </Node>
-        </Row>
-      </Lane>
-    </Flow>
+    <Timeline role="group" aria-label="How someone joins online">
+      <Step n={1} title="They open the join page">
+        They arrive from the website, a signup link or a QR code, enter their details and pick a tier.
+      </Step>
+      <Step n={2} title="They pay with PayPal">
+        <span>They pay on SDC&apos;s PayPal page, and it renews every year.</span>
+        <Aside>
+          <li>
+            <strong>If they cancel on PayPal,</strong> they return to the join page with their details kept.
+          </li>
+          <li>
+            <strong>If PayPal is slow,</strong> they can take a few minutes to show up in People.
+          </li>
+        </Aside>
+      </Step>
+      <Step n={3} focus title="They&apos;re in">
+        <span>They show in People and Payments, and the welcome emails start.</span>
+        <Aside>
+          <li>
+            <strong>If their email is already in Potluck,</strong> Potluck updates the same person, so there&apos;s no duplicate.
+          </li>
+        </Aside>
+      </Step>
+    </Timeline>
   );
 }
 
