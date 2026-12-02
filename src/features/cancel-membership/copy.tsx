@@ -22,9 +22,9 @@ export const cancelCopy = {
   },
 
 
-  /* "You're still a member": after "Keep membership" (with confetti). */
+  /* "Your membership is kept active": after "Keep membership" (with confetti). */
   active: {
-    heading: "You're still a member",
+    heading: "Your membership is kept active", // Shallot.
     thanks: "Thank you for your support!", // Shallot.
   },
 
@@ -117,10 +117,15 @@ export const cancelCopy = {
   /* End screen after "Unsubscribe from emails instead": the heading after Resubscribe. */
   resubscribed: "You're subscribed again", // Not in doc.
 
-  /* Confirm: cancelling takes effect now (27 Nov meeting). No refund line: fees aren't refundable. */
+  /*
+   * Confirm: cancelling takes effect now (27 Nov meeting). Memberships are yearly and non-refundable (Shallot).
+   * The design lists the member's own benefits here; the real page can't yet (it doesn't load their tier),
+   * so the first sentence names them instead.
+   */
   confirm: {
     heading: "Cancel your membership?",
-    whatEnds: "Your voting rights and member benefits end immediately, and you won't be charged again.",
+    whatEnds:
+      "Your voting rights and member benefits end immediately. Memberships are yearly and non-refundable. Once you confirm your cancellation, your card will not be charged again.", // Shallot, after the first sentence.
     confirm: "Confirm cancellation", // Shallot.
     failed: "We couldn't cancel your membership. Check your connection and try again.", // Not in doc.
   },
@@ -138,10 +143,20 @@ export const cancelCopy = {
     // How long they were a member: whole years, or months under a year.
     length: (years: number, months: number) =>
       years >= 1 ? `${years} ${years === 1 ? "year" : "years"}` : `${months} ${months === 1 ? "month" : "months"}`,
-    // Shallot.
-    membership: (from: string, to: string, length: string) => (
+    // Under a month as a member, or with no dates, only the first sentence (Shallot).
+    sorry: "We're sorry to see you go.", // Shallot.
+    // Shallot. Someone whose membership had already ended gets the from–to form, so it doesn't read as if they're still a member.
+    membership: (since: string, length: string, until?: string) => (
       <>
-        We{"'"}re sorry to see you go. You{"'"}ve been an SDC member from <strong>{from}</strong> to <strong>{to}</strong>.
+        {until ? (
+          <>
+            You{"'"}ve been an SDC member from <strong>{since}</strong> to <strong>{until}</strong>.
+          </>
+        ) : (
+          <>
+            You{"'"}ve been an SDC member since <strong>{since}</strong>.
+          </>
+        )}{" "}
         That{"'"}s {length} of support!
       </>
     ),

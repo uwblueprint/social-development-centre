@@ -147,8 +147,8 @@ The friend's email is from SDC. Its subject is "{member's name} invited you to j
 
 1. They select **Unsubscribe from emails** at the bottom of any email. The page is called **Unsubscribe from SDC emails**.
 2. They select **Unsubscribe**.
-3. The page says **You're unsubscribed from emails**. For a member it adds that their membership is still active, and when it renews.
-4. Below that they can select **Resubscribe** if it was a mistake, or **Cancel membership** if they meant to leave.
+3. The page says **You're unsubscribed from emails** and that they won't get emails from SDC anymore. For a member it adds that their membership is still active, and when it renews.
+4. Below that, side by side, they can select **Resubscribe** if it was a mistake, or **Cancel membership** if they meant to leave.
 
 Opening the page doesn't unsubscribe anyone. Some mail apps show their own **Unsubscribe** near the sender's name. That opens this same page.
 
@@ -189,16 +189,16 @@ The page doesn't ask why they're unsubscribing. That question isn't available ye
 
 1. They select **Cancel membership** at the bottom of an email, or on the unsubscribe page. The page is titled **Before you go**.
 2. They can pick the main reason from **What's the main reason you're cancelling?**: "I get too many emails", "It's too expensive right now" or "I don't want to be involved with SDC anymore". Then they select **Continue**.
-3. The next page, **Cancel your membership?**, says their voting rights and member benefits end immediately and they won't be charged again. They select **Confirm cancellation**.
-4. The last page says **Your membership has been cancelled**, thanks them, and shows how long they were a member. It has a **rejoin** link.
+3. The next page, **Cancel your membership?**, says their voting rights and member benefits end immediately, that memberships are yearly and non-refundable, and that their card won't be charged again. They select **Confirm cancellation**.
+4. The last page says **Your membership has been cancelled**, thanks them, and says when they became a member and for how long. Someone who was a member for less than a month only sees the thanks. It has a **rejoin** link.
 
-On either of the first two pages, **Keep membership** stops the cancellation and shows **You're still a member**.
+On either of the first two pages, **Keep membership** stops the cancellation and shows **Your membership is kept active**.
 
 ![The first cancel page asks for the main reason and offers Keep membership beside Continue.](img/admin-member-side/cancelling-a-membership.png "The first cancel page asks why they are leaving, and it always offers Keep membership.")
 
-![The second cancel page says their benefits end immediately and asks them to confirm.](img/admin-member-side/cancelling-a-membership-confirm.png "The membership only ends when they select Confirm cancellation on this page.")
+![The second cancel page says their benefits end immediately, memberships are yearly and non-refundable, and their card won't be charged again.](img/admin-member-side/cancelling-a-membership-confirm.png "The membership only ends when they select Confirm cancellation on this page.")
 
-SDC doesn't refund memberships, and the page doesn't mention refunds.
+SDC doesn't refund memberships. The page tells them memberships are non-refundable before they confirm.
 
 **What you see afterwards**
 
