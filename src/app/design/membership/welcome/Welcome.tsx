@@ -230,6 +230,8 @@ const EMAIL_STEP = DEFAULT_JOIN_PAGE.steps[0].description;
 
 type WelcomeProps = {
   planId?: string;
+  /** Their tier as stored, shown instead of looking planId up among the tiers offered now. */
+  tier?: { name: string; price: number };
   /**
    * They supported gifted memberships. The real page reads this and the amount from the stored subscription,
    * never from the link.
@@ -238,8 +240,10 @@ type WelcomeProps = {
   steps: ShownItem[];
   /** The published tiers (get_join_page). */
   tiers: JoinTier[];
-  /** When PayPal charges next. A placeholder without it. */
-  renews?: string;
+  /** When PayPal charges next. A placeholder without it; null leaves the row out (PayPal gave no date). */
+  renews?: string | null;
+  /** The month their membership began, e.g. "Nov 2026". This month without it. */
+  since?: string;
   /** Their link to share. A placeholder without it; null leaves the section out (there's no such link yet). */
   referLink?: string | null;
 };
@@ -252,11 +256,20 @@ export function Welcome(props: WelcomeProps) {
   );
 }
 
-function WelcomeBody({ planId, gift = false, steps, tiers: published, renews = "Placeholder date", referLink = SHARE_LINK }: WelcomeProps) {
+function WelcomeBody({
+  planId,
+  tier,
+  gift = false,
+  steps,
+  tiers: published,
+  renews = "Placeholder date",
+  since,
+  referLink = SHARE_LINK,
+}: WelcomeProps) {
   const { toast } = useToast();
   const person = useSavedDetails();
   const tiers = offeredTiers(published);
-  const plan = tiers.find((p) => p.id === planId) ?? tiers[0];
+  const plan = tier ?? tiers.find((p) => p.id === planId) ?? tiers[0];
 
   // Copy link turns into "Copied" (light green, with a check) for COPIED_MS, then goes back.
   const [copied, setCopied] = React.useState(false);
@@ -297,8 +310,12 @@ function WelcomeBody({ planId, gift = false, steps, tiers: published, renews = "
           )}
           <dt>Paid with PayPal</dt>
           <dd>{dollars(gift ? plan.price * 2 : plan.price)}</dd>
-          <dt>Renews</dt>
-          <dd>{renews}</dd>
+          {renews !== null && (
+            <>
+              <dt>Renews</dt>
+              <dd>{renews}</dd>
+            </>
+          )}
         </Summary>
 
         {/* The join page's steps (Signup links › Join page). With none, the section is left out. */}
@@ -357,7 +374,7 @@ function WelcomeBody({ planId, gift = false, steps, tiers: published, renews = "
           <MemberCard
             name={[person.firstName, person.lastName].filter(Boolean).join(" ") || "New member"}
             tier={plan.name}
-            since={SINCE.format(new Date())}
+            since={since ?? SINCE.format(new Date())}
           />
         </Lanyard>
       </CardColumn>
