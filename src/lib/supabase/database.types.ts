@@ -2075,6 +2075,7 @@ export type Database = {
           slug: string
         }
       }
+      create_new_tag: { Args: { p_name: string }; Returns: string | null }
       create_tag: { Args: { p_name: string }; Returns: string }
       current_person_id: { Args: never; Returns: string }
       delete_note: { Args: { p_note_id: string }; Returns: undefined }

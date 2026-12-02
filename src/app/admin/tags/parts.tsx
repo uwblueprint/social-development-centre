@@ -18,7 +18,7 @@ import { TAG_COLORS, tagColorStyle } from "@/components/ui/Tag";
 import { TAG_ROLES, type TagEmailUse, type TagRole } from "@/features/tags/usage";
 import { DEMO_DATA } from "@/lib/demoData";
 import { automaticEmailHref, peopleHref } from "@/lib/links";
-import { tagKey } from "@/lib/tagMatch";
+import { MAX_TAG_NAME, tagKey } from "@/lib/tagMatch";
 import { colorName, type TagColor, type TagItem } from "./data";
 
 /* ---------- copy ---------- */
@@ -362,6 +362,7 @@ function Name({
         aria-describedby={error ? errorId : undefined}
         autoComplete="off"
         spellCheck={false}
+        maxLength={MAX_TAG_NAME}
         value={draft}
         onChange={(e) => {
           cancelled.current = false;
