@@ -145,11 +145,21 @@ export const cancelCopy = {
       years >= 1 ? `${years} ${years === 1 ? "year" : "years"}` : `${months} ${months === 1 ? "month" : "months"}`,
     // Under a month as a member, or with no dates, only the first sentence (Shallot).
     sorry: "We're sorry to see you go.", // Shallot.
-    membership: (since: string, length: string) => (
+    // Shallot. Someone whose membership had already ended gets the from–to form, so it doesn't read as if they're still a member.
+    membership: (since: string, length: string, until?: string) => (
       <>
-        You{"'"}ve been an SDC member since <strong>{since}</strong>. That{"'"}s {length} of support!
+        {until ? (
+          <>
+            You{"'"}ve been an SDC member from <strong>{since}</strong> to <strong>{until}</strong>.
+          </>
+        ) : (
+          <>
+            You{"'"}ve been an SDC member since <strong>{since}</strong>.
+          </>
+        )}{" "}
+        That{"'"}s {length} of support!
       </>
-    ), // Shallot.
+    ),
     // Shallot; "rejoin" is the link (rejoin in the sentence, not a separate button).
     thanks: (link: ReactNode) => (
       <>

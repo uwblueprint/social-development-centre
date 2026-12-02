@@ -494,7 +494,7 @@ const Page = styled.main`
  */
 const Skyline = styled.div`
   width: 100%;
-  max-width: 1200px;
+  max-width: var(--skyline-width);
   margin: 0 auto;
   aspect-ratio: 1600 / 182;
   background-color: var(--color-border-strong);

@@ -127,6 +127,7 @@ function Flow({ lookup, onCancel }: CancelFlowProps) {
                   {copy.cancelled.membership(
                     membership.since,
                     copy.cancelled.length(Math.floor(membership.months / 12), membership.months),
+                    lookup.status === "found" && !lookup.member ? membership.until : undefined,
                   )}
                 </>
               )}

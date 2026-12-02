@@ -284,6 +284,8 @@ globalStyle`
     --toast-width-max: 600px;
     /* The desktop sidebar's width; the design zone's nav placeholder uses it too, so swapping in the real sidebar doesn't shift screens. */
     --sidebar-width: 264px;
+    /* The decorative skyline along the bottom of member pages (unsubscribe, cancel): stops growing past a wide laptop so it stays a quiet line. */
+    --skyline-width: 1200px;
     /* Narrow dialogs (a signup link's QR code and actions): a phone-sized column, so the code scans at a glance. */
     --dialog-width-narrow: 364px;
     /* Full-page flows (an email, a form): one readable column, matching the People page (owner). */
