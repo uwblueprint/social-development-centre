@@ -2,19 +2,39 @@
 
 import * as React from "react";
 import Image from "next/image";
+import { useSearchParams } from "next/navigation";
 import { styled } from "next-yak";
 import paypalMark from "./paypal-mark.svg";
 import { PhotoPanel, Split } from "./PhotoPanel";
 import { Clouds } from "./Clouds";
 import skyline from "./waterloo-skyline.png";
-import { ArrowLeft, ArrowRight, Info, Lightbulb, Mail, Megaphone, UsersRound, Vote, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, Info, Mail } from "lucide-react";
+import type { ShownItem } from "@/features/join-page/JoinContent";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
+import { EmailInput } from "./EmailInput";
+import { capitalizeField } from "./typing";
 import { saveDetails, useSavedDetails, withChannel, type JoinDetails } from "./checkout";
-import { PLANS, WELCOME, type Channel, type PlanId } from "./plans";
+import { memberCopy } from "@/features/payments/copy";
+import { usableEmail } from "@/lib/email";
+import { dollars, offeredTiers, referralWelcome, WELCOME, type Channel, type JoinTier } from "./plans";
+
+/**
+ * The welcome's heading and opening line. The website's are the join page's content; social keeps its
+ * own heading over the subheading; referral and event links keep their personal greeting. The subheading
+ * is shown exactly as the admin wrote it, price sentence included (PM, 1 Dec): nothing is added after it.
+ */
+function welcomeFor(channel: Channel, content: JoinPageProps["content"], referrer?: string) {
+  if (channel === "referral" && referrer) return referralWelcome(referrer);
+  const lede = content.subheading;
+  if (channel === "website") return { title: content.heading, lede };
+  if (channel === "social") return { title: WELCOME.social.title, lede };
+  return WELCOME[channel];
+}
 
 /*
  * Join SDC: a "Why join" welcome, then one page for everything SDC needs: first name, last name, email
@@ -27,6 +47,14 @@ import { PLANS, WELCOME, type Channel, type PlanId } from "./plans";
 
 type Screen = "why" | "details";
 
+/**
+ * The screen is `?step=` in the URL, so the browser's Back and Forward move between them. Without it, the page
+ * opens on the welcome, or on the form when PayPal's Cancel sent them back; `?step=why` is only needed then.
+ */
+function screenFrom(step: string | null, cancelled: boolean): Screen {
+  return step === "why" || step === "details" ? step : cancelled ? "details" : "why";
+}
+
 /* The form on the left, why join on the right, so the benefits stay in view while they fill it in.
    Stacked on phones, form first. */
 const Page = styled.div`
@@ -38,7 +66,11 @@ const Page = styled.div`
   gap: var(--space-2) var(--space-8);
   align-content: start;
   flex: 1;
-  padding: var(--space-8) var(--space-6);
+  /* A short bottom: the skyline is fixed behind, so the page only needs to end below the last card. */
+  padding: var(--space-8) var(--space-6) var(--space-5);
+  /* In front of the skyline, which is fixed to the bottom of the window behind it. */
+  position: relative;
+  z-index: 1;
 
   @media (max-width: 799px) {
     grid-template-columns: minmax(0, 440px);
@@ -51,6 +83,20 @@ const Page = styled.div`
 /* Back sits on its own row above both columns, so the benefits line up with the heading. */
 const BackRow = styled.div`
   grid-column: 1 / -1;
+`;
+
+/*
+ * Back as a quiet text action: no padding, so the arrow lines up with the heading's left edge, and an
+ * underline on hover instead of the ghost fill (PM, 28 Nov), like BackLink in Automatic emails.
+ */
+const BackButton = styled(Button)`
+  padding-inline: 0;
+  text-underline-offset: 2px;
+
+  &:hover:not(:disabled) {
+    background: transparent;
+    text-decoration: underline;
+  }
 `;
 
 /* Top-aligned with the heading, and stays put while the form scrolls. */
@@ -129,7 +175,8 @@ const Notice = styled.p`
   gap: var(--space-2);
   align-items: flex-start;
   margin: 0;
-  padding: var(--space-3) var(--space-4);
+  /* --space-3 on the left too: the icon starts on the same line as the text inside the fields below. */
+  padding: var(--space-3);
   border-radius: var(--radius-md);
   background: var(--color-secondary);
   font-size: var(--text-sm);
@@ -150,14 +197,30 @@ const Pay = styled.div`
   padding-top: var(--space-2);
 `;
 
+/* "Support gifted memberships": the checkbox, then what it costs right under it. */
+const Gift = styled.div`
+  display: flex;
+  flex-direction: column;
+`;
+
+/* Lined up with the label text: past the 20px box and the kit's --space-2 gap after it. */
+const GiftHint = styled.p`
+  margin: 0;
+  padding-left: calc(var(--space-5) + var(--space-1));
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+  color: var(--color-text-muted);
+`;
+
+/** What one year costs: the tier, doubled when they support gifted memberships. */
+const yearly = (plan: JoinTier, gift: boolean) => (gift ? plan.price * 2 : plan.price);
+
 /* PayPal's own mark (paypalobjects.com, unchanged), at icon size. Decorative: the label says PayPal. */
 const PayPalMark = styled(Image)`
   flex: none;
 `;
 
-const TIER_OPTIONS = PLANS.map((p) => ({ value: p.id, label: `${p.name}: $${p.price} a year` }));
-
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const tierOptions = (tiers: JoinTier[]) => tiers.map((p) => ({ value: p.id, label: `${p.name}: ${dollars(p.price)} a year` }));
 
 type Errors = Partial<Record<keyof JoinDetails, string>>;
 
@@ -166,7 +229,7 @@ function check(d: JoinDetails): Errors {
   if (!d.firstName.trim()) e.firstName = "Enter your first name.";
   if (!d.lastName.trim()) e.lastName = "Enter your last name.";
   if (!d.email.trim()) e.email = "Enter your email address.";
-  else if (!EMAIL.test(d.email.trim())) e.email = "Enter an email address like name@example.com.";
+  else if (!usableEmail(d.email)) e.email = "Enter an email address like name@example.com.";
   if (!d.planId) e.planId = "Choose a membership tier.";
   return e;
 }
@@ -246,20 +309,34 @@ const SkylineLines = styled.div`
     bottom: 0;
     width: auto;
   }
+
+  /*
+   * On the form: fixed to the bottom of the window, so the gift line growing the right column never moves
+   * it or makes the page scroll (PM, 28 Nov). Phones keep it at the end of the page, under the form.
+   */
+  @media (min-width: 800px) {
+    &[data-floor] {
+      position: fixed;
+      left: 50%;
+      bottom: 0;
+      transform: translateX(-50%);
+    }
+  }
 `;
 
-function Skyline({ pinned = false }: { pinned?: boolean }) {
+function Skyline({ pinned = false, floor = false }: { pinned?: boolean; floor?: boolean }) {
   return (
     <SkylineLines
       aria-hidden="true"
       data-pinned={pinned ? "" : undefined}
+      data-floor={floor ? "" : undefined}
       style={{ maskImage: `url(${skyline.src})`, WebkitMaskImage: `url(${skyline.src})` }}
     />
   );
 }
 
 /* The form screen: the form and benefits, then the skyline along the bottom of the window. */
-const Screen = styled.div`
+const Screen = styled.main`
   position: relative;
   display: flex;
   flex-direction: column;
@@ -299,9 +376,10 @@ const Benefit = styled.li`
   line-height: var(--leading-ui);
   color: var(--color-text-muted);
 
+  /* Centred on the title's first line, by construction: the 20px icon (withIcons' size) in one line box. */
   & > svg {
     flex: none;
-    margin-top: 1px;
+    margin-top: calc((1lh - 20px) / 2);
     color: var(--color-primary);
   }
   & strong {
@@ -311,13 +389,6 @@ const Benefit = styled.li`
     color: var(--color-text);
   }
 `;
-
-const BENEFITS: { icon: LucideIcon; title: string; body: string }[] = [
-  { icon: Vote, title: "Vote for SDC's board", body: "Elect the board, or run for it yourself." },
-  { icon: Megaphone, title: "Shape what SDC works on", body: "Help set SDC's direction on local issues." },
-  { icon: UsersRound, title: "Meet people doing the work", body: "Connect with neighbours working for social justice." },
-  { icon: Lightbulb, title: "Hear about it first", body: "Campaigns, workshops and community events." },
-];
 
 /* Beside the form: the heading inside the box, above the list. */
 const BenefitsBox = styled.section`
@@ -342,18 +413,117 @@ const BoxedList = styled(Benefits)`
   background: none;
 `;
 
-/** The four benefits in one card, "Membership benefits" inside it: on the welcome screen and beside the form. */
-function MembershipBenefits() {
+/*
+ * What they're about to pay, at the top of the right column, the way checkout pages show it (Squarespace,
+ * Flodesk, Etsy on Mobbin): the item with its price on the right, a line, then the total, larger.
+ */
+const SummaryBox = styled.section`
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+`;
+
+const SummaryLine = styled.div`
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+
+  & strong {
+    display: block;
+    font-weight: var(--weight-medium);
+  }
+  & small {
+    display: block;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+  }
+
+  /* The total: under a line, larger. */
+  &[data-total] {
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-border);
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
+  }
+  &[data-total] > :last-child {
+    font-size: var(--text-lg);
+  }
+`;
+
+/* The currency before a total, quieter than the number. */
+const Currency = styled.span`
+  margin-right: var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  color: var(--color-text-muted);
+`;
+
+/**
+ * The chosen tier and what it costs, plus the gift line when they support gifted memberships. Shown once a
+ * tier is chosen; updates as they change it, announced once through this one live region.
+ */
+function OrderSummary({ plan, gift }: { plan: JoinTier; gift: boolean }) {
+  return (
+    <SummaryBox role="status" aria-label="Total" aria-live="polite">
+      <SummaryLine>
+        <span>
+          <strong>{plan.name} membership</strong>
+          {/* The PayPal subscription renews every year (PM, 1 Dec). */}
+          <small>1 year · Auto-renews</small>
+        </span>
+        <span>{dollars(plan.price)}</span>
+      </SummaryLine>
+      {gift && (
+        <SummaryLine>
+          <span>
+            <strong>Gifted memberships</strong>
+            <small>1 year</small>
+          </span>
+          <span>{dollars(plan.price)}</span>
+        </SummaryLine>
+      )}
+      <SummaryLine data-total="">
+        <span>Total</span>
+        <span>
+          <Currency>CAD</Currency>
+          {dollars(yearly(plan, gift))}
+        </span>
+      </SummaryLine>
+    </SummaryBox>
+  );
+}
+
+/* The total above the benefits in the right column. */
+const AsideStack = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+`;
+
+/**
+ * The benefits (3 to 5) in one card, "Membership benefits" inside it: on the welcome screen and beside the
+ * form. They're the join page's content, edited on Signup links › Join page.
+ */
+function MembershipBenefits({ benefits }: { benefits: ShownItem[] }) {
   return (
     <BenefitsBox aria-labelledby="membership-benefits">
       <h2 id="membership-benefits">Membership benefits</h2>
       <BoxedList>
-        {BENEFITS.map((b) => (
-          <Benefit key={b.title}>
-            <Icon icon={b.icon} size={20} />
+        {benefits.map((b) => (
+          <Benefit key={b.id}>
+            {b.icon}
             <span>
-              <strong>{b.title}</strong>
-              {b.body}
+              <strong>{b.name}</strong>
+              {b.description}
             </span>
           </Benefit>
         ))}
@@ -363,25 +533,59 @@ function MembershipBenefits() {
 }
 
 export interface JoinPageProps {
+  /**
+   * The join page's content (today's copy until something is published), icons already drawn on the server.
+   * The heading and subheading are the website's welcome; referral, event and social links keep their own
+   * greeting, and social uses the subheading.
+   */
+  content: { heading: string; subheading: string; benefits: ShownItem[] };
+  /** The published tiers, in order; the placeholder plans when there are none. */
+  tiers: JoinTier[];
   channel: Channel;
   /** The referral code from the link, carried through PayPal so the referrer is credited. */
   referralCode?: string;
   /** Back from PayPal without paying: open on the form, details kept, with a note. */
   cancelled?: boolean;
+  /**
+   * Shows "Support gifted memberships". Off by default: turn it on for a real join page only once every
+   * offered tier has a PayPal gift plan at exactly double its price, and startJoin refuses a gift it has no
+   * plan for (docs/launch/backend-needed.md, section 17, "Gifted memberships"). Otherwise the page would show double while
+   * PayPal charges single.
+   */
+  giftEnabled?: boolean;
+  /** The first name of the member whose referral link this is. The design's stand-in name without it. */
+  referrer?: string;
+  /** The real Pay: starts the PayPal subscription and answers with PayPal's page. The design's stand-in without it. */
+  start?: (details: JoinDetails) => Promise<{ url: string } | { error: string }>;
 }
 
-export function JoinPage({ channel, referralCode, cancelled = false }: JoinPageProps) {
-  const welcome = WELCOME[channel];
+export function JoinPage({
+  content,
+  tiers: published,
+  channel,
+  referralCode,
+  cancelled = false,
+  giftEnabled = false,
+  referrer,
+  start: startJoin,
+}: JoinPageProps) {
+  const tiers = offeredTiers(published);
+  const prices = tiers.map((t) => t.price);
+  const welcome = welcomeFor(channel, content, referrer);
   const saved = useSavedDetails();
-  const [screen, setScreen] = React.useState<Screen>(cancelled ? "details" : "why");
+  const params = useSearchParams();
+  const screen = screenFrom(params.get("step"), cancelled);
   const [details, setDetails] = React.useState<JoinDetails | null>(null);
   const [errors, setErrors] = React.useState<Errors>({});
   const [leaving, setLeaving] = React.useState(false);
+  const [failed, setFailed] = React.useState<string>();
   // What's typed, or (before anything is typed) what was saved before going to PayPal. Otherwise the
   // form starts empty, even from a referral link: they type their own details.
-  const start: JoinDetails = { firstName: "", lastName: "", email: "", planId: "" };
+  // The gift always starts unticked; back from PayPal it keeps their own choice, like their details.
+  const start: JoinDetails = { firstName: "", lastName: "", email: "", planId: "", gift: false };
   const values = details ?? (cancelled ? saved : start);
-  const plan = PLANS.find((p) => p.id === values.planId);
+  const plan = tiers.find((p) => p.id === values.planId);
+  const gift = giftEnabled && values.gift;
   const via = channel === "website" ? undefined : channel;
 
   const headingRef = React.useRef<HTMLHeadingElement>(null);
@@ -394,6 +598,20 @@ export function JoinPage({ channel, referralCode, cancelled = false }: JoinPageP
     }
     headingRef.current?.focus();
   }, [screen]);
+
+  // The browser's own history, not router.push: a new server render of /join would count the signup link's click again.
+  function show(next: Screen) {
+    const query = new URLSearchParams(params);
+    if (next === "why" && !cancelled) query.delete("step");
+    else query.set("step", next);
+    window.history.pushState(next === "details" ? { joinFromWhy: true } : null, "", `?${query}`);
+  }
+
+  // Back to the welcome they came from, or to a new one when the page opened on the form.
+  function back() {
+    if (window.history.state?.joinFromWhy) window.history.back();
+    else show("why");
+  }
 
   function set<K extends keyof JoinDetails>(key: K, value: JoinDetails[K]) {
     setDetails({ ...values, [key]: value });
@@ -409,10 +627,22 @@ export function JoinPage({ channel, referralCode, cancelled = false }: JoinPageP
       document.getElementById(`join-${first}`)?.focus();
       return;
     }
-    // Real flow: a server action creates the PayPal order for this tier and redirects to PayPal.
-    saveDetails(values);
+    saveDetails({ ...values, gift });
     setLeaving(true);
-    window.location.assign(withChannel("/design/membership/paypal", { plan: values.planId, via, ref: referralCode }));
+    if (!startJoin) {
+      window.location.assign(
+        withChannel("/design/membership/paypal", { plan: values.planId, gift: gift ? "1" : undefined, via, ref: referralCode }),
+      );
+      return;
+    }
+    setFailed(undefined);
+    startJoin(values)
+      .catch(() => ({ error: memberCopy.errors.generic }))
+      .then((result) => {
+        if ("url" in result) return window.location.assign(result.url);
+        setFailed(result.error);
+        setLeaving(false);
+      });
   }
 
   if (screen === "why") {
@@ -425,19 +655,28 @@ export function JoinPage({ channel, referralCode, cancelled = false }: JoinPageP
             {welcome.title}
           </VisualTitle>
           <VisualLede>
-            {welcome.lede.split("{range}")[0]}
-            <strong>
-              ${PLANS[0].price} to ${PLANS[PLANS.length - 1].price} a year
-            </strong>
-            {welcome.lede.split("{range}")[1]}
+            {/* Referral and event greetings carry {range}, the tiers' price range in bold; the admin's subheading is plain text. */}
+            {welcome.lede.includes("{range}") ? (
+              <>
+                {welcome.lede.split("{range}")[0]}
+                <strong>
+                  {Math.min(...prices) === Math.max(...prices)
+                    ? `${dollars(Math.min(...prices))} a year`
+                    : `${dollars(Math.min(...prices))} to ${dollars(Math.max(...prices))} a year`}
+                </strong>
+                {welcome.lede.split("{range}")[1]}
+              </>
+            ) : (
+              welcome.lede
+            )}
           </VisualLede>
         </PhotoPanel>
         <Side>
           <Clouds />
           <Skyline pinned />
           <SideInner>
-            <MembershipBenefits />
-            <Button type="button" $size="lg" onClick={() => setScreen("details")}>
+            <MembershipBenefits benefits={content.benefits} />
+            <Button type="button" $size="lg" onClick={() => show("details")}>
               Become a member
               <Icon icon={ArrowRight} />
             </Button>
@@ -452,10 +691,10 @@ export function JoinPage({ channel, referralCode, cancelled = false }: JoinPageP
       <Clouds margins />
       <Page>
         <BackRow>
-          <Button type="button" $variant="ghost" $size="sm" onClick={() => setScreen("why")}>
+          <BackButton type="button" $variant="ghost" $size="sm" onClick={back}>
             <Icon icon={ArrowLeft} />
             Back
-          </Button>
+          </BackButton>
         </BackRow>
         <DetailsForm noValidate onSubmit={submit}>
           <StepHead>
@@ -470,82 +709,109 @@ export function JoinPage({ channel, referralCode, cancelled = false }: JoinPageP
               <span>Payment cancelled, so you haven&rsquo;t been charged. Your details are still here.</span>
             </Notice>
           )}
+          {failed && (
+            <Notice role="alert">
+              <Icon icon={Info} />
+              <span>{failed}</span>
+            </Notice>
+          )}
 
           <NameRow>
-            <Field label={<RequiredLabel>First name</RequiredLabel>} error={errors.firstName}>
+            <Field id="join-firstName" label={<RequiredLabel>First name</RequiredLabel>} error={errors.firstName}>
               {(p) => (
                 <Input
                   {...p}
                   required
-                  id="join-firstName"
                   name="firstName"
+                  maxLength={100}
                   placeholder="e.g. Alex"
                   autoComplete="given-name"
                   value={values.firstName}
-                  onChange={(e) => set("firstName", e.target.value)}
+                  onChange={(e) => set("firstName", capitalizeField(e.target))}
                 />
               )}
             </Field>
-            <Field label={<RequiredLabel>Last name</RequiredLabel>} error={errors.lastName}>
+            <Field id="join-lastName" label={<RequiredLabel>Last name</RequiredLabel>} error={errors.lastName}>
               {(p) => (
                 <Input
                   {...p}
                   required
-                  id="join-lastName"
                   name="lastName"
+                  maxLength={100}
                   placeholder="e.g. Morgan"
                   autoComplete="family-name"
                   value={values.lastName}
-                  onChange={(e) => set("lastName", e.target.value)}
+                  onChange={(e) => set("lastName", capitalizeField(e.target))}
                 />
               )}
             </Field>
           </NameRow>
-          <Field label={<RequiredLabel>Email address</RequiredLabel>} error={errors.email}>
+          <Field id="join-email" label={<RequiredLabel>Email address</RequiredLabel>} error={errors.email}>
+            {/* Finishes common domains as they type ("alex@g" offers gmail.com; Tab, → or tapping the key
+                accepts it), the same field as the referral page's. */}
             {(p) => (
-              <Input
+              <EmailInput
                 {...p}
                 required
-                id="join-email"
                 name="email"
+                maxLength={254}
                 placeholder="e.g. alex@example.com"
-                type="email"
                 autoComplete="email"
                 value={values.email}
-                onChange={(e) => set("email", e.target.value)}
+                onValue={(email) => set("email", email)}
               />
             )}
           </Field>
-          <Field label={<RequiredLabel>Membership tier</RequiredLabel>} error={errors.planId}>
+          <Field id="join-planId" label={<RequiredLabel>Membership tier</RequiredLabel>} error={errors.planId}>
             {(p) => (
               <Select
                 {...p}
                 required
-                id="join-planId"
                 name="planId"
-                options={TIER_OPTIONS}
+                options={tierOptions(tiers)}
                 placeholder="Choose a tier"
                 value={values.planId}
                 onValueChange={(v) => {
                   // Radix reports "" when the value arrives after hydration; that isn't a choice.
-                  if (v) set("planId", v as PlanId);
+                  if (v) set("planId", v);
                 }}
               />
             )}
           </Field>
 
+          {/* Only once a tier is chosen: before that there's no amount to add. */}
+          {giftEnabled && plan && (
+            <Gift>
+              <Checkbox
+                id="join-gift"
+                name="gift"
+                label="Support gifted memberships"
+                aria-describedby="join-gift-hint"
+                checked={values.gift}
+                onCheckedChange={(v) => set("gift", v === true)}
+              />
+              <GiftHint id="join-gift-hint">
+                Adds {dollars(plan.price)} a year, so you pay {dollars(plan.price * 2)} a year.
+              </GiftHint>
+            </Gift>
+          )}
+
           <Pay>
             <Button type="submit" $size="lg" disabled={leaving}>
               <PayPalMark src={paypalMark} alt="" width={20} height={20} />
-              {plan ? `Pay $${plan.price} with PayPal` : "Pay with PayPal"}
+              {plan ? `Pay ${dollars(yearly(plan, gift))} with PayPal` : "Pay with PayPal"}
             </Button>
           </Pay>
         </DetailsForm>
         <Aside>
-          <MembershipBenefits />
+          <AsideStack>
+            {/* Only once a tier is chosen: before that it would be all dashes. */}
+            {plan && <OrderSummary plan={plan} gift={gift} />}
+            <MembershipBenefits benefits={content.benefits} />
+          </AsideStack>
         </Aside>
       </Page>
-      <Skyline />
+      <Skyline floor />
     </Screen>
   );
 }

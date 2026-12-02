@@ -1,22 +1,24 @@
 "use server";
+import { NO_BACKEND } from "@/lib/demoData";
 
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { normalizeEmail } from "@/lib/email";
 import { createClient } from "@/lib/supabase/server";
 import { createSecretClient } from "@/lib/supabase/secret";
+import { finishSignIn } from "./finish";
 import { emailSignInLink } from "./links";
 import { isPortal, portals, safeAdminPath, type Portal } from "./portals";
 
 export type SignInResult = "sent" | "invalid-email" | "not-allowed" | "rate-limited" | "failed";
 
 /**
- * `next` is where an admin was going when they were asked to sign in. The admin page answers "sent"
- * whether or not the email has access, so it doesn't reveal who the admins are.
+ * Admins only: members don't sign in. `next` is where the admin was going when they were asked to sign
+ * in. The answer is "sent" whether or not the email has access, so it doesn't reveal who the admins are.
  */
 export async function sendSignInLink(portal: Portal, input: string, next?: string): Promise<SignInResult> {
   const email = normalizeEmail(input);
   if (!email) return "invalid-email";
-  if (!isPortal(portal)) return "failed";
+  if (portal !== "admin") return "failed";
 
   // With the secret key once it's set; until then the public key, which can_sign_in allows until
   // supabase/migrations/20261023000200_can_sign_in_server_only.sql is applied.
@@ -29,27 +31,49 @@ export async function sendSignInLink(portal: Portal, input: string, next?: strin
     console.error("can_sign_in failed:", error.message);
     return "failed";
   }
-  if (!allowed) return portal === "admin" ? "sent" : "not-allowed";
+  if (!allowed) return "sent";
 
-  const { error: sendError } = await emailSignInLink(
-    email,
-    portal,
-    portal === "admin" ? safeAdminPath(next) : undefined,
-  );
+  // Five links an hour for each address (sign_in_link_allowed). Past that nothing is sent, and the answer
+  // stays the same. If the check itself fails the link still goes out: signing in matters more.
+  const { data: underLimit, error: limitError } = await db.rpc("sign_in_link_allowed", { p_email: email });
+  if (limitError) console.error("sign_in_link_allowed failed:", limitError.message);
+  else if (!underLimit) {
+    console.error("Sign-in email not sent: over the limit for this address");
+    return "sent";
+  }
+
+  const { error: sendError } = await emailSignInLink(email, portal, safeAdminPath(next));
   if (sendError) {
     console.error("Sign-in email failed:", sendError.code ?? sendError.message);
-    // On the admin page any answer other than "sent" would differ from the one an unknown email gets,
-    // and so reveal that this email is an admin. Answer the same; the error is in the logs.
-    if (portal === "admin") return "sent";
-    return isRateLimit(sendError) ? "rate-limited" : "failed";
+    // Any answer other than "sent" would differ from the one an unknown email gets, and so reveal that
+    // this email is an admin. Answer the same; the error is in the logs.
   }
   return "sent";
 }
 
-function isRateLimit(error: { code?: string; status?: number }) {
-  return (
-    error.status === 429 || error.code === "over_email_send_rate_limit" || error.code === "over_request_rate_limit"
-  );
+/**
+ * The button on /auth/confirm: verify the link, link the login to its person, then send them straight
+ * to the app. Only this uses the link up; opening the page doesn't. Problems go back to the sign-in
+ * page as `?error=`: `broken` (the link lost its token, e.g. copied in part), `expired` (used or older
+ * than an hour; Supabase can't tell those apart), `no-access` (no longer an admin) or `failed`
+ * (anything else).
+ */
+export async function confirmSignIn(portalInput: Portal, tokenHash: string, next: string | null): Promise<void> {
+  if (NO_BACKEND) redirect("/admin");
+  const portal = isPortal(portalInput) ? portalInput : "member";
+  const { signInPath } = portals[portal];
+  if (typeof tokenHash !== "string" || tokenHash.length < 20) redirect(`${signInPath}?error=broken`);
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "email" });
+  if (error) {
+    console.error("Sign-in link failed:", error.code ?? error.message);
+    redirect(`${signInPath}?error=${error.code === "otp_expired" ? "expired" : "failed"}`);
+  }
+
+  const result = await finishSignIn(supabase, portal, typeof next === "string" ? next : null);
+  // Replace, so Back doesn't return to a link that is now used up.
+  redirect("destination" in result ? result.destination : `${signInPath}?error=${result.error}`, RedirectType.replace);
 }
 
 /**
@@ -68,6 +92,8 @@ export async function isSignedIn(portal: Portal): Promise<boolean> {
 }
 
 export async function signOut(portal: Portal) {
+  // The keyless demo has no session to end.
+  if (NO_BACKEND) redirect("/admin");
   const supabase = await createClient();
   await supabase.auth.signOut({ scope: "local" });
   redirect(`${portals[isPortal(portal) ? portal : "member"].signInPath}?reason=signed-out`);

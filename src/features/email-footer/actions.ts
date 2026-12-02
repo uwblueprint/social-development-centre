@@ -9,8 +9,9 @@ import { footerProblem, type FooterDoc } from "./doc";
 export type SaveFooterResult = { ok: true } | { ok: false; message: string };
 
 /**
- * Saves the footer every email ends with. Emails not sent yet use it, because the sender reads the footer
- * when each one goes out. The database checks the same things (set_email_footer), so the fixed links stay.
+ * Saves the footer every email ends with, the refer link's words included (on the link, `attrs.label`). Emails not
+ * sent yet use it, because the sender reads the footer when each one goes out. The database checks the same things
+ * (set_email_footer), so the fixed links stay and the refer link's words are ones the footer can show.
  */
 export async function saveEmailFooter(doc: FooterDoc): Promise<SaveFooterResult> {
   await requireAdmin();
@@ -23,6 +24,7 @@ export async function saveEmailFooter(doc: FooterDoc): Promise<SaveFooterResult>
     console.error("set_email_footer failed:", error.message);
     return { ok: false, message: "We couldn’t save the footer. Try again." };
   }
-  revalidatePath("/admin/settings");
+  // Every page that draws the footer (Settings, Automatic emails, the Outbox) reads it when it loads.
+  revalidatePath("/admin", "layout");
   return { ok: true };
 }

@@ -6,8 +6,8 @@ Calm, rare and short. Motion exists only to reinforce where something came from 
 
 - Opacity first. Movement is a small extra, never the main event.
 - 100-240ms. Colour fades 100ms, overlays 160ms, things with real distance 240ms. Leaving is faster than entering.
-- Decelerate in (`--ease-out`), accelerate out (`--ease-in`). Nothing overshoots, springs or scales.
-- Nudge at most 4px, toward the side the thing came from.
+- Decelerate in with a quick start (`--ease-out`), accelerate out (`--ease-in`). Nothing overshoots or scales.
+- Nudge at most 4px, toward the side the thing came from. The command palette rises 20% more, since Ctrl K summons it.
 - No sliding indicators, hover lifts, press shrinks or entrance staggers.
 - Focus rings and selection are instant.
 - Spinners and progress bars are allowed: they show that work is happening.
@@ -20,9 +20,9 @@ Calm, rare and short. Motion exists only to reinforce where something came from 
 | `--duration-fast` | 100ms | Colour fades on hover, press and state change; overlay exits |
 | `--duration` | 160ms | Overlays in, switch thumb, toast, progress fill |
 | `--duration-slow` | 240ms | Sheet slide, accordion and collapsible reveal, mobile drawer |
-| `--ease-out` | `cubic-bezier(0, 0, 0.2, 1)` | Decelerate: entering or changing |
+| `--ease-out` | `cubic-bezier(0.22, 1, 0.36, 1)` | Decelerate, quick start: entering or changing |
 | `--ease-in` | `cubic-bezier(0.4, 0, 1, 1)` | Accelerate: leaving |
-| `--ease`, `--ease-spring` | alias of `--ease-out` | Retired names. Nothing springs |
+| `--ease`, `--ease-spring` | alias of `--ease-out` | Older names, still resolve |
 
 `--duration-enter`, `--stagger`, `--enter-offset` and `--duration-scan` remain only for the intake and brand screens, not kit components.
 

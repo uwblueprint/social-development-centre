@@ -55,7 +55,11 @@ export interface NotificationData {
   /** `source` is the signup link's event name, if they came from one. A referred join is `referralJoins` instead. */
   memberJoins: { person: PersonRef; source?: string };
   cancels: { person: PersonRef; reason?: string };
-  /** `until` is yyyy-mm-dd for a pause; `tier` is the new tier's name for a change. */
+  /**
+   * A tier change: `tier` is the new tier's name. The key keeps its old name because the backend owns it
+   * (`notification_type`); membership has no pause any more (27 Nov). The "paused" shape stays only because demo and
+   * State lab data still use it: parseNotification drops it from real data, and describe() shows it as a tier change.
+   */
   pausesOrTierChanges: { person: PersonRef } & ({ change: "paused"; until: string } | { change: "tier"; tier: string });
   unsubscribes: { person: PersonRef };
   referralJoins: { person: PersonRef; referrer: PersonRef };

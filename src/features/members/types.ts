@@ -2,7 +2,7 @@ import type { PersonRow } from "@/features/people/person";
 
 /**
  * The Member Directory's data, as the screens receive it. Written against the database in
- * docs/backend/directory.md; the design screens in src/app/design/ build against these types.
+ * docs/backend/member-directory.md; the design screens in src/app/design/ build against these types.
  */
 
 /** Why no email reaches them. Unsubscribe always wins; a bounce clears when their address changes. */
@@ -78,6 +78,7 @@ export type TimelineKind =
   | "referral_joined"
   | "tag_added"
   | "tier_chosen"
+  | "cancelled"
   | "tag_removed"
   | "note"
   | "email"
@@ -110,8 +111,8 @@ export interface MemberDetail {
   lastName: string | null;
   fullName: string | null;
   joinedAt: string;
-  /** YYYY-MM-DD. */
-  endsAt: string;
+  /** YYYY-MM-DD. Null once they've cancelled. */
+  endsAt: string | null;
   joinEmails: boolean;
   hasSignedIn: boolean;
   subscription: Subscription;
@@ -123,4 +124,50 @@ export interface MemberDetail {
   notes: Note[];
   timeline: TimelineEntry[];
   emails: EmailHistoryEntry[];
+}
+
+/** One person on the People page's list. Dates are timestamps; tags are in the order they were added. */
+export interface DirectoryPerson {
+  id: string;
+  firstName: string | null;
+  lastName: string | null;
+  email: string;
+  joinedAt: string;
+  unsubscribedAt: string | null;
+  tags: { id: string; name: string; addedAt: string }[];
+  /** The referrer's name, or their email when there's no name. */
+  referredBy: string | null;
+  /** Their membership tier (`memberships.tier_id`), deleted tiers included; null when they have none. */
+  tier: { id: string; name: string } | null;
+  /** When they cancelled, for someone who isn't a member now. */
+  cancelledAt: string | null;
+  /**
+   * Set when their PayPal payment failed: "payment_problem" (PayPal is retrying) or "suspended" (paused after two
+   * failures), with the token for the link they use to fix it (/update-payment/<token>). Null otherwise.
+   */
+  paymentProblem: { status: "payment_problem" | "suspended"; updateToken: string } | null;
+}
+
+/** A payment matched to a person (PayPal). */
+export interface PersonPayment {
+  id: string;
+  personId: string;
+  /** Negative for money taken back: "reversal" is a chargeback; "refund" is shown the same way (SDC never refunds). */
+  kind: "payment" | "refund" | "reversal";
+  amountCents: number;
+  currency: string;
+  paidAt: string;
+}
+
+export interface DirectoryTag {
+  id: string;
+  name: string;
+  /** One of the kit's tag colours; null where the tag colours migration hasn't run. */
+  color: string | null;
+}
+
+/** One person's panel: everything getMember reads, plus their payments. */
+export interface PersonDetail {
+  member: MemberDetail;
+  payments: PersonPayment[];
 }

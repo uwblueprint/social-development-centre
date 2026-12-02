@@ -1,4 +1,4 @@
-import nodemailer from "nodemailer";
+import nodemailer, { type Transporter } from "nodemailer";
 import { REPLY_TO } from "./footer";
 
 export type OutgoingEmail = {
@@ -6,7 +6,13 @@ export type OutgoingEmail = {
   subject: string;
   text: string;
   html: string;
-  unsubscribeUrl: string;
+  /**
+   * The unsubscribe page (`/unsubscribe/<token>`). Member emails only. Admin alert emails have none: admins change
+   * their alerts in Settings.
+   */
+  unsubscribeUrl?: string;
+  /** The automatic email's files, downloaded from Storage. */
+  attachments?: { filename: string; content: Buffer; contentType: string }[];
 };
 
 export type SendResult = { ok: true; messageId: string } | { ok: false; error: string };
@@ -41,6 +47,11 @@ export function createSender(): Sender {
   };
 }
 
+/** False in production without SMTP settings: logging instead would record every email as sent. */
+export function canSend(): boolean {
+  return !isProduction() || smtpFromEnv() !== null;
+}
+
 function isProduction() {
   return process.env.VERCEL_ENV === "production";
 }
@@ -56,23 +67,43 @@ function smtpFromEnv(): Sender | null {
     secure: port === 465,
     auth: { user: SMTP_USER, pass: SMTP_PASSWORD },
   });
+  return transportSender(transport, SMTP_USER);
+}
+
+/** Sends through a nodemailer transport (SMTP in the app) from `fromAddress`. */
+export function transportSender(transport: Transporter, fromAddress: string): Sender {
   return {
     async send(email) {
       try {
         const info = await transport.sendMail({
-          from: { name: FROM_NAME, address: SMTP_USER },
+          from: { name: FROM_NAME, address: fromAddress },
           replyTo: REPLY_TO,
           to: email.to,
           subject: email.subject,
           text: email.text,
           html: email.html,
-          headers: { "List-Unsubscribe": `<${email.unsubscribeUrl}>` },
+          attachments: email.attachments,
+          headers: unsubscribeHeaders(email.unsubscribeUrl),
         });
         return { ok: true, messageId: info.messageId };
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
     },
+  };
+}
+
+/**
+ * Mail apps' own Unsubscribe button (RFC 8058): they POST to the page's one-click route
+ * (src/app/unsubscribe/[token]/one-click), which unsubscribes without opening the page.
+ */
+export function unsubscribeHeaders(unsubscribeUrl: string | undefined): Record<string, string> | undefined {
+  if (!unsubscribeUrl) return undefined;
+  const oneClick = new URL(unsubscribeUrl);
+  oneClick.pathname = `${oneClick.pathname.replace(/\/$/, "")}/one-click`;
+  return {
+    "List-Unsubscribe": `<${oneClick.toString()}>`,
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
   };
 }
 

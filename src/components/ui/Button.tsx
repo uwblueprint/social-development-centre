@@ -49,8 +49,14 @@ export const Button = styled.button<{ $variant?: Variant; $size?: Size }>`
 
   background: var(--color-primary);
   color: var(--color-on-primary);
-  &:hover:not(:disabled):not([aria-disabled="true"]) {
+  &:hover:not(:disabled):not([aria-disabled="true"]),
+  &[aria-busy="true"] {
     background: var(--color-primary-hover);
+  }
+  /* Pressed: one step darker than hover in every variant, so a click shows it landed. */
+  &:active:not(:disabled):not([aria-disabled="true"]),
+  &[aria-busy="true"] {
+    filter: brightness(0.92);
   }
 
   ${({ $variant }) =>
@@ -58,7 +64,8 @@ export const Button = styled.button<{ $variant?: Variant; $size?: Size }>`
     css`
       background: var(--color-secondary);
       color: var(--color-text);
-      &:hover:not(:disabled):not([aria-disabled="true"]) {
+      &:hover:not(:disabled):not([aria-disabled="true"]),
+      &[aria-busy="true"] {
         background: var(--color-secondary-hover);
       }
     `}
@@ -70,7 +77,9 @@ export const Button = styled.button<{ $variant?: Variant; $size?: Size }>`
       /* A light outline (owner, Nov 2026): the label identifies a button, so WCAG 1.4.11's 3:1 doesn't apply to its border.
          Inputs keep --color-border-strong, since their border is what shows where to type. Darkens on hover. */
       border-color: var(--taupe-400);
-      &:hover:not(:disabled):not([aria-disabled="true"]) {
+      &:hover:not(:disabled):not([aria-disabled="true"]),
+      &[aria-busy="true"],
+      &[aria-haspopup][aria-expanded="true"] {
         background: var(--color-bg-hover);
         border-color: var(--color-border-strong);
       }
@@ -80,8 +89,15 @@ export const Button = styled.button<{ $variant?: Variant; $size?: Size }>`
     css`
       background: transparent;
       color: var(--color-text);
-      &:hover:not(:disabled):not([aria-disabled="true"]) {
+      &:hover:not(:disabled):not([aria-disabled="true"]),
+      &[aria-busy="true"] {
         background: var(--color-bg-hover);
+      }
+      /* An open menu or popover's trigger takes the selected fill, one step darker than hover, so it shows which
+         control is active even on a row or card that is itself tinted with the hover fill (PM, 24 Nov). */
+      /* The :not()s match the hover rule's weight, so this wins while the pointer is still on the button. */
+      &[aria-haspopup][aria-expanded="true"]:not(:disabled):not([aria-disabled="true"]) {
+        background: var(--color-bg-selected);
       }
     `}
   /* A quieter destructive action that isn't the main one on the screen, e.g. "Move to trash". */
@@ -91,7 +107,8 @@ export const Button = styled.button<{ $variant?: Variant; $size?: Size }>`
       background: var(--color-bg);
       color: var(--color-danger);
       border-color: var(--color-danger);
-      &:hover:not(:disabled):not([aria-disabled="true"]) {
+      &:hover:not(:disabled):not([aria-disabled="true"]),
+      &[aria-busy="true"] {
         background: var(--color-danger-subtle);
       }
     `}
@@ -101,7 +118,8 @@ export const Button = styled.button<{ $variant?: Variant; $size?: Size }>`
     css`
       background: var(--color-danger-subtle);
       color: var(--color-danger);
-      &:hover:not(:disabled):not([aria-disabled="true"]) {
+      &:hover:not(:disabled):not([aria-disabled="true"]),
+      &[aria-busy="true"] {
         background: color-mix(in oklch, var(--color-danger) 10%, var(--color-danger-subtle));
       }
     `}
@@ -110,9 +128,14 @@ export const Button = styled.button<{ $variant?: Variant; $size?: Size }>`
     css`
       background: var(--color-danger);
       color: var(--color-on-danger);
-      &:hover:not(:disabled):not([aria-disabled="true"]) {
+      &:hover:not(:disabled):not([aria-disabled="true"]),
+      &[aria-busy="true"] {
         background: var(--color-danger);
         filter: brightness(0.92);
+      }
+      &:active:not(:disabled):not([aria-disabled="true"]),
+      &[aria-busy="true"] {
+        filter: brightness(0.84);
       }
     `}
 
@@ -127,6 +150,12 @@ export const Button = styled.button<{ $variant?: Variant; $size?: Size }>`
   &[aria-disabled="true"] {
     opacity: 0.45;
     cursor: not-allowed;
+  }
+
+  /* Working (aria-busy): held at the pressed tone until the action finishes or fails, not dimmed like a disabled button. */
+  &[aria-busy="true"] {
+    opacity: 1;
+    cursor: progress;
   }
 `;
 

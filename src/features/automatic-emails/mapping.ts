@@ -12,19 +12,19 @@ export interface AutomaticEmailRow {
   trigger_tag_id: string | null;
   delay_amount: number;
   delay_unit: string;
+  send_on: string | null;
   conditions: Json;
   mode: string;
   send_to_unsubscribed: boolean;
-  split_from_id: string | null;
-  split_tag_id: string | null;
   subject: string;
   subject_doc: Json;
   body: Json;
   published_at: string | null;
+  automatic_email_attachments?: { id: string; name: string; size: number; created_at: string }[];
 }
 
 export const AUTOMATIC_EMAIL_COLUMNS =
-  "id, name, description, state, trigger, trigger_tag_id, delay_amount, delay_unit, conditions, mode, send_to_unsubscribed, split_from_id, split_tag_id, subject, subject_doc, body, published_at";
+  "id, name, description, state, trigger, trigger_tag_id, delay_amount, delay_unit, send_on, conditions, mode, send_to_unsubscribed, subject, subject_doc, body, published_at, automatic_email_attachments(id, name, size, created_at)";
 
 type Counts = Pick<AutomaticEmail, "edited" | "approved" | "waiting">;
 const NO_COUNTS: Counts = { edited: 0, approved: 0, waiting: 0 };
@@ -59,24 +59,31 @@ export function emailFromRow(row: AutomaticEmailRow, counts: Counts = NO_COUNTS)
     delay: same ? "same" : "days",
     days: same ? "30" : String(row.delay_amount),
     unit,
+    sendOn: row.send_on ?? "",
     daysEdited: !same,
     audience: row.conditions ? audienceFrom(row.conditions) : EVERYONE,
     mode: row.mode === "review" ? "review" : "auto",
     sendToUnsubscribed: row.send_to_unsubscribed,
-    splitFrom: row.split_from_id && row.split_tag_id ? { id: row.split_from_id, tag: row.split_tag_id } : undefined,
     state: row.state === "published" || row.state === "trash" ? row.state : "draft",
     subject: row.subject,
     subjectDoc: isDoc(row.subject_doc) ? row.subject_doc : undefined,
     body: isDoc(row.body) ? row.body : undefined,
-    wasPublished: row.state === "draft" && row.published_at !== null,
+    attachments: [...(row.automatic_email_attachments ?? [])]
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+      .map((a) => ({ id: a.id, name: a.name, size: a.size })),
+    wasPublished: row.published_at !== null,
     ...counts,
   };
 }
 
-/** The whole draft as save_automatic_email's patch. Dates left blank are left out, as the database expects. */
+/**
+ * The whole draft as save_automatic_email's patch. Dates left blank are left out, as the database expects.
+ * A delay over the unit's maximum (DELAY_MAX) is left out too, never clamped: the database would refuse it
+ * and fail the whole save, and the editor blocks publishing until it's shortened (checkEmail).
+ */
 export function patchFromEmail(e: AutomaticEmail): Record<string, Json> {
   const n = Number(e.days);
-  const amount = e.delay === "same" ? 0 : Number.isInteger(n) && n >= 1 ? Math.min(n, DELAY_MAX[e.unit]) : null;
+  const amount = e.delay === "same" ? 0 : Number.isInteger(n) && n >= 1 && n <= DELAY_MAX[e.unit] ? n : null;
   const { op, from, to } = e.audience.joined;
   return {
     name: e.name,
@@ -84,6 +91,7 @@ export function patchFromEmail(e: AutomaticEmail): Record<string, Json> {
     trigger: e.trigger,
     trigger_tag_id: e.trigger === "tag_added" ? e.tag : null,
     ...(amount !== null && { delay_amount: amount, delay_unit: e.unit satisfies Unit }),
+    send_on: e.sendOn || null,
     conditions: {
       version: 2,
       rows: e.audience.rows,

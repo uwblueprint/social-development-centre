@@ -3,7 +3,7 @@
 import { keyframes, styled } from "next-yak";
 import { Portal, Toast as ToastPrimitive } from "radix-ui";
 import { CircleAlert, X } from "lucide-react";
-import { createContext, useCallback, useContext, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 
@@ -85,7 +85,7 @@ const Root = styled(ToastPrimitive.Root)`
 
 /*
  * Along the bottom edge, inside the rounded corners: how long the toast will stay. It stops while the clock
- * is paused (hover, keyboard focus, or the window losing focus). Reduced motion hides it: a bar that can't move
+ * is paused (hover or keyboard focus; not the window losing focus, see useKeepCountingInBackground). Reduced motion hides it: a bar that can't move
  * says nothing. 2px, like the tabs' active line.
  */
 const TimeBar = styled.span`
@@ -122,6 +122,7 @@ const Description = styled(ToastPrimitive.Description)`
   color: inherit;
   opacity: 0.8;
   margin: var(--space-1) 0 0;
+  overflow-wrap: anywhere;
 `;
 
 /* The action is a kit Button (owner), on the message's line, just before close. */
@@ -192,15 +193,58 @@ const MessageIcon = styled.span`
   align-items: center;
 `;
 
+/*
+ * Ctrl+Z (Cmd+Z) undoes the newest open toast that offers Undo, the same as pressing its button, then closes it.
+ * One window listener serves every undoable toast, however it is rendered (AppToastProvider or a bare <Toast onUndo>).
+ * It stands back when the browser's own undo applies (typing in a field), when Shift/Alt is held (redo, other
+ * shortcuts), when a dialog is open, or when a page already handled the key (it calls preventDefault; page
+ * handlers listen on document, which sees the key before window).
+ */
+const undoable: { run: () => void }[] = [];
+
+function isTextEntry(el: EventTarget | null) {
+  if (!(el instanceof HTMLElement)) return false;
+  return el.isContentEditable || el.matches("input:not([type=checkbox]):not([type=radio]), textarea, select");
+}
+
+function onUndoKey(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.repeat || event.shiftKey || event.altKey) return;
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "z") return;
+  if (isTextEntry(event.target)) return;
+  // A dialog or sheet in front owns the keyboard; a popover (e.g. the notifications panel, whose Done has this
+  // Undo) doesn't, so dialogs inside a popper wrapper don't count.
+  const dialogs = document.querySelectorAll("[role=dialog], [role=alertdialog]");
+  if (Array.from(dialogs).some((d) => !d.closest("[data-radix-popper-content-wrapper]"))) return;
+  const latest = undoable[undoable.length - 1];
+  if (!latest) return;
+  event.preventDefault();
+  latest.run();
+}
+
+function registerUndoable(entry: { run: () => void }) {
+  if (undoable.length === 0) window.addEventListener("keydown", onUndoKey);
+  undoable.push(entry);
+  return () => {
+    const at = undoable.indexOf(entry);
+    if (at >= 0) undoable.splice(at, 1);
+    if (undoable.length === 0) window.removeEventListener("keydown", onUndoKey);
+  };
+}
+
 export function Toast({
   children,
   closable = true,
   persistent,
+  onUndo,
+  open: openProp,
+  onOpenChange,
   duration = DURATION,
   onPause,
   onResume,
   ...props
 }: ToastPrimitive.ToastProps & {
+  /** Set when the toast's action is Undo: Ctrl+Z (Cmd+Z) then runs this and closes the toast. Pass the same function as the action's onClick. */
+  onUndo?: () => void;
   children: ReactNode;
   /** False when the toast has an action such as Undo: an X beside it is too easy to hit by mistake, and the toast goes on its own. */
   closable?: boolean;
@@ -211,13 +255,37 @@ export function Toast({
   persistent?: boolean;
 }) {
   const [paused, setPaused] = useState(false);
+  const [openState, setOpenState] = useState(true);
+  const open = openProp ?? openState;
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    onOpenChange?.(next);
+  };
+  const latest = useRef({ onUndo, setOpen });
+  useEffect(() => {
+    latest.current = { onUndo, setOpen };
+  });
+  const undoes = Boolean(onUndo) && open;
+  useEffect(() => {
+    if (!undoes) return;
+    return registerUndoable({
+      run: () => {
+        latest.current.onUndo?.();
+        latest.current.setOpen(false);
+      },
+    });
+  }, [undoes]);
   return (
     <Root
       {...props}
+      open={open}
+      onOpenChange={setOpen}
       duration={persistent ? Infinity : duration}
       data-paused={paused ? "" : undefined}
       data-no-close={closable && !persistent ? undefined : ""}
-      style={persistent ? props.style : ({ ...props.style, "--toast-duration": `${duration}ms` } as CSSProperties)}
+      /* A sheet or dialog that opens with the toast (Add person) ranks above it, and Radix then puts
+         pointer-events: none on the toast itself, so Undo couldn't be clicked. */
+      style={{ ...props.style, pointerEvents: "auto", ...(persistent ? null : ({ "--toast-duration": `${duration}ms` } as CSSProperties)) }}
       onPause={() => {
         setPaused(true);
         onPause?.();
@@ -256,9 +324,38 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 
 let toastId = 0;
 
+/**
+ * Toasts keep counting down while the window is in the background (PM, 24 Nov): switching tabs shouldn't
+ * leave an old toast waiting. Radix pauses every toast on window blur by sending "toast.viewportPause" to its
+ * viewport; this catches that one (the window has no focus) on the way down, before any toast hears it, and
+ * the resume that answers it. Hover and keyboard focus still pause.
+ */
+function useKeepCountingInBackground() {
+  useEffect(() => {
+    let swallowed = false;
+    const onPause = (event: Event) => {
+      if (document.hasFocus()) return;
+      swallowed = true;
+      event.stopImmediatePropagation();
+    };
+    const onResume = (event: Event) => {
+      if (!swallowed) return;
+      swallowed = false;
+      event.stopImmediatePropagation();
+    };
+    document.addEventListener("toast.viewportPause", onPause, true);
+    document.addEventListener("toast.viewportResume", onResume, true);
+    return () => {
+      document.removeEventListener("toast.viewportPause", onPause, true);
+      document.removeEventListener("toast.viewportResume", onResume, true);
+    };
+  }, []);
+}
+
 /** Wrap your app (or demo) in this once to enable useToast(). */
 export function AppToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastData[]>([]);
+  useKeepCountingInBackground();
 
   const toast = useCallback((data: Omit<ToastData, "id">) => {
     setToasts((prev) => [...prev, { ...data, id: ++toastId }]);
@@ -276,6 +373,7 @@ export function AppToastProvider({ children }: { children: ReactNode }) {
           <Toast
             key={id}
             data-tone={tone}
+            onUndo={actionLabel === "Undo" ? onAction : undefined}
             closable={!actionLabel}
             duration={actionLabel ? DURATION_WITH_ACTION : DURATION}
             onOpenChange={(open) => {

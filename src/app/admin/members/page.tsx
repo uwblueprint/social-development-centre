@@ -1,14 +1,12 @@
-import type { Metadata } from "next";
-import { requireAdmin } from "@/features/auth/session";
-import { localDay } from "@/features/members/directory/dates";
-import { MemberDirectory } from "@/features/members/directory/MemberDirectory";
-import { listMembers, listTags } from "@/features/members/queries";
+import { redirect } from "next/navigation";
+import { normalizePeopleParams, PATHS, withQuery } from "@/lib/links";
 
-export const metadata: Metadata = { title: "People" };
-
-export default async function MembersRoute() {
-  await requireAdmin();
-  const [members, tags] = await Promise.all([listMembers(), listTags()]);
-  // "Today" in Waterloo Region, from the server, so the server and browser agree on dates near midnight.
-  return <MemberDirectory members={members} tags={tags} today={localDay(new Date())} />;
+/** People moved to /admin/people; old links and bookmarks still land there, in People's current URL form. */
+export default async function MembersRedirect({ searchParams }: PageProps<"/admin/members">) {
+  const params = new URLSearchParams();
+  // A repeated param (?tag=a&tag=b) arrives as an array: keep each value as its own param.
+  for (const [key, value] of Object.entries(await searchParams)) {
+    for (const v of Array.isArray(value) ? value : value === undefined ? [] : [value]) params.append(key, v);
+  }
+  redirect(withQuery(PATHS.people, normalizePeopleParams(params)));
 }

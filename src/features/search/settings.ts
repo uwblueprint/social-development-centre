@@ -1,5 +1,7 @@
-import { ALERTS } from "@/app/design/(admin)/settings/data";
+import { ALERTS } from "@/app/admin/settings/data";
+import { ALERTS as SENT_ALERTS } from "@/features/notifications/alerts";
 import { settingTargetId } from "./targets";
+import { DEMO_DATA } from "@/lib/demoData";
 
 /** One row on a Settings page. `section` shows beside it in the palette. */
 export interface SettingEntry {
@@ -8,11 +10,6 @@ export interface SettingEntry {
   section: string;
   keywords?: readonly string[];
 }
-
-const NAME: SettingEntry[] = [
-  { key: "first-name", label: "First name", section: "Your name", keywords: ["name"] },
-  { key: "last-name", label: "Last name", section: "Your name", keywords: ["name", "surname"] },
-];
 
 const DELETE: SettingEntry = {
   key: "delete-account",
@@ -30,14 +27,8 @@ const FOOTER: SettingEntry = {
 
 const THEME: SettingEntry = { key: "theme", label: "Theme", section: "Appearance", keywords: ["dark mode", "light mode"] };
 
-/**
- * The rows each Settings page has. The built page has your name, the email footer, the theme and Delete account
- * (reply-to and alerts wait on their backend, docs/backend/settings.md); the design page has them all.
- * Each row's id comes from `settingTargetId(key)`.
- */
-const SETTINGS: Record<"admin" | "design", SettingEntry[]> = {
-  admin: [...NAME, FOOTER, THEME, DELETE],
-  design: [
+/** The rows on the Settings page. Each row's id comes from `settingTargetId(key)`. */
+const DESIGN_SETTINGS: SettingEntry[] = [
     {
       key: "reply-to",
       label: "Reply-to address",
@@ -56,11 +47,18 @@ const SETTINGS: Record<"admin" | "design", SettingEntry[]> = {
     { ...THEME, section: "Account" },
     { key: "support", label: "Support", section: "Account", keywords: ["help", "support", "bug", "problem", "broken"] },
     DELETE,
-  ],
-};
+];
 
-const SETTINGS_PATH = { admin: "/admin/settings", design: "/design/settings" } as const;
+const SETTINGS: Record<"admin" | "design", SettingEntry[]> = { admin: DESIGN_SETTINGS, design: DESIGN_SETTINGS };
+
+const SETTINGS_PATH = { admin: "/admin/settings", design: "/admin/settings" } as const;
+
+/** Alerts the backend sends; the others (nothing writes them yet) show on demo data only, on Settings and here. */
+const SENT = new Set(SENT_ALERTS.map((a) => `alert-${a.key}`));
+
+/** Rows with no backend yet; Settings hides them in production, so the palette does too. */
+const NO_BACKEND = (key: string) => key === "reply-to" || key === "support" || (key.startsWith("alert-") && !SENT.has(key));
 
 export function settingsFor(from: "admin" | "design") {
-  return SETTINGS[from].map((s) => ({ ...s, href: `${SETTINGS_PATH[from]}#${settingTargetId(s.key)}` }));
+  return SETTINGS[from].filter((s) => DEMO_DATA || !NO_BACKEND(s.key)).map((s) => ({ ...s, href: `${SETTINGS_PATH[from]}#${settingTargetId(s.key)}` }));
 }

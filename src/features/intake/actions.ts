@@ -4,7 +4,7 @@ import type { ActionState } from "@/lib/forms";
 import { parseUuid } from "@/features/referrals/types";
 import { createClient } from "@/lib/supabase/server";
 import { intakeCopy } from "./copy";
-import { EMAIL_PATTERN, isIntakeFormSource, type IntakeSubmission } from "./submit";
+import { EMAIL_PATTERN, NOT_ONE_ADDRESS, isIntakeFormSource, type IntakeSubmission } from "./submit";
 
 /**
  * Saves the intake form through `submit_intake`, which upserts one `intake_submissions` row keyed on
@@ -25,7 +25,9 @@ export async function submitIntake(submission: IntakeSubmission): Promise<Action
 
   // The flow validates these on the details step; reaching here invalid means the payload was built
   // some other way, so say which step to fix rather than blaming the connection.
-  if (!firstName || !lastName || !EMAIL_PATTERN.test(email) || !isIntakeFormSource(submission.formSource)) {
+  const validName = firstName && lastName && firstName.length <= 100 && lastName.length <= 100;
+  const validEmail = email.length <= 254 && EMAIL_PATTERN.test(email) && !NOT_ONE_ADDRESS.test(email);
+  if (!validName || !validEmail || !isIntakeFormSource(submission.formSource)) {
     return { status: "error", message: intakeCopy.submitInvalidDetails };
   }
 

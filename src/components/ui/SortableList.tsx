@@ -128,9 +128,27 @@ export interface SortableListProps<T> {
   variant?: "list" | "table";
   /** Makes the whole row clickable (outside its buttons and links), e.g. to open the item. */
   onRowClick?: (item: T) => void;
+  /**
+   * false takes the drag handles out of the Tab order (they still drag, and take Up and Down when clicked), for rows
+   * full of fields where a handle per row is too many stops. Give each row's main field `row.moveKeyDown` instead, so
+   * Alt+Up and Alt+Down move the row from there. Default true.
+   */
+  handleTabbable?: boolean;
   /** One item's content: its text and any buttons. The drag handle and arrows are added for you. */
-  children: (item: T) => React.ReactNode;
+  children: (item: T, row: SortableRow) => React.ReactNode;
 }
+
+/** What a row's content can use to move its row by keyboard. */
+export interface SortableRow {
+  index: number;
+  /** Moves this row by that many places (-1 up, 1 down), announced like any other move. */
+  moveBy: (delta: number) => void;
+  /** For a field in the row: Alt+Up and Alt+Down move the row and keep the cursor where it is. */
+  moveKeyDown: (event: React.KeyboardEvent) => void;
+}
+
+/** Shortcuts a field with `row.moveKeyDown` takes, for its `aria-keyshortcuts`. */
+export const MOVE_SHORTCUTS = "Alt+ArrowUp Alt+ArrowDown";
 
 interface Drag {
   id: string;
@@ -178,7 +196,17 @@ function moved<T>(items: T[], from: number, to: number): T[] {
  * a mouse, a touchpad or a finger. With the keyboard, focus the handle and press Up or Down; Escape
  * cancels a drag. Each move is announced to screen readers.
  */
-export function SortableList<T>({ items, getId, getLabel, onReorder, children, variant = "list", onRowClick, ...props }: SortableListProps<T>) {
+export function SortableList<T>({
+  items,
+  getId,
+  getLabel,
+  onReorder,
+  children,
+  variant = "list",
+  onRowClick,
+  handleTabbable = true,
+  ...props
+}: SortableListProps<T>) {
   const rows = React.useRef(new Map<string, HTMLLIElement>());
   const [drag, setDrag] = React.useState<Drag | null>(null);
   const [announcement, setAnnouncement] = React.useState("");
@@ -230,6 +258,20 @@ export function SortableList<T>({ items, getId, getLabel, onReorder, children, v
     if (to < 0 || to >= items.length || to === from) return;
     announce(items[from], to + 1);
     onReorder(moved(items, from, to));
+  }
+
+  function moveKeyDown(event: React.KeyboardEvent, index: number) {
+    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    // A list inside a row (options in a question) moves its own row, not the outer one too.
+    event.stopPropagation();
+    // Moving a row re-inserts its nodes, which can drop focus: put the cursor back in the field.
+    const field = event.target as HTMLElement;
+    move(index, index + (event.key === "ArrowUp" ? -1 : 1));
+    requestAnimationFrame(() => {
+      if (field.isConnected && document.activeElement !== field) field.focus({ preventScroll: true });
+    });
   }
 
   function start(event: React.PointerEvent<HTMLButtonElement>, index: number) {
@@ -312,7 +354,12 @@ export function SortableList<T>({ items, getId, getLabel, onReorder, children, v
             >
               <Handle
                 type="button"
-                aria-label={`Reorder ${label}, position ${index + 1} of ${items.length}. Drag it, or press the up or down arrow key to move it.`}
+                aria-label={
+                  handleTabbable
+                    ? `Reorder ${label}, position ${index + 1} of ${items.length}. Drag it, or press the up or down arrow key to move it.`
+                    : `Reorder ${label}`
+                }
+                tabIndex={handleTabbable ? undefined : -1}
                 data-dragging={held || undefined}
                 onPointerDown={(event) => start(event, index)}
                 onPointerMove={track}
@@ -323,7 +370,9 @@ export function SortableList<T>({ items, getId, getLabel, onReorder, children, v
                 <Icon icon={GripVertical} size={16} />
               </Handle>
               {variant === "list" && <Position aria-hidden="true">{index + 1}</Position>}
-              <Content>{children(item)}</Content>
+              <Content>
+                {children(item, { index, moveBy: (delta) => move(index, index + delta), moveKeyDown: (event) => moveKeyDown(event, index) })}
+              </Content>
             </Item>
           );
         })}

@@ -57,11 +57,11 @@ Both take the picker options:
 - Rejection errors say what to choose instead: "Choose an image under 5 MB."
 
 ## Accessibility
-- The action is a real button: Tab reaches it, Enter or Space opens the picker. Dragging is never the only way in.
+- The whole zone opens the picker when clicked, with a light green hover (`--color-primary` border, `--color-primary-subtle` fill) and a pointer cursor; a disabled zone does neither. The action is still a real button and the keyboard and screen reader control: Tab reaches it, Enter or Space opens the picker (a click on the button opens it once, not twice). Dragging is never the only way in.
 - The native file input is hidden and out of the tab order; the button opens it.
 - An error is a message with an icon from the `Field`, not only the red border.
 
 ## Don't
 1. Starting the upload in `onReject`, or checking type and size yourself a second time.
-2. Making the whole zone clickable. Only the action is a button, so the zone stays easy to drop on and the focus ring is clear.
+2. Wrapping the zone in another click target. The zone already opens the picker; keep the action button as the keyboard control.
 3. Rendering a native `<input type="file">` in a feature. Use this component.

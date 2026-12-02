@@ -16,25 +16,12 @@ import { Label } from "@/components/ui/Label";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/Sheet";
 import { Switch } from "@/components/ui/Switch";
 import { Context, GENERAL, type LabState, type PageStates } from "./context";
+import { MovablePill } from "./MovablePill";
+import { useDeveloperMode } from "@/lib/developerMode";
 
 const PARAM = "lab";
 /** Names shown on the button before "+N". */
 const SHOWN = 2;
-
-/* A pill that names the states that are on, so one is never forgotten. Warning tokens only while any is on. */
-const Floating = styled.div<{ $on: boolean }>`
-  position: fixed;
-  left: var(--space-4);
-  bottom: var(--space-4);
-  z-index: var(--z-nav);
-  display: flex;
-  align-items: center;
-  max-width: min(480px, calc(100vw - var(--space-6)));
-  border: 1px solid ${({ $on }) => ($on ? "var(--color-warning)" : "var(--color-border-strong)")};
-  border-radius: var(--radius-full);
-  background: ${({ $on }) => ($on ? "var(--color-warning-subtle)" : "var(--color-surface-raised)")};
-  box-shadow: var(--shadow-sm);
-`;
 
 const Names = styled.span`
   min-width: 0;
@@ -96,7 +83,9 @@ function Lab({ children }: { children: React.ReactNode }) {
   const searchParams = useSearchParams();
   const [pages, setPages] = React.useState<Map<symbol, PageStates>>(new Map());
 
-  const fromUrl = searchParams.get(PARAM);
+  // Developer mode (Settings) off: no panel, and every state is off whatever ?lab= says.
+  const developer = useDeveloperMode();
+  const fromUrl = developer ? searchParams.get(PARAM) : null;
   const active = React.useMemo(() => new Set(parse(fromUrl)), [fromUrl]);
   // The latest choice, so two quick toggles before the URL catches up both count.
   const latest = React.useRef(active);
@@ -152,52 +141,55 @@ function Lab({ children }: { children: React.ReactNode }) {
   return (
     <Context.Provider value={value}>
       {children}
+      {developer && process.env.NEXT_PUBLIC_DEMO !== "1" && (
       <Sheet>
-        <Floating $on={names.length > 0}>
-          <SheetTrigger asChild>
-            <Button type="button" $variant="ghost" $size="sm" style={{ minWidth: 0 }}>
-              <Icon icon={FlaskConical} size={16} />
-              <Names>{names.length > 0 ? `State lab: ${shown}${more}` : "State lab"}</Names>
-            </Button>
-          </SheetTrigger>
-          {names.length > 0 && (
-            <Button type="button" $variant="ghost" $size="sm" aria-label="Turn off all states" onClick={() => write([])}>
-              <Icon icon={X} size={14} />
-            </Button>
-          )}
-        </Floating>
-        <SheetContent>
-          <SheetHeader
-            actions={
-              <Button type="button" $variant="outline" $size="sm" onClick={() => write([])}>
-                Reset
+          {/* A pill that names the states that are on, so one is never forgotten. Warning tokens only while any is on. */}
+          <MovablePill label="State lab" slot={0} storageKey="state-lab-pill" on={names.length > 0}>
+            <SheetTrigger asChild>
+              <Button type="button" $variant="ghost" $size="sm" style={{ minWidth: 0 }}>
+                <Icon icon={FlaskConical} size={16} />
+                <Names>{names.length > 0 ? `State lab: ${shown}${more}` : "State lab"}</Names>
               </Button>
-            }
-          >
-            <SheetTitle>State lab</SheetTitle>
-          </SheetHeader>
-          <SheetBody>
-            {groups.map((group) => (
-              <Group key={group.title} aria-label={group.title}>
-                <GroupTitle>{group.title}</GroupTitle>
-                {group.states.map((state) => {
-                  const id = `state-lab-${state.id}`;
-                  const hint = state.description;
-                  return (
-                    <Row key={state.id}>
-                      <RowText>
-                        <RowLabel htmlFor={id}>{state.label}</RowLabel>
-                        {hint && <RowHint id={`${id}-hint`}>{hint}</RowHint>}
-                      </RowText>
-                      <Switch id={id} aria-describedby={hint ? `${id}-hint` : undefined} checked={active.has(state.id)} onCheckedChange={(on) => set(state.id, on)} />
-                    </Row>
-                  );
-                })}
-              </Group>
-            ))}
-          </SheetBody>
-        </SheetContent>
-      </Sheet>
+            </SheetTrigger>
+            {names.length > 0 && (
+              <Button type="button" $variant="ghost" $size="sm" aria-label="Turn off all states" onClick={() => write([])}>
+                <Icon icon={X} size={14} />
+              </Button>
+            )}
+          </MovablePill>
+          <SheetContent>
+            <SheetHeader
+              actions={
+                <Button type="button" $variant="outline" $size="sm" onClick={() => write([])}>
+                  Reset
+                </Button>
+              }
+            >
+              <SheetTitle>State lab</SheetTitle>
+            </SheetHeader>
+            <SheetBody>
+              {groups.map((group) => (
+                <Group key={group.title} aria-label={group.title}>
+                  <GroupTitle>{group.title}</GroupTitle>
+                  {group.states.map((state) => {
+                    const id = `state-lab-${state.id}`;
+                    const hint = state.description;
+                    return (
+                      <Row key={state.id}>
+                        <RowText>
+                          <RowLabel htmlFor={id}>{state.label}</RowLabel>
+                          {hint && <RowHint id={`${id}-hint`}>{hint}</RowHint>}
+                        </RowText>
+                        <Switch id={id} aria-describedby={hint ? `${id}-hint` : undefined} checked={active.has(state.id)} onCheckedChange={(on) => set(state.id, on)} />
+                      </Row>
+                    );
+                  })}
+                </Group>
+              ))}
+            </SheetBody>
+          </SheetContent>
+        </Sheet>
+      )}
     </Context.Provider>
   );
 }
@@ -209,4 +201,11 @@ export function StateLabProvider({ children }: { children: React.ReactNode }) {
       <Lab>{children}</Lab>
     </React.Suspense>
   );
+}
+
+const OFF = { active: new Set<string>(), register: () => () => {} };
+
+/** Production: every flag stays off and no panel shows, whatever `?lab=` says. */
+export function StateLabOff({ children }: { children: React.ReactNode }) {
+  return <Context.Provider value={OFF}>{children}</Context.Provider>;
 }

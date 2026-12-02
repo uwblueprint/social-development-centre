@@ -35,6 +35,11 @@ Start with a verb: "Save changes", not "OK". Sentence case, no ALL CAPS, 1–4 w
 ## Accessibility
 Native `<button>`, keyboard-reachable and Space/Enter-activatable. Every variant clears 4.5:1 text contrast, including `:disabled` (reduced opacity, never color alone). Visible focus ring.
 
+The `ghost` and `outline` variants keep their hover fill while the menu or popover they open is showing (`aria-haspopup` + `aria-expanded="true"`), so the open trigger reads as the active control. This is automatic for `DropdownMenuTrigger` and `PopoverTrigger` with `asChild`.
+
+## Pressed and working
+Every variant darkens one step past hover while it is pressed. A button with `aria-busy="true"` holds that tone until the action finishes or fails, and isn't dimmed even if it is also disabled; `SubmitButton` sets it for you. For a button with its own `onClick`, set `aria-busy` (and `disabled`) while the work runs.
+
 ## Don't
 1. Rendering a native `<button>` in `src/app/**` — lint blocks it.
 2. Using `disabled` without `DisabledReason`.

@@ -1,25 +1,23 @@
-import { BookOpen, CreditCard, Link2, Mail, Send, Settings, UserCog, UsersRound } from "lucide-react";
+import { BookOpen, ClipboardList, CreditCard, LayoutTemplate, Link2, Mail, Send, Settings, Tags, UserCog, UsersRound } from "lucide-react";
 import type { SidebarNavItem } from "@/components/patterns/Sidebar";
 import type { AdminSection } from "../_data/types";
 import type { SearchPage } from "@/features/search/SearchPalette";
 
 /**
- * The admin sidebar, shared by the real portal (`/admin`) and the designers' admin screens
- * (`/design/(admin)`), so both show the same sections in the same order.
- *
- * `href` is the built page. `designHref` is the design screen on demo data, which only exists in `pnpm dev`.
- * A section with only a design screen shows in dev and is left out of production until its page is built.
- * `description` shows as a delayed tooltip on the sidebar item.
+ * The admin sidebar: every section at /admin/<section>, in order. `description` shows as a delayed tooltip on
+ * the sidebar item. Grouped by what staff do there (PM, 28 Nov): day-to-day work first, then
+ * "Set up" (pages changed now and then), then "Insights" (pages to look at).
  */
 const sections: {
   key: AdminSection;
   label: string;
   description: string;
   icon: SidebarNavItem["icon"];
-  href?: string;
-  designHref?: string;
+  href: string;
   /** Other words that find this section in the search palette. Never shown. */
   keywords?: string[];
+  /** Starts a group with this heading, under a line: "Set up" (changed now and then) or "Insights" (to look at). */
+  group?: string;
   /** Shown at the bottom of the sidebar, above Documentation, instead of with the main sections. */
   footer?: true;
 }[] = [
@@ -28,7 +26,7 @@ const sections: {
     label: "People",
     description: "Everyone in SDC's community.",
     icon: UsersRound,
-    href: "/admin/members",
+    href: "/admin/people",
     keywords: ["members", "community", "directory"],
   },
   {
@@ -36,17 +34,8 @@ const sections: {
     label: "Outbox",
     description: "Review emails before they send.",
     icon: Send,
-    designHref: "/design/outbox",
+    href: "/admin/outbox",
     keywords: ["review", "queue", "scheduled"],
-  },
-  {
-    key: "payments",
-    label: "Payments",
-    description: "Insights on membership payments through PayPal.",
-    icon: CreditCard,
-    // Built on the icema/payments branch; becomes `href` once it merges.
-    designHref: "/admin/payments",
-    keywords: ["paypal", "money", "membership fees"],
   },
   {
     key: "automatic-emails",
@@ -54,14 +43,48 @@ const sections: {
     description: "Emails that send themselves on a schedule.",
     icon: Mail,
     href: "/admin/automatic-emails",
+    group: "Set up",
     keywords: ["schedule", "templates"],
+  },
+  {
+    key: "tags",
+    label: "Tags",
+    description: "Group people and choose who gets automatic emails.",
+    icon: Tags,
+    href: "/admin/tags",
+    keywords: ["labels", "groups", "categories"],
+  },
+  {
+    key: "join-page",
+    label: "Join page",
+    description: "What people see when they join SDC.",
+    icon: LayoutTemplate,
+    href: "/admin/join-page",
+    keywords: ["join", "benefits", "membership page", "tiers"],
+  },
+  {
+    key: "payments",
+    label: "Payments",
+    description: "Insights on membership payments through PayPal.",
+    icon: CreditCard,
+    href: "/admin/payments",
+    group: "Insights",
+    keywords: ["paypal", "money", "membership fees"],
+  },
+  {
+    key: "community-survey",
+    label: "Community survey",
+    description: "Learn more about your community.",
+    icon: ClipboardList,
+    href: "/admin/community-survey",
+    keywords: ["intake form", "questions", "responses", "answers", "survey", "form"],
   },
   {
     key: "signup-links",
     label: "Signup links",
     description: "Links people use to join SDC.",
     icon: Link2,
-    designHref: "/design/signup-links",
+    href: "/admin/signup-links",
     keywords: ["join", "sign up", "invite"],
   },
   {
@@ -70,7 +93,6 @@ const sections: {
     description: "People who can use this portal.",
     icon: UserCog,
     href: "/admin/admins",
-    designHref: "/design/admins",
     keywords: ["team", "staff"],
     footer: true,
   },
@@ -80,23 +102,17 @@ const sections: {
     description: "Your name and your account.",
     icon: Settings,
     href: "/admin/settings",
-    designHref: "/design/settings",
     keywords: ["account", "preferences", "alerts"],
     footer: true,
   },
 ];
 
-/**
- * `admin` links to built pages, plus design-only sections in dev. `design` prefers each section's design
- * screen and falls back to the built page, so a designer can click through the whole portal.
- * `items` are the main sections; `footerItems` sit at the bottom, above Documentation.
- */
-export function adminNav(from: "admin" | "design"): { items: SidebarNavItem[]; footerItems: SidebarNavItem[] } {
-  const dev = process.env.NODE_ENV !== "production";
-  const links = sections.flatMap((s) => {
-    const href = from === "design" ? (s.designHref ?? s.href) : (s.href ?? (dev ? s.designHref : undefined));
-    return href ? [{ footer: s.footer, item: { href, label: s.label, description: s.description, icon: s.icon } }] : [];
-  });
+/** `items` are the main sections; `footerItems` sit at the bottom, above Documentation. */
+export function adminNav(): { items: SidebarNavItem[]; footerItems: SidebarNavItem[] } {
+  const links = sections.map((s) => ({
+    footer: s.footer,
+    item: { href: s.href, label: s.label, description: s.description, icon: s.icon, groupLabel: s.group },
+  }));
   return {
     items: links.filter((l) => !l.footer).map((l) => l.item),
     footerItems: links.filter((l) => l.footer).map((l) => l.item),
@@ -104,8 +120,8 @@ export function adminNav(from: "admin" | "design"): { items: SidebarNavItem[]; f
 }
 
 /** Every section as the search palette lists it (the same links as the sidebar), then Documentation. */
-export function adminSearchPages(from: "admin" | "design"): SearchPage[] {
-  const { items, footerItems } = adminNav(from);
+export function adminSearchPages(): SearchPage[] {
+  const { items, footerItems } = adminNav();
   const keywords = new Map(sections.map((s) => [s.label, s.keywords]));
   return [
     ...[...items, ...footerItems].map(({ href, label, icon }) => ({ href, label, icon, keywords: keywords.get(label) })),

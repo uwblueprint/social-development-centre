@@ -50,7 +50,7 @@ const gmail = {
   label: "Open Gmail",
   logo: "/brand/gmail.svg",
   // Opens Gmail already searching for the email we just sent.
-  href: `https://mail.google.com/mail/u/0/#search/${encodeURIComponent("subject:(SDC sign-in link) newer_than:1h")}`,
+  href: `https://mail.google.com/mail/u/0/#search/${encodeURIComponent("subject:(Sign in to Potluck) newer_than:1h")}`,
 };
 /**
  * A button that opens the person's inbox. Gmail is the one most people use, and work or school

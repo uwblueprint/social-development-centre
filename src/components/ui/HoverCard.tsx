@@ -1,7 +1,7 @@
 "use client";
 
 import { styled } from "next-yak";
-import { overlayMotion } from "./internal";
+import { keepOpenForBugBash, overlayMotion } from "./internal";
 import { HoverCard as HoverCardPrimitive } from "radix-ui";
 import type { ReactNode } from "react";
 
@@ -61,7 +61,7 @@ export function HoverCardContent({
 }: HoverCardPrimitive.HoverCardContentProps & { children: ReactNode }) {
   return (
     <HoverCardPrimitive.Portal>
-      <Content sideOffset={sideOffset} {...props}>
+      <Content sideOffset={sideOffset} {...keepOpenForBugBash(props)}>
         {children}
         <Arrow />
       </Content>

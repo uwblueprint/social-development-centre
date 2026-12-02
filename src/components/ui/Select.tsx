@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { css, styled } from "next-yak";
-import { isInvalid, overlayMotion } from "./internal";
+import { isInvalid, keepOpenForBugBashPointer, overlayMotion } from "./internal";
 import { Popover as PopoverPrimitive, Select as SelectPrimitive } from "radix-ui";
 import { Command } from "cmdk";
 import { Check, ChevronDown, Search, type LucideIcon } from "lucide-react";
@@ -177,6 +177,8 @@ function SearchIcon() {
 const Content = styled(SelectPrimitive.Content)`
   overflow: hidden;
   min-width: var(--radix-select-trigger-width);
+  /* Never wider than the room on screen, however long an option is. */
+  max-width: var(--radix-select-content-available-width);
   background: var(--color-surface-raised);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
@@ -270,7 +272,7 @@ function NativeSelect({
         </IconGroup>
       </Trigger>
       <SelectPrimitive.Portal>
-        <Content position="popper" sideOffset={6}>
+        <Content position="popper" sideOffset={6} {...keepOpenForBugBashPointer({})}>
           <SelectPrimitive.ScrollUpButton asChild>
             <ScrollButton>
               <ChevronIcon />
@@ -309,7 +311,10 @@ function NativeSelect({
 
 const ComboContent = styled(PopoverPrimitive.Content)`
   z-index: var(--z-popover);
-  min-width: var(--radix-popover-trigger-width);
+  /* As wide as the field, never wider than the room beside it: a long option (a long name or email) is cut off with
+     an ellipsis instead of stretching the list off to the edge of the screen. */
+  width: var(--radix-popover-trigger-width);
+  max-width: var(--radix-popper-available-width);
   display: flex;
   flex-direction: column;
   background: var(--color-surface-raised);
@@ -477,6 +482,7 @@ function ComboboxSelect({
       {name && <input type="hidden" name={name} value={currentValue ?? ""} />}
       <PopoverPrimitive.Portal>
         <ComboContent
+          {...keepOpenForBugBashPointer({})}
           align="start"
           sideOffset={6}
           onOpenAutoFocus={(event) => {

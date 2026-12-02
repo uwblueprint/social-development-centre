@@ -1,6 +1,6 @@
 # People delight
 
-Ideas for making the person drawer, and the People list behind it, feel cared for. Everything here builds on what the screens do today: `src/app/design/member-directory/MemberSheet.tsx` (the drawer) and `MemberDirectory.tsx` (the list).
+Ideas for making the person drawer, and the People list behind it, feel cared for. Everything here builds on what the screens do today: `src/app/admin/people/MemberSheet.tsx` (the drawer) and `MemberDirectory.tsx` (the list).
 
 Effort: S is under a day, M is a few days, L needs backend work or a new kit piece.
 

@@ -7,6 +7,7 @@ import { Command } from "cmdk";
 import { Search } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Icon } from "./Icon";
+import { keepOpenForBugBash } from "./internal";
 import { closeOpenTooltip } from "./Tooltip";
 
 /*
@@ -26,8 +27,9 @@ const overlayHide = keyframes`
   to { opacity: 0; }
 `;
 
+/* Rises 20% further than other overlays' 4px nudge (PM, 24 Nov): the palette is the one Ctrl K summons, so it arrives a touch more. */
 const contentShow = keyframes`
-  from { opacity: 0; transform: translate(-50%, var(--space-1)); }
+  from { opacity: 0; transform: translate(-50%, calc(var(--space-1) * 1.2)); }
   to { opacity: 1; transform: translate(-50%, 0); }
 `;
 
@@ -286,6 +288,7 @@ export function CommandPalette({
       <DialogPrimitive.Portal>
         <Overlay />
         <Content
+          {...keepOpenForBugBash({})}
           ref={content}
           aria-describedby={undefined}
           onOpenAutoFocus={() => {

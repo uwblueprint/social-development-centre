@@ -2,16 +2,15 @@
 
 One folder per feature: `src/app/design/<feature>/page.tsx`, open at `/design/<feature>` in `pnpm dev`. Hidden in production builds.
 
-- Admin screens go in `(admin)/<feature>/` and sit inside the real admin sidebar. Design inside the space that's left; don't add your own navigation. A dev adds your screen to the sidebar. Member-facing screens go outside `(admin)` and have no sidebar.
-- Admin portal screens go in `(admin)/<feature>/`: its layout draws a blank block where the sidebar will go. Design inside the space that's left; don't add your own navigation.
-- Public screens that members or the public see signed out (e.g. `goodbye/`, `referrals/`) go directly in `design/<feature>/` and get the full page.
+- Member-facing screens (what members see through a link, signed out) have no sidebar. Today these are `goodbye/`, `referrals/`, `unsubscribe/`, `cancel-membership/`, `membership/`, `intake-form/`, `email-editor/` and, in the `(member)` group, `join/` and `survey/`. The `(member)` group wraps its screens in one centred column.
+- The admin screens that started here (People, Payments, Outbox, Automatic emails and the rest) now live in `src/app/admin/`. A new admin design screen goes in `src/app/design/(admin)/<feature>/` with the real admin sidebar around it, and a dev adds it to the sidebar (a `designHref` in `src/app/admin/_components/adminNav.ts`). Design inside the space that's left; don't add your own navigation.
 - Same rules as the product (`AGENTS.md`): kit components, tokens, labels, accessibility. `pnpm check` scans these pages too.
 - Demo data only, behind typed contracts in the feature's folder. No server actions or database calls.
 - Devs build the real feature in `src/app/admin/` by moving code from here, then delete the design copy.
 
 ## State lab
 
-Every `/design/*` screen has a floating **State lab** button at the bottom left. It opens a panel of switches for edge cases. The lab changes nothing on the page: each switch only sets a flag, and your screen reads the flag and decides what that state looks like. Active states are stored in the URL (`?lab=offline,empty`), so a combination can be shared as a link.
+Every `/design/*` screen has a **State lab** pill (in the admin sidebar's empty band, or at the bottom left without a docked sidebar). It opens a panel of switches for edge cases. **It only shows with Developer mode on** (Settings, off by default); with it off, there is no pill and `?lab=` does nothing. See `docs/design/state-lab.md`. The lab changes nothing on the page: each switch only sets a flag, and your screen reads the flag and decides what that state looks like. Active states are stored in the URL (`?lab=offline,empty`), so a combination can be shared as a link.
 
 Three groups, in this order, on every screen. Each switch has a one-line note on what to design.
 

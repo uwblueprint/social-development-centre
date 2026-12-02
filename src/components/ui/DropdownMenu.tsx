@@ -1,7 +1,7 @@
 "use client";
 
 import { css, styled } from "next-yak";
-import { overlayMotion } from "./internal";
+import { keepOpenForBugBash, overlayMotion } from "./internal";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 import { Check } from "lucide-react";
 import type { ReactNode } from "react";
@@ -185,10 +185,55 @@ export function DropdownMenuContent({
 }: DropdownMenuPrimitive.DropdownMenuContentProps & { children: ReactNode }) {
   return (
     <DropdownMenuPrimitive.Portal>
-      <Content sideOffset={sideOffset} {...props}>
+      <Content sideOffset={sideOffset} {...keepOpenForBugBash(props)}>
         {children}
       </Content>
     </DropdownMenuPrimitive.Portal>
+  );
+}
+
+/* A radio item: a ring with a dot, like the kit RadioGroup, for menus where exactly one choice holds. */
+const RadioItem = styled(DropdownMenuPrimitive.RadioItem)`
+  ${itemStyles}
+  padding-left: var(--space-6);
+`;
+
+const RadioRing = styled.span`
+  position: absolute;
+  left: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-bg);
+
+  [data-state="checked"] > & {
+    border-color: var(--color-primary);
+  }
+`;
+
+const RadioDot = styled(DropdownMenuPrimitive.ItemIndicator)`
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+`;
+
+export function DropdownMenuRadioItem({
+  children,
+  ...props
+}: DropdownMenuPrimitive.DropdownMenuRadioItemProps & { children: ReactNode }) {
+  return (
+    <RadioItem {...props}>
+      <RadioRing aria-hidden="true">
+        <RadioDot />
+      </RadioRing>
+      {children}
+    </RadioItem>
   );
 }
 

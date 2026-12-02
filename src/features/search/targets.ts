@@ -1,3 +1,5 @@
+import { automaticEmailHref, peopleHref } from "@/lib/links";
+
 /*
  * Where search sends you, and what it marks when you get there. A result's link ends in `#<id>`; the
  * page gives the matching row that id, and `arrive` scrolls to it, focuses it and tints it briefly.
@@ -6,8 +8,9 @@
 export const personTargetId = (personId: string) => `person-${personId}`;
 export const settingTargetId = (key: string) => `setting-${key}`;
 
-export const personHref = (personId: string) => `/admin/members#${personTargetId(personId)}`;
-export const emailHref = (emailId: string) => `/admin/automatic-emails/${emailId}`;
+/** Opens their panel on People (?person=<id>); the page shows "not on the list" itself when they're gone. */
+export const personHref = (personId: string) => peopleHref({ person: personId });
+export const emailHref = (emailId: string) => automaticEmailHref(emailId);
 
 /** How long the row stays tinted before fading back. */
 const MARK_MS = 1200;
@@ -15,6 +18,11 @@ const MARK_MS = 1200;
 const WAIT_MS = 3000;
 
 let arrival = 0;
+
+/** The page's own h1: a loading skeleton's title (inside aria-busy) is replaced once the page loads, so it doesn't count. */
+export function realHeading(root: ParentNode): HTMLElement | null {
+  return [...root.querySelectorAll<HTMLElement>("main h1")].find((h) => !h.closest('[aria-busy="true"]')) ?? null;
+}
 
 /**
  * After navigating to `href`: wait for its page, then scroll to the `#id` row, focus it (the
@@ -38,7 +46,7 @@ export function arrive(href: string, onMissing?: () => void) {
     }
     pathStart ||= now;
 
-    const target = id ? document.getElementById(id) : document.querySelector<HTMLElement>("main h1");
+    const target = id ? document.getElementById(id) : realHeading(document);
     if (target) return land(target, Boolean(id));
     if (now - pathStart < WAIT_MS) return void requestAnimationFrame(tick);
     // Only say someone is missing when their list is on screen; an error page isn't a missing person.

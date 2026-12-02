@@ -30,9 +30,8 @@ const VALID: Record<NotificationType, (d: Record<string, unknown>) => boolean> =
   paymentReceived: (d) => isPerson(d.person) && isCents(d.amount),
   memberJoins: (d) => isPerson(d.person) && (d.source === undefined || typeof d.source === "string"),
   cancels: (d) => isPerson(d.person) && (d.reason === undefined || typeof d.reason === "string"),
-  pausesOrTierChanges: (d) =>
-    isPerson(d.person) &&
-    ((d.change === "paused" && typeof d.until === "string") || (d.change === "tier" && typeof d.tier === "string")),
+  // Tier changes only: membership has no pause any more (27 Nov), so a "paused" row is dropped.
+  pausesOrTierChanges: (d) => isPerson(d.person) && d.change === "tier" && typeof d.tier === "string",
   unsubscribes: (d) => isPerson(d.person),
   referralJoins: (d) => isPerson(d.person) && isPerson(d.referrer),
 };

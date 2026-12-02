@@ -204,7 +204,7 @@ export function Toolbar({ editor, personalizeItems, onPersonalize, onImage, onAt
                 {heading && <DropdownMenuLabel>{heading}</DropdownMenuLabel>}
                 <DropdownMenuItem onSelect={() => onPersonalize(item)}>
                   <ItemName>{item.shortLabel}</ItemName>
-                  <Example>{item.example}</Example>
+                  <Example>{item.kind === "link" ? copy.personalize.linkHint : item.example}</Example>
                 </DropdownMenuItem>
               </React.Fragment>
             );

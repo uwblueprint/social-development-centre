@@ -1,9 +1,10 @@
 "use client";
 
 import { styled } from "next-yak";
-import { Copy, Download } from "lucide-react";
+import { CircleAlert, Copy, Download } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { DialogActions, DialogContent, DialogTitle } from "@/components/ui/Dialog";
+import { DisabledReason } from "@/components/ui/DisabledReason";
 import { Icon } from "@/components/ui/Icon";
 import type { SignupLink } from "./links";
 import { useLinkActions } from "./useLinkActions";
@@ -45,6 +46,20 @@ const Qr = styled.div`
   background: var(--qr-ground);
 `;
 
+/* The failed code keeps the box's size; the message and Try again sit in the middle of it. */
+const QrError = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  height: 100%;
+  text-align: center;
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+  color: var(--qr-ink);
+`;
+
 const QrImage = styled.img`
   display: block;
   width: 100%;
@@ -58,6 +73,18 @@ const QrImage = styled.img`
  */
 export function LinkDialogContent({ link }: { link: SignupLink }) {
   const actions = useLinkActions(link);
+  // Download needs the drawn code; say why it is off while the code draws or if it failed.
+  const downloadReason = actions.image
+    ? null
+    : actions.imageFailed
+      ? "The QR code didn’t load. Try again."
+      : "The QR code is still loading.";
+  const download = (
+    <Button type="button" $variant="secondary" disabled={!actions.image} onClick={actions.download}>
+      <Icon icon={Download} />
+      Download QR code
+    </Button>
+  );
   return (
     <Panel
       aria-describedby={undefined}
@@ -70,12 +97,20 @@ export function LinkDialogContent({ link }: { link: SignupLink }) {
       <Url href={actions.url} target="_blank" rel="noreferrer">
         {actions.url}
       </Url>
-      <Qr>{actions.image && <QrImage src={actions.image} alt={`QR code for ${link.name}`} />}</Qr>
+      <Qr>
+        {actions.image && <QrImage src={actions.image} alt={`QR code for ${link.name}`} />}
+        {actions.imageFailed && (
+          <QrError role="alert">
+            <Icon icon={CircleAlert} />
+            Couldn’t draw the QR code.
+            <Button type="button" $variant="secondary" $size="sm" onClick={actions.retryImage}>
+              Try again
+            </Button>
+          </QrError>
+        )}
+      </Qr>
       <DialogActions>
-        <Button type="button" $variant="secondary" onClick={actions.download}>
-          <Icon icon={Download} />
-          Download QR code
-        </Button>
+        {downloadReason ? <DisabledReason reason={downloadReason}>{download}</DisabledReason> : download}
         <Button type="button" onClick={actions.copyLink}>
           <Icon icon={Copy} />
           Copy link

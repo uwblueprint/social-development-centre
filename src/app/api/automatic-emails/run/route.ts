@@ -1,7 +1,11 @@
 import type { NextRequest } from "next/server";
-import { renderDelivery, type Delivery, type Fallbacks } from "@/features/automatic-emails/render";
-import { createSender } from "@/features/automatic-emails/sender";
-import type { FooterDoc } from "@/features/email-footer/doc";
+import { missingSurveyLink, renderDelivery, type Delivery, type Fallbacks } from "@/features/automatic-emails/render";
+import { deliveryFiles } from "@/features/automatic-emails/deliveryFiles";
+import { canSend, createSender, type SendResult } from "@/features/automatic-emails/sender";
+import { withReferLink, type FooterDoc } from "@/features/email-footer/doc";
+import { renderDigest, type Digest } from "@/features/notifications/digest";
+import { sendCancellationEmails } from "@/features/cancel-membership/email";
+import { sendReferralInvites } from "@/features/referrals/invites";
 import { createSecretClient } from "@/lib/supabase/secret";
 
 // Vercel's Hobby limit. Sends left when time runs out stay ready and go in the next run.
@@ -29,6 +33,10 @@ export async function GET(request: NextRequest) {
     console.error("[automatic-emails] SUPABASE_SECRET_KEY is not set");
     return Response.json({ error: "Not configured" }, { status: 500 });
   }
+  if (!canSend()) {
+    console.error("[automatic-emails] SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASSWORD are not all set");
+    return Response.json({ error: "Not configured" }, { status: 500 });
+  }
   // The Outbox reads this to know whether today's emails have gone out. Not being able to record it
   // shouldn't stop the sending.
   const run = await supabase.rpc("start_email_run", { p_forced: forced });
@@ -39,6 +47,11 @@ export async function GET(request: NextRequest) {
     console.error("[automatic-emails] prepare_due_sends failed:", prepared.error.message);
     return Response.json({ error: "Couldn't prepare sends" }, { status: 500 });
   }
+
+  // Each send with the Community survey link gets its person's invite before the emails are read. If
+  // this fails, the sends that need a link wait for the next run (below); the others still go.
+  const invited = await supabase.rpc("create_survey_invites");
+  if (invited.error) console.error("[automatic-emails] create_survey_invites failed:", invited.error.message);
 
   const deliveries = await supabase.rpc("email_deliveries");
   if (deliveries.error) {
@@ -59,16 +72,41 @@ export async function GET(request: NextRequest) {
     console.error("[automatic-emails] email_footer failed:", footerRow.error.message);
     return Response.json({ error: "Couldn't load sends" }, { status: 500 });
   }
-  const footer = footerRow.data?.doc as unknown as FooterDoc | undefined;
+  const savedFooter = footerRow.data?.doc as unknown as FooterDoc | undefined;
+  // A footer saved before the refer link existed still sends it.
+  const footer = savedFooter ? withReferLink(savedFooter) : undefined;
+
+  const sends = deliveries.data as unknown as Delivery[];
+  let files: Awaited<ReturnType<typeof deliveryFiles>>;
+  try {
+    files = await deliveryFiles(supabase, sends.map((d) => d.send_id));
+  } catch (error) {
+    console.error("[automatic-emails] loading attachments failed:", error instanceof Error ? error.message : error);
+    return Response.json({ error: "Couldn't load sends" }, { status: 500 });
+  }
 
   const sender = createSender();
   const started = Date.now();
   let sent = 0;
   let failed = 0;
+  let held = 0;
   // One at a time: Gmail throttles bursts, and SDC sends a few hundred a day at most.
-  for (const delivery of deliveries.data as unknown as Delivery[]) {
+  for (const delivery of sends) {
     if (Date.now() - started > TIME_BUDGET_MS) break;
-    const result = await sender.send(renderDelivery(delivery, request.nextUrl.origin, fallbacks, footer));
+    // Never send the survey email without its link: it stays ready and goes in the next run.
+    if (missingSurveyLink(delivery)) {
+      console.error("[automatic-emails] held a send with no survey link:", delivery.send_id);
+      held++;
+      continue;
+    }
+    // A file that can't be read fails the send (tried again next run), so it never goes out without it.
+    let result: SendResult;
+    try {
+      const attachments = await files.filesFor(delivery.send_id);
+      result = await sender.send({ ...renderDelivery(delivery, request.nextUrl.origin, fallbacks, footer), attachments });
+    } catch (error) {
+      result = { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
     const recorded = await supabase.rpc("record_send_result", {
       p_send_id: delivery.send_id,
       p_provider_message_id: result.ok ? result.messageId : null,
@@ -96,7 +134,52 @@ export async function GET(request: NextRequest) {
   const notified = await supabase.rpc("refresh_outbox_notifications");
   if (notified.error) console.error("[automatic-emails] refresh_outbox_notifications failed:", notified.error.message);
 
-  return Response.json({ ready: prepared.data, sent, failed, left: deliveries.data.length - sent - failed });
+  const alerts = await sendAlertEmails(supabase, sender, request.nextUrl.origin);
+  // Referral invites that couldn't be sent when their member asked for them, if there's time left.
+  const invites =
+    Date.now() - started < TIME_BUDGET_MS ? await sendReferralInvites(request.nextUrl.origin, supabase, sender) : null;
+
+  // Cancellation emails that couldn't be sent when the membership ended, on the same terms.
+  const remaining = TIME_BUDGET_MS - (Date.now() - started);
+  const cancellations = await sendCancellationEmails(request.nextUrl.origin, supabase, sender, remaining);
+
+  return Response.json({ ready: prepared.data, sent, failed, held, left: deliveries.data.length - sent - failed, alerts, invites, cancellations });
+}
+
+/**
+ * Email alerts: each admin on any alert in Settings gets one email listing what's new for theirs since
+ * their last one (after the Outbox notifications above, so those are current). Nothing new, no email.
+ * Recorded per admin once sent, so a second run sends nothing twice; a failed one is tried again tomorrow
+ * with anything newer added. Never fails the run: member emails have already gone.
+ */
+async function sendAlertEmails(
+  supabase: NonNullable<ReturnType<typeof createSecretClient>>,
+  sender: ReturnType<typeof createSender>,
+  origin: string,
+) {
+  const digests = await supabase.rpc("admin_alert_digests");
+  if (digests.error) {
+    console.error("[admin-alerts] admin_alert_digests failed:", digests.error.message);
+    return { sent: 0, failed: 0 };
+  }
+  let sent = 0;
+  let failed = 0;
+  for (const digest of digests.data as unknown as Digest[]) {
+    const email = renderDigest(digest, origin);
+    if (email) {
+      const result = await sender.send(email);
+      if (!result.ok) {
+        console.error("[admin-alerts] couldn't send to", digest.person_id, result.error);
+        failed++;
+        continue;
+      }
+      sent++;
+    }
+    // Nothing showable is recorded too, so the same malformed rows aren't looked at every day.
+    const recorded = await supabase.rpc("record_admin_alert_sent", { p_person_id: digest.person_id, p_through: digest.through });
+    if (recorded.error) console.error("[admin-alerts] record_admin_alert_sent failed:", digest.person_id, recorded.error.message);
+  }
+  return { sent, failed };
 }
 
 function torontoHour() {
