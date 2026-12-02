@@ -1,82 +1,125 @@
 # Join page
 
-The **Join page** section is where you change what people see when they join SDC: the heading, the membership benefits, what happens after they pay, and the membership options and prices (tiers). Select **Join page** in the sidebar to open it.
+The **Join page** section controls the public page where people become SDC members: the heading, the benefits, the membership options and prices (tiers), and what people see after they pay. Select **Join page** in the sidebar to open it.
 
-![The Join page editor: the heading and subheading at the top, then benefits, next steps and tiers](img/admin-join-page/overview.png)
+![The Join page editor: the heading and subheading at the top, then benefits, next steps and tiers](img/admin-join-page/overview.png "The top of the Join page editor.")
 
-Nothing you change here goes live until you select **Publish**. If you leave the page before publishing, your changes are dropped.
+Nothing you change here goes live until you select **Publish**, which appears once you've made a change. If you leave the page before publishing, your changes are dropped. Press **Ctrl Z** (**⌘ Z** on a Mac) to undo a change before you publish.
 
-![How joining works: someone opens the join page or a signup link, picks a tier, pays with PayPal, and appears in People](img/diagrams/how-someone-joins.svg)
+:::diagram join-flow
+How someone joins online, and what happens if they cancel on PayPal, are already in Potluck, or PayPal is slow.
+:::
 
 :::dev
 - **Screen:** `src/features/join-page/JoinPageEditor.tsx` (real data: `src/app/admin/join-page/JoinPageLive.tsx`; demo: `JoinPageDemo.tsx`)
-- **Data:** `getJoinPage` in `src/features/join-page/queries.ts` → RPC `get_join_page`; model in `src/features/join-page/model.ts`
-- **Public page:** `/join` (`src/app/join/page.tsx`, content in `src/features/join-page/JoinContent.tsx`)
+- **Data:** `getJoinPage` → RPC `get_join_page`; saved with `publishJoinPage` → RPC `publish_join_page` (content and tiers in one go; `supabase/migrations/20261128000400_join_page.sql`)
+- **Public page:** `/join` (`src/app/join/page.tsx`, content in `src/features/join-page/JoinContent.tsx`); thank-you page `src/app/join/thank-you/page.tsx`
 - **More:** `docs/backend/join.md`, `docs/launch/backend-needed.md`
 :::
 
-## Change the heading or benefits
+## Heading and subheading
+<!-- search: heading, title, subheading, intro text, headline, join page text, wording -->
 
-1. Change the **Heading** or **Subheading** at the top.
-2. Under **Membership benefits**, change a benefit's name or description. Select the icon beside it to pick a different one.
-3. To add a benefit, select **Add benefit**. To remove one, select the **×** at the end of its line. Keep between 3 and 5.
-4. Select **Publish**.
+**What it does:** the large title and the sentence under it, at the top of the join page.
 
-People who open the join page from now on see your changes.
+**Why it matters:** it's the first thing someone reads when they open a signup link or QR code. Say why joining matters in one sentence, and the price range in the subheading.
 
-![The Membership benefits section, each with an icon, a name and a description](img/admin-join-page/change-the-heading-or-benefits.png)
+1. Change the **Heading** or **Subheading**.
+2. Select **Publish**.
 
-> **Tip:** Press **Ctrl Z** to undo a change before you publish (**⌘ Z** on a Mac).
+**Watch out for:** if you change prices in **Tiers**, update any amounts you wrote in the subheading too. Potluck doesn't change your words for you.
+
+## Community photo
+<!-- search: photo, image, picture, community photo, referral page photo, banner -->
+
+**What it does:** the photo at the top of the page members see when they invite a friend from an email.
+
+**Status:** changing the photo from Potluck isn't available yet, so this section doesn't show. The current photo stays in place. To change it, ask the person who looks after Potluck.
 
 :::dev
-- **Action:** `publishJoinPage(content)` in `src/features/join-page/actions.ts` → RPC `publish_join_page` (content and tiers in one go; `supabase/migrations/20261128000400_join_page.sql`)
-- **Stale editor:** a publish from an editor opened before someone else's publish is refused (`supabase/migrations/20261202000700_join_page_version.sql`)
+- **Hidden in production:** only `JoinPageDemo` passes the editor's `photo` prop. Needs photo storage: `docs/launch/backend-needed.md`, "Community photo"
 :::
 
-## Change what happens after someone pays
+## Membership benefits
+<!-- search: benefits, why join, perks, membership benefits, icons, what members get -->
 
-Under **What happens next**, list up to 3 steps people see on the thank-you page after paying, like "Check your email" or "Come to an event".
+**What it does:** the list of what members get (like voting for the board), each with an icon, a name and a one-line description.
+
+**Why it matters:** it helps someone decide to join. Keep each to a few words people can scan.
+
+1. Change a benefit's name or description. Select its icon to choose a different one.
+2. To add one, select **Add benefit**. To remove one, select the **×** at the end of its line.
+3. Select **Publish**.
+
+You can have 3 to 5 benefits. Benefits show in the order you added them.
+
+![The Membership benefits section, each with an icon, a name and a description](img/admin-join-page/change-the-heading-or-benefits.png "Membership benefits: an icon, a name and a short description each.")
+
+## What happens next
+<!-- search: thank you page, after paying, next steps, confirmation page, receipt -->
+
+**What it does:** up to 3 steps people see on the thank-you page right after paying, like "Check your email" or "Come to an event".
+
+**Why it matters:** it tells new members what to expect, so they don't wonder whether it worked.
 
 1. Change a step's name or description, or select **Add step**.
 2. Select **Publish**.
 
-If you remove every step, this part is left off the thank-you page.
+Remove every step to leave this part off the thank-you page.
 
-:::dev
-- **Shown on:** `/join/thank-you` (`src/app/join/thank-you/page.tsx`)
-:::
+## Tiers: membership options and prices
+<!-- search: tiers, prices, pricing, amount, membership options, yearly, change price, add tier, remove tier, sliding scale -->
 
-## Change membership options and prices
+**What it does:** the options people choose from on the join page, each with a name and a yearly amount in dollars. PayPal charges that amount once a year until they cancel.
 
-Tiers are the membership options people choose from, each with a yearly price.
+**Why it matters:** this is what members pay. A change affects everyone who joins after you publish.
 
 1. Scroll down to **Tiers**.
-2. To change one, edit its name or **Yearly amount**. Type the amount in dollars, like 25.
+2. Edit a tier's name or **Yearly amount**. Type the amount in dollars, like 25. "$25" and "25.00" work too.
 3. To add one, select **Add tier**. To remove one, select the **×** at the end of its line.
 4. Select **Publish**.
 
-![The Tiers section, with each tier's name and yearly amount](img/admin-join-page/change-membership-options-and-prices.png)
+![The Tiers section, with each tier's name and yearly amount](img/admin-join-page/change-membership-options-and-prices.png "Tiers: a name and a yearly amount each.")
 
-> **Good to know:** A new price only applies to people who join from now on. People already paying keep their price. People on a tier you remove keep it until they cancel.
+**What happens to existing members:**
+
+| You… | People already on that tier |
+|---|---|
+| Change its price | Keep paying their old price. New members pay the new one. |
+| Rename it | Show the new name in People. Their PayPal receipt keeps the old name. |
+| Remove it | Keep it until they cancel. New people can't pick it. You can't bring a removed tier back, so add a new one instead. |
 
 :::dev
-- **Database:** `tiers` table; removing a tier archives it (`archive_tier` rules applied inside `publish_join_page`), so People still shows it for those on it
-- **PayPal:** a yearly plan per tier and price is made the first time someone joins on it, then reused (`createYearlyPlan` in `src/features/payments/paypal.ts`); renaming a tier doesn't rename its PayPal plan
-- **Errors:** two tiers with the same name show a field error and nothing publishes
+- **Database:** `tiers`; removing archives the tier (rules applied inside `publish_join_page`), so People still shows it for those on it
+- **PayPal:** a yearly plan per tier and price is made the first time someone joins on it, then reused (`createYearlyPlan` in `src/features/payments/paypal.ts`); a rename doesn't rename its PayPal plan
 :::
 
-## Common questions
+## Troubleshooting
 
-**Where's the join page people see?**
-It's the public SDC join address. Signup links and QR codes from [Signup links](./admin-signup-links.md) open it too.
+### My changes aren't on the join page
+<!-- search: changes not showing, not live, didn't update, publish didn't work -->
 
-**Is membership monthly or yearly?**
-Yearly. People pay once a year and it renews automatically. Cancelling ends it right away, with no refund.
+You need to select **Publish**. If you left the page before publishing, your changes were dropped: make them again. If you did publish, reload the join page; your browser may be showing an older copy.
 
-**Two of us changed the join page at the same time. What happens?**
-The second person to publish sees **Someone else published changes. Reload to view them.** Reload the page, then make your change again. Nobody's changes are overwritten without warning.
+### "Someone else published changes. Reload to view them."
+<!-- search: someone else published, reload, conflict, two admins -->
+
+Another admin published while you had the page open. Reload the page to see their changes, then make yours again. This stops you from overwriting their work.
+
+### "Another tier already has this name"
+<!-- search: tier name taken, duplicate tier, same name -->
+
+Two tiers can't have the same name. Rename one. If you're swapping two tiers' names, rename one to something temporary first, publish, then rename both.
+
+### Publish isn't showing
+<!-- search: no publish button, can't publish, publish missing -->
+
+It only shows once you've changed something. If a photo is still uploading, it waits until that's done.
 
 ## Related guides
 
-- [Payments](./admin-payments.md)
-- [Signup links](./admin-signup-links.md)
+:::related
+- [Help a cash member start paying online](./admin-common-jobs.md#help-a-cash-member-start-paying-online) — Sending someone the join page when they're already in Potluck.
+- [Payments](./admin-payments.md) — See what people paid on each tier.
+- [Signup links](./admin-signup-links.md) — Links and QR codes that open this page and count who joins.
+:::
