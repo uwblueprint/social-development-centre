@@ -847,9 +847,23 @@ function ConfirmContent({
   const copy = confirmCopy(kind, email, real);
   const [error, setError] = useState<ConfirmResult>(null);
   const busy = useRef(false);
+  const done = useRef(false);
+  const opener = useRef<HTMLElement | null>(null);
   const what = kind === "publish" ? "publish" : "do that";
   return (
-    <AlertDialogContent onOpenAutoFocus={focusDialogItself}>
+    <AlertDialogContent
+      onOpenAutoFocus={(event) => {
+        opener.current = document.activeElement as HTMLElement | null;
+        focusDialogItself(event);
+      }}
+      /* No trigger opens this dialog, so Radix has nowhere to put focus back. Focus returns to the button that
+         opened it, or to the email's title once it's published or unpublished and that button is gone. */
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        const target = done.current ? (document.getElementById("title-input") ?? document.getElementById("editor-title")) : opener.current;
+        target?.focus();
+      }}
+    >
       <AlertDialogTitle>{copy.title}</AlertDialogTitle>
       {error && (
         <Notice tone="danger" alert>
@@ -875,6 +889,7 @@ function ConfirmContent({
             let result: ConfirmResult = true;
             try {
               result = await onConfirm();
+              if (result === null && kind !== "leave") done.current = true;
             } catch {
               result = true;
             } finally {
