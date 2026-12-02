@@ -3,5 +3,11 @@
   "crons": [
     { "path": "/api/automatic-emails/run", "schedule": "30 14 * * *" },
     { "path": "/api/automatic-emails/run", "schedule": "30 15 * * *" }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "main": true,
+      "**": false
+    }
+  }
 }
