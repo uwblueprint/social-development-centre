@@ -11,7 +11,7 @@ import type { JoinPageContent, OfferedTier, TierDraft } from "@/features/join-pa
  * again, so new tiers come back with their ids. `failed`: get_join_page failed, so nothing is shown to edit
  * (editing today's copy and publishing it would overwrite what's live).
  */
-type Loaded = { published: JoinPageContent; tiers: OfferedTier[]; version: string | null };
+type Loaded = { published: JoinPageContent; tiers: OfferedTier[]; version: string | null; memberCounts: Record<string, number> | null };
 
 export function JoinPageLive(props: { failed: true } | ({ failed?: false } & Loaded)) {
   const router = useRouter();
@@ -24,7 +24,7 @@ export function JoinPageLive(props: { failed: true } | ({ failed?: false } & Loa
  * The version goes with what this editor is showing: the one it started from, then the one its own publish
  * made. A newer one arriving in props isn't taken, since the fields on screen are still the older copy.
  */
-function Editor({ published, tiers, version }: Loaded) {
+function Editor({ published, tiers, version, memberCounts }: Loaded) {
   const router = useRouter();
   const [loaded, setLoaded] = useState(version);
   async function publish(content: JoinPageContent, drafts: TierDraft[]) {
@@ -32,5 +32,5 @@ function Editor({ published, tiers, version }: Loaded) {
     if (result.status === "success") setLoaded(result.data?.version ?? "");
     return result;
   }
-  return <JoinPageEditor published={published} tiers={tiers} publish={publish} onPublished={() => router.refresh()} />;
+  return <JoinPageEditor published={published} tiers={tiers} memberCounts={memberCounts} publish={publish} onPublished={() => router.refresh()} />;
 }
