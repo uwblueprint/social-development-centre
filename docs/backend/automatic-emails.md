@@ -116,7 +116,10 @@ Stored on `automatic_emails.conditions` and validated on save (`22023` if malfor
 ### `email_occurrences`
 One per (email, `key`), so an event that fires twice still queues once. Keys:
 `join:<person>:<joined epoch>`, `tag:<tag event id>`, `refers:<referral id>`,
-`referral_joins:<referral id>`, `date:<person>`.
+`referral_joins:<referral id>`, `date:<person>`. A tag-added email also has at most one waiting
+(`pending` or `paused`) occurrence per person, so a tag removed and added again before it's sent
+queues nothing new; once it's resolved or cancelled, the next add queues again
+(`20261202001000_tag_readd_once.sql`).
 
 Each row stores `person_id` (who it goes to), `event_at`, `context` (`tag_id`, `referral_id`, …),
 `due_on`, `missed`, and `status`: `pending`, `resolved`, `paused` or `cancelled`.

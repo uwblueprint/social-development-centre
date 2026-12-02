@@ -21,5 +21,6 @@ A test file raises on the first failed check and prints each check that passes. 
 | `cancel_membership.test.sql` | `end_membership`, `cancel_memberships`, `cancel_by_token`, the `cancels` notification |
 | `join.test.sql` | `begin_join`, `complete_join`, `tier_plans` |
 | `add_members.test.sql` | Which addresses `add_member` and `add_members` store |
+| `tag_readd.test.sql` | A tag removed and added again queues its tag-added email once |
 
 Not in CI yet.
