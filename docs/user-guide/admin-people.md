@@ -48,8 +48,8 @@ The number beside **People** shows how many match.
 
 Select a person's name to open their panel. It has these parts:
 
-- The top shows their email (select it to copy), lifetime contribution and tier.
-- **Tags** and **Note** show their tags and your team's note about them.
+- The top shows their email (select it to copy), lifetime contribution and tier. Lifetime contribution adds up every online payment they've ever made, across every membership, minus any money taken back.
+- **Tags** and **Note** show their tags and your team's note about them. Members never see either.
 - **Activity** lists everything that's happened with them, newest first. Search it with the box at the top.
 - **Emails** lists the emails Potluck has sent them or will send them.
 - **Payments** lists every payment, newest first.
@@ -210,7 +210,7 @@ They stop getting emails and their upcoming emails leave the **Outbox**. They st
 1. Open their panel.
 2. Select **More actions** (⋯), then **Cancel membership**, then confirm.
 
-Their membership and vote end right away, and PayPal stops charging them. There's no refund. They stay in **People** marked **Cancelled**, with all their history, and can join again later (which starts a new year). They aren't told, so let them know yourself.
+Their membership and vote end right away, and PayPal stops charging them. There's no refund. They stay in **People** marked **Cancelled**, with all their history, and can join again later (which starts a new year). If they join again with the same email, they stay the same person in Potluck. Their tags, note and payments carry over, and Activity shows the cancellation followed by the new join. They aren't told, so let them know yourself.
 
 To cancel several people, tick them and use **More actions** (⋯) in the bar at the bottom.
 
@@ -265,6 +265,21 @@ Lifetime contribution only counts online payments. Cash and e-transfer payments 
 <!-- search: still getting emails, unsubscribed but emailed -->
 
 Check whether the email is a required notice: automatic emails with **Also send to unsubscribed members** ticked still reach them. Otherwise, look in their **Emails** tab: an email sent before you unsubscribed them may have arrived later in their inbox.
+
+### I need to change someone's name or email
+<!-- search: edit, change name, change email, typo, wrong email, update details, edit person -->
+
+Editing someone's name or email isn't available yet. Ask the person who looks after Potluck to correct it for you.
+
+### I need to change someone's tier
+<!-- search: change tier, upgrade, downgrade, switch tier, wrong tier -->
+
+Changing someone's tier isn't available yet. Someone who pays through PayPal changes tier by cancelling and joining again on the tier they want.
+
+### An email in their Activity says "Not sent"
+<!-- search: not sent, didn't send, email not sent, why not sent -->
+
+That automatic email didn't go to them. Usually they unsubscribed, stopped matching the email's rules (a tag was removed, for example), or someone unpublished the email or removed them from it in the **Outbox**. Potluck doesn't show which reason yet.
 
 ### "Saved" didn't stick, or I see "Couldn't save"
 <!-- search: couldn't save, error, didn't save, failed, offline -->

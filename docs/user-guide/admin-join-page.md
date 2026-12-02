@@ -4,7 +4,7 @@ The **Join page** section controls the public page where people become SDC membe
 
 ![The Join page editor: the heading and subheading at the top, then benefits, next steps and tiers](img/admin-join-page/overview.png "This is the top of the Join page editor.")
 
-Nothing you change here goes live until you select **Publish**, which appears once you've made a change. If you leave the page before publishing, your changes are dropped. Press **Ctrl Z** (**⌘ Z** on a Mac) to undo a change before you publish.
+Nothing you change here goes live until you select **Publish**, which appears once you've made a change. Once you publish, the join page changes straight away for anyone who opens or reloads it. If you leave the page before publishing, your changes are dropped. Press **Ctrl Z** (**⌘ Z** on a Mac) to undo a change before you publish.
 
 :::diagram join-flow
 This diagram shows how someone joins online and what happens if they cancel on PayPal, are already in Potluck, or PayPal is slow.
@@ -47,6 +47,12 @@ This diagram shows how someone joins online and what happens if they cancel on P
 
 **Why it matters:** it helps someone decide to join. Keep each to a few words people can scan.
 
+Benefits are the same for every tier. A few things work well:
+
+- Lead with what only members get, like a vote at the annual meeting.
+- Say what their money makes possible for the community.
+- Leave out anything you can't promise every member all year.
+
 1. Change a benefit's name or description. Select its icon to choose a different one.
 2. To add one, select **Add benefit**. To remove one, select the **×** at the end of its line.
 3. Select **Publish**.
@@ -61,6 +67,8 @@ You can have 3 to 5 benefits. Benefits show in the order you added them.
 **What it does:** It shows up to 3 steps people see on the thank-you page right after paying, like "Check your email" or "Come to an event".
 
 **Why it matters:** it tells new members what to expect, so they don't wonder whether it worked.
+
+Keep the steps true for everyone who joins, whatever the date. Give them something to look forward to, like "Watch your inbox for a welcome from Suhanya" or "Come to our next community event". Leave out dates, because a step stays up until you change it.
 
 1. Change a step's name or description, or select **Add step**.
 2. Select **Publish**.
@@ -100,6 +108,11 @@ Remove every step to leave this part off the thank-you page.
 <!-- search: changes not showing, not live, didn't update, publish didn't work -->
 
 You need to select **Publish**. If you left the page before publishing, your changes were dropped: make them again. If you did publish, reload the join page; your browser may be showing an older copy.
+
+### There's no way to gift a membership on the join page
+<!-- search: gift, gifted membership, donate a membership, pay for someone else -->
+
+Gifting a membership isn't available yet, so the join page doesn't offer it.
 
 ### "Someone else published changes. Reload to view them."
 <!-- search: someone else published, reload, conflict, two admins -->

@@ -59,6 +59,11 @@ People opened the link but didn't finish paying, or joined later from the main j
 
 They may have paid cash (add them in **People** instead) or used a different link. Joins only count once PayPal confirms the payment, which can take a few minutes.
 
+### I want to tag everyone who joined through a link
+<!-- search: tag joins, who joined, joined through link, filter by link, signup source, people from event -->
+
+Potluck counts who joined through each link, but it doesn't show their names yet, so you can't filter **People** by link. If you collected names at the event, [import them with a tag for the event](./admin-people.md#import-people-from-a-spreadsheet).
+
 ### I made a link with the wrong name
 <!-- search: wrong name, rename link, delete link, typo -->
 

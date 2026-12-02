@@ -72,6 +72,11 @@ Select **Download spreadsheet** at the top right for every payment in the period
 
 PayPal hasn't sent the fee for some payments yet, so Potluck can't work out the total after fees. Hover over the dash to see how many payments it's waiting on.
 
+### I don't see earnings by tier, by signup link, or gifted memberships
+<!-- search: missing chart, by tier, by signup link, gifted, where is the chart, charts missing -->
+
+Potluck doesn't record yet which tier a payment was for, which signup link someone came from, or whether part of a payment was a gift. Those charts stay hidden until it does. **Raised**, **Active members** and **Earned** work for online payments.
+
 ### A payment I expected isn't here
 <!-- search: payment missing, didn't show, paid but not showing, paypal delay -->
 
