@@ -36,6 +36,9 @@ export const unsubscribeCopy = {
     } satisfies Record<EmailReason, string>,
     unsubscribe: "Unsubscribe", // Shallot.
 
+    // Under "You're unsubscribed from emails", for everyone. Shallot.
+    stopped: "You won't get emails from SDC anymore.",
+
     /**
      * After unsubscribing, for members: what didn't change (PM, 27 Nov). The heading says what happened.
      * Says only what the record supports: "renews" only with a renewal date, the tier only when it has
