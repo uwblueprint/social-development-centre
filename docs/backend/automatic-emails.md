@@ -118,7 +118,9 @@ One per (email, `key`), so an event that fires twice still queues once. Keys:
 `join:<person>:<joined epoch>`, `tag:<tag event id>`, `refers:<referral id>`,
 `referral_joins:<referral id>`, `date:<person>`. A tag-added email also has at most one waiting
 (`pending` or `paused`) occurrence per person, so a tag removed and added again before it's sent
-queues nothing new; once it's resolved or cancelled, the next add queues again
+queues nothing new; once it's resolved or cancelled, the next add queues again. That includes someone an
+admin pressed Don't send for in the Outbox: their occurrence waits until its day, so a re-add before then
+doesn't bring the email back
 (`20261202001000_tag_readd_once.sql`).
 
 Each row stores `person_id` (who it goes to), `event_at`, `context` (`tag_id`, `referral_id`, …),

@@ -1938,7 +1938,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
       return result;
     }).then((ok) => {
       if (!ok) return;
-      if (title) toast({ title });
+      // With nobody new, the toast is about the tags: not shown when they didn't all save.
+      if (title && !(tagsFailed && !people.length)) toast({ title });
       if (!tagsFailed) return;
       toast({ title: SAVE_FAILED, tone: "danger" });
       router.refresh();
