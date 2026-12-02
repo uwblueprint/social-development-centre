@@ -221,8 +221,8 @@ sdcentre@uwblueprint.org, the same Gmail account Supabase Auth uses for sign-in 
 - **Rendering** (`render.ts`): the Email Editor JSON becomes HTML and plain text, with each personalized field
   filled from `fields`, or its backup text from `email_fallbacks` ([email-editor.md](./email-editor.md)). Every
   email ends with the footer saved in Settings, read when the email goes out so waiting emails get the latest one
-  ([settings.md](./settings.md)), with its unsubscribe link, a refer link for current members (`can_refer`) and a
-  `List-Unsubscribe` header.
+  ([settings.md](./settings.md)), with its unsubscribe link, a refer link for current members (`can_refer`) and the
+  one-click `List-Unsubscribe` and `List-Unsubscribe-Post` headers ([unsubscribe.md](./unsubscribe.md)).
 - SMTP has no idempotency key. If the run dies between sending and recording, that one email can
   go again the next day.
 
