@@ -21,7 +21,8 @@ import { Icon } from "@/components/ui/Icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
 import { RadioGroup, RadioGroupOption } from "@/components/ui/RadioGroup";
 import { SearchField } from "@/components/ui/SearchField";
-import { TAG_COLORS, Tag, type TagColor } from "@/components/ui/Tag";
+import { Tag, type TagColor } from "@/components/ui/Tag";
+import { sortTags } from "@/lib/sortTags";
 import {
   DEFAULT_PERIOD,
   MEMBERSHIPS,
@@ -339,12 +340,6 @@ export interface SurveyTagOption {
   color?: TagColor;
 }
 
-/** Tags grouped by colour (the kit's colour order, grey last), then A to Z within a colour. */
-function byColourThenName(a: SurveyTagOption, b: SurveyTagOption) {
-  const rank = (t: SurveyTagOption) => (t.color ? TAG_COLORS.indexOf(t.color) : TAG_COLORS.length);
-  return rank(a) - rank(b) || a.name.localeCompare(b.name);
-}
-
 /**
  * Tags as a checkbox list under a search box (focused on open), each tag in its colour. Staged: Apply commits, Cancel drops.
  * The tags applied when the popover opened go first, fixed at open, so rows don't jump as you tick.
@@ -371,7 +366,10 @@ function TagCheckList({
   const [listRef, scrolls] = useScrolls<HTMLDivElement>();
   const [chosen, setChosen] = React.useState(value);
   const [applied] = React.useState(() => new Set(value));
-  const ordered = React.useMemo(() => [...tags].sort((a, b) => Number(applied.has(b.id)) - Number(applied.has(a.id)) || byColourThenName(a, b)), [tags, applied]);
+  const ordered = React.useMemo(
+    () => sortTags(tags, (t) => t.name, (t) => t.color).sort((a, b) => Number(applied.has(b.id)) - Number(applied.has(a.id))),
+    [tags, applied],
+  );
   const needle = query.trim().toLowerCase();
   const shown = needle ? ordered.filter((t) => t.name.toLowerCase().includes(needle)) : ordered;
   const apply = () => onApply(chosen);

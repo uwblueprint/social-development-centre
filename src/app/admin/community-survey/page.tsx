@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { DEMO_DATA } from "@/lib/demoData";
 import { DemoSurvey } from "./DemoSurvey";
+import { tagColorOf } from "../people/real";
 import { requireAdmin } from "@/features/auth/session";
 import { listTagOptions } from "@/features/automatic-emails/queries";
 import { discardDraft, publish, saveDraft } from "@/features/community-survey/actions";
@@ -44,7 +45,7 @@ export default async function CommunitySurveyRoute({ searchParams }: PageProps<"
     view.tab === "answers" || view.tab === "responses" ? newestVersionWithResponses().catch(() => null) : null,
   ]);
   const answeredVersion = answered !== null && answered < latestVersion ? answered : undefined;
-  const tags = tagOptions.map((t) => ({ id: t.id, name: t.name }));
+  const tags = tagOptions.map((t) => ({ id: t.id, name: t.name, color: tagColorOf(t.color) }));
 
   return (
     <CommunitySurveyPage
