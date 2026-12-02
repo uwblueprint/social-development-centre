@@ -49,6 +49,7 @@ import {
   type TierRef,
 } from "./data";
 import { restore, snapshotOf, useUndoableUpdate, type Snapshot } from "./undo";
+import { closePushedPanel, openPanelEntry, type PanelEntry } from "@/lib/panelHistory";
 import { DEMO_DATA } from "@/lib/demoData";
 import { GIFTED_MEMBERSHIP } from "@/features/tiers/gifted";
 import type { ActionState } from "@/lib/forms";
@@ -1779,7 +1780,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     urlView.current = { q: plainSearch(q), filters, sort, page, person: openId };
   });
   /** The panel was opened from the list in this tab, with a history entry of its own: closing it goes Back to the list's URL. */
-  const pushedPanel = React.useRef(false);
+  const pushedPanel = React.useRef<PanelEntry | null>(null);
   /** Closing went Back; nothing is written until the list's URL is showing again. */
   const awaitingBack = React.useRef(false);
   const writeUrl = React.useCallback(() => {
@@ -1791,7 +1792,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     const href = withQuery(pathname, params);
     if (href === withQuery(pathname, new URLSearchParams(window.location.search))) return;
     if (opening) {
-      pushedPanel.current = true;
+      pushedPanel.current = openPanelEntry();
       router.push(href, { scroll: false });
     } else router.replace(href, { scroll: false });
   }, [router, pathname]);
@@ -1805,7 +1806,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   React.useEffect(() => {
     if (urlPerson) return;
     /* Back (ours or the browser's) reached the list's URL: write anything that changed while the panel was open. */
-    pushedPanel.current = false;
+    pushedPanel.current = null;
     if (!awaitingBack.current) return;
     awaitingBack.current = false;
     writeUrl();
@@ -1813,10 +1814,11 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   /** Closes the panel and puts the list's URL back: Back when the panel has its own history entry, else a replace. */
   const closePanel = React.useCallback(() => {
     setOpenId(null);
-    if (!pushedPanel.current) return;
-    pushedPanel.current = false;
-    awaitingBack.current = true;
-    router.back();
+    const entry = pushedPanel.current;
+    if (!entry) return;
+    pushedPanel.current = null;
+    /* Back only when the panel's own entry is showing; otherwise the URL effect replaces ?person away. */
+    if (closePushedPanel(router, "person", entry)) awaitingBack.current = true;
   }, [router]);
   const scrollOnLand = React.useRef(false);
   const pendingFocus = React.useRef<string | null>(null);

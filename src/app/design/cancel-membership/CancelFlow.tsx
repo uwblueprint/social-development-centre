@@ -437,7 +437,9 @@ export function CancelFlow({ start }: { start: CancelFlowStart }) {
           {...frameFor(step)} onBack={back} backLabel={shared.back} screenKey={step} order={ORDER[step]} heading={copy.cancelled.heading}>
           <PhotoCard photo={sdcPhoto} title={copy.cancelled.overlay}>
             <Lead>
-              {copy.cancelled.membership(formatMonthYear(demoMember.memberSince), formatMonthYear(DEMO_TODAY), length)}
+              {copy.cancelled.sorry}
+              {/* Under a month as a member, it isn't said. */}
+              {months >= 1 && <> {copy.cancelled.membership(formatMonthYear(demoMember.memberSince), length)}</>}
             </Lead>
             <Lead>
               {copy.cancelled.thanks(
