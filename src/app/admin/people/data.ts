@@ -180,6 +180,8 @@ export interface Member {
   intake?: { interests?: string[]; ways?: string[]; location?: string; time?: string; hopes?: string; answeredAt: string };
   /** Every community survey response: their intake form answers (version 1) and any since. The panel shows these; the filters read `intake`. */
   survey?: ResponseDetail[];
+  /** Real data: the survey answers couldn't be read, so the Community survey tab shows its failed state. */
+  surveyFailed?: boolean;
   referredBy?: string;
   referrals: string[];
 }

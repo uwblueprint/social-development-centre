@@ -151,15 +151,30 @@ function activityOf(d: PersonDetail["member"]): ActivityItem[] {
   return out;
 }
 
-/** The list row with its panel's details: activity, the latest note, payments and referrals. */
+/* Community survey answers: one Activity line per response, as on demo data; the answers are on the Community survey tab. */
+function surveyActivity(survey: PersonDetail["survey"]): ActivityItem[] {
+  return (survey ?? []).map((r) => ({
+    id: `survey-${r.id}`,
+    kind: "survey",
+    title: r.completedAt ? "Filled in the community survey" : "Answered part of the community survey",
+    at: localDay(r.completedAt ?? r.lastActivityAt),
+    detail: `Version ${r.versionNumber}`,
+  }));
+}
+
+/** The list row with its panel's details: activity, the latest note, payments, referrals and survey answers. */
 export function withDetail(m: Member, detail: PersonDetail): Member {
   const d = detail.member;
   const note = d.notes[0];
+  // Newest first; a stable sort keeps the timeline's own order within a day.
+  const activity = [...activityOf(d), ...surveyActivity(detail.survey)].sort((a, b) => b.at.localeCompare(a.at));
   return {
     ...m,
     note: note ? { id: note.id, text: note.body, updatedAt: localDay(note.editedAt ?? note.createdAt), by: note.createdBy ?? "" } : undefined,
     payments: detail.payments.map(toPayment).sort(byNewestDate),
-    activity: activityOf(d),
+    activity,
+    survey: detail.survey ?? undefined,
+    surveyFailed: detail.survey === null,
     referredBy: d.referredBy ? (d.referredBy.name ?? d.referredBy.email) : undefined,
     referrals: d.referrals.map((r) => r.name ?? r.email),
   };

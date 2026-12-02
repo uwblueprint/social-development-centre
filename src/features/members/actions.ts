@@ -11,6 +11,7 @@ import { createClient } from "@/lib/supabase/server";
 import { cancelMemberSubscription } from "@/features/payments/actions";
 import { LIVE_STATUSES } from "@/features/payments/types";
 import { chunks, tagImported } from "./importTags";
+import { listPersonResponses } from "@/features/community-survey/queries";
 import { getMember, listPayments } from "./queries";
 import type { MemberDetail, PersonDetail } from "./types";
 
@@ -334,12 +335,22 @@ export async function importUnsubscribes(
 
 // ---------- the People page (src/app/admin/people) ----------
 
-/** One person's panel: getMember plus their payments. `data` is null when they aren't a member (any more). */
+/**
+ * One person's panel: getMember plus their payments and survey answers. `data` is null when they aren't a member
+ * (any more). The survey answers failing doesn't fail the panel: the Community survey tab says so on its own.
+ */
 export async function loadPerson(personId: string): Promise<ActionState<PersonDetail | null>> {
   await requireAdmin();
   try {
-    const [member, payments] = await Promise.all([getMember(personId), listPayments(personId)]);
-    return { status: "success", data: member ? { member, payments } : null };
+    const [member, payments, survey] = await Promise.all([
+      getMember(personId),
+      listPayments(personId),
+      listPersonResponses(personId).catch((error: unknown) => {
+        console.error("loadPerson survey answers failed:", error instanceof Error ? error.message : error);
+        return null;
+      }),
+    ]);
+    return { status: "success", data: member ? { member, payments, survey } : null };
   } catch (error) {
     console.error("loadPerson failed:", error instanceof Error ? error.message : error);
     return { status: "error" };

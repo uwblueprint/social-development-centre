@@ -1015,7 +1015,7 @@ function MemberPanel({
   const failed = lab.loadFailed && !loading;
   const noteFailed = lab.is("notes-failed");
   const activityFailed = lab.sectionFailed || lab.is("activity-failed");
-  const surveyFailed = lab.is("survey-failed");
+  const surveyFailed = lab.is("survey-failed") || Boolean(m.surveyFailed);
   const name = fullName(m) || "No name";
   // Slow loading: the header comes from list data, so it is instant. The sections are fetched, on first open
   // and again for each member stepped to (this panel is keyed by member, so the delay starts afresh).
@@ -1913,8 +1913,8 @@ function MemberTabs({
   const shownGroups = [...recent, ...older.slice(0, revealed)];
   const nextYear = searching ? undefined : older[revealed];
 
-  /* A survey line opens the Community survey tab, where the answers are (demo data only for now). */
-  const onOpenSurvey = DEMO_DATA ? () => setTab("survey") : undefined;
+  /* A survey line opens the Community survey tab, where the answers are. */
+  const onOpenSurvey = () => setTab("survey");
   const rowProps = { onEditPayment, onOpenSurvey, lab, loadedEmails, onEmailLoaded: markLoaded };
   const searchLabel = view === "email" ? "Search emails" : "Search activity";
   const gifts = giftsGiven(m);
@@ -1939,8 +1939,7 @@ function MemberTabs({
         <TabsTrigger value="activity">Activity ({counts.activity})</TabsTrigger>
         <TabsTrigger value="email">Emails ({counts.email})</TabsTrigger>
         <TabsTrigger value="payments">Payments ({payments.length})</TabsTrigger>
-        {/* Survey answers on real data: docs/launch/gaps/people.md (listPersonResponses exists; not loaded here yet). */}
-        {DEMO_DATA && <TabsTrigger value="survey">Community survey</TabsTrigger>}
+        <TabsTrigger value="survey">Community survey</TabsTrigger>
       </DetailTabs>
       <TabPanel value="payments">
         {m.paymentProblem && <PaymentLinkAlert problem={m.paymentProblem} />}
@@ -1968,7 +1967,6 @@ function MemberTabs({
           </Timeline>
         )}
       </TabPanel>
-      {DEMO_DATA && (
       <TabPanel value="survey">
         {surveyFailed ? (
           <SectionFailed title="Couldn't load the survey answers">Everything else here still works</SectionFailed>
@@ -1976,7 +1974,6 @@ function MemberTabs({
           <PersonSurveyResponses responses={m.survey ?? []} />
         )}
       </TabPanel>
-      )}
       <TabPanel value={view}>
       {failed ? (
         <SectionFailed title="Couldn't load activity">Emails, payments and changes are hidden until it loads</SectionFailed>

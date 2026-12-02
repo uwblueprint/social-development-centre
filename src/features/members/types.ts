@@ -1,3 +1,4 @@
+import type { ResponseDetail } from "@/features/community-survey/model";
 import type { PersonRow } from "@/features/people/person";
 
 /**
@@ -166,8 +167,10 @@ export interface DirectoryTag {
   color: string | null;
 }
 
-/** One person's panel: everything getMember reads, plus their payments. */
+/** One person's panel: everything getMember reads, plus their payments and community survey answers. */
 export interface PersonDetail {
   member: MemberDetail;
   payments: PersonPayment[];
+  /** Their community survey responses, newest first; null when they couldn't be read (the rest of the panel still shows). */
+  survey: ResponseDetail[] | null;
 }
