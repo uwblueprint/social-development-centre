@@ -6,7 +6,7 @@ import type { Payment, PaymentsData, Person, Status, Tier } from "./data";
 /*
  * The real Payments page data, mapped into the design's shapes. Reads only what exists today: `payments`,
  * `subscriptions`, `memberships`, `people` and `tiers`. What the design shows that the backend can't answer yet
- * (a tier on each payment, signup links, gifted memberships, declined cards) is left out here and hidden on the
+ * (signup links, gifted memberships, declined cards) is left out here and hidden on the
  * page; docs/launch/gaps/payments.md lists each one.
  */
 
@@ -49,7 +49,7 @@ async function loadCore(db: Db, tiers: Tier[]) {
     allPages((from, to) =>
       db
         .from("payments")
-        .select("id, kind, person_id, subscription_id, amount_cents, fee_cents, currency, paid_at, paypal_transaction_id, payer_email")
+        .select("id, kind, person_id, subscription_id, tier_id, amount_cents, fee_cents, currency, paid_at, paypal_transaction_id, payer_email")
         .order("paid_at")
         .order("id")
         .range(from, to),
@@ -141,8 +141,7 @@ async function loadCore(db: Db, tiers: Tier[]) {
     kind: p.kind as Payment["kind"],
     chargeId: p.paypal_transaction_id,
     personId: p.person_id,
-    // No tier is stored on a payment yet.
-    tierId: null,
+    tierId: p.person_id ? p.tier_id : null,
     amount: p.amount_cents / 100,
     // A sale's fee is null until PayPal sends it, and the webhook doesn't back-fill it yet (gaps file). NaN marks
     // it: only a range holding that sale shows Raised as a dash with the reason, and the spreadsheets leave the

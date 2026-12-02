@@ -191,6 +191,7 @@ async function saleCompleted(db: Db, sale: Sale): Promise<void> {
     {
       person_id: subscription?.person_id ?? null,
       subscription_id: subscription?.id ?? null,
+      tier_id: subscription?.tier_id ?? null,
       kind: "payment",
       amount_cents: amount,
       fee_cents: toCents(sale.transaction_fee?.value),
@@ -233,11 +234,11 @@ async function moneyBack(db: Db, refund: Refund, kind: "refund" | "reversal"): P
   const cents = toCents(refund.amount.total);
   if (cents === null) throw new Error(`${kind} ${refund.id} has no amount`);
 
-  let original: { person_id: string | null; subscription_id: string | null } | null = null;
+  let original: { person_id: string | null; subscription_id: string | null; tier_id: string | null } | null = null;
   if (refund.sale_id) {
     const { data, error } = await db
       .from("payments")
-      .select("person_id, subscription_id")
+      .select("person_id, subscription_id, tier_id")
       .eq("paypal_transaction_id", refund.sale_id)
       .maybeSingle();
     if (error) throw error;
@@ -248,6 +249,7 @@ async function moneyBack(db: Db, refund: Refund, kind: "refund" | "reversal"): P
     {
       person_id: original?.person_id ?? null,
       subscription_id: original?.subscription_id ?? null,
+      tier_id: original?.tier_id ?? null,
       kind,
       amount_cents: -Math.abs(cents),
       currency: refund.amount.currency,

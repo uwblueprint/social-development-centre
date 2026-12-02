@@ -295,8 +295,7 @@ function Overview({ view, pl, refreshing, onPick }: { view: PaymentsView; pl: Pa
   const ready = useLoadedOnce(`chart:${view.current.from}:${view.current.to}`) && !pl.loading;
   const charts = { data: view.data, period: view.period, current: view.current, ready, pl, refreshing };
   // An organisation with no tiers or no signup links has nothing to chart there: that card isn't drawn at all.
-  // Real data has no tier on a payment yet, so Earned by tier isn't drawn (docs/launch/gaps/payments.md).
-  const showTiers = view.data.tiers.length > 0 && !view.data.live;
+  const showTiers = view.data.tiers.length > 0;
   const showLinks = view.data.sources.length > 0;
   return (
     <OverviewSection aria-label="Overview">

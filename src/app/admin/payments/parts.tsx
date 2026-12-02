@@ -863,22 +863,13 @@ export function Transactions({
     const person = byId.get(p.personId);
     return person ? person.name || person.email || p.payerEmail : DELETED_PERSON;
   };
-  // Real data has no tier on a payment: the phone line names only what the row is.
   const phoneKind = (p: Payment) =>
-    data.live
-      ? !p.personId
-        ? "Not linked"
-        : p.kind === "refund"
-          ? "Reversed"
-          : p.kind === "reversal"
-            ? "Chargeback"
-            : ""
-      : p.kind === "gift"
+    p.kind === "gift"
       ? GIFTED
       : !p.personId
         ? "Not linked"
         : `${tierName.get(p.tierId ?? "") ?? NO_TIER}${p.kind === "declined" ? " · Declined" : p.kind === "refund" ? " · Reversed" : p.kind === "reversal" ? " · Chargeback" : ""}`;
-  const allColumns: TableColumn<Payment>[] = [
+  const columns: TableColumn<Payment>[] = [
     { key: "date", header: "Date", width: LEAD, render: (p) => shortDate(p.paidAt, data.today) },
     {
       key: "who",
@@ -924,9 +915,6 @@ export function Transactions({
       render: (p) => (p.kind === "declined" ? <Zero>{formatMoney(0)}</Zero> : <Num>{formatMoney(p.amount)}</Num>),
     },
   ];
-  // Real data has no tier on a payment yet: no Tier column or filter (docs/launch/gaps/payments.md).
-  const columns = data.live ? allColumns.filter((c) => c.key !== "tier") : allColumns;
-
   const tierOptions = data.tiers.map((t) => ({
     value: t.id,
     label: t.archived ? `${t.name} (deleted)` : t.name,
@@ -957,7 +945,7 @@ export function Transactions({
           />
         }
       >
-        {!data.live && <CheckFilter label="Tier" options={tierOptions} value={tiers} onApply={view.setTierFilter} />}
+        <CheckFilter label="Tier" options={tierOptions} value={tiers} onApply={view.setTierFilter} />
         <CheckFilter label="Type" options={typeOptions} value={types} onApply={view.setTypeFilter} />
         <CheckFilter label="Status" options={statusOptions} value={statuses} onApply={view.setStatusFilter} />
         {/* Real data is all PayPal until manual payments are stored (docs/launch/gaps/payments.md). */}
@@ -1252,7 +1240,7 @@ export function PaymentSheet({
                   <dd>{methodLabel[payment.method]}</dd>
                 </>
               )}
-              {!editable && (tier || payment.kind === "gift" || (payment.personId && !view.data.live)) && (
+              {!editable && (tier || payment.kind === "gift" || payment.personId) && (
                 <>
                   <dt>Tier</dt>
                   <dd>{payment.kind === "gift" ? GIFTED : (tier?.name ?? NO_TIER)}</dd>
@@ -1338,8 +1326,8 @@ function spreadsheet(data: PaymentsData, period: Period, list: (TransactionFilte
   const linkName = new Map(data.sources.map((s) => [s.id, s.name]));
   const items = list ? transactionFilter({ ...list, data }, range).all : paymentsIn(data, current);
   const oldest = list ? items[items.length - 1] : items[0];
-  // Real data has no tier on a payment, no manual payments and no signup links yet: those columns are left out, not left blank.
-  const drop = data.live ? new Set([4, 8, 13]) : new Set<number>();
+  // Real data has no manual payments and no signup links yet: those columns are left out, not left blank.
+  const drop = data.live ? new Set([4, 13]) : new Set<number>();
   const keep = (row: string[]) => row.filter((_, i) => !drop.has(i));
   const rows = [
     ["Date", "Time", "Type", "Status", "Paid by", "PayPal transaction ID", "Name", "Email", "Tier", "Gross", "PayPal fee", "Net", "Currency", "Signup link"],

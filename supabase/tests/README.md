@@ -24,5 +24,6 @@ A test file raises on the first failed check and prints each check that passes. 
 | `tag_readd.test.sql` | A tag removed and added again queues its tag-added email once |
 | `tag_two_admins.test.sql` | `create_new_tag`, and `rename_tag` on a deleted tag |
 | `retried_sends.test.sql` | A send left `sending` by a failed try is checked again before the next run hands it out |
+| `payment_tier.test.sql` | `payments.tier_id`, its back-fill, and `assign_payment` filling it from the member's tier |
 
 Not in CI yet.

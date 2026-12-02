@@ -953,6 +953,7 @@ export type Database = {
           paypal_transaction_id: string
           person_id: string | null
           subscription_id: string | null
+          tier_id: string | null
         }
         Insert: {
           amount_cents: number
@@ -966,6 +967,7 @@ export type Database = {
           paypal_transaction_id: string
           person_id?: string | null
           subscription_id?: string | null
+          tier_id?: string | null
         }
         Update: {
           amount_cents?: number
@@ -979,6 +981,7 @@ export type Database = {
           paypal_transaction_id?: string
           person_id?: string | null
           subscription_id?: string | null
+          tier_id?: string | null
         }
         Relationships: [
           {
@@ -993,6 +996,13 @@ export type Database = {
             columns: ["subscription_id"]
             isOneToOne: false
             referencedRelation: "subscriptions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payments_tier_id_fkey"
+            columns: ["tier_id"]
+            isOneToOne: false
+            referencedRelation: "tiers"
             referencedColumns: ["id"]
           },
         ]

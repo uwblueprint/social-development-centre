@@ -72,9 +72,9 @@ export function parseUrl(params: URLSearchParams, data: PaymentsData): PaymentsU
   // Search, filters, page and details belong to Transactions; on another tab they don't apply.
   if (tab !== "transactions") return base;
 
-  // Real data has no tier on a payment, gifted memberships, declined rows or manual payments yet, so those filters don't exist there.
+  // Real data has no gifted memberships, declined rows or manual payments yet, so those filters don't exist there.
   const methodValues: readonly string[] = data.live ? [] : METHOD_VALUES;
-  const tierIds = new Set(data.live ? [] : data.tiers.map((t) => t.id));
+  const tierIds = new Set(data.tiers.map((t) => t.id));
   const typeValues = data.live ? TYPE_VALUES.filter((t) => t !== "gifted" && t !== "declined") : TYPE_VALUES;
   const pageNumber = Number(params.get("page"));
   const statusList = (params.get("status") ?? "").split(",");
