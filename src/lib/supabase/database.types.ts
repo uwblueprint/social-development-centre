@@ -366,6 +366,7 @@ export type Database = {
       }
       email_runs: {
         Row: {
+          error: string | null
           failed: number | null
           finished_at: string | null
           forced: boolean
@@ -376,6 +377,7 @@ export type Database = {
           started_at: string
         }
         Insert: {
+          error?: string | null
           failed?: number | null
           finished_at?: string | null
           forced?: boolean
@@ -386,6 +388,7 @@ export type Database = {
           started_at?: string
         }
         Update: {
+          error?: string | null
           failed?: number | null
           finished_at?: string | null
           forced?: boolean
@@ -404,6 +407,7 @@ export type Database = {
           attempts: number
           automatic_email_id: string
           body_override: Json | null
+          claimed_at: string | null
           created_at: string
           due_on: string
           edited_at: string | null
@@ -425,6 +429,7 @@ export type Database = {
           attempts?: number
           automatic_email_id: string
           body_override?: Json | null
+          claimed_at?: string | null
           created_at?: string
           due_on: string
           edited_at?: string | null
@@ -446,6 +451,7 @@ export type Database = {
           attempts?: number
           automatic_email_id?: string
           body_override?: Json | null
+          claimed_at?: string | null
           created_at?: string
           due_on?: string
           edited_at?: string | null
@@ -2292,6 +2298,19 @@ export type Database = {
           unsubscribe_token: string
         }[]
       }
+      claim_sends: {
+        Args: { p_limit: number }
+        Returns: {
+          body: Json
+          can_refer: boolean
+          fields: Json
+          send_id: string
+          subject: string
+          subject_doc: Json
+          to_email: string
+          unsubscribe_token: string
+        }[]
+      }
       email_doc_is_empty: { Args: { p_doc: Json }; Returns: boolean }
       email_field_available: {
         Args: { p_id: string; p_trigger: string }
@@ -2301,6 +2320,16 @@ export type Database = {
       finish_split: { Args: { p_id: string }; Returns: string }
       finish_email_run: {
         Args: { p_failed: number; p_id: number; p_ready: number; p_sent: number }
+        Returns: undefined
+      }
+      fail_email_run: {
+        Args: {
+          p_error: string
+          p_failed?: number
+          p_id: number
+          p_ready?: number
+          p_sent?: number
+        }
         Returns: undefined
       }
       outbox_calendar: {

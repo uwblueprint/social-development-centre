@@ -14,7 +14,7 @@ const CHUNK = 200;
  * run however many sends share them. `filesFor` throws when a file can't be read, so the send fails and is
  * tried again in the next run rather than going out without its attachment.
  */
-export async function deliveryFiles(supabase: Client, sendIds: string[]) {
+export async function deliveryFiles(supabase: Client, sendIds: string[], downloads = new Map<string, Promise<Buffer>>()) {
   const emailOf = new Map<string, string>();
   for (let i = 0; i < sendIds.length; i += CHUNK) {
     const { data, error } = await supabase.from("email_sends").select("id, automatic_email_id").in("id", sendIds.slice(i, i + CHUNK));
@@ -34,7 +34,6 @@ export async function deliveryFiles(supabase: Client, sendIds: string[]) {
     for (const a of data) listed.set(a.automatic_email_id, [...(listed.get(a.automatic_email_id) ?? []), a]);
   }
 
-  const downloads = new Map<string, Promise<Buffer>>();
   const download = (path: string) => {
     let file = downloads.get(path);
     if (!file) {

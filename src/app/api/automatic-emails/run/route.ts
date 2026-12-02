@@ -1,8 +1,7 @@
 import type { NextRequest } from "next/server";
-import { missingSurveyLink, renderDelivery, type Delivery, type Fallbacks } from "@/features/automatic-emails/render";
 import { deliveryFiles } from "@/features/automatic-emails/deliveryFiles";
-import { canSend, createSender, type SendResult } from "@/features/automatic-emails/sender";
-import { withReferLink, type FooterDoc } from "@/features/email-footer/doc";
+import { runDailyEmails } from "@/features/automatic-emails/run";
+import { canSend, createSender } from "@/features/automatic-emails/sender";
 import { sendAlertEmails } from "@/features/notifications/sendDigests";
 import { sendCancellationEmails } from "@/features/cancel-membership/email";
 import { sendReferralInvites } from "@/features/referrals/invites";
@@ -37,113 +36,29 @@ export async function GET(request: NextRequest) {
     console.error("[automatic-emails] SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASSWORD are not all set");
     return Response.json({ error: "Not configured" }, { status: 500 });
   }
-  // The Outbox reads this to know whether today's emails have gone out. Not being able to record it
-  // shouldn't stop the sending.
-  const run = await supabase.rpc("start_email_run", { p_forced: forced });
-  if (run.error) console.error("[automatic-emails] start_email_run failed:", run.error.message);
-
-  const prepared = await supabase.rpc("prepare_due_sends");
-  if (prepared.error) {
-    console.error("[automatic-emails] prepare_due_sends failed:", prepared.error.message);
-    return Response.json({ error: "Couldn't prepare sends" }, { status: 500 });
-  }
-
-  // Each send with the Community survey link gets its person's invite before the emails are read. If
-  // this fails, the sends that need a link wait for the next run (below); the others still go.
-  const invited = await supabase.rpc("create_survey_invites");
-  if (invited.error) console.error("[automatic-emails] create_survey_invites failed:", invited.error.message);
-
-  const deliveries = await supabase.rpc("email_deliveries");
-  if (deliveries.error) {
-    console.error("[automatic-emails] email_deliveries failed:", deliveries.error.message);
-    return Response.json({ error: "Couldn't load sends" }, { status: 500 });
-  }
-
-  const saved = await supabase.from("email_fallbacks").select("field, value");
-  if (saved.error) {
-    console.error("[automatic-emails] email_fallbacks failed:", saved.error.message);
-    return Response.json({ error: "Couldn't load sends" }, { status: 500 });
-  }
-  const fallbacks: Fallbacks = Object.fromEntries(saved.data.map((f) => [f.field, f.value]));
-
-  // The footer from Settings, read now so every email waiting to send gets the latest one. No row: the default.
-  const footerRow = await supabase.from("email_footer").select("doc").maybeSingle();
-  if (footerRow.error) {
-    console.error("[automatic-emails] email_footer failed:", footerRow.error.message);
-    return Response.json({ error: "Couldn't load sends" }, { status: 500 });
-  }
-  const savedFooter = footerRow.data?.doc as unknown as FooterDoc | undefined;
-  // A footer saved before the refer link existed still sends it.
-  const footer = savedFooter ? withReferLink(savedFooter) : undefined;
-
-  const sends = deliveries.data as unknown as Delivery[];
-  let files: Awaited<ReturnType<typeof deliveryFiles>>;
-  try {
-    files = await deliveryFiles(supabase, sends.map((d) => d.send_id));
-  } catch (error) {
-    console.error("[automatic-emails] loading attachments failed:", error instanceof Error ? error.message : error);
-    return Response.json({ error: "Couldn't load sends" }, { status: 500 });
-  }
-
   const sender = createSender();
-  const started = Date.now();
-  let sent = 0;
-  let failed = 0;
-  let held = 0;
-  // One at a time: Gmail throttles bursts, and SDC sends a few hundred a day at most.
-  for (const delivery of sends) {
-    if (Date.now() - started > TIME_BUDGET_MS) break;
-    // Never send the survey email without its link: it stays ready and goes in the next run.
-    if (missingSurveyLink(delivery)) {
-      console.error("[automatic-emails] held a send with no survey link:", delivery.send_id);
-      held++;
-      continue;
-    }
-    // A file that can't be read fails the send (tried again next run), so it never goes out without it.
-    let result: SendResult;
-    try {
-      const attachments = await files.filesFor(delivery.send_id);
-      result = await sender.send({ ...renderDelivery(delivery, request.nextUrl.origin, fallbacks, footer), attachments });
-    } catch (error) {
-      result = { ok: false, error: error instanceof Error ? error.message : String(error) };
-    }
-    const recorded = await supabase.rpc("record_send_result", {
-      p_send_id: delivery.send_id,
-      p_provider_message_id: result.ok ? result.messageId : null,
-      p_error: result.ok ? null : result.error,
-    });
-    if (recorded.error) {
-      console.error("[automatic-emails] record_send_result failed:", delivery.send_id, recorded.error.message);
-    }
-    if (result.ok) sent++;
-    else failed++;
-  }
-
-  if (run.data != null) {
-    const finished = await supabase.rpc("finish_email_run", {
-      p_id: run.data,
-      p_ready: prepared.data,
-      p_sent: sent,
-      p_failed: failed,
-    });
-    if (finished.error) console.error("[automatic-emails] finish_email_run failed:", finished.error.message);
-  }
-
-  // Admin notifications for the Outbox (waiting for review, past due, couldn't send), from what this run
-  // left behind. A failure here shouldn't fail the run: the emails have gone.
-  const notified = await supabase.rpc("refresh_outbox_notifications");
-  if (notified.error) console.error("[automatic-emails] refresh_outbox_notifications failed:", notified.error.message);
+  const run = await runDailyEmails({
+    supabase,
+    sender,
+    origin: request.nextUrl.origin,
+    forced,
+    budgetMs: TIME_BUDGET_MS,
+    loadFiles: deliveryFiles,
+  });
+  // Stopped before sending began: as before, nothing else is sent either.
+  if (run.error && !run.begun) return Response.json({ error: run.error }, { status: 500 });
+  const { ready, sent, failed, held, left } = run;
 
   const alerts = await sendAlertEmails(supabase, sender, request.nextUrl.origin);
   // Referral invites that couldn't be sent when their member asked for them, if there's time left.
-  const invites =
-    Date.now() - started < TIME_BUDGET_MS ? await sendReferralInvites(request.nextUrl.origin, supabase, sender) : null;
+  const invites = Date.now() < run.deadline ? await sendReferralInvites(request.nextUrl.origin, supabase, sender) : null;
 
   // Cancellation emails that couldn't be sent when the membership ended, on the same terms.
-  const remaining = TIME_BUDGET_MS - (Date.now() - started);
+  const remaining = run.deadline - Date.now();
   const cancellations = await sendCancellationEmails(request.nextUrl.origin, supabase, sender, remaining);
 
-  return Response.json({ ready: prepared.data, sent, failed, held, left: deliveries.data.length - sent - failed, alerts, invites, cancellations });
+  const body = { ready, sent, failed, held, left, alerts, invites, cancellations };
+  return run.error ? Response.json({ error: run.error, ...body }, { status: 500 }) : Response.json(body);
 }
 
 function torontoHour() {
