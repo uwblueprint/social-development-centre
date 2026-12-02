@@ -809,7 +809,13 @@ function OutboxScreen({ initial, initialTab, leaveToast }: OutboxScreenInnerProp
     const before = openSend;
     const patch = new Map<string, Partial<SendFields>>([[openSend.id, { subject: null, body: null }]]);
     patchFields(patch);
-    const undoHeld = persist({ kind: "edit", ...itemOf(openSend), subject: null, body: null }, [before], patch, "Couldn't save your edits");
+    // A reset is a save of this email's edits too: it and an earlier or later save can't Try again over each other.
+    const stale = startEditSave(openSend.id);
+    const undoHeld = persist({ kind: "edit", ...itemOf(openSend), subject: null, body: null }, [before], patch, "Couldn't save your edits", {
+      failed: () => {},
+      retried: () => {},
+      stale,
+    });
     toast({ title: "Reset to the original template.", actionLabel: "Undo", onAction: () => undoPlain([before], undoHeld) });
   };
 

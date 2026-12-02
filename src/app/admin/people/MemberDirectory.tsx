@@ -3226,6 +3226,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
               if (ok) return void fetchDetail(id);
               if (before) setDetails((d) => ({ ...d, [id]: before }));
               setNoteDrafts((d) => ({ ...d, [id]: text }));
+              // What's saved is read again: an earlier save of a new note may have landed and given it its id.
+              void fetchDetail(id);
             });
           },
           /* Real data: editing details, cancelling and payments have no backend yet (docs/launch/gaps/people.md). */
