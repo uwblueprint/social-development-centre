@@ -1,6 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { renderAdminInvite, type Adder } from "@/features/admins/inviteEmail";
+import { savedReplyTo } from "@/features/automatic-emails/replyTo";
 import { canSend, createSender } from "@/features/automatic-emails/sender";
 import { normalizeEmail } from "@/lib/email";
 import { requestOrigin } from "@/lib/requestOrigin";
@@ -48,7 +49,7 @@ export async function sendAdminInvite(input: string, sentBy: { id: string }): Pr
     }
     const adder = await whoAdded(db, email, sentBy.id);
     if (!adder) return false;
-    const result = await createSender().send(renderAdminInvite(email, adder, await requestOrigin()));
+    const result = await createSender(await savedReplyTo(secret)).send(renderAdminInvite(email, adder, await requestOrigin()));
     if (!result.ok) console.error("Admin invite failed:", result.error);
     // Only logged (outside production, an address not on EMAIL_TEST_ALLOWLIST): it didn't reach them.
     else if (result.messageId.startsWith("log:")) console.error("Admin invite only logged, not sent");

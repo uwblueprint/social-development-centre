@@ -33,8 +33,8 @@ export const ADMIN_FROM_NAME = "Potluck";
  * mail. Everyone else is logged, so a preview or local run against the dev database can't email
  * real members.
  */
-export function createSender(): Sender {
-  const smtp = smtpFromEnv();
+export function createSender(replyTo: string = REPLY_TO): Sender {
+  const smtp = smtpFromEnv(replyTo);
   const log = logSender();
   if (!smtp) return log;
   if (isProduction()) return smtp;
@@ -59,7 +59,7 @@ function isProduction() {
   return process.env.VERCEL_ENV === "production";
 }
 
-function smtpFromEnv(): Sender | null {
+function smtpFromEnv(replyTo: string = REPLY_TO): Sender | null {
   const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD } = process.env;
   if (!SMTP_HOST || !SMTP_PORT || !SMTP_USER || !SMTP_PASSWORD) return null;
   const port = Number(SMTP_PORT);
@@ -70,17 +70,17 @@ function smtpFromEnv(): Sender | null {
     secure: port === 465,
     auth: { user: SMTP_USER, pass: SMTP_PASSWORD },
   });
-  return transportSender(transport, SMTP_USER);
+  return transportSender(transport, SMTP_USER, replyTo);
 }
 
-/** Sends through a nodemailer transport (SMTP in the app) from `fromAddress`. */
-export function transportSender(transport: Transporter, fromAddress: string): Sender {
+/** Sends through a nodemailer transport (SMTP in the app) from `fromAddress`, with replies going to `replyTo`. */
+export function transportSender(transport: Transporter, fromAddress: string, replyTo: string = REPLY_TO): Sender {
   return {
     async send(email) {
       try {
         const info = await transport.sendMail({
           from: { name: email.fromName ?? FROM_NAME, address: fromAddress },
-          replyTo: REPLY_TO,
+          replyTo,
           to: email.to,
           subject: email.subject,
           text: email.text,

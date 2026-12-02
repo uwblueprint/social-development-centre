@@ -10,6 +10,7 @@ Every email's footer has Unsubscribe. Current members also get Refer and Cancel 
 
 - **Opening it** (`src/features/unsubscribe/load.ts`) reads `people.unsubscribed_at`, `memberships.ends_at`, `tiers.name` and the person's `active` row in `subscriptions` with the secret key, server-side. No RPC returns this yet (see `unsubscribe_page` below). Without `SUPABASE_SECRET_KEY`, or if the read fails, the page still works: it opens on "Unsubscribe from SDC emails" and leaves out the membership line.
 - **Unsubscribe / Resubscribe** (`src/features/unsubscribe/actions.ts`): `unsubscribe_by_token(p_token uuid) returns text` and `resubscribe_by_token(p_token uuid) returns text`, both granted to anon (`20261021021813_member_directory.sql`). Null means the token is nobody's, and the page shows "This link doesn't work". Both are safe to repeat; the button also ignores a second click while the first is in flight.
+- **"Mind telling us why you are unsubscribing?"** (optional, one answer: `too-many`, `not-relevant`, `done` from `src/features/unsubscribe/reasons.ts`). After `unsubscribe_by_token` succeeds, `unsubscribe` calls `give_unsubscribe_reason(p_token uuid, p_reason text) returns boolean` (anon, `20261202002300_unsubscribe_why.sql`), which sets `people.unsubscribe_why`. It saves only a member's own unsubscribe (`unsubscribe_reason = 'self'`), only the first answer, and returns false for an unknown token or answer. A failure is logged and never undoes or hides the unsubscribe. One-click and admin unsubscribes store no answer. Anything that clears `unsubscribed_at` (resubscribing, `delete_people`) clears it through the `unsubscribe_why_cleared` trigger.
 - **States:** an unknown token shows "This link doesn't work"; someone already unsubscribed opens on "You're unsubscribed from emails"; a failed call is a toast and the page stays where it was.
 - **The membership line** says only what the record supports:
   - an active PayPal subscription with a renewal date in the future: "Your <tier> membership is still active and renews on <date>." The date is `subscriptions.next_billing_at`, else `memberships.ends_at`.
@@ -46,12 +47,7 @@ Built in #104 (`20261129000000_cancel_membership.sql`). Cancelling ends the memb
 
 ## Not built
 
-1. **"Mind telling us why you are unsubscribing?"** The design (`/design/unsubscribe`) asks it; the real page hides it (`askReason`). Nothing stores the answer: `people.unsubscribe_reason` only takes `self | admin | complaint | imported`. To turn it on, build:
-   - `people.unsubscribe_why text check (unsubscribe_why in ('too-many', 'not-relevant', 'done'))`, cleared by `resubscribe_by_token`. Alternatively, write it to the `unsubscribed` row in `member_events`.
-   - `give_unsubscribe_reason(p_token uuid, p_reason text) returns boolean`: security definer, granted to anon. It sets the answer only while the person is unsubscribed and returns false for an unknown token or reason. Alternatively, add `p_reason text default null` to `unsubscribe_by_token`.
-   - Show it on the person's panel in People.
-
-   Then pass `askReason` in `src/app/unsubscribe/[token]/page.tsx` and send the answer from `unsubscribe` in `actions.ts`.
+1. **Showing the unsubscribe answer in People.** The answer is stored (`people.unsubscribe_why`, see above), but the panel has no design or copy for it yet.
 2. **The cancel flow's offers.** The design offers "unsubscribe from emails instead" for too many emails, and **switch to a lower tier** for too expensive. The real flow leaves both out. Switching needs `change_tier(token, tierId)`, taking effect at the next yearly renewal and undoable until then, which also means moving the PayPal subscription to the lower tier's plan.
 3. **A confirmation email to the member who cancelled.** Owners and scope: [checklist.md](../launch/checklist.md).
 4. **`unsubscribe_page(p_token uuid)`** (optional, a cleanup). It returns `(unsubscribed boolean, is_member boolean, tier_name text, renews_on date)` and is granted to anon, so the page stops needing the secret key to open.

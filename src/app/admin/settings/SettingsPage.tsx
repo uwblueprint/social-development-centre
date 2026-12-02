@@ -34,12 +34,12 @@ import { settingTargetId } from "@/features/search/targets";
 import { deleteAccount, updateName } from "@/features/account/actions";
 import { saveEmailFooter } from "@/features/email-footer/actions";
 import { saveAlerts } from "@/features/notifications/alertActions";
+import { saveReplyTo } from "@/features/reply-to/actions";
+import { BSF_SUPPORT_EMAIL } from "@/lib/contact";
 import { ALERTS as SENT_ALERTS, type AlertAdmin, type AlertRecipients } from "@/features/notifications/alerts";
 import { DEMO_DATA } from "@/lib/demoData";
 import { setDeveloperMode, useDeveloperMode } from "@/lib/developerMode";
 import { Switch } from "@/components/ui/Switch";
-
-const SUPPORT_EMAIL = "bsf-support@example.com";
 
 /* For rows whose control is shorter than a field (a button): centre it on the label, which is as tall as a field. */
 const ButtonRow = styled(Row)`
@@ -142,12 +142,13 @@ function keepRedirects(error: unknown): null {
   return null;
 }
 
-function validate(s: Settings, saved: Settings): Errors {
+const REPLY_TO_INVALID = "Enter an email address like name@example.org.";
+
+function validate(s: Settings, saved: Settings, replyToShown: boolean): Errors {
   const e: Errors = {};
   // A saved name can be empty or one word; it's only checked when it changed, so other settings still save.
   if (s.name.trim() !== saved.name.trim() && !s.name.trim()) e.name = "Enter your name.";
-  // Reply-to has no backend yet, so it only exists (and is only checked) on demo data.
-  if (DEMO_DATA && !isEmail(s.replyTo)) e.replyTo = "Enter an email address like name@example.org.";
+  if (replyToShown && !isEmail(s.replyTo)) e.replyTo = REPLY_TO_INVALID;
   const footer = footerProblem(s.footer);
   if (footer) e.footer = footer;
   return e;
@@ -198,6 +199,8 @@ export interface SettingsInitial {
   email: string;
   footer: Settings["footer"];
   onlyAdmin: boolean;
+  /** Where replies go now (REPLY_TO when nothing is saved); null when it couldn't be read, which hides the row. */
+  replyTo: string | null;
   /** Who's emailed for each alert (admin ids), and the admins who can be. */
   alerts: { recipients: AlertRecipients; admins: AlertAdmin[] };
 }
@@ -207,11 +210,14 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
   const { toast } = useToast();
   const developer = useDeveloperMode();
   const loginEmail = initial?.email ?? LOGIN_EMAIL;
+  // Shown only once the saved address is known: saving over it from a default would replace the real one.
+  const replyToShown = !initial || initial.replyTo !== null;
   const start = React.useMemo<Settings>(() => {
     const base = initial
       ? {
           ...SEED,
           name: initial.name,
+          replyTo: initial.replyTo ?? SEED.replyTo,
           footer: initial.footer,
           alerts: alertsByEmail(initial.alerts.recipients, initial.alerts.admins),
         }
@@ -242,7 +248,7 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
   }, [copied]);
   // Only says "Copied" once it really is; a blocked clipboard says how to get it instead.
   const copySupport = () =>
-    Promise.resolve(navigator.clipboard?.writeText(SUPPORT_EMAIL) ?? Promise.reject())
+    Promise.resolve(navigator.clipboard?.writeText(BSF_SUPPORT_EMAIL) ?? Promise.reject())
       .then(() => setCopied(true))
       .catch(() => toast({ title: "Couldn’t copy. Select the address and copy it yourself." }));
 
@@ -257,7 +263,7 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
 
   const save = async () => {
     if (saving) return;
-    const found = validate(current, saved);
+    const found = validate(current, saved, replyToShown);
     setErrors(found);
     if (Object.values(found).some(Boolean)) {
       // The toast can be far from the problem: take them to the first field that needs fixing.
@@ -289,6 +295,15 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
         if (result?.status === "success") after = { ...after, name: draft.name.trim() };
         else if (nameError) setErrors((prev) => ({ ...prev, name: nameError }));
         else failed.push(result?.message ?? "We couldn’t save your name. Try again.");
+      }
+      if (replyToShown && draft.replyTo !== saved.replyTo) {
+        const typed = draft.replyTo;
+        const result = await saveReplyTo(typed).catch(keepRedirects);
+        if (result?.ok) {
+          after = { ...after, replyTo: result.replyTo };
+          setDraft((d) => (d.replyTo === typed ? { ...d, replyTo: result.replyTo } : d));
+        } else if (result?.invalid) setErrors((prev) => ({ ...prev, replyTo: REPLY_TO_INVALID }));
+        else failed.push("Something went wrong. Try again.");
       }
       if (JSON.stringify(current.footer) !== JSON.stringify(saved.footer)) {
         const result = await saveEmailFooter(current.footer).catch(keepRedirects);
@@ -394,7 +409,7 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
 
             <Section aria-labelledby="sending">
               <SectionTitle id="sending">Email sending</SectionTitle>
-              {DEMO_DATA && (
+              {replyToShown && (
                 <HintedRow
                   id={settingTargetId("reply-to")}
                   label="Reply-to address"
@@ -474,8 +489,7 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
                   )}
                 </Field>
               </HintedRow>
-              {/* The support address is a placeholder with no source of truth yet: demo data only. */}
-              {DEMO_DATA && <Row id={settingTargetId("support")}>
+              <Row id={settingTargetId("support")}>
                 <RowLabel>Support</RowLabel>
                 <Cell>
                   <Field label="Support email, press Enter to copy it">
@@ -484,7 +498,7 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
                         <Input
                           {...props}
                           type="email"
-                          value={SUPPORT_EMAIL}
+                          value={BSF_SUPPORT_EMAIL}
                           readOnly
                           onClick={copySupport}
                           onKeyDown={(e) => {
@@ -502,7 +516,7 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
                     )}
                   </Field>
                 </Cell>
-              </Row>}
+              </Row>
               <ButtonRow id={settingTargetId("delete-account")}>
                 <RowLabel>Delete account</RowLabel>
                 <EndAligned>

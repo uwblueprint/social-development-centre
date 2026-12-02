@@ -41,7 +41,7 @@ export interface UnsubscribeFlowProps {
   person: UnsubscribePerson | null;
   onUnsubscribe: (reason: EmailReason | null) => Promise<SubscriptionState>;
   onResubscribe: () => Promise<SubscriptionState>;
-  /** "Mind telling us why you are unsubscribing?". Off until the answer can be stored. */
+  /** "Mind telling us why you are unsubscribing?", one answer, optional. */
   askReason?: boolean;
   /** Where "Cancel membership" goes (members only). Left out, the button is hidden. */
   cancelHref?: string;
