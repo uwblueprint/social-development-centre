@@ -19,6 +19,7 @@ import { EmailInput } from "./EmailInput";
 import { capitalizeField } from "./typing";
 import { saveDetails, useSavedDetails, withChannel, type JoinDetails } from "./checkout";
 import { memberCopy } from "@/features/payments/copy";
+import { usableEmail } from "@/lib/email";
 import { offeredTiers, referralWelcome, WELCOME, type Channel, type JoinTier } from "./plans";
 
 /**
@@ -212,8 +213,6 @@ const PayPalMark = styled(Image)`
 
 const tierOptions = (tiers: JoinTier[]) => tiers.map((p) => ({ value: p.id, label: `${p.name}: $${p.price} a year` }));
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-
 type Errors = Partial<Record<keyof JoinDetails, string>>;
 
 function check(d: JoinDetails): Errors {
@@ -221,7 +220,7 @@ function check(d: JoinDetails): Errors {
   if (!d.firstName.trim()) e.firstName = "Enter your first name.";
   if (!d.lastName.trim()) e.lastName = "Enter your last name.";
   if (!d.email.trim()) e.email = "Enter your email address.";
-  else if (!EMAIL.test(d.email.trim())) e.email = "Enter an email address like name@example.com.";
+  else if (!usableEmail(d.email)) e.email = "Enter an email address like name@example.com.";
   if (!d.planId) e.planId = "Choose a membership tier.";
   return e;
 }

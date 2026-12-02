@@ -4,7 +4,7 @@ import { memberCopy } from "@/features/payments/copy";
 import { createSubscription, isPayPalConfigured, stopSubscription } from "@/features/payments/paypal";
 import { planFor } from "@/features/payments/plans";
 import { parseUuid } from "@/features/referrals/types";
-import { EMAIL_PATTERN } from "@/features/intake/submit";
+import { usableEmail } from "@/lib/email";
 import { requestOrigin } from "@/lib/requestOrigin";
 import { createClient } from "@/lib/supabase/server";
 import { createSecretClient } from "@/lib/supabase/secret";
@@ -53,10 +53,10 @@ export async function startJoin(
   const errors = memberCopy.errors;
   const firstName = String(input?.firstName ?? "").trim();
   const lastName = String(input?.lastName ?? "").trim();
-  const email = String(input?.email ?? "").trim().toLowerCase();
+  const email = usableEmail(String(input?.email ?? ""));
   const tierId = parseUuid(input?.planId);
   const valid = firstName && lastName && firstName.length <= 100 && lastName.length <= 100;
-  if (!valid || email.length > 254 || !EMAIL_PATTERN.test(email)) return { error: errors.generic };
+  if (!valid || !email) return { error: errors.generic };
   const db = createSecretClient();
   if (!db || !isPayPalConfigured()) return { error: errors.notConfigured };
 
