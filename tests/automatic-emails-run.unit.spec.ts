@@ -212,13 +212,16 @@ test.describe("the daily run's automatic emails", () => {
     expect(db.called("record_send_result")).toHaveLength(2);
   });
 
-  test("a failed send's recording is tried again the same way", async () => {
-    const db = fakeDb([delivery("a")], { record_send_result: (_, n) => (n === 1 ? { error: { message: "timeout" } } : { data: null }) });
-    const result = await runDailyEmails(deps(db, fakeSender(() => ({ ok: false, error: "421 try later" }))));
-    expect(result).toMatchObject({ error: null, failed: 1 });
+  test("a failed send is recorded once, and the run goes on if that fails", async () => {
+    const db = fakeDb([delivery("a"), delivery("b")], { record_send_result: (_, n) => (n === 1 ? { error: { message: "timeout" } } : { data: null }) });
+    const waits: number[] = [];
+    const mail = fakeSender((_, n) => (n === 1 ? { ok: false, error: "421 try later" } : { ok: true, messageId: "m2" }));
+    const result = await runDailyEmails(deps(db, mail, { sleep: async (ms) => void waits.push(ms) }));
+    expect(result).toMatchObject({ error: null, sent: 1, failed: 1 });
+    expect(waits).toEqual([]);
     expect(db.called("record_send_result").map((c) => c.args)).toEqual([
       { p_send_id: "a", p_provider_message_id: null, p_error: "421 try later" },
-      { p_send_id: "a", p_provider_message_id: null, p_error: "421 try later" },
+      { p_send_id: "b", p_provider_message_id: "m2", p_error: null },
     ]);
   });
 

@@ -149,7 +149,9 @@ async function sendDue(deps: DailyRunDeps, result: DailyRunResult): Promise<Stop
       if (sent.ok) result.sent++;
       else result.failed++;
       // An email that went but isn't recorded goes again in a later run, so don't send more until recording works.
-      if (!(await record(supabase, delivery.send_id, sent, sleep))) {
+      // A failed send is recorded once: an unrecorded failure is just tried again without counting.
+      const recorded = await record(supabase, delivery.send_id, sent, sent.ok ? RECORD_RETRY_MS.length : 0, sleep);
+      if (!recorded && sent.ok) {
         result.left += batch.length - i - 1;
         return { error: "Couldn't record sends", detail: `stopped: record_send_result failed for ${delivery.send_id}` };
       }
@@ -167,7 +169,7 @@ async function logged(name: string, call: PromiseLike<{ error: { message: string
   }
 }
 
-async function record(supabase: Client, sendId: string, sent: SendResult, sleep: (ms: number) => Promise<void>) {
+async function record(supabase: Client, sendId: string, sent: SendResult, retries: number, sleep: (ms: number) => Promise<void>) {
   for (let attempt = 0; ; attempt++) {
     let error: string;
     try {
@@ -182,7 +184,7 @@ async function record(supabase: Client, sendId: string, sent: SendResult, sleep:
       error = thrown instanceof Error ? thrown.message : String(thrown);
     }
     console.error("[automatic-emails] record_send_result failed:", sendId, error);
-    if (attempt >= RECORD_RETRY_MS.length) return false;
+    if (attempt >= retries) return false;
     await sleep(RECORD_RETRY_MS[attempt]);
   }
 }
