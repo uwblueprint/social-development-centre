@@ -119,13 +119,8 @@ function Flow({ initialScreen, person, onUnsubscribe, onResubscribe, askReason, 
         screenKey="unsubscribed"
         order={1}
         heading={copy.unsubscribed}
-        // Emails stop, for everyone. Then members hear what didn't change: their membership is still active.
-        line={
-          <>
-            {copy.emails.stopped}
-            {membership && <> {copy.emails.membership(membership.tierName, membership.renewsOn)}</>}
-          </>
-        }
+        // After unsubscribing, members hear what didn't change: their membership is still active.
+        line={membership && copy.emails.membership(membership.tierName, membership.renewsOn)}
         // Side by side: Resubscribe primary, Cancel membership secondary (Shallot; PM, 27 Nov). Undoing a
         // mistake is more likely than cancelling a membership.
         actions={

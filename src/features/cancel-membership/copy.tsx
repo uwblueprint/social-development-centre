@@ -125,7 +125,7 @@ export const cancelCopy = {
   confirm: {
     heading: "Cancel your membership?",
     whatEnds:
-      "Your voting rights and member benefits end immediately. Memberships are yearly and non-refundable. Once you confirm your cancellation, your card will not be charged again.", // Shallot, after the first sentence.
+      "Your voting rights and member benefits end immediately. Memberships are yearly and non-refundable. Once you confirm your cancellation, you won't be charged again.", // Shallot, after the first sentence.
     confirm: "Confirm cancellation", // Shallot.
     failed: "We couldn't cancel your membership. Check your connection and try again.", // Not in doc.
   },
