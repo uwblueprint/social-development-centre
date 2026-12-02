@@ -72,13 +72,14 @@ const slug = (s: string) =>
 const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** Markdown to the words a person reads: no links' targets, images, code ticks or table bars. */
-function plain(md: string): string {
+export function plain(md: string): string {
   return md
     .replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^[\s|:-]*-{3,}[\s|:-]*$/gm, " ")
+    .replace(/^\s*[-+*]\s+/gm, "")
     .replace(/[*_`#>|]/g, " ")
-    .replace(/^\s*[-:]{3,}\s*$/gm, " ")
     .replace(/\s+/g, " ")
     .trim();
 }

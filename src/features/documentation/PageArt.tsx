@@ -49,7 +49,7 @@ const Tile = styled.span`
     stroke-width: calc(var(--art-weight) * 0.7);
   }
   .paper {
-    fill: var(--color-bg);
+    fill: var(--illo-cream);
   }
   .pop {
     fill: var(--art-pop);

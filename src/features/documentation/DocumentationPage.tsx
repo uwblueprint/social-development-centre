@@ -1,7 +1,5 @@
-import { listAutomaticEmails } from "@/features/automatic-emails/queries";
-import { listMembers } from "@/features/members/queries";
-import { listSignupLinks } from "@/features/signup-links/queries";
 import { DEMO_DATA } from "@/lib/demoData";
+import { createClient } from "@/lib/supabase/server";
 import { DocumentationView, type SetupProgress } from "./DocumentationTabs";
 import { loadGuides } from "./load";
 
@@ -9,12 +7,14 @@ import { loadGuides } from "./load";
 async function setupProgress(): Promise<SetupProgress> {
   // Demo data has welcome emails, links and members, so the demo shows a team that's set up.
   if (DEMO_DATA) return { emails: true, link: true, people: true };
-  const [emails, links, people] = await Promise.allSettled([listAutomaticEmails(), listSignupLinks(), listMembers()]);
-  return {
-    emails: emails.status === "fulfilled" ? emails.value.some((e) => e.state === "published") : undefined,
-    link: links.status === "fulfilled" ? links.value.length > 0 : undefined,
-    people: people.status === "fulfilled" ? people.value.length > 0 : undefined,
-  };
+  const supabase = await createClient();
+  const [emails, links, people] = await Promise.all([
+    supabase.from("automatic_emails").select("id", { count: "exact", head: true }).eq("state", "published"),
+    supabase.from("signup_links").select("id", { count: "exact", head: true }),
+    supabase.from("memberships").select("person_id", { count: "exact", head: true }),
+  ]);
+  const any = (r: { error: unknown; count: number | null }) => (r.error || r.count === null ? undefined : r.count > 0);
+  return { emails: any(emails), link: any(links), people: any(people) };
 }
 
 /**

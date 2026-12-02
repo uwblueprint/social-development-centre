@@ -18,6 +18,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pat
       headers: {
         "Content-Type": svg ? "image/svg+xml" : "image/png",
         "Cache-Control": "public, max-age=3600",
+        "X-Content-Type-Options": "nosniff",
         // Diagrams are our own files, but an SVG opened on its own could run script: allow styles only.
         ...(svg ? { "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'" } : {}),
       },

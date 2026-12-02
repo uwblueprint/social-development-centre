@@ -997,7 +997,7 @@ function HomeView({
                 ) : (
                   <Lead>
                     Try fewer or different words, like the name of a page in the sidebar.{" "}
-                    <TaskLink href="?" style={{ display: "inline" }}>
+                    <TaskLink href="?" style={{ display: "inline", textDecoration: "underline" }}>
                       Clear the search
                     </TaskLink>
                   </Lead>
