@@ -5,7 +5,7 @@ import { after } from "next/server";
 import { sendCancellationEmails } from "@/features/cancel-membership/email";
 import { requestOrigin } from "@/lib/requestOrigin";
 import { requireAdmin } from "@/features/auth/session";
-import { normalizeEmail } from "@/lib/email";
+import { normalizeEmail, usableEmail } from "@/lib/email";
 import type { ActionState } from "@/lib/forms";
 import { createClient } from "@/lib/supabase/server";
 import { cancelMemberSubscription } from "@/features/payments/actions";
@@ -27,10 +27,13 @@ export async function addMember(_prev: ActionState<NewMember>, formData: FormDat
     fullName: String(formData.get("fullName") ?? "").trim(),
     email: String(formData.get("email") ?? ""),
   };
-  const email = normalizeEmail(values.email);
-  if (!email) {
-    return { status: "error", fieldErrors: { email: "Enter an email address like name@example.org." }, data: values };
-  }
+  const email = usableEmail(values.email);
+  const notAnEmail: ActionState<NewMember> = {
+    status: "error",
+    fieldErrors: { email: "Enter an email address like name@example.org." },
+    data: values,
+  };
+  if (!email) return notAnEmail;
 
   const supabase = await createClient();
   const { data: result, error } = await supabase.rpc("add_member", {
@@ -43,6 +46,7 @@ export async function addMember(_prev: ActionState<NewMember>, formData: FormDat
     console.error("add_member failed:", error.message);
     return { status: "error", message: "We couldn’t add this member. Try again.", data: values };
   }
+  if (result === "invalid_email") return notAnEmail;
   if (result === "already_member") {
     return { status: "error", fieldErrors: { email: "This person is already a member." }, data: values };
   }
@@ -334,8 +338,12 @@ export async function addPerson(
   email: string,
 ): Promise<ActionState<{ personId: string }>> {
   await requireAdmin();
-  const normalized = normalizeEmail(email);
-  if (!normalized) return { status: "error", fieldErrors: { email: "Enter an email like name@example.com" } };
+  const notAnEmail: ActionState<{ personId: string }> = {
+    status: "error",
+    fieldErrors: { email: "Enter an email like name@example.com" },
+  };
+  const normalized = usableEmail(email);
+  if (!normalized) return notAnEmail;
   const supabase = await createClient();
   // add_member takes one name and splits it at the first space (split_name).
   const { data: result, error } = await supabase.rpc("add_member", {
@@ -344,6 +352,7 @@ export async function addPerson(
     p_join_emails: true,
   });
   if (error) return failed("add_member", error);
+  if (result === "invalid_email") return notAnEmail;
   if (result === "already_member") return { status: "error", fieldErrors: { email: "This person is already added" } };
   const { data: person, error: lookup } = await supabase.from("people").select("id").eq("email", normalized).maybeSingle();
   if (lookup || !person) return failed("add_member lookup", lookup ?? { message: "not found" });

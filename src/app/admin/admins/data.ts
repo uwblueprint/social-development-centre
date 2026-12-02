@@ -1,6 +1,7 @@
 /* Demo data for the Admins screen. No backend: everything lives in memory. */
 
 import { DEMO_ADMINS, DEMO_ME } from "@/lib/demo/world";
+import { usableEmail } from "@/lib/email";
 
 export interface Admin {
   id: string;
@@ -17,5 +18,5 @@ export const ME = DEMO_ME;
 export const SEED_ADMINS: Admin[] = DEMO_ADMINS.map((a) => ({ ...a }));
 
 export function isEmail(v: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+  return usableEmail(v) !== null;
 }

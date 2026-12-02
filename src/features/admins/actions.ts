@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { endSessionAndSayGoodbye } from "@/features/auth/leave";
 import { sendAdminInvite } from "@/features/auth/links";
 import { requireAdmin } from "@/features/auth/session";
-import { normalizeEmail } from "@/lib/email";
+import { usableEmail } from "@/lib/email";
 import type { ActionState } from "@/lib/forms";
 import { createClient } from "@/lib/supabase/server";
 
@@ -16,7 +16,7 @@ export async function addAdmin(_prev: ActionState<NewAdmin>, formData: FormData)
     fullName: String(formData.get("fullName") ?? "").trim(),
     email: String(formData.get("email") ?? ""),
   };
-  const email = normalizeEmail(values.email);
+  const email = usableEmail(values.email);
 
   const fieldErrors: Record<string, string> = {};
   if (!values.fullName) fieldErrors.fullName = "Enter their full name.";

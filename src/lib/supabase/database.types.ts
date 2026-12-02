@@ -2203,6 +2203,7 @@ export type Database = {
         Args: { p_first_name: string; p_last_name: string }
         Returns: undefined
       }
+      usable_email: { Args: { p_email: string }; Returns: boolean }
       assign_payment: {
         Args: { p_payment_id: string; p_person_id: string }
         Returns: undefined
