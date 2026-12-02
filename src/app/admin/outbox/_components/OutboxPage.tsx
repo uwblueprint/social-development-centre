@@ -282,6 +282,10 @@ function OutboxScreen({ initial, initialTab, leaveToast }: OutboxScreenInnerProp
   const data = realData ?? demoData;
 
   const open = pageNoData ? null : openState;
+  const openRef = React.useRef(openState);
+  React.useEffect(() => {
+    openRef.current = openState;
+  });
   const openSend = open ? (sends.find((s) => s.id === open.id) ?? null) : null;
 
   const afterSend = lab.is("after-send") || !!initial?.afterSend;
@@ -404,7 +408,13 @@ function OutboxScreen({ initial, initialTab, leaveToast }: OutboxScreenInnerProp
    * Try again; if some had already left the Outbox, it says so and refreshes. Returns the Undo: false once it was saved.
    * Demo data: nothing to save.
    */
-  const persist = (change: OutboxChange, prev: Send[], patch: Map<string, Partial<SendFields>>, failTitle: string): (() => boolean) => {
+  const persist = (
+    change: OutboxChange,
+    prev: Send[],
+    patch: Map<string, Partial<SendFields>>,
+    failTitle: string,
+    draft?: { failed: () => void; retried: () => void },
+  ): (() => boolean) => {
     if (!real) return noHeld;
     const key = nextPending.current++;
     pending.current.set(key, patch);
@@ -421,13 +431,15 @@ function OutboxScreen({ initial, initialTab, leaveToast }: OutboxScreenInnerProp
       onFailed: () => {
         settle();
         restore(prev);
+        draft?.failed();
         toast({
           title: failTitle,
           tone: "danger",
           actionLabel: "Try again",
           onAction: () => {
             patchFields(patch);
-            persist(change, prev, patch, failTitle);
+            draft?.retried();
+            persist(change, prev, patch, failTitle, draft);
           },
         });
       },
@@ -717,14 +729,22 @@ function OutboxScreen({ initial, initialTab, leaveToast }: OutboxScreenInnerProp
     const body = docsEqual(open.draftBody, template.body) ? null : open.draftBody;
     const patch = new Map<string, Partial<SendFields>>([[open.id, { subject, body }]]);
     patchFields(patch);
+    // A failed save opens the editor again on the typed text, as long as the admin is still on this email as it was left.
+    let shown: OpenEmail = { ...open, editing: false };
+    const flipIfUnchanged = (editing: boolean) => {
+      if (openRef.current !== shown) return;
+      shown = { ...shown, editing };
+      setOpen(shown);
+    };
     // The subject is stored as plain text and the message as an Email Editor document, this member's details already in them.
     const undoHeld = persist(
       { kind: "edit", ...itemOf(openSend), subject: subject ? docToPlainText(subject) : null, body },
       [before],
       patch,
       "Couldn't save your edits",
+      { failed: () => flipIfUnchanged(true), retried: () => flipIfUnchanged(false) },
     );
-    setOpen({ ...open, editing: false });
+    setOpen(shown);
     setFieldErrors(null);
     toast({ title: "Saved.", actionLabel: "Undo", onAction: () => undoPlain([before], undoHeld) });
   };
