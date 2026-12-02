@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireAdmin, requireMember } from "@/features/auth/session";
+import { requireAdmin } from "@/features/auth/session";
 import type { ActionState } from "@/lib/forms";
 import { createClient } from "@/lib/supabase/server";
 import { listTierMembers } from "./queries";
@@ -41,7 +41,6 @@ function validate(values: TierValues): { price: number } | { errors: Record<stri
 
 function refreshSettings() {
   revalidatePath("/admin/settings");
-  revalidatePath("/tiers");
 }
 
 /** Goes last in the order. Names only have to differ from tiers still offered; prices can repeat. */
@@ -115,22 +114,4 @@ export async function getTierMembers(tierId: string): Promise<ActionState<TierMe
   } catch (error) {
     return failed("tier_members", error instanceof Error ? error : { message: String(error) });
   }
-}
-
-/** A member picks one tier, once. Nothing checks it's the "right" one for them. */
-export async function chooseTier(tierId: string): Promise<ActionState<{ tierId: string }>> {
-  await requireMember();
-  if (!tierId) return { status: "error", message: "Choose a tier first." };
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("choose_tier", { p_tier_id: tierId });
-  if (error) return failed("choose_tier", error);
-  if (data === "already_chosen") {
-    return { status: "error", message: "You’ve already chosen a tier." };
-  }
-  if (data === "unavailable") {
-    return { status: "error", message: "This tier isn’t offered anymore. Refresh the page and choose another." };
-  }
-  // No revalidate of /tiers: the page redirects away once a tier is chosen, and the picker is still
-  // showing its "You're on ..." confirmation.
-  return { status: "success", data: { tierId } };
 }

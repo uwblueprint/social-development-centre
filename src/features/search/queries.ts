@@ -24,11 +24,11 @@ export async function getSearchIndex(): Promise<SearchIndex> {
 
   const supabase = await createClient();
   const everyMember = async () => {
-    const rows: { person: { id: string; email: string; full_name: string | null } }[] = [];
+    const rows: { person: { id: string; email: string; full_name: string | null; deleted_at: string | null } }[] = [];
     for (let from = 0; ; from += PAGE) {
       const page = await supabase
         .from("memberships")
-        .select("person:people!person_id(id, email, full_name)")
+        .select("person:people!person_id(id, email, full_name, deleted_at)")
         .order("person_id")
         .range(from, from + PAGE - 1);
       if (page.error) return { data: null, error: page.error };
@@ -43,7 +43,9 @@ export async function getSearchIndex(): Promise<SearchIndex> {
 
   return {
     people: loaded(people, (rows) =>
-      rows.map(({ person }): PersonHit => ({ id: person.id, name: person.full_name, email: person.email })),
+      rows
+        .filter(({ person }) => !person.deleted_at)
+        .map(({ person }): PersonHit => ({ id: person.id, name: person.full_name, email: person.email })),
     ),
     emails: loaded(emails, (rows): EmailHit[] => rows),
   };

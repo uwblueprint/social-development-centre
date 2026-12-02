@@ -10,11 +10,13 @@ export interface JoinPageData {
   publishedAt: string | null;
   /** The tiers offered, in order. */
   tiers: OfferedTier[];
+  /** What the editor sends back when it publishes, so a publish from an older copy is refused. */
+  version: string | null;
 }
 
 export type JoinPageLoad = { status: "ok"; data: JoinPageData } | { status: "error" };
 
-type Row = { content: unknown; published_at: string | null; tiers: { id: string; name: string; price_cad: number }[] | null };
+type Row = { content: unknown; published_at: string | null; tiers: { id: string; name: string; price_cad: number }[] | null; version?: string | null };
 
 /**
  * The join page's content and tiers, from `get_join_page()` (open to everyone, so it works signed out).
@@ -23,7 +25,7 @@ type Row = { content: unknown; published_at: string | null; tiers: { id: string;
 export async function loadJoinPage(): Promise<JoinPageLoad> {
   if (DEMO_DATA) {
     const store = demoStore();
-    return { status: "ok", data: { content: readContent(store.content), publishedAt: store.publishedAt, tiers: store.tiers } };
+    return { status: "ok", data: { content: readContent(store.content), publishedAt: store.publishedAt, tiers: store.tiers, version: null } };
   }
   try {
     const supabase = await createClient();
@@ -39,6 +41,7 @@ export async function loadJoinPage(): Promise<JoinPageLoad> {
         content: readContent(row.content),
         publishedAt: row.published_at ?? null,
         tiers: (row.tiers ?? []).map((t) => ({ id: t.id, name: t.name, price: t.price_cad })),
+        version: row.version ?? null,
       },
     };
   } catch (error) {
@@ -53,5 +56,5 @@ export async function loadJoinPage(): Promise<JoinPageLoad> {
  */
 export async function getJoinPage(): Promise<JoinPageData> {
   const result = await loadJoinPage();
-  return result.status === "ok" ? result.data : { content: DEFAULT_JOIN_PAGE, publishedAt: null, tiers: [] };
+  return result.status === "ok" ? result.data : { content: DEFAULT_JOIN_PAGE, publishedAt: null, tiers: [], version: null };
 }

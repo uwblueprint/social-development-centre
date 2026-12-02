@@ -694,6 +694,8 @@ function SharePanel({
     setStepErrors(errors);
     if (errors) return;
     // Straight to the thank-you screen; sending finishes behind it. If it fails, back to this step with why.
+    // A copy the browser blocked on this step: its note points at a link the thank-you screen doesn't show.
+    setCopyFailed(false);
     setStep("thanks");
     setRunning("send");
     startTransition(async () => {

@@ -282,7 +282,9 @@ export function Toast({
       duration={persistent ? Infinity : duration}
       data-paused={paused ? "" : undefined}
       data-no-close={closable && !persistent ? undefined : ""}
-      style={persistent ? props.style : ({ ...props.style, "--toast-duration": `${duration}ms` } as CSSProperties)}
+      /* A sheet or dialog that opens with the toast (Add person) ranks above it, and Radix then puts
+         pointer-events: none on the toast itself, so Undo couldn't be clicked. */
+      style={{ ...props.style, pointerEvents: "auto", ...(persistent ? null : ({ "--toast-duration": `${duration}ms` } as CSSProperties)) }}
       onPause={() => {
         setPaused(true);
         onPause?.();

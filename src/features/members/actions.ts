@@ -5,7 +5,7 @@ import { after } from "next/server";
 import { sendCancellationEmails } from "@/features/cancel-membership/email";
 import { requestOrigin } from "@/lib/requestOrigin";
 import { requireAdmin } from "@/features/auth/session";
-import { normalizeEmail } from "@/lib/email";
+import { normalizeEmail, usableEmail } from "@/lib/email";
 import type { ActionState } from "@/lib/forms";
 import { createClient } from "@/lib/supabase/server";
 import { cancelMemberSubscription } from "@/features/payments/actions";
@@ -27,10 +27,13 @@ export async function addMember(_prev: ActionState<NewMember>, formData: FormDat
     fullName: String(formData.get("fullName") ?? "").trim(),
     email: String(formData.get("email") ?? ""),
   };
-  const email = normalizeEmail(values.email);
-  if (!email) {
-    return { status: "error", fieldErrors: { email: "Enter an email address like name@example.org." }, data: values };
-  }
+  const email = usableEmail(values.email);
+  const notAnEmail: ActionState<NewMember> = {
+    status: "error",
+    fieldErrors: { email: "Enter an email address like name@example.org." },
+    data: values,
+  };
+  if (!email) return notAnEmail;
 
   const supabase = await createClient();
   const { data: result, error } = await supabase.rpc("add_member", {
@@ -43,6 +46,7 @@ export async function addMember(_prev: ActionState<NewMember>, formData: FormDat
     console.error("add_member failed:", error.message);
     return { status: "error", message: "We couldn’t add this member. Try again.", data: values };
   }
+  if (result === "invalid_email") return notAnEmail;
   if (result === "already_member") {
     return { status: "error", fieldErrors: { email: "This person is already a member." }, data: values };
   }
@@ -227,7 +231,8 @@ export async function tagByEmails(
   const { data: people, error } = await supabase
     .from("people")
     .select("id, email, memberships!inner(person_id)")
-    .in("email", wanted);
+    .in("email", wanted)
+    .is("deleted_at", null);
   if (error) return failed("tag lookup", error);
   const found = new Set(people.map((p) => p.email));
   const result = await tagMembers(tagId, people.map((p) => p.id));
@@ -334,8 +339,12 @@ export async function addPerson(
   email: string,
 ): Promise<ActionState<{ personId: string }>> {
   await requireAdmin();
-  const normalized = normalizeEmail(email);
-  if (!normalized) return { status: "error", fieldErrors: { email: "Enter an email like name@example.com" } };
+  const notAnEmail: ActionState<{ personId: string }> = {
+    status: "error",
+    fieldErrors: { email: "Enter an email like name@example.com" },
+  };
+  const normalized = usableEmail(email);
+  if (!normalized) return notAnEmail;
   const supabase = await createClient();
   // add_member takes one name and splits it at the first space (split_name).
   const { data: result, error } = await supabase.rpc("add_member", {
@@ -344,6 +353,7 @@ export async function addPerson(
     p_join_emails: true,
   });
   if (error) return failed("add_member", error);
+  if (result === "invalid_email") return notAnEmail;
   if (result === "already_member") return { status: "error", fieldErrors: { email: "This person is already added" } };
   const { data: person, error: lookup } = await supabase.from("people").select("id").eq("email", normalized).maybeSingle();
   if (lookup || !person) return failed("add_member lookup", lookup ?? { message: "not found" });
@@ -421,42 +431,53 @@ export async function cancelMemberships(personIds: string[]): Promise<ActionStat
 
 /**
  * Delete from People: anyone paying through PayPal has their payments stopped first (cancelMemberSubscription), then
- * everyone is removed with remove_member. They stay in the database (payments, history), just not on the list.
- * Returns the ids that were removed.
+ * delete_people deletes everyone whose payments stopped or who never paid: their tags, notes, activity and membership
+ * go, and their payments stay in Payments, from a deleted person. delete_people skips admins, the signed-in admin
+ * and anyone PayPal is still charging.
+ * Returns the ids that were deleted, and which of the rest are admins.
  */
-export async function deletePeople(personIds: string[]): Promise<ActionState<{ removed: string[] }>> {
+export async function deletePeople(personIds: string[]): Promise<ActionState<{ removed: string[]; admins: string[] }>> {
   await requireAdmin();
-  if (personIds.length > MAX_BULK) return { status: "error", message: "Something went wrong. Try again.", data: { removed: [] } };
+  if (personIds.length > MAX_BULK) return { status: "error", message: "Something went wrong. Try again.", data: { removed: [], admins: [] } };
   const supabase = await createClient();
-  const paying = new Set<string>();
-  for (const ids of chunks(personIds, 200)) {
-    const { data, error } = await supabase
-      .from("subscriptions")
-      .select("person_id")
-      .in("person_id", ids)
-      .in("status", LIVE_STATUSES);
-    if (error) return failed("deletePeople subscriptions", error);
-    for (const s of data) if (s.person_id) paying.add(s.person_id);
+  // Admins are never deleted, so their payments are left alone too.
+  const { data: adminRows, error: adminsError } = await supabase.from("admins").select("person_id").in("person_id", personIds);
+  if (adminsError) return failed("deletePeople admins", adminsError);
+  const admins = adminRows.map((a) => a.person_id);
+  const targets = personIds.filter((id) => !admins.includes(id));
+  const { data: paying, error } = await supabase
+    .from("subscriptions")
+    .select("person_id")
+    .in("person_id", targets)
+    .in("status", LIVE_STATUSES);
+  if (error) return failed("deletePeople subscriptions", error);
+
+  const stillPaying = new Set<string>();
+  for (const ids of chunks([...new Set(paying.flatMap((s) => s.person_id ?? []))], 5)) {
+    const results = await Promise.all(ids.map((id) => cancelMemberSubscription(id)));
+    results.forEach((r, i) => r.status === "error" && stillPaying.add(ids[i]));
   }
 
   const removed: string[] = [];
-  for (const ids of chunks(personIds, 20)) {
-    const results = await Promise.all(
-      ids.map(async (id) => {
-        if (paying.has(id)) {
-          const cancelled = await cancelMemberSubscription(id);
-          if (cancelled.status === "error") return false;
-        }
-        const { error } = await supabase.rpc("remove_member", { p_person_id: id });
-        if (error) console.error("remove_member failed:", error.message);
-        return !error;
-      }),
-    );
-    results.forEach((ok, i) => ok && removed.push(ids[i]));
+  for (const ids of chunks(targets.filter((id) => !stillPaying.has(id)), 200)) {
+    const { data: count, error: deleteError } = await supabase.rpc("delete_people", { p_person_ids: ids });
+    if (deleteError) {
+      console.error("delete_people failed:", deleteError.message);
+      continue;
+    }
+    if (count === ids.length) {
+      removed.push(...ids);
+      continue;
+    }
+    // Some were skipped (someone PayPal is still charging, or made an admin a moment ago): read back which ones are deleted.
+    const { data: gone, error: readError } = await supabase.from("people").select("id").in("id", ids).not("deleted_at", "is", null);
+    if (readError) console.error("deletePeople read back failed:", readError.message);
+    else removed.push(...gone.map((p) => p.id));
   }
   refresh();
-  if (removed.length < personIds.length) return { status: "error", data: { removed } };
-  return { status: "success", data: { removed } };
+  revalidatePath("/admin/payments");
+  if (removed.length === personIds.length) return { status: "success", data: { removed, admins: [] } };
+  return { status: "error", data: { removed, admins } };
 }
 
 export type ImportRow = { email: string; firstName: string; lastName: string; tags: string[] };
@@ -519,7 +540,7 @@ async function tagImported(
     const emails = [...new Set([...wanted.values()].flatMap((w) => [...w.emails]))];
     const idOf = new Map<string, string>();
     for (const list of chunks(emails, 200)) {
-      const { data, error } = await supabase.from("people").select("id, email").in("email", list);
+      const { data, error } = await supabase.from("people").select("id, email").in("email", list).is("deleted_at", null);
       if (error) return fail("importPeople lookup", error);
       for (const p of data) idOf.set(p.email, p.id);
     }
