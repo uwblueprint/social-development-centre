@@ -89,7 +89,7 @@ If an email couldn't be sent after 3 tries, a **Couldn't send** tab appears with
 :::dev
 - **Data:** RPC `outbox_not_sent`; failure reasons from `record_send_result`
 - **Bell:** "N emails couldn't send" from `refresh_outbox_notifications`
-- **Known:** Gmail SMTP doesn't report bounces; Resend is off (`docs/launch/gaps/outbox.md`)
+- **Known:** Gmail SMTP doesn't report bounces; Resend is off (`docs/launch/backend-needed.md`)
 :::
 
 ## Common questions

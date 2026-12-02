@@ -10,7 +10,7 @@ Each card shows the tag's name, how many people have it and, with small icons, h
 - **Screen:** `src/app/admin/tags/TagsScreen.tsx` (cards in `src/app/admin/tags/parts.tsx`, new tag `NewTag.tsx`)
 - **Data:** table `tags` (`name`, `color`); counts from RPC `tag_people_counts` (`countPeopleByTag` in `src/features/tags/queries.ts`, `supabase/migrations/20261202000300_tag_counts.sql`); email usage in `src/features/tags/usage.ts`
 - **Order:** colour, then A to Z, everywhere tags show
-- **More:** `docs/launch/gaps/tags.md`
+- **More:** `docs/launch/backend-needed.md`
 :::
 
 ## Make a new tag

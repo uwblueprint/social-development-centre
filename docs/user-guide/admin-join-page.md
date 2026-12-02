@@ -12,7 +12,7 @@ Nothing you change here goes live until you select **Publish**. If you leave the
 - **Screen:** `src/features/join-page/JoinPageEditor.tsx` (real data: `src/app/admin/join-page/JoinPageLive.tsx`; demo: `JoinPageDemo.tsx`)
 - **Data:** `getJoinPage` in `src/features/join-page/queries.ts` → RPC `get_join_page`; model in `src/features/join-page/model.ts`
 - **Public page:** `/join` (`src/app/join/page.tsx`, content in `src/features/join-page/JoinContent.tsx`)
-- **More:** `docs/backend/join.md`, `docs/launch/gaps/join-page.md`
+- **More:** `docs/backend/join.md`, `docs/launch/backend-needed.md`
 :::
 
 ## Change the heading or benefits

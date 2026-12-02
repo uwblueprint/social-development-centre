@@ -9,7 +9,7 @@
 - **Data:** `src/features/payments/queries.ts` (tables `payments`, `subscriptions`, `memberships`, `people`); totals computed in the browser (`src/app/admin/payments/data.ts`)
 - **How payments arrive:** PayPal webhook `src/app/api/webhooks/paypal/route.ts` → `handleEvent` in `src/features/payments/webhook.ts`; every event logged once in `paypal_events`
 - **URL state:** `?tab=transactions`, period, filters and page (`src/app/admin/payments/url.ts`)
-- **More:** `docs/backend/payments.md`, `docs/backend/payments-insights.md`, `docs/launch/gaps/payments.md`
+- **More:** `docs/backend/payments.md`, `docs/backend/payments-insights.md`, `docs/launch/backend-needed.md`
 :::
 
 ## See how much SDC raised
@@ -44,7 +44,7 @@ If **Raised** shows a dash, PayPal hasn't sent the fee for some payments yet. Ho
 
 :::dev
 - **Screen:** transactions table in `src/app/admin/payments/parts.tsx`; selecting a linked row opens the person (`/admin/people?person=<id>`)
-- **Hidden in production:** Tier and Paid by filters, Declined rows (`docs/launch/gaps/payments.md`)
+- **Hidden in production:** Tier and Paid by filters, Declined rows (`docs/launch/backend-needed.md`)
 :::
 
 ## Link a payment to a person

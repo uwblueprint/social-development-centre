@@ -21,7 +21,7 @@ The number beside **People** shows how many match. To start over, clear the sear
 - **URL state:** `?q=`, `?tags=`, `?tier=`, sort and page; keys in `src/app/admin/people/listKeys.ts`, quick filters in `quickFilters.ts`
 - **Data:** `listDirectory()` and `listDirectoryTags()` in `src/features/members/queries.ts` (tables `people`, `memberships`, `membership_cancellations`, `member_tags`, `tags`, `payments`, `referrals`, `tiers`; read in pages of 1,000). Shapes mapped in `src/app/admin/people/real.ts`
 - **Filtering and sorting:** in the browser, on the loaded list
-- **More:** `docs/backend/member-directory.md`, `docs/launch/gaps/people.md`
+- **More:** `docs/backend/member-directory.md`, `docs/launch/backend-needed.md`
 :::
 
 ## See someone's details
@@ -63,7 +63,7 @@ If you see an error on the email, that address is already in Potluck, or it can'
 - **Action:** `addPerson(first, last, email)` in `src/features/members/actions.ts` → RPC `add_member` (join emails on), then `create_tag` / `tag_members` for tags picked
 - **Database:** `people`, `memberships`; logs `member_timeline`; queues `email_sends` for published "joins" emails; notifies admins (`notify_admins`)
 - **Errors:** duplicate email (case-insensitive) or an address that can't be emailed (`supabase/migrations/20261202000500_usable_email.sql`) show on the Email field
-- **Hidden in production:** Tier and First payment fields (`docs/launch/gaps/people.md`)
+- **Hidden in production:** Tier and First payment fields (`docs/launch/backend-needed.md`)
 :::
 
 ## Import people from a spreadsheet

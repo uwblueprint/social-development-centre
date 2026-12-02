@@ -55,7 +55,7 @@ The line at the top right (for example, **2 members will get this**) shows how m
 :::dev
 - **Matching:** "Send to" = any (`can have`), "Must have" = all, "Exclude" = none (wins); kinds combine with AND, then the joined-date range. Only members match. Stored in `automatic_emails.conditions` (`only` = Send to, `require` = Must have, `never` = Exclude, `joined`); checked by `automatic_email_matches()` in `prepare_due_sends` / `outbox_upcoming`
 - **Count:** `loadEmailOutbox` / `getEmailOutbox` in `src/features/automatic-emails/` (published emails only; drafts show no count)
-- **Not available:** sending by tier (use a tag per tier); see `docs/launch/gaps/automatic-emails.md`
+- **Not available:** sending by tier (use a tag per tier); see `docs/launch/backend-needed.md`
 :::
 
 ## Review emails before they send

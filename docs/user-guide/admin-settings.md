@@ -9,7 +9,7 @@ Changes are saved when you select **Save** at the bottom of the screen. If your 
 :::dev
 - **Screen:** `src/app/admin/settings/SettingsPage.tsx` (rows in `parts.tsx`, `HintedRow.tsx`); page `src/app/admin/settings/page.tsx`
 - **Search:** each row has an id so Ctrl K can jump to it (`src/features/search/settings.ts`)
-- **More:** `docs/backend/settings.md`, `docs/launch/gaps/settings-admins.md`
+- **More:** `docs/backend/settings.md`, `docs/launch/backend-needed.md`
 :::
 
 ## Choose your email alerts
