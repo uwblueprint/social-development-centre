@@ -182,7 +182,10 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
     if (email) next.set("email", email);
     else next.delete("email");
     const qs = next.toString();
-    router.push(qs ? `${pathname}?${qs}` : pathname);
+    const url = qs ? `${pathname}?${qs}` : pathname;
+    // Offline, a router navigation can't fetch the page and falls through to the browser's own error page.
+    if (!navigator.onLine) window.history.pushState(null, "", url);
+    else router.push(url);
   };
   // The save timer reads the latest edits when it fires, not the ones from when it started.
   const emailsRef = useRef(emails);
