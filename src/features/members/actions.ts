@@ -346,11 +346,12 @@ export async function addPerson(
   const normalized = usableEmail(email);
   if (!normalized) return notAnEmail;
   const supabase = await createClient();
-  // add_member takes one name and splits it at the first space (split_name).
   const { data: result, error } = await supabase.rpc("add_member", {
     p_email: normalized,
     p_full_name: [firstName.trim(), lastName.trim()].filter(Boolean).join(" "),
     p_join_emails: true,
+    p_first_name: firstName.trim(),
+    p_last_name: lastName.trim(),
   });
   if (error) return failed("add_member", error);
   if (result === "invalid_email") return notAnEmail;
@@ -500,7 +501,12 @@ export async function importPeople(
   let added = 0;
   if (rows.length) {
     const { data, error } = await supabase.rpc("add_members", {
-      p_members: rows.map((r) => ({ email: r.email, full_name: [r.firstName.trim(), r.lastName.trim()].filter(Boolean).join(" ") })),
+      p_members: rows.map((r) => ({
+        email: r.email,
+        full_name: [r.firstName.trim(), r.lastName.trim()].filter(Boolean).join(" "),
+        first_name: r.firstName.trim(),
+        last_name: r.lastName.trim(),
+      })),
       p_join_emails: false,
     });
     if (error) return failed("add_members", error);

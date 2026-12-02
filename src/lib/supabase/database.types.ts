@@ -2030,9 +2030,11 @@ export type Database = {
       add_member: {
         Args: {
           p_email: string
+          p_first_name?: string
           p_full_name: string
           p_join_emails?: boolean
           p_joined_at?: string
+          p_last_name?: string
         }
         Returns: string
       }
