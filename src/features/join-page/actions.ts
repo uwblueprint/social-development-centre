@@ -72,7 +72,7 @@ export async function publishJoinPage(content: JoinPageContent, tiers: TierDraft
   });
   if (error) {
     if (error.code === "42501") return { status: "error", message: copy.session };
-    if (error.code === "55000") return { status: "error", message: copy.stale };
+    if (error.code === "55000") return { status: "error", message: copy.stale, data: { stale: true } };
     if (error.code === "23505") return { status: "error", message: TIER_TAKEN_ERROR };
     console.error("[join-page] publish_join_page failed:", error.message);
     return { status: "error", message: error.code === "22023" ? copy.invalid : copy.failed };

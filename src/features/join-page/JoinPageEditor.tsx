@@ -585,6 +585,7 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
   const [tried, setTried] = React.useState(false);
   const [publishing, setPublishing] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [stale, setStale] = React.useState(false);
   const { content, tiers } = draft;
 
   const photoChanged = !!photoSection && !samePhoto(draft.photo ?? null, published.photo ?? null);
@@ -716,6 +717,7 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
     if (document.activeElement?.id === RETRY_ID) document.getElementById(PUBLISH_ID)?.focus();
     setTried(true);
     setError(null);
+    setStale(false);
     const found = [...validate(content), ...validateTiers(tiers)];
     if (found.length > 0) {
       document.getElementById(fieldId(found[0].field))?.focus();
@@ -744,6 +746,7 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
     setPublishing(false);
     if (result.status === "error") {
       setError(result.message || "Couldn't publish. Your changes are still here");
+      setStale(!!result.data?.stale);
       return;
     }
     setPublished(snapshot);
@@ -792,10 +795,18 @@ export function JoinPageEditor({ published: initialContent, tiers: initialTiers,
         <Alert role="alert">
           <Icon icon={CircleAlert} size={14} />
           {error}
-          <Button id={RETRY_ID} type="button" $variant="outline" $size="sm" onClick={() => void requestPublish()}>
-            <Icon icon={RotateCw} size={16} />
-            Try again
-          </Button>
+          {/* Publishing this copy again would be refused again. */}
+          {stale ? (
+            <Button type="button" $variant="outline" $size="sm" onClick={() => window.location.reload()}>
+              <Icon icon={RotateCw} size={16} />
+              Reload
+            </Button>
+          ) : (
+            <Button id={RETRY_ID} type="button" $variant="outline" $size="sm" onClick={() => void requestPublish()}>
+              <Icon icon={RotateCw} size={16} />
+              Try again
+            </Button>
+          )}
         </Alert>
       )}
 

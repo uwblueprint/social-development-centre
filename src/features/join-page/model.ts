@@ -64,8 +64,8 @@ export const DEFAULT_JOIN_PAGE: JoinPageContent = {
   ],
 };
 
-/** What publishing returns (src/lib/forms.ts). */
-export type ActionResult = ActionState<{ publishedAt?: string; version?: string | null }>;
+/** What publishing returns (src/lib/forms.ts). `stale`: refused because someone else published since this editor loaded. */
+export type ActionResult = ActionState<{ publishedAt?: string; version?: string | null; stale?: boolean }>;
 
 /* ---------- Tiers ---------- */
 
