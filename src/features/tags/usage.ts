@@ -1,8 +1,8 @@
 /*
  * Which automatic emails use which tag, and how. Shared by the Tags page's demo and real data: the demo passes tag
  * names, the real page passes tag ids (automatic_emails.conditions and trigger_tag_id store ids). Read the same way
- * the email editor reads a rule (effectiveAudience in src/app/admin/automatic-emails/_data.ts): a condition row the
- * admin removed doesn't count, the tag an email starts from isn't also a condition, and a tag sits in one list only.
+ * the server reads a rule (effectiveAudience in src/features/automatic-emails/model.ts, and delete_tag): a list counts
+ * whether or not its row shows, the tag an email starts from isn't also a condition, and a tag sits in one list only.
  */
 
 /** How an email uses a tag: starts when it's added, or a "Send to", "Must have" or "Exclude" condition. */
@@ -41,11 +41,11 @@ export function emailUsesByTag(emails: readonly UsageEmail[]): Map<string, TagEm
   };
   for (const e of emails) {
     if (e.state === "trash") continue;
-    const { rows, only, require, never } = e.audience;
+    const { only, require, never } = e.audience;
     const start = e.startTag;
-    const nev = rows.includes("never") ? never.filter((t) => t !== start) : [];
-    const req = rows.includes("require") ? require.filter((t) => t !== start && !nev.includes(t)) : [];
-    const onl = rows.includes("only") ? only.filter((t) => t !== start && !nev.includes(t) && !req.includes(t)) : [];
+    const nev = never.filter((t) => t !== start);
+    const req = require.filter((t) => t !== start && !nev.includes(t));
+    const onl = only.filter((t) => t !== start && !nev.includes(t) && !req.includes(t));
     if (start) add(start, e, "starts");
     for (const t of new Set(onl)) add(t, e, "only");
     for (const t of new Set(req)) add(t, e, "require");
