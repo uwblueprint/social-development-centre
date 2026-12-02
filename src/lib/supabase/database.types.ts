@@ -95,6 +95,54 @@ export type Database = {
           },
         ]
       }
+      automatic_email_attachments: {
+        Row: {
+          automatic_email_id: string
+          content_type: string
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+          path: string
+          size: number
+        }
+        Insert: {
+          automatic_email_id: string
+          content_type: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name: string
+          path: string
+          size: number
+        }
+        Update: {
+          automatic_email_id?: string
+          content_type?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name?: string
+          path?: string
+          size?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "automatic_email_attachments_automatic_email_id_fkey"
+            columns: ["automatic_email_id"]
+            isOneToOne: false
+            referencedRelation: "automatic_emails"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "automatic_email_attachments_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       automatic_emails: {
         Row: {
           alert_enabled: boolean
@@ -1868,6 +1916,10 @@ export type Database = {
       }
     }
     Functions: {
+      add_automatic_email_attachment: {
+        Args: { p_email_id: string; p_name: string; p_path: string }
+        Returns: string
+      }
       admin_alert_digests: {
         Args: never
         Returns: {
@@ -2321,6 +2373,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      remove_automatic_email_attachment: { Args: { p_id: string }; Returns: string }
       record_send_result: {
         Args: {
           p_error: string | null
