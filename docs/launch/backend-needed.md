@@ -11,7 +11,7 @@ This is where things stand on `main` after #127 to #141, checked against the cod
 - **Blockers not written yet: 7.** The PayPal fee back-fill (section 17, item 4), moving `memberships.ends_at` on joins and renewals (section 15), the tier on every payment (section 6, item 2), manual payments counted under a tier (section 2, item 2), SDC's mailing address in the default footer (section 16, item 4), double sends and throughput (section 16, item 3), and the file tracing the Documentation page needs on Vercel (section 1, item 3).
 - **Blockers written but not merged: 1.** The Documentation guides (see the list below).
 - **Blockers that are ops steps: 5.** Applying the migrations, the SMTP settings and `CRON_SECRET`, one sandbox join, the live PayPal setup, and SDC's join page address.
-- **NEEDED items still open: 52.** People 11, Tags 0, Automatic emails 5, Payments 10, Signup links 1, Join page 4, Community survey 4, Settings 3, Email sending 2, Member-facing pages 2, PayPal 3, Notifications 3, Shell 3, Sign-in 1. Gifted memberships (section 17) are a separate piece of work and are not counted.
+- **NEEDED items still open: 57.** People 13, Tags 0, Automatic emails 6, Payments 10, Signup links 3, Join page 4, Community survey 4, Settings 3, Email sending 2, Member-facing pages 2, PayPal 3, Notifications 3, Shell 3, Sign-in 1. Gifted memberships (section 17) are a separate piece of work and are not counted. The "Support gifted memberships" checkbox doesn't show on `/join` because it stays off until that work lands. No open PR builds it: the `gaurav/gifted-membership-tier` branch only keeps a tier named Gifted membership in the People filter.
 - **Ops steps: 8.** The five blockers above, pasting the new sign-in email template into Supabase, leaving `NEXT_PUBLIC_DEMO_DATA` unset in production, and the PM confirming the wording of the cancellation email and the payment update page. Sections 14 and 19 list them.
 
 **Written but not merged.** For these items the code or text exists on an open PR. The work that is left is merging, not writing.
@@ -144,6 +144,9 @@ This is where things stand on `main` after #127 to #141, checked against the cod
     - Survey lines: item 5.
     - Tag saves are grouped in the browser (same admin, within two minutes). Exact: `set_member_tags(p_person_id uuid, p_add uuid[], p_remove uuid[]) returns text`, one call per save, writing `tag_events.save_id uuid` on each row and returning it in `member_timeline`.
 
+15. **"Not sent" doesn't say why.** NEEDED, S (frontend only). The person panel's Activity and Emails tab show "Not sent" for every automatic email that didn't go, with no reason. `queries.ts` already selects `not_sent_reason`, but `real.ts` drops it. Map it with `NOT_SENT_LABEL` (`src/features/emails/model.ts`), as the Outbox does, so the line reads like "Not sent · Unsubscribed".
+16. **Find people by the signup link they joined through.** NEEDED, M. Comes with item 7. The join is recorded (`signup_link_events` with `kind = 'join'` and `person_id`, and `join_requests.signup_link_id`), but `listDirectory` doesn't return it, so People can't show, filter or search by it. Return the link's name per person. Show "Joined via <link>" on the Joined row and in Activity, add a Signup link filter (kept in the URL like the other filters), and match link names in search. An admin can then filter by a link, select everyone and tag them.
+
 **Bugs or mismatches**
 
 - `listPayments` (`src/features/members/queries.ts`): sums every currency as dollars; Payments counts CAD only. Add `.eq("currency", "CAD")`.
@@ -201,6 +204,8 @@ Split by a tag was removed from the product (PM, 28 Nov); its migration is harml
 
 5. **Gifted membership in the tier audience.** NEEDED. The design is built on demo data (#107) and hidden on real data. If someone gifts a membership, Automatic emails should list every tier under the tags, plus a special "Gifted membership" option, so an admin can email people who gifted. This needs two things first: the tier audience rows in item 1, and gift recording in [Gifted memberships](#gifted-memberships), section 17 (item 4 there has the SQL for the `"gifted"` value).
 
+6. **The audience count has no loading or failed state.** NEEDED, S (frontend only). In `EmailEditor.tsx` the "N people" line renders only when `eligible.length > 0`. On real data the recipients load after the page does (`loadEmailOutbox` in `AutomaticEmails.tsx`), so while they load, and if loading fails, the line is simply missing. That looks the same as nobody qualifying. Show a loading line while it counts, and the failed state with Try again ([state lab rules](../design/state-lab.md)).
+
 **Bugs or mismatches**
 
 - Still open on `main` (2 Dec): `trash_automatic_email` raises `55000` when the email is already trashed, so trashing an email twice returns 500. Return success instead.
@@ -249,6 +254,11 @@ Cancelling ends the membership at once (decided 27 Nov, confirmed 29 Nov, built 
 **Missing backend**
 
 1. **Raised column.** NEEDED, S. In the design (git 31cdecd, `src/app/design/(admin)/signup-links/SignupLinksPage.tsx`), hidden in production and absent from the CSV. Add `raised integer` (whole dollars, net of fees) to `signup_link_counts`, summing the net payments of the people on the link's `join` events (`signup_link_events.person_id`), then re-add the column and the CSV field.
+
+2. **Who joined through a link.** NEEDED, S–M. The page shows Joins as a number only. Opening a link should list the people who joined through it (`signup_link_events` with `kind = 'join'`), each opening their person panel. Pairs with section 2, item 16.
+3. **Tags added on join.** NEEDED, M. Asked for on 2 Dec. The 23 Oct client meeting planned "automatic tags (e.g. campaign links, QR codes)", and the Notion PRD is "Automatic Tags & Signup Links". Creating or editing a link gets an optional Tags field that takes one or more tags. Anyone who joins through the link gets those tags.
+   - Design first: the field isn't in the design yet.
+   - Backend: a `signup_link_tags (link_id, tag_id)` table, `create_signup_link` taking `p_tag_ids uuid[]`, a way to change a link's tags, and `complete_join` adding them to the person in the same transaction. It writes `tag_events` like any tag added, so automatic emails that start when a tag is added still fire.
 
 **Bugs or mismatches**
 
