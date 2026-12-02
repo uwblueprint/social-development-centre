@@ -96,8 +96,7 @@ export interface Payment {
   payerEmail: string;
   /**
    * How it was paid: "online" is PayPal; "cash", "cheque" and "etransfer" were recorded by an admin (Record payment, Add
-   * person) and are the only payments an admin can edit. Demo data only: every real row is a PayPal charge (it has a
-   * paypal_transaction_id), so a missing method means PayPal.
+   * person) and are the only payments an admin can edit. A missing method means PayPal.
    */
   method?: PayMethod;
   /** Real data only: PayPal's transaction id, the time it was paid (HH:MM, Toronto) and its currency. */

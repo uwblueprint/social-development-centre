@@ -9,9 +9,9 @@ SDC never refunds, so nothing here gives money back, and deleting a payment is n
 
 The rule lives in one place, `src/features/payments/editRules.ts`, and both screens read it.
 
-Editing manual payments works on demo data only. The backend it needs (`record_payment`, `update_payment`,
-`delete_payment`, `payments.method`, `tier_id`, `note`) is specified in [gaps/people.md](../launch/gaps/people.md) and
-[gaps/payments.md](../launch/gaps/payments.md); none of it exists yet.
+The backend is `record_manual_payment`, `update_payment` and `delete_payment`
+(`supabase/migrations/20261202001700_manual_payments.sql`), called through `src/features/payments/manual.ts`. Manual
+gifted memberships are not built yet: on real data Record payment doesn't offer "A gifted membership".
 
 | State | What an admin can change | Why | Backend needed |
 | --- | --- | --- | --- |

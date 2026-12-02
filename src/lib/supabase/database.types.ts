@@ -940,6 +940,54 @@ export type Database = {
           },
         ]
       }
+      payment_changes: {
+        Row: {
+          action: string
+          after: Json | null
+          at: string
+          before: Json | null
+          by_person_id: string | null
+          ends_at_after: string | null
+          ends_at_before: string | null
+          id: number
+          payment_id: string
+          person_id: string | null
+          tier_after: string | null
+          tier_before: string | null
+          tier_changed: boolean
+        }
+        Insert: {
+          action: string
+          after?: Json | null
+          at?: string
+          before?: Json | null
+          by_person_id?: string | null
+          ends_at_after?: string | null
+          ends_at_before?: string | null
+          id?: never
+          payment_id: string
+          person_id?: string | null
+          tier_after?: string | null
+          tier_before?: string | null
+          tier_changed?: boolean
+        }
+        Update: {
+          action?: string
+          after?: Json | null
+          at?: string
+          before?: Json | null
+          by_person_id?: string | null
+          ends_at_after?: string | null
+          ends_at_before?: string | null
+          id?: never
+          payment_id?: string
+          person_id?: string | null
+          tier_after?: string | null
+          tier_before?: string | null
+          tier_changed?: boolean
+        }
+        Relationships: []
+      }
       payments: {
         Row: {
           amount_cents: number
@@ -948,10 +996,13 @@ export type Database = {
           fee_cents: number | null
           id: string
           kind: string
+          method: string
+          note: string | null
           paid_at: string
           payer_email: string | null
-          paypal_transaction_id: string
+          paypal_transaction_id: string | null
           person_id: string | null
+          recorded_by: string | null
           subscription_id: string | null
           tier_id: string | null
         }
@@ -962,10 +1013,13 @@ export type Database = {
           fee_cents?: number | null
           id?: string
           kind?: string
+          method?: string
+          note?: string | null
           paid_at: string
           payer_email?: string | null
-          paypal_transaction_id: string
+          paypal_transaction_id?: string | null
           person_id?: string | null
+          recorded_by?: string | null
           subscription_id?: string | null
           tier_id?: string | null
         }
@@ -976,14 +1030,24 @@ export type Database = {
           fee_cents?: number | null
           id?: string
           kind?: string
+          method?: string
+          note?: string | null
           paid_at?: string
           payer_email?: string | null
-          paypal_transaction_id?: string
+          paypal_transaction_id?: string | null
           person_id?: string | null
+          recorded_by?: string | null
           subscription_id?: string | null
           tier_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "payments_recorded_by_fkey"
+            columns: ["recorded_by"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "payments_person_id_fkey"
             columns: ["person_id"]
@@ -2092,6 +2156,29 @@ export type Database = {
       current_person_id: { Args: never; Returns: string }
       delete_note: { Args: { p_note_id: string }; Returns: undefined }
       delete_people: { Args: { p_person_ids: string[] }; Returns: number }
+      delete_payment: { Args: { p_payment_id: string }; Returns: string }
+      record_manual_payment: {
+        Args: {
+          p_amount_cents: number
+          p_method: string
+          p_note: string | null
+          p_paid_on: string
+          p_person_id: string
+          p_tier_id: string | null
+        }
+        Returns: string
+      }
+      update_payment: {
+        Args: {
+          p_amount_cents: number
+          p_method: string
+          p_note?: string | null
+          p_paid_on: string
+          p_payment_id: string
+          p_tier_id: string | null
+        }
+        Returns: string
+      }
       delete_tag: { Args: { p_tag_id: string }; Returns: string }
       edit_note: {
         Args: { p_body: string; p_note_id: string }

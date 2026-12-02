@@ -157,6 +157,10 @@ export interface PersonPayment {
   amountCents: number;
   currency: string;
   paidAt: string;
+  /** "online" is PayPal; cash, cheque and e-transfer were recorded by an admin. */
+  method: "online" | "cash" | "cheque" | "etransfer";
+  note: string | null;
+  tier: { id: string; name: string } | null;
 }
 
 export interface DirectoryTag {

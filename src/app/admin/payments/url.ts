@@ -10,7 +10,7 @@
  *   type     membership | gifted | declined | chargeback   what the row is (Transactions)
  *   status   matched | unmatched   linked to a person or not (Transactions). Old links with
  *            status=declined or status=gifted open as the matching type.
- *   method   online | etransfer | cash | cheque   how it was paid (Transactions, demo data only)
+ *   method   online | etransfer | cash | cheque   how it was paid (Transactions)
  *   page     2 and up (Transactions; 1 is left out)
  *   payment  the payment whose details are open (Transactions)
  *
@@ -72,8 +72,8 @@ export function parseUrl(params: URLSearchParams, data: PaymentsData): PaymentsU
   // Search, filters, page and details belong to Transactions; on another tab they don't apply.
   if (tab !== "transactions") return base;
 
-  // Real data has no gifted memberships, declined rows or manual payments yet, so those filters don't exist there.
-  const methodValues: readonly string[] = data.live ? [] : METHOD_VALUES;
+  // Real data has no gifted memberships or declined rows yet, so those filters don't exist there.
+  const methodValues: readonly string[] = METHOD_VALUES;
   const tierIds = new Set(data.tiers.map((t) => t.id));
   const typeValues = data.live ? TYPE_VALUES.filter((t) => t !== "gifted" && t !== "declined") : TYPE_VALUES;
   const pageNumber = Number(params.get("page"));

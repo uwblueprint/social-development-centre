@@ -948,8 +948,7 @@ export function Transactions({
         <CheckFilter label="Tier" options={tierOptions} value={tiers} onApply={view.setTierFilter} />
         <CheckFilter label="Type" options={typeOptions} value={types} onApply={view.setTypeFilter} />
         <CheckFilter label="Status" options={statusOptions} value={statuses} onApply={view.setStatusFilter} />
-        {/* Real data is all PayPal until manual payments are stored (docs/launch/gaps/payments.md). */}
-        {!data.live && <CheckFilter label="Paid by" options={methodOptions} value={methods} onApply={view.setMethodFilter} />}
+        <CheckFilter label="Paid by" options={methodOptions} value={methods} onApply={view.setMethodFilter} />
         {bucket && <DateFilter title={bucket.title} onClear={() => view.setBucket(null)} />}
       </FilterToolbar>
     </FilterArea>
@@ -1076,8 +1075,7 @@ const NONE = "none";
 
 /**
  * A payment's tier and amount. Editable for one an admin recorded (cash, cheque or e-transfer): picking a tier fills in its
- * yearly price, which the admin can still change. A PayPal payment shows both read-only with the reason. Demo data
- * only: there's no update_payment RPC yet (docs/launch/gaps/payments.md).
+ * yearly price, which the admin can still change. A PayPal payment shows both read-only with the reason.
  */
 function PaymentEditor({
   view,
@@ -1182,7 +1180,7 @@ export function PaymentSheet({
   view: PaymentsView;
   payment: Payment | null;
   onClose: () => void;
-  /** Demo data only: saves a manual payment's new tier and amount. Without it the sheet is read-only. */
+  /** Saves a manual payment's new tier and amount. Without it the sheet is read-only. */
   onEdit?: (payment: Payment, tierId: string | null, amount: number) => void;
   /** Why saving is off (the session ended), or null. */
   locked?: string | null;
@@ -1326,8 +1324,8 @@ function spreadsheet(data: PaymentsData, period: Period, list: (TransactionFilte
   const linkName = new Map(data.sources.map((s) => [s.id, s.name]));
   const items = list ? transactionFilter({ ...list, data }, range).all : paymentsIn(data, current);
   const oldest = list ? items[items.length - 1] : items[0];
-  // Real data has no manual payments and no signup links yet: those columns are left out, not left blank.
-  const drop = data.live ? new Set([4, 13]) : new Set<number>();
+  // Real data has no signup links yet: that column is left out, not left blank.
+  const drop = data.live ? new Set([13]) : new Set<number>();
   const keep = (row: string[]) => row.filter((_, i) => !drop.has(i));
   const rows = [
     ["Date", "Time", "Type", "Status", "Paid by", "PayPal transaction ID", "Name", "Email", "Tier", "Gross", "PayPal fee", "Net", "Currency", "Signup link"],

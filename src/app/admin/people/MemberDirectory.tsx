@@ -46,6 +46,7 @@ import {
   type Member,
   type Payment,
   type TagColor,
+  type TierRef,
 } from "./data";
 import { restore, snapshotOf, useUndoableUpdate, type Snapshot } from "./undo";
 import { DEMO_DATA } from "@/lib/demoData";
@@ -68,6 +69,7 @@ import {
   untagMembers,
 } from "@/features/members/actions";
 import { tagColorOf, withDetail, type PeopleInitial } from "./real";
+import { deleteManualPayment, recordManualPayment, updateManualPayment, type ManualMethod, type ManualPaymentInput } from "@/features/payments/manual";
 import { MemberSheet } from "./MemberSheet";
 import { QuickSearch, quickCopy } from "./QuickSearch";
 import { plainSearch, readView, writeView, type QuickResult, type Vocabulary } from "./quickFilters";
@@ -1253,6 +1255,15 @@ const whom = (people: Member[]) => (people.length === 1 ? nameOf(people[0]) : pl
 /** An amount in Canadian dollars with cents, as the toasts and payment confirmation show it: "$25.00". */
 const cad = (n: number) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(n);
 
+/** A recorded payment as the server takes it back (Undo). */
+const manualInput = (p: Payment): ManualPaymentInput => ({
+  amount: p.amount,
+  date: p.date,
+  method: p.method as ManualMethod,
+  tierId: p.tier?.id ?? null,
+  note: p.note ?? "",
+});
+
 /* ---------- state lab: demo data for the edge cases ---------- */
 
 /** Copies of the demo people, each with its own id and email, until there are at least `count`. */
@@ -1810,6 +1821,29 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   const copyLabel = chosen.length ? `Copy email addresses of ${plural(chosen.length, "selected person", "selected people")}` : `Copy ${plural(rows.length, "email address", "email addresses")}`;
 
   const update = (id: string, change: (m: Member) => Member) => setMembers((list) => list.map((m) => (m.id === id ? change(m) : m)));
+  /** Real data: the tiers Record payment offers, plus a deleted tier the person or the payment is already on. Undefined hides the field. */
+  const paymentTiers = (m: Member, payment?: Payment) => {
+    if (!initial?.tiers) return undefined;
+    const list: (TierRef & { price?: number })[] = [...initial.tiers];
+    for (const t of [m.tier, payment?.tier]) if (t && !list.some((x) => x.id === t.id)) list.push({ id: t.id, name: t.name });
+    return list;
+  };
+  /** Real data: after a payment save, the panel and the list are read again; a failure says so. */
+  const savedPayment = (personId: string, result: { status: string } | null) => {
+    void fetchDetail(personId);
+    router.refresh();
+    if (result?.status === "success") return true;
+    toast({ title: SAVE_FAILED, tone: "danger" });
+    return false;
+  };
+  const afterPaymentUndo = (personId: string, work: Promise<{ status: string }>) =>
+    work
+      .catch(() => ({ status: "error" }))
+      .then((result) => {
+        void fetchDetail(personId);
+        router.refresh();
+        return result;
+      });
   const emailTaken = (email: string, except?: string) => members.some((m) => m.id !== except && m.email.toLowerCase() === email.trim().toLowerCase());
   /* Someone who cancelled can be added again: add_member gives them a new membership. */
   const cancelledWith = (email: string) => members.find((m) => m.cancelledAt && m.email.toLowerCase() === email.trim().toLowerCase());
@@ -3230,12 +3264,13 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
               void fetchDetail(id);
             });
           },
-          /* Real data: editing details, cancelling and payments have no backend yet (docs/launch/gaps/people.md). */
+          /* Real data: editing details has no backend yet (docs/launch/gaps/people.md). */
           onEditDetails: real ? undefined : () => setDialog({ kind: "details" }),
           onUnsubscribe: () => open && askUnsubscribe([open]),
           onCancelMembership: () => open && askCancel([open]),
-          onRecordPayment: real ? undefined : () => setDialog({ kind: "payment" }),
-          onEditPayment: real ? undefined : (payment) => setDialog({ kind: "payment", payment }),
+          /* Real data: only a member can be recorded for; a cancelled person's past manual payments can still be fixed. */
+          onRecordPayment: real && open?.cancelledAt ? undefined : () => setDialog({ kind: "payment" }),
+          onEditPayment: (payment) => setDialog({ kind: "payment", payment }),
           onDelete: () => setDialog({ kind: "deletePerson" }),
           onSetTags: (tags) => {
             if (!open) return;
@@ -3396,13 +3431,42 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
           open
           onOpenChange={close}
           member={open}
-          /* Recording a payment is demo only (no RPC yet), and so is its tier. */
-          tiers={real ? undefined : demoTiers}
+          tiers={real ? paymentTiers(open, dialog.payment) : demoTiers}
+          gifts={!real}
           initial={dialog.payment ? { ...dialog.payment, note: dialog.payment.note ?? "" } : undefined}
           onDelete={() => dialog.payment && setDialog({ kind: "deletePayment", payment: dialog.payment })}
           onSave={(d) => {
             const editing = dialog.payment;
             const snap = snapshotOf(members, [open.id]);
+            if (real) {
+              close();
+              const id = open.id;
+              const input: ManualPaymentInput = {
+                amount: d.amount,
+                date: d.date,
+                method: d.method as ManualMethod,
+                tierId: d.tier ? d.tier.id : initial?.tiers ? null : (editing?.tier?.id ?? null),
+                note: d.note,
+              };
+              void (async () => {
+                if (editing) {
+                  const before = manualInput(editing);
+                  const result = await updateManualPayment(editing.id, input).catch(() => null);
+                  if (!savedPayment(id, result)) return;
+                  undoable(`Updated ${nameOf(open)}'s payment`, snap, `Restored the ${cad(editing.amount)} payment`, undefined, () =>
+                    afterPaymentUndo(id, updateManualPayment(editing.id, before)),
+                  );
+                } else {
+                  const result = await recordManualPayment(id, input).catch(() => null);
+                  const paymentId = result?.data?.paymentId;
+                  if (!savedPayment(id, result) || !paymentId) return;
+                  undoable(`Recorded ${cad(d.amount)}`, snap, `Removed the ${cad(d.amount)} payment`, undefined, () =>
+                    afterPaymentUndo(id, deleteManualPayment(paymentId)),
+                  );
+                }
+              })();
+              return;
+            }
             if (editing) {
               update(open.id, (m) => {
                 /* A gift has no tier. The row in Activity simply updates: no separate "edited" line. */
@@ -3434,9 +3498,20 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
           confirm="Delete payment"
           onConfirm={() => {
             const snap = snapshotOf(members, [open.id]);
-            update(open.id, (m) => ({ ...m, payments: m.payments.filter((p) => p.id !== dialog.payment.id) }));
+            const gone = dialog.payment;
             close();
-            undoable(`Deleted the ${cad(dialog.payment.amount)} payment`, snap, `Restored the ${cad(dialog.payment.amount)} payment`);
+            const undone = `Restored the ${cad(gone.amount)} payment`;
+            if (real) {
+              const id = open.id;
+              void (async () => {
+                const result = await deleteManualPayment(gone.id).catch(() => null);
+                if (!savedPayment(id, result)) return;
+                undoable(`Deleted the ${cad(gone.amount)} payment`, snap, undone, undefined, () => afterPaymentUndo(id, recordManualPayment(id, manualInput(gone))));
+              })();
+              return;
+            }
+            update(open.id, (m) => ({ ...m, payments: m.payments.filter((p) => p.id !== gone.id) }));
+            undoable(`Deleted the ${cad(gone.amount)} payment`, snap, undone);
           }}
         />
       )}

@@ -198,9 +198,12 @@ export function PaymentDialog({
   tiers,
   onSave,
   onDelete,
+  gifts = true,
 }: DialogBase & {
   member: Member;
   initial?: PaymentDraft;
+  /** Offer "A gifted membership" under This pays for. Off where gifts have no backend. */
+  gifts?: boolean;
   /** The tiers to pick from. Left out where storing a payment's tier has no backend: the field is hidden. */
   tiers?: PricedTier[];
   onSave: (draft: PaymentDraft) => void;
@@ -288,7 +291,7 @@ export function PaymentDialog({
               ))}
             </Radios>
           </Stack>
-          {!editing && (
+          {!editing && gifts && (
             <Stack>
               <Label id="pays-for">This pays for</Label>
               <Radios value={forWhom} onValueChange={(v) => setForWhom(v as "own" | "gift")} aria-labelledby="pays-for">

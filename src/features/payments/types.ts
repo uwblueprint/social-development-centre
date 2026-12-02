@@ -68,7 +68,7 @@ export interface UnmatchedPayment {
   amountCents: number;
   currency: string;
   payerEmail: string | null;
-  paypalTransactionId: string;
+  paypalTransactionId: string | null;
 }
 
 /** A cancelling subscription whose billing date has passed: they're not paying, and Pay starts anew. */
