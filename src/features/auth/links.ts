@@ -50,7 +50,9 @@ export async function sendAdminInvite(input: string, sentBy: { id: string }): Pr
     if (!adder) return false;
     const result = await createSender().send(renderAdminInvite(email, adder, await requestOrigin()));
     if (!result.ok) console.error("Admin invite failed:", result.error);
-    return result.ok;
+    // Only logged (outside production, an address not on EMAIL_TEST_ALLOWLIST): it didn't reach them.
+    else if (result.messageId.startsWith("log:")) console.error("Admin invite only logged, not sent");
+    return result.ok && !result.messageId.startsWith("log:");
   } catch (thrown) {
     console.error("Admin invite failed:", thrown instanceof Error ? thrown.message : thrown);
     return false;
