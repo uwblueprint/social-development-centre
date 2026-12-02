@@ -46,12 +46,12 @@ export function paragraphHtml(text: string, margin = "0 0 16px") {
 }
 
 /** `primary` is the filled brand button; otherwise the light grey one used beside a list row. */
-export function buttonHtml(href: string, label: string, { primary = true, margin = "0" } = {}) {
+export function buttonHtml(href: string, label: string, { primary = true, margin = "0", align = "" } = {}) {
   const background = primary ? C.heading : C.secondary;
   const color = primary ? C.onHeading : C.text;
   const padding = primary ? "12px 20px" : "8px 14px";
   return (
-    `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:${margin}"><tr>` +
+    `<table role="presentation" cellpadding="0" cellspacing="0"${align ? ` align="${align}"` : ""} style="margin:${margin}"><tr>` +
     `<td style="border-radius:6px;background:${background}">` +
     `<a href="${escapeHtml(href)}" style="display:inline-block;padding:${padding};border-radius:6px;color:${color};font-family:${FONT};font-size:16px;line-height:1;text-decoration:none;white-space:nowrap">${escapeHtml(label)}</a>` +
     `</td></tr></table>`

@@ -84,10 +84,13 @@ export function renderDigest(digest: Digest, origin: string, now = new Date()): 
     todos
       .map((t, i) => {
         const line = i < todos.length - 1 ? `border-bottom:1px solid ${C.rule};` : "";
+        // Two inline blocks: side by side when there's room, the button under the text when there isn't (and in Outlook).
         return (
-          `<tr><td style="${line}padding:12px 16px 12px 0;vertical-align:middle">` +
-          `<p style="margin:0">${escapeHtml(t.line1)}</p><p style="margin:0">${escapeHtml(t.line2)}</p></td>` +
-          `<td align="right" style="${line}padding:12px 0;vertical-align:middle;width:1%">${buttonHtml(t.href, t.button, { primary: false })}</td></tr>`
+          `<tr><td align="right" style="${line}padding:12px 0;text-align:right">` +
+          `<div style="display:inline-block;width:100%;max-width:330px;vertical-align:middle;text-align:left">` +
+          `<p style="margin:0">${escapeHtml(t.line1)}</p><p style="margin:0">${escapeHtml(t.line2)}</p></div>` +
+          `<div style="display:inline-block;width:100%;max-width:178px;vertical-align:middle;text-align:right;padding-top:8px">` +
+          `${buttonHtml(t.href, t.button, { primary: false, margin: "0 0 0 auto", align: "right" })}</div></td></tr>`
         );
       })
       .join("") +
