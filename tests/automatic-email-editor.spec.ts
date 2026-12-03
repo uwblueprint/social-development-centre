@@ -66,3 +66,66 @@ test.describe("Join date condition", () => {
     await expect.poll(async () => (await savedEmail(page)).audience).toMatchObject({ rows: [] });
   });
 });
+
+test.describe("Delay", () => {
+  async function openDelay(page: Page) {
+    await openNewEmail(page);
+    const main = page.getByRole("main");
+    await main.getByRole("button", { name: /Then send/ }).click();
+    await page.getByRole("option", { name: "After a delay" }).or(page.getByRole("menuitemradio", { name: "After a delay" })).click();
+    const days = main.getByRole("textbox", { name: "How many days" });
+    await expect(days).toHaveValue("30");
+    await expect(page.getByText("Saved as a draft")).toBeVisible();
+    return { main, days };
+  }
+
+  for (const typed of ["1.5", "-3"]) {
+    test(`"${typed}" is shown as typed, not saved, and put back on leaving the field`, async ({ page }) => {
+      const { main, days } = await openDelay(page);
+      await days.click();
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.type(typed);
+      await expect(days).toHaveValue(typed);
+      await expect(main.getByText("Not saved")).toBeVisible();
+      await expect(page.getByText("Saved as a draft")).toBeHidden();
+      expect((await savedEmail(page)).days).toBe(typed);
+      await days.blur();
+      await expect(days).toHaveValue("30");
+      await expect(page.getByText("Saved as a draft")).toBeVisible();
+    });
+  }
+
+  test("pasted junk is put back too, and letters still can't be typed", async ({ page }) => {
+    const { days } = await openDelay(page);
+    await days.fill("12 days");
+    await days.blur();
+    await expect(days).toHaveValue("30");
+    await days.fill("7");
+    await days.click();
+    await page.keyboard.press("End");
+    await page.keyboard.type("x");
+    await expect(days).toHaveValue("7");
+    await days.fill("007");
+    await days.blur();
+    await expect(days).toHaveValue("7");
+    await days.fill("");
+    await days.blur();
+    await expect(days).toHaveValue("30");
+  });
+
+  test("a delay over the limit says Not saved, never Saved, until it is shortened", async ({ page }) => {
+    const { main, days } = await openDelay(page);
+    await days.fill("9999");
+    await days.blur();
+    await expect(days).toHaveValue("9999");
+    await expect(main.getByText("Not saved")).toBeVisible();
+    await page.waitForTimeout(1500);
+    await expect(page.getByText("Saved as a draft")).toBeHidden();
+    await main.getByRole("button", { name: "Retry" }).click();
+    await expect(main.getByText("Not saved")).toBeVisible();
+    await days.fill("365");
+    await days.blur();
+    await expect(page.getByText("Saved as a draft")).toBeVisible();
+    await expect(main.getByText("Not saved")).toBeHidden();
+  });
+});

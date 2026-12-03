@@ -1013,6 +1013,7 @@ export function EmailEditor({
   const excludeOptions = [...tags.names.filter((t) => t !== triggerTag).map((t) => ({ value: t, label: t, hint: movesFrom(t, "never") })), ...tierOptionsFor("notTier")];
   const mustOptions = tags.names.filter((t) => t !== triggerTag).map((t) => ({ value: t, label: t, hint: movesFrom(t, "require") }));
 
+  const daysAtFocus = useRef(e.days);
   const sendsRow = (
     <SendsLine>
       <PickRow
@@ -1033,11 +1034,18 @@ export function EmailEditor({
             aria-label={`How many ${unitOf(e)}`}
             value={e.days}
             onKeyDown={(ev) => {
-              if (ev.key.length === 1 && !/\d/.test(ev.key) && !ev.ctrlKey && !ev.metaKey) ev.preventDefault();
+              if (ev.key.length === 1 && !/[\d.,+-]/.test(ev.key) && !ev.ctrlKey && !ev.metaKey) ev.preventDefault();
             }}
-            onChange={(ev) => onUpdate({ days: ev.target.value.replace(/\D/g, "").replace(/^0+/, ""), daysEdited: true })}
+            onFocus={() => {
+              daysAtFocus.current = e.days;
+            }}
+            onChange={(ev) => onUpdate({ days: ev.target.value, daysEdited: true })}
             onBlur={() => {
-              if (!/^[1-9]\d*$/.test(e.days)) onUpdate({ days: defaultFor(unitOf(e)) });
+              const typed = e.days.trim();
+              const whole = (s: string) => /^\d+$/.test(s) && Number(s) >= 1;
+              if (whole(typed)) onUpdate({ days: String(Number(typed)) });
+              else if (/^0*$/.test(typed) || !whole(daysAtFocus.current)) onUpdate({ days: defaultFor(unitOf(e)) });
+              else onUpdate({ days: daysAtFocus.current });
             }}
             disabled={ro}
           />
