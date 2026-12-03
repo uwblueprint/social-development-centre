@@ -333,7 +333,7 @@ export async function listPayments(personId?: string): Promise<PersonPayment[]> 
   const rows = await everyRow((from, to) => {
     let query = supabase
       .from("payments")
-      .select("id, person_id, kind, amount_cents, currency, paid_at, method, note, paypal_transaction_id, tier:tiers(id, name)")
+      .select("id, person_id, kind, amount_cents, currency, paid_at, created_at, method, note, paypal_transaction_id, tier:tiers(id, name)")
       .not("person_id", "is", null)
       .eq("currency", "CAD");
     if (personId) query = query.eq("person_id", personId);
@@ -348,6 +348,7 @@ export async function listPayments(personId?: string): Promise<PersonPayment[]> 
     amountCents: p.amount_cents,
     currency: p.currency,
     paidAt: p.paid_at,
+    recordedAt: p.created_at,
     method: p.method as PersonPayment["method"],
     note: p.note,
     tier: p.tier ? { id: p.tier.id, name: p.tier.name } : null,

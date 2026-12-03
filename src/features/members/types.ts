@@ -169,6 +169,8 @@ export interface PersonPayment {
   amountCents: number;
   currency: string;
   paidAt: string;
+  /** When the row was written: for a payment an admin recorded, when they recorded it. */
+  recordedAt: string;
   /** "online" is PayPal; cash, cheque and e-transfer were recorded by an admin. */
   method: "online" | "cash" | "cheque" | "etransfer";
   note: string | null;
