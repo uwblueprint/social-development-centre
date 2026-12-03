@@ -49,7 +49,3 @@ docs/                See below.
 - `docs/backend/`: how the backend connects, and what each feature needs ([index](docs/backend/README.md)).
 - `docs/product/`: links to the product context in Notion.
 - `docs/auth.md`: how sign-in works.
-
-## Review tools
-
-Settings has a **Developer mode** switch (off by default, saved in the browser). It shows the comment tool, the State lab and the notifications lab. These are for review and go before launch.

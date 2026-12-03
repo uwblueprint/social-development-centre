@@ -28,7 +28,7 @@ The other files here (`emails-*.md`, `intake-form.md`, `member-survey.md`) are o
 Markdown extensions (parsed in `src/features/documentation/load.ts`):
 
 - `<!-- search: … -->` under a heading: words people type to find it.
-- `:::dev` … `:::`: the developer reference for a task. Only shows with **Settings → Developer mode** on; repo paths link to GitHub.
+- `:::dev` … `:::`: the developer reference for a task. For people reading the repo: the Documentation page hides it.
 - `:::related` … `:::`: related guides as cards, `- [Title](./admin-x.md#heading) — why`.
 - `:::diagram <name>` + caption + `:::`: a diagram from `src/features/documentation/DocsDiagrams.tsx`.
 - `![alt](img/… "Caption")`: an image with a caption.

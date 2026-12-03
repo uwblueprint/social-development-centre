@@ -8,7 +8,7 @@ import { automaticEmailHref, peopleHref } from "@/lib/links";
 export const personTargetId = (personId: string) => `person-${personId}`;
 export const settingTargetId = (key: string) => `setting-${key}`;
 
-/** Opens their panel on People (?person=<id>); the page shows "not on the list" itself when they're gone. */
+/** Opens their panel on People (?person=<id>); the panel says so when they're gone (`data-person-missing`). */
 export const personHref = (personId: string) => peopleHref({ person: personId });
 export const emailHref = (emailId: string) => automaticEmailHref(emailId);
 
@@ -27,8 +27,8 @@ export function realHeading(root: ParentNode): HTMLElement | null {
 /**
  * After navigating to `href`: wait for its page, then scroll to the `#id` row, focus it (the
  * row, so Tab goes into its control) and tint it. A link with no `#id`
- * focuses the page heading instead, like the sidebar does. `onMissing` runs when the page loaded but a
- * person's row isn't there: they were removed since the search list loaded.
+ * focuses the page heading instead, like the sidebar does. `onMissing` runs when People loaded and its panel
+ * says the person in `?person=` isn't there: they were removed since the search list loaded.
  */
 export function arrive(href: string, onMissing?: () => void) {
   const url = new URL(href, window.location.origin);
@@ -36,6 +36,8 @@ export function arrive(href: string, onMissing?: () => void) {
   const run = ++arrival;
   const start = performance.now();
   let pathStart = 0;
+  const person = url.searchParams.get("person");
+  let landed = false;
 
   const tick = () => {
     if (run !== arrival) return;
@@ -46,11 +48,16 @@ export function arrive(href: string, onMissing?: () => void) {
     }
     pathStart ||= now;
 
-    const target = id ? document.getElementById(id) : realHeading(document);
-    if (target) return land(target, Boolean(id));
-    if (now - pathStart < WAIT_MS) return void requestAnimationFrame(tick);
-    // Only say someone is missing when their list is on screen; an error page isn't a missing person.
-    if (id.startsWith("person-") && document.querySelector('[data-search-list="people"]')) onMissing?.();
+    const target = landed ? null : id ? document.getElementById(id) : realHeading(document);
+    if (target) {
+      land(target, Boolean(id));
+      landed = true;
+    }
+    if (landed && !(person && onMissing)) return;
+    // The panel marks itself when the list has loaded without them; an error page isn't a missing person.
+    const showing = new URLSearchParams(window.location.search).get("person") === person;
+    if (person && onMissing && showing && document.querySelector("[data-person-missing]")) return onMissing();
+    if (now - pathStart < WAIT_MS) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
 }

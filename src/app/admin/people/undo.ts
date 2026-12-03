@@ -68,6 +68,8 @@ export function useUndoableUpdate(
      * `serverUndo`, with real data: saves the undo. Without it (demo data) the undo is on screen only. `keyboard` false:
      * only the toast's own button undoes it, so it can't be undone once the toast has gone. `canUndo` false: the change
      * is gone already (a payment deleted since), so Undo does nothing and says nothing.
+     * Returns `revoke`: the change can no longer be undone (a payment was recorded for someone just added), so it
+     * leaves the keyboard's stack, and its toast's Undo, if still showing, says it couldn't.
      */
     (
       title: string,
@@ -79,9 +81,11 @@ export function useUndoableUpdate(
       canUndo?: () => boolean,
     ) => {
       let done = false;
+      let revoked = false;
       const undo = () => {
         if (done) return;
         done = true;
+        if (revoked) return onUndoFailed?.();
         if (canUndo && !canUndo()) return;
         stack.current = stack.current.filter((u) => u !== undo);
         if (undoExpired) return toast({ title: "Couldn't undo because the change was already saved" });
@@ -94,6 +98,10 @@ export function useUndoableUpdate(
       };
       if (keyboard) stack.current.push(undo);
       toast({ title, actionLabel: "Undo", onAction: undo });
+      return () => {
+        revoked = true;
+        stack.current = stack.current.filter((u) => u !== undo);
+      };
     },
     [toast, setMembers, undoExpired, onUndoFailed],
   );

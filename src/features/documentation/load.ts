@@ -9,7 +9,7 @@ import type { DocEntry, DocKind } from "./search";
  * `.claude/skills/user-docs/SKILL.md`. Extensions on top of GitHub Markdown:
  *
  * - `<!-- search: words, more words -->` right under a heading: what people might type to find that section.
- * - `:::dev` … `:::`: the developer reference for a task. Only shows with Settings → Developer mode on. Repo paths in
+ * - `:::dev` … `:::`: the developer reference for a task. Hidden on the page (DocumentationTabs.tsx). Repo paths in
  *   backticks inside it link to GitHub.
  * - `:::related` … `:::`: related guides as cards, one `- [Title](./admin-x.md#heading) — why it's related` per line.
  * - `:::diagram name` + a caption line + `:::`: a diagram drawn by DocsDiagrams.tsx, with its caption.

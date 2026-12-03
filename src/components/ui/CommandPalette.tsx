@@ -7,7 +7,6 @@ import { Command } from "cmdk";
 import { Search } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Icon } from "./Icon";
-import { keepOpenForBugBash } from "./internal";
 import { closeOpenTooltip } from "./Tooltip";
 
 /*
@@ -288,7 +287,6 @@ export function CommandPalette({
       <DialogPrimitive.Portal>
         <Overlay />
         <Content
-          {...keepOpenForBugBash({})}
           ref={content}
           aria-describedby={undefined}
           onOpenAutoFocus={() => {

@@ -76,7 +76,7 @@ production and the migrations to apply live in [../launch/backend-needed.md](../
 
 **Admin portal**
 - [Notifications](./notifications.md): the bell, payment and Outbox notifications, and the daily email alerts.
-- [Settings](./settings.md): your name, the email footer, email alerts, delete account, Developer mode.
+- [Settings](./settings.md): your name, the email footer, email alerts, delete account.
 - [Search palette (Ctrl K)](./command-k.md): the search route and highlighting.
 
 ## Support address

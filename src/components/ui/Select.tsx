@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { css, styled } from "next-yak";
-import { isInvalid, keepOpenForBugBashPointer, overlayMotion } from "./internal";
+import { isInvalid, overlayMotion } from "./internal";
 import { Popover as PopoverPrimitive, Select as SelectPrimitive } from "radix-ui";
 import { Command } from "cmdk";
 import { Check, ChevronDown, Search, type LucideIcon } from "lucide-react";
@@ -272,7 +272,7 @@ function NativeSelect({
         </IconGroup>
       </Trigger>
       <SelectPrimitive.Portal>
-        <Content position="popper" sideOffset={6} {...keepOpenForBugBashPointer({})}>
+        <Content position="popper" sideOffset={6}>
           <SelectPrimitive.ScrollUpButton asChild>
             <ScrollButton>
               <ChevronIcon />
@@ -482,7 +482,6 @@ function ComboboxSelect({
       {name && <input type="hidden" name={name} value={currentValue ?? ""} />}
       <PopoverPrimitive.Portal>
         <ComboContent
-          {...keepOpenForBugBashPointer({})}
           align="start"
           sideOffset={6}
           onOpenAutoFocus={(event) => {

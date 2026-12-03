@@ -8,6 +8,7 @@ import { requireAdmin } from "@/features/auth/session";
 import { normalizeEmail, usableEmail } from "@/lib/email";
 import type { ActionState } from "@/lib/forms";
 import { createClient } from "@/lib/supabase/server";
+import { listPersonResponses } from "@/features/community-survey/queries";
 import { cancelMemberSubscription } from "@/features/payments/actions";
 import { LIVE_STATUSES } from "@/features/payments/types";
 import { chunks, tagImported } from "./importTags";
@@ -232,6 +233,17 @@ export async function untagMembers(tagId: string, personIds: string[]): Promise<
   return { status: "success", data: { changed: data } };
 }
 
+/** Keeps the order a person's tags were dragged into: their tag ids, first to last. */
+export async function setMemberTagOrder(personId: string, tagIds: string[]): Promise<ActionState> {
+  await requireAdmin();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("set_member_tag_order", { p_person_id: personId, p_tag_ids: tagIds });
+  if (error) return failed("set_member_tag_order", error);
+  if (data !== "updated") return { status: "error", message: "Something went wrong. Try again." };
+  refresh(personId);
+  return { status: "success" };
+}
+
 /** Tags everyone whose email is in `emails` (pasted, one per line or comma-separated). */
 export async function tagByEmails(
   tagId: string,
@@ -334,26 +346,39 @@ export async function importUnsubscribes(
 
 // ---------- the People page (src/app/admin/people) ----------
 
-/** One person's panel: getMember plus their payments. `data` is null when they aren't a member (any more). */
+/** One person's panel: getMember plus their payments and survey answers. `data` is null when they aren't a member (any more). */
 export async function loadPerson(personId: string): Promise<ActionState<PersonDetail | null>> {
   await requireAdmin();
   try {
-    const [member, payments] = await Promise.all([getMember(personId), listPayments(personId)]);
-    return { status: "success", data: member ? { member, payments } : null };
+    const [member, payments, survey] = await Promise.all([
+      getMember(personId),
+      listPayments(personId),
+      listPersonResponses(personId).catch((error) => {
+        console.error("loadPerson survey failed:", error instanceof Error ? error.message : error);
+        return null;
+      }),
+    ]);
+    return { status: "success", data: member ? { member, payments, survey } : null };
   } catch (error) {
     console.error("loadPerson failed:", error instanceof Error ? error.message : error);
     return { status: "error" };
   }
 }
 
-/** Add person (first name, last name, email). Returns their id so the panel can open on them. Join emails go out. */
+/** The person as stored after the add: someone already on record keeps their name, and an address that had unsubscribed starts unsubscribed. */
+type AddedPerson = { personId: string; canUndo?: boolean; firstName?: string; lastName?: string; subscribed?: boolean };
+
+/**
+ * Add person (first name, last name, email). Returns their id so the panel can open on them. Join emails go out.
+ * `canUndo` is false when remove_member would refuse to undo the add: they have a payment or a cancelled membership on record.
+ */
 export async function addPerson(
   firstName: string,
   lastName: string,
   email: string,
-): Promise<ActionState<{ personId: string }>> {
+): Promise<ActionState<AddedPerson>> {
   await requireAdmin();
-  const notAnEmail: ActionState<{ personId: string }> = {
+  const notAnEmail: ActionState<AddedPerson> = {
     status: "error",
     fieldErrors: { email: "Enter an email like name@example.com" },
   };
@@ -369,12 +394,92 @@ export async function addPerson(
   });
   if (error) return failed("add_member", error);
   if (result === "invalid_email") return notAnEmail;
-  const { data: person, error: lookup } = await supabase.from("people").select("id").eq("email", normalized).maybeSingle();
+  const { data: person, error: lookup } = await supabase
+    .from("people")
+    .select("id, first_name, last_name, unsubscribed_at")
+    .eq("email", normalized)
+    .maybeSingle();
   /* Already added: their id comes back too, so a page that doesn't show them yet can read the list again and open them. */
   if (result === "already_member") return { status: "error", fieldErrors: { email: "This person is already added" }, data: person ? { personId: person.id } : undefined };
   if (lookup || !person) return failed("add_member lookup", lookup ?? { message: "not found" });
   refresh();
-  return { status: "success", data: { personId: person.id } };
+  const [cancelled, paid] = await Promise.all([
+    supabase.from("membership_cancellations").select("id", { count: "exact", head: true }).eq("person_id", person.id),
+    supabase.from("payments").select("id", { count: "exact", head: true }).eq("person_id", person.id),
+  ]);
+  const canUndo = !cancelled.error && !paid.error && cancelled.count === 0 && paid.count === 0;
+  return {
+    status: "success",
+    data: { personId: person.id, canUndo, firstName: person.first_name ?? "", lastName: person.last_name ?? "", subscribed: !person.unsubscribed_at },
+  };
+}
+
+export type PersonFields = { firstName: string; lastName: string; email: string };
+export type UpdatePersonCode = "failed" | "session" | "first_name" | "email" | "email_taken" | "email_refused" | "changed" | "gone";
+/** `final`: the edit can't be undone (it cleared a bounce, brought an unsubscribe, unlinked a sign-in or moved a join waiting on PayPal). */
+export type UpdatePersonResult = ActionState<{ code?: UpdatePersonCode; unchanged?: boolean; final?: boolean }>;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NAME_MAX = 100;
+
+/** Edit person. `was` is what the form opened with: if the stored name or email has changed since, nothing is saved ("changed"). */
+export async function updatePerson(personId: string, next: PersonFields, was: PersonFields): Promise<UpdatePersonResult> {
+  await requireAdmin();
+  const refuse = (code: UpdatePersonCode): UpdatePersonResult => ({ status: "error", data: { code } });
+  const text = (v: unknown) => (typeof v === "string" ? v.trim() : null);
+  const fields = [next?.firstName, next?.lastName, next?.email, was?.firstName, was?.lastName, was?.email].map(text);
+  if (typeof personId !== "string" || !UUID.test(personId) || fields.some((f) => f === null)) return refuse("failed");
+  const [firstName, lastName, email, wasFirstName, wasLastName, wasEmail] = fields as string[];
+  /* Only what changed is checked, here and in update_person: someone with no first name can still have their email fixed. */
+  const nameChanged = firstName !== wasFirstName || lastName !== wasLastName;
+  if (nameChanged && !firstName) return refuse("first_name");
+  if (nameChanged && ([...firstName].length > NAME_MAX || [...lastName].length > NAME_MAX)) return refuse("failed");
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("update_person", {
+    p_person_id: personId,
+    p_first_name: firstName,
+    p_last_name: lastName,
+    p_email: email,
+    p_was_first_name: wasFirstName,
+    p_was_last_name: wasLastName,
+    p_was_email: wasEmail,
+  });
+  if (error) {
+    console.error("update_person failed:", error.message);
+    return refuse(error.code === "42501" ? "session" : "failed");
+  }
+  if (data === "unchanged") return { status: "success", data: { unchanged: true } };
+  if (data === "updated" || data === "updated_final") {
+    refresh(personId);
+    revalidatePath("/admin/payments");
+    return { status: "success", data: { final: data === "updated_final" } };
+  }
+  if (data === "invalid_email") return refuse("email");
+  if (data === "email_taken") return refuse("email_taken");
+  if (data === "admin_email_locked") return refuse("email_refused");
+  if (data === "changed") return refuse("changed");
+  /* A join of theirs is completing in PayPal at this moment: nothing was saved, and saving again in a moment works. */
+  if (data === "busy") return refuse("failed");
+  if (data === "not_found") return refuse("gone");
+  return refuse(data === "invalid_name" ? "first_name" : "failed");
+}
+
+/** Undo of the admin's own latest Edit person save. `shown` is what the screen shows now: if anything has changed since, nothing is undone. */
+export async function undoPersonUpdate(personId: string, shown: PersonFields): Promise<ActionState> {
+  await requireAdmin();
+  const fields = [shown?.firstName, shown?.lastName, shown?.email];
+  if (typeof personId !== "string" || !UUID.test(personId) || fields.some((f) => typeof f !== "string")) return { status: "error" };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("undo_person_update", {
+    p_person_id: personId,
+    p_first_name: shown.firstName,
+    p_last_name: shown.lastName,
+    p_email: shown.email,
+  });
+  if (error) return failed("undo_person_update", error);
+  refresh(personId);
+  revalidatePath("/admin/payments");
+  return data === "undone" ? { status: "success" } : { status: "error" };
 }
 
 /** Colour is one of the kit's tag colours (`stone` is the grey). */

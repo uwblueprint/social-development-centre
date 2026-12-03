@@ -1,10 +1,10 @@
 # Settings
 
-**Settings** holds the email alerts each admin gets, the footer at the bottom of every email SDC sends, and your own account. Select **Settings** near the bottom of the sidebar to open it.
+**Settings** holds the email alerts each admin gets, the reply-to address and the footer of every email SDC sends, and your own account. Select **Settings** near the bottom of the sidebar to open it.
 
 ![The Settings page: email alerts at the top, then email sending and your account](img/admin-settings/overview.png "Settings holds alerts, email sending and your account.")
 
-Changes save when you select **Save** at the bottom of the screen. If your change affects every admin (like the footer), the button says **Save for all admins**. Theme and Developer mode save as soon as you change them.
+Changes save when you select **Save** at the bottom of the screen. If your change affects every admin (like the footer), the button says **Save for all admins**. Theme saves as soon as you change it.
 
 :::dev
 - **Screen:** `src/app/admin/settings/SettingsPage.tsx` (rows in `parts.tsx`, `HintedRow.tsx`)
@@ -14,7 +14,7 @@ Changes save when you select **Save** at the bottom of the screen. If your chang
 ## Choose your email alerts
 <!-- search: alerts, email alerts, notifications by email, digest, vacation, cover, who gets told, board -->
 
-Email alerts tell admins about important things by email, so nobody has to keep checking Potluck. They arrive once a day at about 10:30 am, with everything since the day before. No email is sent on a quiet day.
+Email alerts tell admins about important things by email, so nobody has to keep checking Potluck. They arrive once a day at about 10:30 am, with everything new since the last one. Things still waiting on someone, like an email to review or a payment that isn't matched, are listed again under **To do** until they're done. No email is sent on a day with nothing new.
 
 1. Find the alert, like **Someone joins** or **Card declined**.
 2. Select the box beside it and pick the admins who should get it. Select **×** beside a name to remove them.
@@ -45,6 +45,21 @@ Email alerts tell admins about important things by email, so nobody has to keep 
 - **Alert list:** `src/features/notifications/alerts.ts`; "Tier changed" is hidden in production
 :::
 
+## Change where replies go
+<!-- search: reply-to, reply to, replies, who gets replies, reply address, member replied -->
+
+When a member replies to an email from SDC, the reply goes to the **Reply-to address**. Every email Potluck sends uses it.
+
+1. Under **Email sending**, change the **Reply-to address**.
+2. Select **Save for all admins**.
+
+Emails sent from then on use the new address. If you see **Enter an email address like name@example.org.**, check the address for typos.
+
+:::dev
+- **Action:** `saveReplyTo` in `src/features/reply-to/actions.ts` → RPC `set_reply_to` (table `app_settings`, `supabase/migrations/20261202002100_app_settings.sql`)
+- **Used by:** `savedReplyTo` in `src/features/automatic-emails/replyTo.ts`, read when emails go out
+:::
+
 ## Change the email footer
 <!-- search: footer, email footer, address, signature, unsubscribe link, invite a friend link -->
 
@@ -72,18 +87,6 @@ Every email sent from then on uses it, including emails already waiting in the O
 
 :::dev
 - **Action:** `updateName` → RPC `update_own_name`
-:::
-
-## Turn on Developer mode
-<!-- search: developer mode, dev mode, technical details, backend reference, debug -->
-
-**Developer mode** is for the people who build and support Potluck. Turn it on under **Account** to show extra tools, including a developer reference under each task in Documentation. It only affects your browser.
-
-![Developer mode in Settings](img/admin-settings/turn-on-developer-mode.png "Developer mode only changes what you see.")
-
-:::dev
-- **Stored in:** `localStorage` key `potluck-developer-mode` (`src/lib/developerMode.ts`)
-- **Documentation:** `:::dev` blocks render as `.doc-dev`, shown only when this is on; how to write guides: `.claude/skills/user-docs/SKILL.md`
 :::
 
 ## Delete your account

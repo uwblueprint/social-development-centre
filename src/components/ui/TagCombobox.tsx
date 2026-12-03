@@ -3,7 +3,7 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { styled } from "next-yak";
-import { keepOpenForBugBash, overlayMotion, VisuallyHidden } from "./internal";
+import { overlayMotion, VisuallyHidden } from "./internal";
 import { Popover as PopoverPrimitive } from "radix-ui";
 import { X, type LucideIcon } from "lucide-react";
 import { Icon } from "./Icon";
@@ -1114,7 +1114,6 @@ export function TagCombobox({
           sideOffset={4}
           // Focus stays in the field while the list is open.
           onOpenAutoFocus={(event) => event.preventDefault()}
-          {...keepOpenForBugBash({})}
           onInteractOutside={(event) => {
             const target = event.target as Node | null;
             if (target && inputRef.current?.parentElement?.contains(target)) event.preventDefault();

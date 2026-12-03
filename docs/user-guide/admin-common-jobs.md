@@ -36,13 +36,15 @@ Use this for people who joined in person, at an event or by e-transfer.
 
 1. In **People**, select **Add person** and fill in their name and email. Or, for a whole sign-in sheet, [import a spreadsheet](./admin-people.md#import-people-from-a-spreadsheet).
 2. Add a tag that says how they paid, like **Paid cash**. You'll use it later to send them a renewal reminder that suits them.
-3. Check the **Outbox**: people you add by hand get the welcome emails. People you import don't.
+3. In their panel, select the **Payments** tab, then **Record payment**, and [record what they paid](./admin-payments.md#record-a-cash-cheque-or-e-transfer-payment).
+4. Check the **Outbox**: people you add by hand get the welcome emails. People you import don't.
 
-> **Good to know:** Recording the amount someone paid by cash or e-transfer isn't available yet. Their lifetime contribution stays at $0 and they don't show on **Payments**. Keep your own record of offline payments for now.
+> **Good to know:** A recorded payment adds to their lifetime contribution and shows on **Payments**. An import doesn't record payments, so record them one person at a time afterwards.
 
 :::related
 - [Add a person](./admin-people.md#add-a-person) — This walks through the form field by field.
 - [Import people from a spreadsheet](./admin-people.md#import-people-from-a-spreadsheet) — Use this for a stack of sign-up sheets.
+- [Record a cash, cheque or e-transfer payment](./admin-payments.md#record-a-cash-cheque-or-e-transfer-payment) — This walks through recording what they paid.
 - [Remind members to renew](#remind-members-to-renew) — This explains why the Paid cash tag matters later.
 :::
 

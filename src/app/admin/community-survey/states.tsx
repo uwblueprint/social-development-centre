@@ -40,13 +40,13 @@ export const SURVEY_LAB = {
     { id: "questions-failed", label: "Couldn't load questions", description: "Edit questions opens, but the draft fails to load. The dialog says so and offers Try again." },
     { id: "filtered-empty", label: "Nothing in this filter", description: "Other views have answers; this version, period and set of filters has none. Every tab offers Clear filters." },
     { id: "deleted-tag", label: "Deleted tag in the link", description: "A link filters by a tag deleted since. The Tags button names it “A deleted tag” and nobody matches." },
-    { id: "tiny-group", label: "Fewer than 5 people", description: `Every group is under ${MIN_GROUP} people: counts show, percentages and averages don't.` },
+    { id: "tiny-group", label: "Fewer than 5 people", description: `Every group is under ${MIN_GROUP} people: counts show, percentages and averages don't. A ranking with no averages says how many answers it has of the ${MIN_GROUP} needed.` },
     { id: "just-sent", label: "Nobody opened yet", description: "A send went out minutes ago: sent, but nothing opened, started or finished yet." },
     { id: "one-answer-leads", label: "One answer leads", description: "A one-choice question where almost everyone picked the same answer, and one answer nobody picked." },
     { id: "many-leave", label: "Many people stop here", description: "Most people who stopped stopped at one question. It carries the warning flag." },
     { id: "two-option-ranking", label: "Ranking with 2 options", description: "The ranking question has only two topics to put in order." },
     { id: "question-unanswered", label: "A question nobody reached", description: "A question new in this version that no one has reached yet: 0 of 0, no answers." },
-    { id: "nothing-published", label: "Nothing published yet", description: "No version exists: nothing to send or answer. The editor shows “Not published yet” with no questions and offers adding one; publishing says to add one first." },
+    { id: "nothing-published", label: "Nothing published yet", description: "No version exists: nothing to send or answer. The editor shows “Not published yet”, the usual welcome letter and no questions, and offers adding one; publishing says to add one first." },
   ],
   actions: [
     { id: "publish-failed", label: "Couldn't publish", description: "Publish fails. The editor keeps the edits and says so above the questions, with Try again." },
@@ -71,7 +71,8 @@ export const SURVEY_LAB = {
     "undoExpired",
     // The editor saves nothing until Publish, so its one failing write is "Couldn't publish".
     "saveFailed",
-    // The draft is checked in the browser before publish (editorState.ts); the server has no rules of its own.
+    // The draft is checked in the browser before publish (editorState.ts; an empty welcome letter or question says so
+    // under its field); the server only repeats those checks.
     "validationError",
     // Two admins editing at once isn't designed yet: the last publish wins.
     "conflict",

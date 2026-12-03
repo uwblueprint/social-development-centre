@@ -69,6 +69,3 @@ Each doc covers when to use it, its API, a working example, content rules, and a
 - [ListPage](../patterns/ListPage.md): header, search, tabs and table for a section that is mostly one list.
 - [PageLoading](../patterns/PageLoading.md): a route's `loading.tsx`.
 - [SkipLinks](../patterns/SkipLinks.md): keyboard links past the sidebar.
-
-## Review tools
-`keepOpenForBugBash` and `keepOpenForBugBashPointer` (`src/components/ui/internal.tsx`) are in every overlay (Dialog, AlertDialog, Sheet, Popover, HoverCard, DropdownMenu, Select, Tooltip, DatePicker, CommandPalette and the comboboxes). They keep an overlay open while someone uses the comment tool on it, and do nothing when the tool isn't on the page. They are for review only: remove them, and their calls, with the tool before launch. Don't use them in feature code.

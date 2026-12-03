@@ -1,17 +1,17 @@
 "use client";
 
 import * as React from "react";
-import { Context, FLAG_IDS, type GeneralFlag, type LabState } from "./context";
+import { Context, FLAG_IDS, type GeneralFlag } from "./context";
 
 /** Declare the edge cases that can really happen on this screen. Read the flags and design each one. */
 export interface StateLabConfig<D extends string, A extends string> {
-  /** Page-specific data and section states, shown after the general section states. */
+  /** Page-specific data and section states. */
   data?: readonly { id: D; label: string; description?: string }[];
-  /** Page-specific action states (a save or create that fails, ...), shown after the general action states. */
+  /** Page-specific action states (a save or create that fails, ...). */
   actions?: readonly { id: A; label: string; description?: string }[];
   /**
    * General states that can't happen on this screen (e.g. `["readOnly"]` when there are no viewer roles).
-   * They're left out of the panel, and their flags are always false.
+   * Their flags are always false.
    */
   notApplicable?: readonly GeneralFlag[];
 }
@@ -45,12 +45,12 @@ export interface StateLab<Id extends string> {
   rateLimited: boolean;
   actionDenied: boolean;
   undoExpired: boolean;
-  /** True when this page-specific state is switched on. */
+  /** True when this page-specific state is on. */
   is: (id: Id) => boolean;
 }
 
 /**
- * Registers this screen's states with the State lab panel and returns the flags the panel sets.
+ * Returns the flags `?lab=` sets for this screen's states.
  * The lab changes nothing on the page by itself; the screen decides what each flag looks like.
  */
 export function useStateLab<const D extends string = never, const A extends string = never>(
@@ -58,14 +58,7 @@ export function useStateLab<const D extends string = never, const A extends stri
 ): StateLab<D | A> {
   const ctx = React.useContext(Context);
   if (!ctx) throw new Error("useStateLab must be used inside a /design screen.");
-  const { active, register } = ctx;
-
-  // Compare by content so an inline config object doesn't re-register on every render.
-  const key = JSON.stringify([config.data ?? [], config.actions ?? [], (config.notApplicable ?? []).map((f) => FLAG_IDS[f])]);
-  React.useEffect(() => {
-    const [data, actions, notApplicable] = JSON.parse(key) as [LabState[], LabState[], string[]];
-    return register(Symbol("state-lab-page"), { data, actions, notApplicable });
-  }, [key, register]);
+  const { active } = ctx;
 
   const skipped = new Set<string>((config.notApplicable ?? []).map((f) => FLAG_IDS[f]));
   const on = (id: string) => active.has(id) && !skipped.has(id);
@@ -148,9 +141,8 @@ export interface LabLoad {
 }
 
 /**
- * The page's loading phases. Loading stays on until it's switched off. Slow loading plays a real delay:
+ * The page's loading phases. Loading stays on while its flag is on. Slow loading plays a real delay:
  * loading, then `takingLonger` after STILL_LOADING_AFTER, then the data after SLOW_LOAD_ENDS_AFTER.
- * Switch Slow loading off and on to replay it.
  */
 export function useLabLoad(lab: Pick<StateLab<never>, "loading" | "slowLoading">): LabLoad {
   const slow = useLabDelay(SLOW_LOAD_ENDS_AFTER, lab.slowLoading);
