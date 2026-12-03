@@ -211,11 +211,11 @@ async function everyRow<T>(
   }
 }
 
-/** Everyone on the People list with what the list shows: tags (in the order they were added), tier, payments, who referred them. */
+/** Everyone on the People list with what the list shows: tags (in the order an admin put them, then the order they were added), tier, payments, who referred them. */
 export async function listDirectory(): Promise<{ people: DirectoryPerson[]; payments: PersonPayment[] }> {
   const supabase = await createClient();
   const personColumns =
-    "id, email, first_name, last_name, unsubscribed_at, deleted_at, member_tags!member_tags_person_id_fkey(added_at, tag:tags(id, name))";
+    "id, email, first_name, last_name, unsubscribed_at, deleted_at, member_tags!member_tags_person_id_fkey(added_at, position, tag:tags(id, name))";
   const [members, cancellations, payments, referrals, failing, live] = await Promise.all([
     everyRow((from, to) =>
       supabase
@@ -283,8 +283,9 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
       joinedAt: joined_at,
       unsubscribedAt: person.unsubscribed_at,
       tags: person.member_tags
-        .map(({ added_at, tag }) => ({ id: tag.id, name: tag.name, addedAt: added_at }))
-        .sort((a, b) => a.addedAt.localeCompare(b.addedAt) || a.name.localeCompare(b.name)),
+        .map(({ added_at, position, tag }) => ({ id: tag.id, name: tag.name, addedAt: added_at, position }))
+        .sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity) || a.addedAt.localeCompare(b.addedAt) || a.name.localeCompare(b.name))
+        .map(({ id, name, addedAt }) => ({ id, name, addedAt })),
       referredBy: referrerOf.get(person.id) ?? null,
       tier: tier ? { id: tier.id, name: tier.name } : null,
       cancelledAt: cancelled_at,

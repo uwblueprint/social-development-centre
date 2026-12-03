@@ -1361,7 +1361,7 @@ function TagsRow({
           picker={
             <TagPicker
               autoFocus
-              reorderable={DEMO_DATA}
+              reorderable
               aria-label="Add a tag"
               value={shown}
               options={tagOptions}

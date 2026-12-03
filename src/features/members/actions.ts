@@ -232,6 +232,17 @@ export async function untagMembers(tagId: string, personIds: string[]): Promise<
   return { status: "success", data: { changed: data } };
 }
 
+/** Keeps the order a person's tags were dragged into: their tag ids, first to last. */
+export async function setMemberTagOrder(personId: string, tagIds: string[]): Promise<ActionState> {
+  await requireAdmin();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("set_member_tag_order", { p_person_id: personId, p_tag_ids: tagIds });
+  if (error) return failed("set_member_tag_order", error);
+  if (data !== "updated") return { status: "error", message: "Something went wrong. Try again." };
+  refresh(personId);
+  return { status: "success" };
+}
+
 /** Tags everyone whose email is in `emails` (pasted, one per line or comma-separated). */
 export async function tagByEmails(
   tagId: string,

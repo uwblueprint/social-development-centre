@@ -64,6 +64,7 @@ import {
   importPeople as importPeopleAction,
   loadPerson,
   removeMember,
+  setMemberTagOrder,
   tagMembers,
   cancelMemberships as cancelMembershipsAction,
   unsubscribeMembers,
@@ -1568,7 +1569,10 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     const back = (from: string[], to: string[]) => from.filter((t) => !to.includes(t)).map((t): [string, string[]] => [t, [id]]);
     const added = back(session.tags, before.tags);
     const removed = back(before.tags, session.tags);
-    if (!added.length && !removed.length) return;
+    /* Without a reorder, the tags kept stay in their order and the new ones follow. */
+    const unmoved = [...before.tags.filter((t) => session.tags.includes(t)), ...added.map(([t]) => t)];
+    const reordered = real && session.tags.some((t, i) => t !== unmoved[i]);
+    if (!added.length && !removed.length && !reordered) return;
     const index = membersRef.current.findIndex((m) => m.id === id);
     if (index < 0) return;
     const snap: Snapshot = { before: [{ member: before, index }] };
@@ -1581,12 +1585,23 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
       return void undoable(title, snap, restored);
     }
     /* Real data: the server writes the activity rows; the panel reads them again once it has saved. */
+    const saveOrder = (tags: string[]) => setMemberTagOrder(id, tags.flatMap((t) => idOfTag(t) ?? []));
+    const save = async (): Promise<{ status: string }> => {
+      const changed: { status: string } = added.length || removed.length ? await saveTagChanges(added, removed) : { status: "success" };
+      return changed.status === "error" || !reordered ? changed : saveOrder(session.tags);
+    };
+    const undo = async (): Promise<{ status: string }> => {
+      const changed = await saveTagChanges(removed, added);
+      /* A tag put back is a new row, last in line: the order they had goes back with it. */
+      return changed.status === "error" || !(reordered || removed.length) ? changed : saveOrder(before.tags);
+    };
     tagSavesInFlight.current += 1;
-    void commit(snap, () => saveTagChanges(added, removed)).then((ok) => {
+    void commit(snap, save).then((ok) => {
       tagSavesInFlight.current -= 1;
-      if (!ok) return;
+      /* A new order alone is saved quietly, as on the demo: no Activity line and no toast. */
+      if (!ok || (!added.length && !removed.length)) return;
       void fetchDetail(id);
-      undoable(title, snap, restored, undefined, () => saveTagChanges(removed, added));
+      undoable(title, snap, restored, undefined, undo);
     });
   };
   const flushTags = React.useRef(flushTagSession);

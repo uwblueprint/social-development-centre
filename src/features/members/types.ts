@@ -126,7 +126,7 @@ export interface MemberDetail {
   emails: EmailHistoryEntry[];
 }
 
-/** One person on the People page's list. Dates are timestamps; tags are in the order they were added. */
+/** One person on the People page's list. Dates are timestamps; tags are in the order an admin put them, then the order they were added. */
 export interface DirectoryPerson {
   id: string;
   firstName: string | null;
