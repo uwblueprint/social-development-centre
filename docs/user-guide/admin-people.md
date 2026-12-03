@@ -10,11 +10,11 @@
 | Part | What it's for | Good to know |
 |---|---|---|
 | Search box | Finds people by name, email or tag as you type. | It searches the whole list, not only the page you're on. |
-| **Tags**, **Joined**, **Membership**, **Tier** filters | Narrow the list to a group, like everyone tagged Volunteer or everyone who cancelled. | **Membership** has **Subscribed**, **Unsubscribed** and **Cancelled**. Filters combine: Volunteer *and* Cancelled shows cancelled volunteers. |
+| **Tags**, **Joined**, **Membership**, **Tier** filters | Narrow the list to a group, like everyone tagged Volunteer or everyone who cancelled. | **Membership** has **Subscribed**, **Unsubscribed** and **Cancelled**. **Tier** also has **Gifted membership**, for people who paid for one. Filters combine: Volunteer *and* Cancelled shows cancelled volunteers. |
 | **More filters** | These are the filters people use less often. | |
 | Copy and download buttons (top right) | Copy everyone's email address, or download the list as a spreadsheet. | Both use the list as filtered. |
 | **Add person** and its arrow | Add one person, or (from the arrow) import a spreadsheet or make a signup link. | |
-| The list | It shows one line per person: name, email, tags and **Lifetime contribution** (everything they've paid online). | Add or hide columns, like **Joined** or **Tier**, with **Show columns** at the right end of the headings. Your choice is remembered on this computer. |
+| The list | It shows one line per person: name, email, tags and **Lifetime contribution** (everything they've paid, online or recorded by an admin). | Add or hide columns, like **Joined** or **Tier**, with **Show columns** at the right end of the headings. Your choice is remembered on this computer. |
 | The person's panel | It opens when you select a name and shows their details, tags, note, activity and payments. | See [See someone's details](#see-someones-details). |
 
 :::dev
@@ -48,11 +48,11 @@ The number beside **People** shows how many match.
 
 Select a person's name to open their panel. It has these parts:
 
-- The top shows their email (select it to copy), lifetime contribution and tier.
+- The top shows their email (select it to copy), lifetime contribution and tier, with a **Gifted membership** tag if they paid for one.
 - **Tags** and **Note** show their tags and your team's note about them.
 - **Activity** lists everything that's happened with them, newest first. Search it with the box at the top.
 - **Emails** lists the emails Potluck has sent them or will send them.
-- **Payments** lists every payment, newest first.
+- **Payments** lists every payment, newest first. Select **Record payment** there to [record a cash, cheque or e-transfer payment](./admin-payments.md#record-a-cash-cheque-or-e-transfer-payment).
 
 Close it with **×** or **Esc**. Press **J** or **K** to move to the next or previous person.
 
@@ -74,6 +74,7 @@ Close it with **×** or **Esc**. Press **J** or **K** to move to the next or pre
 | **An email bounced** | An email couldn't be delivered to their address. Check it's spelled right. |
 | **Cancelled membership** | Their membership ended, by them or by an admin. |
 | **Paid ${amount}** | They made a payment, and the line shows how they paid and the tier. |
+| **Gifted ${amount}** | They paid this much for gifted memberships. |
 | **Chargeback of ${amount}** | Their bank took a payment back. |
 
 :::dev
@@ -95,6 +96,8 @@ Use this for someone who joined in person or paid by cash or e-transfer.
 
 They're added and their panel opens. Their welcome emails start, so check the **Outbox** if you want to review them first.
 
+To record what they paid, select the **Payments** tab in their panel, then **Record payment**. See [Record a cash, cheque or e-transfer payment](./admin-payments.md#record-a-cash-cheque-or-e-transfer-payment).
+
 
 :::demo add-person
 Select Add person, fill in their name and email, then select Add person. They appear at the top of People.
@@ -106,7 +109,6 @@ Select Add person, fill in their name and email, then select Add person. They ap
 
 - **This person is already added:** that address is already in Potluck. Search for it instead.
 - **An error on the email:** it can't receive email (for example, it's missing the part after @).
-- **Recording what they paid** isn't available yet. Keep your own record of cash payments for now.
 
 :::dev
 - **Action:** `addPerson(first, last, email)` in `src/features/members/actions.ts` → RPC `add_member` (join emails on), then `create_tag` / `tag_members` for tags picked
@@ -261,7 +263,7 @@ Press **Esc**, then reload the page. Your filters stay, because they're saved in
 ### Their lifetime contribution says $0, but they paid
 <!-- search: $0, zero, lifetime contribution wrong, paid cash, not showing payment -->
 
-Lifetime contribution only counts online payments. Cash and e-transfer payments can't be recorded yet. If they paid online, check **Payments** for a payment marked **Not linked** and [link it to them](./admin-payments.md#link-a-payment-to-a-person).
+Lifetime contribution counts online payments and the cash, cheque and e-transfer payments an admin has recorded. If they paid SDC directly, [record the payment](./admin-payments.md#record-a-cash-cheque-or-e-transfer-payment). If they paid online, check **Payments** for a payment marked **Not linked** and [link it to them](./admin-payments.md#link-a-payment-to-a-person).
 
 ### Someone is still getting emails after I unsubscribed them
 <!-- search: still getting emails, unsubscribed but emailed -->

@@ -17,12 +17,12 @@ Each card shows a status: **Active** (they've signed in) or **Invited** (they ha
 2. Type their **Full name** and **Email address**. Any email works, not only SDC addresses.
 3. Select **Send invite**.
 
-They get an email with a sign-in link and show as **Invited** until they use it.
+They get an email saying you added them to Potluck, with a **Sign in to Potluck** button that opens the sign-in page. They show as **Invited** until they sign in.
 
 ![The Invite admin form](img/admin-admins/invite-a-new-admin.png "Use this form to invite an admin.")
 
 :::dev
-- **Action:** `addAdmin` → RPC `add_admin`, then emails a sign-in link; **Resend invite** → `resendSignInLink` in `src/features/people/actions.ts`
+- **Action:** `addAdmin` → RPC `add_admin`, then emails the invite (`sendAdminInvite` in `src/features/auth/links.ts`; it links to the sign-in page, not a sign-in link); **Resend invite** → `resendSignInLink` in `src/features/people/actions.ts`
 :::
 
 ## Remove an admin
@@ -47,7 +47,7 @@ On your own card (marked **(you)**), select **Leave** and confirm. You're signed
 ### Their invite email didn't arrive
 <!-- search: invite not received, didn't get invite, resend invite, sign in link missing -->
 
-Ask them to check spam. Then select **Resend invite** on their card for a fresh link. If you see a message that the email couldn't be sent, check the address for typos; remove them and invite them again if it's wrong.
+Ask them to check spam. Then select **Resend invite** on their card to send it again. If you see a message that the email couldn't be sent, check the address for typos; remove them and invite them again if it's wrong.
 
 ### "This person is already an admin."
 <!-- search: already an admin, duplicate admin -->
