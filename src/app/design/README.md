@@ -10,14 +10,14 @@ One folder per feature: `src/app/design/<feature>/page.tsx`, open at `/design/<f
 
 ## State lab
 
-Every `/design/*` screen has a **State lab** pill (in the admin sidebar's empty band, or at the bottom left without a docked sidebar). It opens a panel of switches for edge cases. **It only shows with Developer mode on** (Settings, off by default); with it off, there is no pill and `?lab=` does nothing. See `docs/design/state-lab.md`. The lab changes nothing on the page: each switch only sets a flag, and your screen reads the flag and decides what that state looks like. Active states are stored in the URL (`?lab=offline,empty`), so a combination can be shared as a link.
+Every `/design/*` screen reads the **State lab**: `?lab=` in the URL names the edge cases the screen is in (`?lab=offline,empty`), so a combination can be shared as a link. See `docs/design/state-lab.md`. The lab changes nothing on the page: each id only sets a flag, and your screen reads the flag and decides what that state looks like.
 
-Three groups, in this order, on every screen. Each switch has a one-line note on what to design.
+Three groups, on every screen.
 
 **Page** (the whole screen)
 
 - Loading: first load, no data yet.
-- Slow loading: plays a real ~10s delay. Loading, then a "taking longer" message after ~4s, then the data. Switch it off and on to replay.
+- Slow loading: plays a real ~10s delay. Loading, then a "taking longer" message after ~4s, then the data.
 - Couldn't load: the page's data failed; offer Try again.
 - Empty: nothing exists yet.
 - Page not found, No permission: the screen can't be shown.
@@ -69,7 +69,7 @@ const load = useLabLoad(lab); // { loading, takingLonger }
 const inFlight = useLabDelay(SAVING_FOR, lab.saving); // true until 5s after Saving turns on
 ```
 
-Declare general states that can't happen on your screen (say, Read-only when there are no viewer roles) so the panel shows them switched off with "Doesn't apply to this screen":
+Declare general states that can't happen on your screen (say, Read-only when there are no viewer roles) so their flags stay off:
 
 ```tsx
 useStateLab({ notApplicable: ["readOnly", "actionDenied"] }); // their flags are always false
@@ -77,4 +77,4 @@ useStateLab({ notApplicable: ["readOnly", "actionDenied"] }); // their flags are
 
 Two more helpers: `useLabDeferred(value, ms)` returns `{ value, pending }` and follows `value` after a delay (a search that keeps the previous results while it runs; `SEARCH_FOR` is 400ms, `SLOW_SEARCH_FOR` while Slow loading is on), and `useLabDelay(ms, active)` is true for `ms` after `active` turns on.
 
-Import from `../_state-lab/useStateLab` (adjust the path for your folder depth). A screen that doesn't call the hook still shows the general states.
+Import from `../_state-lab/useStateLab` (adjust the path for your folder depth).

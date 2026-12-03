@@ -5,8 +5,7 @@ import path from "node:path";
 import { plain } from "../src/features/documentation/load";
 
 /*
- * The Documentation page: the home page, a search, and every guide (with Developer mode on, as in
- * playwright.config.ts, so the developer reference is scanned too), at desktop and the narrowest phone.
+ * The Documentation page: the home page, a search, and every guide, at desktop and the narrowest phone.
  * Plus the behaviour people rely on: search finds the right section, and a heading copies its link.
  */
 const guides = readdirSync(path.join(process.cwd(), "docs", "user-guide"))

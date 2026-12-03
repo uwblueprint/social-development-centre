@@ -4,7 +4,7 @@
 
 ![The Settings page: email alerts at the top, then email sending and your account](img/admin-settings/overview.png "Settings holds alerts, email sending and your account.")
 
-Changes save when you select **Save** at the bottom of the screen. If your change affects every admin (like the footer), the button says **Save for all admins**. Theme and Developer mode save as soon as you change them.
+Changes save when you select **Save** at the bottom of the screen. If your change affects every admin (like the footer), the button says **Save for all admins**. Theme saves as soon as you change it.
 
 :::dev
 - **Screen:** `src/app/admin/settings/SettingsPage.tsx` (rows in `parts.tsx`, `HintedRow.tsx`)
@@ -87,18 +87,6 @@ Every email sent from then on uses it, including emails already waiting in the O
 
 :::dev
 - **Action:** `updateName` → RPC `update_own_name`
-:::
-
-## Turn on Developer mode
-<!-- search: developer mode, dev mode, technical details, backend reference, debug -->
-
-**Developer mode** is for the people who build and support Potluck. Turn it on under **Account** to show extra tools, including a developer reference under each task in Documentation. It only affects your browser.
-
-![Developer mode in Settings](img/admin-settings/turn-on-developer-mode.png "Developer mode only changes what you see.")
-
-:::dev
-- **Stored in:** `localStorage` key `potluck-developer-mode` (`src/lib/developerMode.ts`)
-- **Documentation:** `:::dev` blocks render as `.doc-dev`, shown only when this is on; how to write guides: `.claude/skills/user-docs/SKILL.md`
 :::
 
 ## Delete your account
