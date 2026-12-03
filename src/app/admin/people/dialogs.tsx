@@ -403,6 +403,9 @@ export function PaymentDialog({
 
 /* ---------- people ---------- */
 
+const NAME_MAX = 100;
+const EMAIL_MAX = 254;
+
 export interface PersonDraft {
   firstName: string;
   lastName: string;
@@ -411,6 +414,8 @@ export interface PersonDraft {
 
 /** What Edit person saves. `tier` is only present when the admin changed it (undefined means "No tier"). */
 export type EditPersonDraft = PersonDraft & { tier?: TierRef };
+
+export type PersonSaveResult = { fields?: { firstName?: string; email?: string }; message?: string } | void;
 
 export function EditDetailsDialog({
   open,
@@ -424,7 +429,7 @@ export function EditDetailsDialog({
   /** The tiers to pick from. Left out where storing a tier has no backend: the field is hidden. */
   tiers?: TierRef[];
   emailTaken: (email: string) => boolean;
-  onSave: (draft: EditPersonDraft) => void;
+  onSave: (draft: EditPersonDraft) => void | Promise<PersonSaveResult>;
 }) {
   const paypal = paysThroughPayPal(member);
   const [tierId, setTierId] = React.useState(member.tier?.id ?? NONE);
@@ -443,6 +448,7 @@ export function EditDetailsDialog({
     },
   });
   useWhenOn(lab.longText, () => setD({ firstName: LONG_NAME, lastName: LONG_NAME, email: LONG_EMAIL }));
+  useReturnFocus();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -452,29 +458,33 @@ export function EditDetailsDialog({
             e.preventDefault();
             if (sub.busy) return;
             const next: typeof errors = {};
-            if (!d.firstName.trim()) next.firstName = "Enter a first name";
+            /* Someone stored with no first name can have the rest fixed: the name is only checked once it's touched. */
+            const nameTouched = d.firstName.trim() !== member.firstName.trim() || d.lastName.trim() !== member.lastName.trim();
+            if (!d.firstName.trim() && nameTouched) next.firstName = "Enter a first name";
             if (!validEmail(d.email)) next.email = "Enter an email like name@example.com";
             else if (emailTaken(d.email) || lab.is("duplicate-email")) next.email = "Someone else already uses this email";
             else if (lab.validationError) next.email = "We couldn't accept this email. Check it and try again.";
             setErrors(next);
             if (!Object.keys(next).length)
-              sub.run(() =>
-                onSave({
+              sub.runAsync(async () => {
+                const result = await onSave({
                   ...d,
                   firstName: d.firstName.trim(),
                   lastName: d.lastName.trim(),
                   email: d.email.trim(),
                   ...(tiers && !paypal && tierId !== (member.tier?.id ?? NONE) ? { tier: tierOf(tiers, tierId) } : {}),
-                }),
-              );
+                });
+                if (result?.fields) setErrors(result.fields);
+                return result?.message;
+              });
           }}
         >
           <Lock disabled={sub.busy}>
             <Row>
-              <Field label="First name" error={errors.firstName}>{(props) => <Input {...props} value={d.firstName} onChange={set("firstName")} />}</Field>
-              <Field label="Last name">{(props) => <Input {...props} value={d.lastName} onChange={set("lastName")} />}</Field>
+              <Field label="First name" error={errors.firstName}>{(props) => <Input {...props} maxLength={NAME_MAX} value={d.firstName} onChange={set("firstName")} />}</Field>
+              <Field label="Last name">{(props) => <Input {...props} maxLength={NAME_MAX} value={d.lastName} onChange={set("lastName")} />}</Field>
             </Row>
-            <Field label="Email" error={errors.email}>{(props) => <Input {...props} type="email" value={d.email} onChange={set("email")} />}</Field>
+            <Field label="Email" error={errors.email}>{(props) => <Input {...props} type="email" maxLength={EMAIL_MAX} value={d.email} onChange={set("email")} />}</Field>
             {tiers && (
               <Field label="Tier" {...tierLock(paypal)}>
                 {(props) => <Select {...props} options={tierOptions(tiers)} value={tierId} onValueChange={setTierId} />}

@@ -47,8 +47,8 @@ back with an error toast if the save fails):
   then `cancel_memberships` ends the rest. The person stays on the list with the Cancelled badge, banner and filter
   option, and the spreadsheet's Cancelled column. An admin's own cancel sends no notification.
 - Delete (panel and selection bar): `deletePeople(ids)`: anyone with a live subscription, pending included, gets
-  `cancelMemberSubscription` first, then everyone gets `remove_member` (which also clears their
-  `membership_cancellations`, so a cancelled person leaves the list too).
+  `cancelMemberSubscription` first, then `delete_people` deletes everyone whose payments stopped or who never
+  paid (their tags, notes, activity, membership and cancellations go; their payments stay in Payments).
 - Both bulk actions take at most 200 people per call. The screen sends a bigger selection in batches of 200, one
   after another, and stops at the first failure (an error or a thrown call, e.g. a timeout): batches never sent go
   back on screen, the list is read again (`router.refresh()`) and the failed-save toast shows. A partly applied

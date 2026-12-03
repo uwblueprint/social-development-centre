@@ -94,6 +94,34 @@ and credited: [referrals.md](./referrals.md).
   `setMembershipEnd`, `tagByEmails`, `addReferral`, `unsubscribeMember`, `importUnsubscribes`, and `listMembers`,
   `listTags`, `getNoteRevisions` in `queries.ts`.
 
+## Edit person
+
+`updatePerson` → `update_person` (`20261203000400_update_person.sql`) changes the first name, last name and email,
+checks only what changed, and saves nothing when the stored values are no longer what the form opened with. Each
+change is a row in `person_edits`, which Activity shows as "Name edited" / "Email edited". An admin's email can't be
+changed here (it is their sign-in address).
+
+What is kept by address (`intake_submissions`, `join_requests`, `page_visits`: what `delete_people` clears by email)
+moves to the new address in the same transaction, and the edit records which rows it moved. So a person's records are
+always under their current address, `delete_people` is unchanged, and anything filed under the old address later is
+someone else's.
+
+Undo is `undoPersonUpdate` → `undo_person_update`: the admin's own latest save, while nothing has changed since. It
+puts back the name and email, the rows the edit moved, and the unsubscribe list. An edit answers `updated_final` and
+has no Undo when it cleared a bounce, unlinked a sign-in, brought an unsubscribe, moved a join still waiting on
+PayPal, or took an address that already had records filed under it.
+
+Known behaviour when an email changes:
+
+- A stored intake submission (and the survey response made from it) shows the new address, not the one the form was
+  submitted with. The earlier address is only in `person_edits`, until the person is deleted.
+- Records already filed under the new address become this person's: an address's records belong to whoever holds
+  it. Unlinked intake answers there are linked to them (the `link_survey_responses` trigger on `people`).
+- A late bounce or spam complaint for the old address is dropped: `record_email_event` finds people by their
+  current address.
+- A referral invite to the old address is no longer withheld: `refer_friend` looks for a member by current address.
+- An unsubscribed person stays unsubscribed, and their old address goes on the unsubscribe list (`suppressed_emails`).
+
 ## Not built: specs
 
 ### Delete

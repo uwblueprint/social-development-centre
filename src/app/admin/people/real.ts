@@ -147,6 +147,10 @@ function toActivity(t: TimelineEntry, i: number, d: PersonDetail["member"]): Act
     /* Not in Activity (PM, 28 Nov): an admin editing the email shows as "Email edited" instead. */
     case "bounce_cleared":
       return null;
+    case "name_edited":
+      return { id, kind: "status", title: "Name edited", at, detail: `Was ${t.body || "blank"}${t.by ? ` · By ${t.by}` : ""}` };
+    case "email_edited":
+      return { id, kind: "status", title: "Email edited", at, detail: `Was ${t.body ?? ""}${t.by ? ` · By ${t.by}` : ""}` };
     default:
       return null;
   }
