@@ -448,13 +448,6 @@ const SHOTS: Shot[] = [
     region: (p) => [btn(p, "Bold"), p.getByRole("textbox", { name: "Email footer" })],
     pad: 24,
   },
-  {
-    guide: G.settings, slug: "turn-on-developer-mode", url: "/admin/settings",
-    act: async (p) => { await p.getByRole("switch", { name: "Developer mode" }).scrollIntoViewIfNeeded(); },
-    target: (p) => p.getByRole("switch", { name: "Developer mode" }),
-    region: (p) => [p.getByRole("combobox", { name: "Theme" }), p.getByRole("switch", { name: "Developer mode" })],
-    pad: 24,
-  },
 
   // ---- What members see (real public routes; the refer and survey pages need a database, so no shots) ----
   {

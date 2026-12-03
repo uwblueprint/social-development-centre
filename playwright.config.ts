@@ -11,21 +11,7 @@ export default defineConfig({
   expect: { timeout: process.env.CI ? 15_000 : 5_000 },
   // One retry on CI for a one-off slow load. A test that passes on the retry is reported as "flaky", not hidden.
   retries: process.env.CI ? 1 : 0,
-  use: {
-    baseURL: origin,
-    // Developer mode (Settings) gates the State lab (?lab=) and the notifications lab; tests rely on them.
-    storageState: {
-      cookies: [],
-      origins: [
-        {
-          origin,
-          localStorage: [
-            { name: "potluck-developer-mode", value: "1" },
-          ],
-        },
-      ],
-    },
-  },
+  use: { baseURL: origin },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: "pnpm dev",

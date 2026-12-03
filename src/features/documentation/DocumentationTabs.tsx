@@ -29,7 +29,6 @@ import { Badge } from "@/components/ui/Badge";
 import { Icon } from "@/components/ui/Icon";
 import { SearchField } from "@/components/ui/SearchField";
 import { useToast } from "@/components/ui/Toast";
-import { useDeveloperMode } from "@/lib/developerMode";
 import { Clouds } from "@/features/referrals/Clouds";
 import { DEMOS } from "./ActionDemos";
 import { DIAGRAMS } from "./DocsDiagrams";
@@ -349,38 +348,9 @@ const Prose = styled.article`
     border-bottom: 0;
   }
 
-  /* The developer reference under each task (:::dev in the Markdown): only with Developer mode on. */
+  /* The developer reference under each task (:::dev in the Markdown) is for people reading the repo; the page hides it. */
   .doc-dev {
     display: none;
-  }
-  &[data-developer="on"] .doc-dev {
-    display: block;
-    margin: 0 0 var(--space-4);
-    padding: var(--space-3);
-    border: 1px dashed var(--color-border-strong);
-    border-radius: var(--radius-md);
-    background: var(--color-bg-hover);
-    font-size: var(--text-xs);
-    line-height: var(--leading-ui);
-  }
-  .doc-dev-title {
-    margin: 0 0 var(--space-2);
-    font-weight: var(--weight-medium);
-    color: var(--color-text);
-  }
-  .doc-dev ul {
-    margin: 0;
-    padding-left: var(--space-4);
-  }
-  .doc-dev strong {
-    font-size: var(--text-xs);
-  }
-  .doc-dev code {
-    background: var(--color-bg);
-    word-break: break-word;
-  }
-  .doc-dev a code {
-    text-decoration: inherit;
   }
 `;
 
@@ -473,16 +443,6 @@ const Article = styled(Prose)`
     font-size: var(--text-xs);
     color: var(--color-text-muted);
   }
-`;
-
-const DevNote = styled.p`
-  margin: 0 0 var(--space-4);
-  padding: var(--space-2) var(--space-3);
-  border: 1px dashed var(--color-border-strong);
-  border-radius: var(--radius-md);
-  font-size: var(--text-xs);
-  line-height: var(--leading-ui);
-  color: var(--color-text-muted);
 `;
 
 /* ---------- Home page ---------- */
@@ -793,7 +753,6 @@ function useSlots(ref: React.RefObject<HTMLElement | null>, html: string, attr: 
 }
 
 function GuideView({ guide }: { guide: Guide }) {
-  const developer = useDeveloperMode();
   const { toast } = useToast();
   const article = React.useRef<HTMLElement>(null);
   const slots = useSlots(article, guide.html, "diagram");
@@ -869,15 +828,9 @@ function GuideView({ guide }: { guide: Guide }) {
         </Toc>
         <ArticleColumn>
           <GuideTitle>{guide.label}</GuideTitle>
-          {developer && (
-            <DevNote>
-              Developer mode is on: each task ends with its developer reference (screen, server action, database). Turn it off in Settings.
-            </DevNote>
-          )}
           <Article
             ref={article}
             onClick={onClick}
-            data-developer={developer ? "on" : undefined}
             dangerouslySetInnerHTML={{ __html: guide.html }}
           />
           {slots.map(({ el, name }) => {
