@@ -918,18 +918,21 @@ export type Database = {
           added_at: string
           added_by: string | null
           person_id: string
+          position: number | null
           tag_id: string
         }
         Insert: {
           added_at?: string
           added_by?: string | null
           person_id: string
+          position?: number | null
           tag_id: string
         }
         Update: {
           added_at?: string
           added_by?: string | null
           person_id?: string
+          position?: number | null
           tag_id?: string
         }
         Relationships: [
@@ -2430,6 +2433,7 @@ export type Database = {
         Returns: undefined
       }
       resubscribe_by_token: { Args: { p_token: string }; Returns: string }
+      set_member_tag_order: { Args: { p_person_id: string; p_tag_ids: string[] }; Returns: string }
       set_tag_color: { Args: { p_color: string; p_tag_id: string }; Returns: string }
       set_membership_end: {
         Args: { p_ends_at: string; p_person_id: string }

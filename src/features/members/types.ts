@@ -1,3 +1,4 @@
+import type { ResponseDetail } from "@/features/community-survey/model";
 import type { PersonRow } from "@/features/people/person";
 
 /**
@@ -36,6 +37,8 @@ export interface Note {
   createdBy: string | null;
   /** When it was last edited; earlier versions are in getNoteRevisions(). */
   editedAt: string | null;
+  /** Who last edited it, when it has been edited and they're still on the list. */
+  editedBy: string | null;
 }
 
 export interface NoteRevision {
@@ -126,7 +129,7 @@ export interface MemberDetail {
   emails: EmailHistoryEntry[];
 }
 
-/** One person on the People page's list. Dates are timestamps; tags are in the order they were added. */
+/** One person on the People page's list. Dates are timestamps; tags are in the order an admin put them, then the order they were added. */
 export interface DirectoryPerson {
   id: string;
   firstName: string | null;
@@ -181,4 +184,6 @@ export interface DirectoryTag {
 export interface PersonDetail {
   member: MemberDetail;
   payments: PersonPayment[];
+  /** Their community survey responses, newest first. Null when they couldn't load: the rest of the panel still shows. */
+  survey: ResponseDetail[] | null;
 }

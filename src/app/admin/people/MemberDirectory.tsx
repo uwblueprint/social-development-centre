@@ -64,6 +64,7 @@ import {
   importPeople as importPeopleAction,
   loadPerson,
   removeMember,
+  setMemberTagOrder,
   tagMembers,
   cancelMemberships as cancelMembershipsAction,
   unsubscribeMembers,
@@ -838,12 +839,12 @@ function valuesOf(m: Member, key: CheckKey): string[] {
 }
 
 /**
- * The Tier filter's values: the tiers in their order (the demo's list; real data has no tier list here), any other
- * tier someone has, "Gifted membership", then "No tier".
+ * The Tier filter's values: the tiers in their order, any other tier someone has (a deleted one), "Gifted membership",
+ * then "No tier".
  */
-function tierValues(pool: Member[]): string[] {
-  const known = DEMO_DATA ? demoTiers.map((t) => t.name) : [];
+function tierValues(pool: Member[], offered: string[]): string[] {
   const gifted = [GIFTED_MEMBERSHIP];
+  const known = offered.filter((n) => !gifted.includes(n));
   const others = [...new Set(pool.flatMap((m) => (m.tier ? [m.tier.name] : [])))].filter((n) => !known.includes(n) && !gifted.includes(n)).sort((a, b) => a.localeCompare(b));
   return [...known, ...others, ...gifted, NO_TIER];
 }
@@ -1568,7 +1569,10 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     const back = (from: string[], to: string[]) => from.filter((t) => !to.includes(t)).map((t): [string, string[]] => [t, [id]]);
     const added = back(session.tags, before.tags);
     const removed = back(before.tags, session.tags);
-    if (!added.length && !removed.length) return;
+    /* Without a reorder, the tags kept stay in their order and the new ones follow. */
+    const unmoved = [...before.tags.filter((t) => session.tags.includes(t)), ...added.map(([t]) => t)];
+    const reordered = real && session.tags.some((t, i) => t !== unmoved[i]);
+    if (!added.length && !removed.length && !reordered) return;
     const index = membersRef.current.findIndex((m) => m.id === id);
     if (index < 0) return;
     const snap: Snapshot = { before: [{ member: before, index }] };
@@ -1578,15 +1582,26 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
       /* Demo: the saved change, one Activity line for the whole save. */
       const line: ActivityItem = { id: newId("a"), kind: "tag", title: tagLine(added.map(([t]) => t), removed.map(([t]) => t)), at: today, detail: "By Suhanya" };
       update(id, (m) => ({ ...m, activity: [line, ...m.activity] }));
-      return undoable(title, snap, restored);
+      return void undoable(title, snap, restored);
     }
     /* Real data: the server writes the activity rows; the panel reads them again once it has saved. */
+    const saveOrder = (tags: string[]) => setMemberTagOrder(id, tags.flatMap((t) => idOfTag(t) ?? []));
+    const save = async (): Promise<{ status: string }> => {
+      const changed: { status: string } = added.length || removed.length ? await saveTagChanges(added, removed) : { status: "success" };
+      return changed.status === "error" || !reordered ? changed : saveOrder(session.tags);
+    };
+    const undo = async (): Promise<{ status: string }> => {
+      const changed = await saveTagChanges(removed, added);
+      /* A tag put back is a new row, last in line: the order they had goes back with it. */
+      return changed.status === "error" || !(reordered || removed.length) ? changed : saveOrder(before.tags);
+    };
     tagSavesInFlight.current += 1;
-    void commit(snap, () => saveTagChanges(added, removed)).then((ok) => {
+    void commit(snap, save).then((ok) => {
       tagSavesInFlight.current -= 1;
-      if (!ok) return;
+      /* A new order alone is saved quietly, as on the demo: no Activity line and no toast. */
+      if (!ok || (!added.length && !removed.length)) return;
       void fetchDetail(id);
-      undoable(title, snap, restored, undefined, () => saveTagChanges(removed, added));
+      undoable(title, snap, restored, undefined, undo);
     });
   };
   const flushTags = React.useRef(flushTagSession);
@@ -1660,7 +1675,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   const noPeople = pool.length === 0;
   /** The title counts the default view: subscribed members. Unsubscribed and cancelled people are not counted. */
   const memberCount = React.useMemo(() => pool.filter((m) => membershipOf(m) === "subscribed").length, [pool]);
-  const tierOptions = React.useMemo(() => tierValues(pool), [pool]);
+  const offeredTiers = initial ? initial.tiers : demoTiers;
+  const tierOptions = React.useMemo(() => tierValues(pool, (offeredTiers ?? []).map((t) => t.name)), [pool, offeredTiers]);
   const allTags = lab.longText ? Array.from(new Set([...Object.keys(tagColors), ...pool.flatMap((m) => m.tags)])) : Object.keys(tagColors);
   const openRow = pool.find((m) => m.id === openId) ?? null;
   /* Real data: the panel's activity, note and payments are read when it opens (loadPerson). */
@@ -1833,6 +1849,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   const update = (id: string, change: (m: Member) => Member) => setMembers((list) => list.map((m) => (m.id === id ? change(m) : m)));
   /** Real data: payments deleted here, so an earlier Record or Edit toast's Undo does nothing for them. */
   const deletedPayments = React.useRef(new Set<string>());
+  /** Real data: how to withdraw the Undo of each Add person. A payment recorded for them ends it. */
+  const addUndos = React.useRef(new Map<string, () => void>());
   /** Real data: the tiers Record payment offers, plus a deleted tier the person or the payment is already on. Undefined hides the field. */
   const paymentTiers = (m: Member, payment?: Payment) => {
     if (!initial?.tiers) return undefined;
@@ -3244,6 +3262,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
             ? {
                 loading: !details[openRow.id] && !detailFailed[openRow.id],
                 failed: !details[openRow.id] && Boolean(detailFailed[openRow.id]),
+                surveyFailed: details[openRow.id]?.survey === null,
                 onRetry: () => setDetailFailed((f) => withoutId(f, openRow.id)),
                 noteDraft: noteDrafts[openRow.id],
                 onNoteDraftShown: () => setNoteDrafts((d) => withoutKey(d, openRow.id)),
@@ -3271,7 +3290,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
             if (before) {
               const kept = before.member.notes.filter((n) => n.id !== noteId);
               const now = new Date().toISOString();
-              const notes = text ? [{ id: noteId ?? "new", body: text, createdAt: now, createdBy: null, editedAt: noteId ? now : null }, ...kept] : kept;
+              const notes = text ? [{ id: noteId ?? "new", body: text, createdAt: now, createdBy: null, editedAt: noteId ? now : null, editedBy: null }, ...kept] : kept;
               setDetails((d) => ({ ...d, [id]: { ...before, member: { ...before.member, notes } } }));
             }
             setNoteDrafts((d) => withoutKey(d, id));
@@ -3343,11 +3362,11 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 const id = result.data.personId;
                 const m: Member = {
                   id,
-                  firstName: d.firstName,
-                  lastName: d.lastName,
+                  firstName: result.data.firstName ?? d.firstName,
+                  lastName: result.data.lastName ?? d.lastName,
                   email: d.email,
                   joinedAt: today,
-                  subscribed: true,
+                  subscribed: result.data.subscribed ?? true,
                   tags: d.tags,
                   payments: [],
                   activity: [],
@@ -3358,18 +3377,24 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 const prior = members.find((x) => x.id === id);
                 const newOnThem = d.tags.filter((t) => !prior?.tags.includes(t));
                 setMembers((list) =>
-                  prior ? list.map((x) => (x.id === id ? { ...x, cancelledAt: undefined, joinedAt: today, tags: [...x.tags, ...newOnThem] } : x)) : [m, ...list],
+                  prior
+                    ? list.map((x) =>
+                        x.id === id
+                          ? { ...x, firstName: m.firstName, lastName: m.lastName, subscribed: m.subscribed, cancelledAt: undefined, joinedAt: today, tags: [...x.tags, ...newOnThem] }
+                          : x,
+                      )
+                    : [m, ...list],
                 );
                 setOpenId(id);
                 if (prior) void fetchDetail(id);
                 /* Not a delete: the address may be someone SDC already knew (a past member, or intake answers), and a delete would take their history too. Only the membership the add made comes off. */
                 const undo = () => removeMember(id);
                 const opened = () => setOpenId((o) => (o === id ? null : o));
-                /* Someone who had cancelled gets no Undo: removing the membership would take their cancellation with it. */
-                const added = () =>
-                  prior?.cancelledAt
-                    ? toast({ title: `Added ${nameOf(m)}` })
-                    : undoable(`Added ${nameOf(m)}`, { before: [], created: [id] }, `Removed ${nameOf(m)}`, opened, undo);
+                /* No Undo for someone with a cancelled membership or a payment on record: remove_member refuses to take those with it. */
+                const added = () => {
+                  if (prior?.cancelledAt || !result.data?.canUndo) return toast({ title: `Added ${nameOf(m)}` });
+                  addUndos.current.set(id, undoable(`Added ${nameOf(m)}`, { before: [], created: [id] }, `Removed ${nameOf(m)}`, opened, undo));
+                };
                 if (!d.tags.length) return added();
                 /* The person is added; their tags are a second save. If it fails, the toast says so and the tags come off. */
                 const ok = await commit(null, () => saveTagChanges(d.tags.map((t): [string, string[]] => [t, [id]]), []));
@@ -3492,6 +3517,9 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                     () => !deletedPayments.current.has(editing.id),
                   );
                 } else {
+                  /* Withdrawn before the save is sent: Ctrl/Cmd+Z while it's in flight mustn't undo the add under the payment. */
+                  addUndos.current.get(id)?.();
+                  addUndos.current.delete(id);
                   const result = await recordManualPayment(id, input).catch(() => null);
                   const refused = paymentRefused(id, result);
                   if (refused) return refused;
