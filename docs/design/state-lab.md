@@ -1,10 +1,10 @@
 # State lab: designing every state of a screen
 
-Every `/design/*` screen, and every `/admin/*` page when `pnpm dev` runs on demo data, has a **State lab** pill. It opens a panel of switches, one per state the screen can be in.
+Every `/design/*` screen, and every `/admin/*` page when `pnpm dev` runs on demo data, reads the **State lab**: `?lab=` in the URL names the states the screen is in, one id per state (`?lab=offline,empty`).
 
-**The lab only shows with Developer mode on.** Turn it on in Settings (Developer mode, a switch that is saved in this browser, off by default). With it off there is no pill, and `?lab=` in the URL does nothing: every state is off. Developer mode also shows the comment tool and the notifications lab, and Settings tells reviewers so ("Shows comments, the State lab and DialKit"). It is a review tool and goes before launch (`docs/launch/checklist.md`). The lab never shows on a deployed build, the shareable demo included.
+The lab is for development and tests only. On a production build `?lab=` does nothing: every state is off.
 
-Where the pill sits: in the open sidebar's empty band between the last section and the footer, so it never covers the nav or the page. It can be dragged, or moved with the arrow keys on its grip, and remembers where it is per browser. With no docked sidebar (collapsed, the phone drawer, or a member-facing design screen) it falls back to the bottom left, and folds into one small "Review tools" button when it would float over the page. The lab changes nothing by itself: a switch sets a flag, and the screen reads the flag and draws that state. Active states live in the URL (`?lab=offline,empty`), so any state can be opened from a link, reviewed and screenshotted.
+The lab changes nothing by itself: an id in `?lab=` sets a flag, and the screen reads the flag and draws that state. Any state can be opened from a link, reviewed and screenshotted.
 
 ## What adding the lab means
 
@@ -170,9 +170,9 @@ const inFlight = useLabDelay(SAVING_FOR, lab.saving); // true for 5s after Savin
 
 - **General states**, by group. Page: `loading`, `slowLoading`, `loadFailed`, `empty`, `notFound`, `noPermission`, `sessionExpired`, `offline`, `reconnecting`, `readOnly`. Section: `sectionFailed`, `sectionEmpty`, `partialData`, `staleData`, `manyItems`, `singleItem`, `longText`. Action: `saving`, `saveFailed`, `conflict`, `validationError`, `rateLimited`, `actionDenied`, `undoExpired`.
 - **Screen states** (`data`, `actions`) are the ones only this screen has, found in step 1: a specific part failing, a value the backend leaves empty, a row kind that looks different, an RPC's own error, an outside service being down. Give each a short sentence-case label ("Couldn't load gifts") and a one-line description of what to design.
-- **`notApplicable`** lists general states that can't happen here. The panel leaves them out, and their flags are always false. Most screens rule out more general states than they keep.
+- **`notApplicable`** lists general states that can't happen here. Their flags are always false. Most screens rule out more general states than they keep.
 - `useLabDeferred(value, ms)` follows a value after a delay (`{ value, pending }`), for a search or filter that keeps the previous results while it runs (`SEARCH_FOR`, `SLOW_SEARCH_FOR`).
-- **Map general states onto the screen.** `sectionFailed` and `sectionEmpty` should hit a real region of the screen (say, the first card), so the general switch does something visible.
-- **Keep the lab out of the URL's other state.** The lab writes only `lab=`; the screen's own view state (tab, range, filters, open dialog) stays in its own params, so a link can combine both: `/admin/payments?tab=transactions&lab=load-failed` (with Developer mode on).
+- **Map general states onto the screen.** `sectionFailed` and `sectionEmpty` should hit a real region of the screen (say, the first card), so the general state does something visible.
+- **Keep the lab out of the URL's other state.** The lab reads only `lab=`; the screen's own view state (tab, range, filters, open dialog) stays in its own params, so a link can combine both: `/admin/payments?tab=transactions&lab=load-failed`.
 
-The lab is dev only and needs Developer mode (`useDeveloperMode` in `src/lib/developerMode.ts`). `src/app/design/layout.tsx` mounts it for every design screen and `src/app/admin/layout.tsx` for the admin portal (on demo data in `pnpm dev`, `SHOW_LABS` in `src/lib/demoData.ts`); its code is in `src/app/design/_state-lab/`.
+The lab is dev only. `src/app/design/layout.tsx` mounts it for every design screen and `src/app/admin/layout.tsx` for the admin portal (on demo data in `pnpm dev`, `SHOW_LABS` in `src/lib/demoData.ts`); its code is in `src/app/design/_state-lab/`.

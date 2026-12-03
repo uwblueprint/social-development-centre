@@ -73,13 +73,8 @@ const settle = async (page: Page) => {
 
 async function expectNoViolations(page: Page, include?: string) {
   await settle(page);
-  // Those tools also float over the screen's own controls on a phone; the real pages don't have them.
-  await page.addStyleTag({ content: '[class*="StateLabProvider_Floating"], [aria-label="Notifications lab"], nextjs-portal { display: none !important; }' });
-  // The State lab pills and the notifications lab are designers' tools around the screen, not the screen.
-  let builder = new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .exclude('[aria-label="Notifications lab"]')
-    .exclude('[class*="StateLabProvider_Floating"]');
+  await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+  let builder = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]);
   if (include) builder = builder.include(include);
   const results = await builder.analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.length} × ${v.help} (${v.nodes.map((n) => n.target.join(" ")).join(" | ")})`)).toEqual([]);
