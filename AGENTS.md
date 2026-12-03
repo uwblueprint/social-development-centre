@@ -24,7 +24,7 @@ Check `git config user.name` and work in that person's folder:
 - `docs/design/principles.md`: the design rules behind the kit.
 - `docs/design/state-lab.md`: how to design every state of a screen (loading, failing, empty, stale, offline) with the State lab, and the rules for each.
 - `docs/backend/`: how the backend connects (data seams, server actions returning `ActionState`, `SubmitButton`) and per-feature backend requirements. `/components/form-contract` shows exactly what a form submits.
-- `docs/user-guide/admin-*.md`: the admin portal's Documentation tab (`/admin/documentation`), one guide per sidebar section, in beginner language with screenshots and a developer reference shown only with Developer mode on. Write and update guides with the `user-docs` skill (`.claude/skills/user-docs/SKILL.md`); refresh screenshots with `pnpm docs:screenshots`.
+- `docs/user-guide/admin-*.md`: the admin portal's Documentation tab (`/admin/documentation`), one guide per sidebar section, in beginner language with screenshots. Write and update guides with the `user-docs` skill (`.claude/skills/user-docs/SKILL.md`); refresh screenshots with `pnpm docs:screenshots`.
 - `/components`: live showcase of every component in every state. Run `pnpm dev` and open http://localhost:3000/components.
 
 ## Hard rules (lint, types or CI enforce these)
