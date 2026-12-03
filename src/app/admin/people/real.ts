@@ -7,6 +7,7 @@
 
 import type { TagColor as KitTagColor } from "@/components/ui/Tag";
 import type { DirectoryPerson, DirectoryTag, PersonDetail, PersonPayment, SendStatus, TimelineEntry } from "@/features/members/types";
+import { NOT_SENT_LABEL } from "@/features/emails/model";
 import { joinedTitle, tagLine, type ActivityItem, type Member, type Payment, type TagColor, type TierRef } from "./data";
 
 /** What the server hands the People page. A part that failed to load is null; the screen shows that part's error. */
@@ -91,6 +92,14 @@ const sendStatus: Record<SendStatus, string> = {
   not_sent: "Not sent",
 };
 
+/** Why an email didn't go, for the reasons the Outbox already has words for. Any other reason shows "Not sent" alone. */
+const notSentWhy: Record<string, string> = {
+  unsubscribed: NOT_SENT_LABEL.unsubscribed,
+  bounced: NOT_SENT_LABEL.bounced,
+  no_longer_matched: NOT_SENT_LABEL["no-longer-matched"],
+  removed: NOT_SENT_LABEL["removed-by-admin"],
+};
+
 const unsubscribeHow: Record<string, string> = {
   self: "From an email’s unsubscribe link",
   admin: "By an admin",
@@ -115,14 +124,17 @@ function toActivity(t: TimelineEntry, i: number, d: PersonDetail["member"]): Act
     /* Not in Activity (PM, 28 Nov): the tier shows on each payment and in the header. */
     case "tier_chosen":
       return null;
-    case "email":
+    case "email": {
+      const reason = t.emailStatus === "not_sent" ? d.emails.find((e) => e.sendId === t.sendId)?.notSentReason : null;
+      const why = reason ? notSentWhy[reason] : undefined;
       return {
         id,
         kind: "email",
         title: t.body ?? "Email",
         at,
-        detail: t.emailStatus && t.emailStatus !== "sent" ? sendStatus[t.emailStatus] : undefined,
+        detail: t.emailStatus && t.emailStatus !== "sent" ? [sendStatus[t.emailStatus], ...(why ? [why] : [])].join(" · ") : undefined,
       };
+    }
     case "cancelled":
       return { id, kind: "cancelled", title: "Cancelled membership", at };
     case "unsubscribed":
@@ -178,7 +190,7 @@ export function withDetail(m: Member, detail: PersonDetail): Member {
   const gifted = giftedCharges(detail.payments);
   return {
     ...m,
-    note: note ? { id: note.id, text: note.body, updatedAt: localDay(note.editedAt ?? note.createdAt), by: note.createdBy ?? "" } : undefined,
+    note: note ? { id: note.id, text: note.body, updatedAt: localDay(note.editedAt ?? note.createdAt), by: (note.editedAt ? note.editedBy : note.createdBy) ?? "" } : undefined,
     payments: detail.payments.map((p) => toPayment(p, gifted)).sort(byNewestDate),
     activity: activityOf(d),
     referredBy: d.referredBy ? (d.referredBy.name ?? d.referredBy.email) : undefined,

@@ -36,6 +36,8 @@ export interface Note {
   createdBy: string | null;
   /** When it was last edited; earlier versions are in getNoteRevisions(). */
   editedAt: string | null;
+  /** Who last edited it, when it has been edited and they're still on the list. */
+  editedBy: string | null;
 }
 
 export interface NoteRevision {

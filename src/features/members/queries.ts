@@ -72,7 +72,7 @@ export async function getMember(personId: string): Promise<MemberDetail | null> 
     supabase.from("member_email_history").select("*").eq("person_id", personId).order("send_at", { ascending: false }),
     supabase
       .from("member_notes")
-      .select("id, body, created_at, created_by, updated_at")
+      .select("id, body, created_at, created_by, updated_at, updated_by")
       .eq("person_id", personId)
       .is("deleted_at", null)
       .order("created_at", { ascending: false }),
@@ -98,7 +98,7 @@ export async function getMember(personId: string): Promise<MemberDetail | null> 
 
   // Names for whoever wrote notes or tagged them, in one lookup.
   const authorIds = [
-    ...new Set([...(timeline.data ?? []).map((t) => t.by_person_id), ...(notes.data ?? []).map((n) => n.created_by)]),
+    ...new Set([...(timeline.data ?? []).map((t) => t.by_person_id), ...(notes.data ?? []).flatMap((n) => [n.created_by, n.updated_by])]),
   ].filter((id): id is string => id !== null);
   const names = await namesById(supabase, authorIds);
 
@@ -133,6 +133,7 @@ export async function getMember(personId: string): Promise<MemberDetail | null> 
       createdAt: n.created_at,
       createdBy: n.created_by ? (names.get(n.created_by) ?? null) : null,
       editedAt: n.updated_at,
+      editedBy: n.updated_by ? (names.get(n.updated_by) ?? null) : null,
     })),
     timeline: (timeline.data ?? []).map(
       (t): TimelineEntry => ({

@@ -3289,7 +3289,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
             if (before) {
               const kept = before.member.notes.filter((n) => n.id !== noteId);
               const now = new Date().toISOString();
-              const notes = text ? [{ id: noteId ?? "new", body: text, createdAt: now, createdBy: null, editedAt: noteId ? now : null }, ...kept] : kept;
+              const notes = text ? [{ id: noteId ?? "new", body: text, createdAt: now, createdBy: null, editedAt: noteId ? now : null, editedBy: null }, ...kept] : kept;
               setDetails((d) => ({ ...d, [id]: { ...before, member: { ...before.member, notes } } }));
             }
             setNoteDrafts((d) => withoutKey(d, id));
