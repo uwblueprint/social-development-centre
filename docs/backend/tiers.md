@@ -17,6 +17,7 @@ A removed tier is archived: people on it keep it and keep paying, and new member
 
 Joining at `/join` charges the chosen tier through PayPal ([join.md](./join.md)):
 - **`tier_plans`** (`20261130000000_join.sql`): `tier_id`, `price_cad`, `live`, `paypal_plan_id`. One PayPal plan per tier, price and environment, made the first time someone picks that tier at that price.
+- **Renames reach PayPal.** Publishing the Join page with a tier renamed gives that tier's PayPal plans in the current environment the new name (`<name> membership`), after the publish has been saved (`renameTierPlans` in `src/features/payments/plans.ts`, PayPal's "Update plan"). Only the plan's name changes, never its price. If PayPal can't be reached or refuses, the tier keeps its new name here, the plan keeps its old one in PayPal, and the server log says which plan (each PayPal request gets 5 seconds, the whole pass 20); it is tried again the next time that tier is renamed. The PayPal product ("SDC membership") is shared by every tier and PayPal doesn't allow renaming a product.
 - **`subscriptions.tier_id`**: the tier the subscription pays for. `complete_join` copies it to `memberships.tier_id` and writes the `tier_chosen` event.
 
 People shows each person's tier (`tierLabel`, `src/app/admin/people/`).

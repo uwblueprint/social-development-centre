@@ -544,19 +544,22 @@ function Ranks({ item }: { item: QuestionInsight }) {
   const { question } = item;
   const [all, setAll] = React.useState(false);
   const ranks = item.ranks ?? [];
+  // With no average at all there's no ranking to show: say how many answers it has of the MIN_GROUP needed.
+  if (!ranks.some((r) => r.averageRank !== null)) {
+    return (
+      <Muted>
+        Results show after {MIN_GROUP} answers. {formatCount(item.health.answered)} so far.
+      </Muted>
+    );
+  }
   // Stable: choices without an average (under MIN_GROUP) keep their order, after the ones with one.
-  // With no average at all there's no ranking to show, so the list goes A to Z instead.
-  const ranked = ranks.some((r) => r.averageRank !== null);
-  const sorted = ranked
-    ? [...ranks].sort((a, b) => (a.averageRank ?? Infinity) - (b.averageRank ?? Infinity))
-    : [...ranks].sort((a, b) => a.label.localeCompare(b.label, "en-CA"));
+  const sorted = [...ranks].sort((a, b) => (a.averageRank ?? Infinity) - (b.averageRank ?? Infinity));
   const shown = all ? sorted : sorted.slice(0, RANKS_SHOWN);
   return (
     <>
       <div>
         <RankList
-          label={ranked ? `Ranking for “${question.prompt}”, by average rank` : `Ranking for “${question.prompt}”`}
-          ordered={ranked}
+          label={`Ranking for “${question.prompt}”, by average rank`}
           rows={shown.map((r) => ({
             key: r.choiceId,
             label: r.label,

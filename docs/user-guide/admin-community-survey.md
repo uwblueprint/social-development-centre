@@ -2,13 +2,13 @@
 
 The community survey asks members about their interests and how they'd like to get involved. **Community survey** shows what they answered and lets you change the questions. Select **Community survey** in the sidebar to open it.
 
-![The Community survey page: filters at the top, then a chart for each question](img/admin-community-survey/overview.png "The Answers tab: one chart per question.")
+![The Community survey page: filters at the top, then a chart for each question](img/admin-community-survey/overview.png "The Answers tab shows one chart per question.")
 
 | Tab | What it shows |
 |---|---|
-| **Answers** | A chart for each question, adding up everyone's answers. |
-| **Responses** | Each person's answers, one line per person. Select a line to read them. |
-| **Sends** | How many people got the survey, opened it, started it and finished it. |
+| **Answers** | It shows a chart for each question, adding up everyone's answers. |
+| **Responses** | It shows each person's answers, with one line per person. Select a line to read them. |
+| **Sends** | It shows how many people got the survey, opened it, started it and finished it. |
 
 Members get the survey through an [automatic email](#send-the-survey-to-members), each with a personal link. It isn't sent on its own.
 
@@ -42,7 +42,7 @@ Each person gets a **Take the community survey** link that's only theirs. Answer
 
 To read one person's answers, open **Responses** and select their line. It shows how far they got (like **Stopped at 2 of 6**) and which questions they skipped.
 
-![A person's answers, opened from the Responses tab](img/admin-community-survey/see-what-people-said.png "One person's answers. Stopped here marks where they left off.")
+![A person's answers, opened from the Responses tab](img/admin-community-survey/see-what-people-said.png "This shows one person's answers. Stopped here marks where they left off.")
 
 ## Change the questions
 <!-- search: edit questions, add question, change survey, new version, publish survey -->
@@ -54,7 +54,7 @@ To read one person's answers, open **Responses** and select their line. It shows
 
 New survey emails use the new questions. People who already have a link keep the version they were sent, so their answers still make sense.
 
-![The question editor, with Publish version at the top](img/admin-community-survey/change-the-questions.png "Editing questions. Nothing changes for members until you publish a new version.")
+![The question editor, with Publish version at the top](img/admin-community-survey/change-the-questions.png "This is the question editor. Nothing changes for members until you publish a new version.")
 
 To throw away your changes, select **Back to Community survey**, then **Discard changes**.
 
@@ -73,7 +73,7 @@ To protect people's privacy, percentages and averages only show when at least 5 
 ### A member says their survey link doesn't work
 <!-- search: survey link broken, link expired, closed, doesn't work -->
 
-Links close after 60 days, or when someone stops being a member. Their answers so far are kept. To ask them again, they'll get a new link from the next survey email they match.
+Links close after 60 days, or when someone stops being a member. Their answers so far are kept. They get a new link from the next survey email they match, which asks them again.
 
 ### I can't change a question's type
 <!-- search: change type, question type, locked -->
@@ -83,6 +83,6 @@ Once a question has been published, changing its type would mix up answers. Dele
 ## Related guides
 
 :::related
-- [Send the community survey to new members](./admin-common-jobs.md#send-the-community-survey-to-new-members) — The whole job, start to finish.
-- [Write a new automatic email](./admin-automatic-emails.md#write-a-new-automatic-email) — The email that carries the survey link.
+- [Send the community survey to new members](./admin-common-jobs.md#send-the-community-survey-to-new-members) — This covers the whole job, start to finish.
+- [Write a new automatic email](./admin-automatic-emails.md#write-a-new-automatic-email) — This is the email that carries the survey link.
 :::

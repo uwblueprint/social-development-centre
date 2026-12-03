@@ -102,9 +102,12 @@ export const Heading = styled.h1`
   }
 `;
 
+/* The welcome letter keeps the line breaks its admin typed. */
 export const Lead = styled.p`
   margin: 0;
   max-width: 60ch;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
   font-size: var(--text-md);
   color: var(--color-text-muted);
 `;

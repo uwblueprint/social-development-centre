@@ -38,7 +38,8 @@ export function UpdatePayment({
 
   if (state.status === "success") return <Screen icon={CircleCheck} tone="brand" {...copy.resumed} />;
   if (lookup.status === "unknown") return <Screen icon={Link2Off} tone="neutral" {...copy.unknown} />;
-  if (lookup.status === "unread") return <Screen icon={CircleAlert} tone="neutral" {...copy.unread} />;
+  // No logo: the grey icon is enough for a page that didn't load.
+  if (lookup.status === "unread") return <Screen icon={CircleAlert} tone="neutral" logo={false} {...copy.unread} />;
   if (lookup.payment === "active") return <Screen icon={CircleCheck} tone="brand" {...copy.active} />;
   const payAgain = lookup.canPayAgain && tiers.length > 0;
   if (lookup.payment === "ended") {
@@ -128,18 +129,21 @@ function Screen({
   tone,
   title,
   description,
+  logo = true,
   children,
 }: {
   icon: typeof CreditCard;
   tone: "brand" | "neutral" | "warning";
   title: string;
   description: string;
+  /** The SDC logo over the icon. Off on "We couldn't load this page". */
+  logo?: boolean;
   children?: React.ReactNode;
 }) {
   return (
     <AuthScreen>
       <AuthColumn>
-        <SdcLogo />
+        {logo && <SdcLogo />}
         <IconWell icon={icon} tone={tone} />
         <AuthHeading title={title} description={description} />
         {children}

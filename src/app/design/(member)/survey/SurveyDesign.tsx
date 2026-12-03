@@ -19,10 +19,12 @@ const Frame = styled.div`
 
 const LONG = "Wolfeschlegelsteinhausenbergerdorff ";
 
-/** Every prompt and choice runs long, to see the wrapping. */
+/** The letter, every prompt and every choice run long, to see the wrapping. */
 function withLongText(version: SurveyVersion): SurveyVersion {
   return {
     ...version,
+    intro: `${version.intro}
+${LONG.repeat(12)}`,
     questions: version.questions.map((q) => ({
       ...q,
       prompt: `${q.prompt} ${LONG.repeat(3)}`,

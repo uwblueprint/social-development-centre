@@ -30,13 +30,23 @@ export function findPlan(key: string): MembershipPlan | undefined {
  */
 export const FAILED_ATTEMPTS_BEFORE_SUSPEND = 2;
 
-/** Sandbox until PAYPAL_ENV is "live". */
-export function paypalEnvironment(): "sandbox" | "live" {
-  return process.env.PAYPAL_ENV === "live" ? "live" : "sandbox";
+/** Null when PAYPAL_ENV is unset or anything but "sandbox" or "live": nothing may call PayPal then. */
+export function paypalEnvironment(): "sandbox" | "live" | null {
+  const value = process.env.PAYPAL_ENV;
+  if (value === "live") return "live";
+  return value?.trim().toLowerCase() === "sandbox" ? "sandbox" : null;
+}
+
+/** The names (never the values) of the PayPal settings still needed before any PayPal call is made. */
+export function missingPayPalSettings(): string[] {
+  const missing = ["PAYPAL_CLIENT_ID", "PAYPAL_CLIENT_SECRET", "PAYPAL_WEBHOOK_ID"].filter((name) => !process.env[name]);
+  return paypalEnvironment() ? missing : ["PAYPAL_ENV", ...missing];
 }
 
 export function paypalApiBase(): string {
-  return paypalEnvironment() === "live" ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com";
+  const environment = paypalEnvironment();
+  if (!environment) throw new Error('PAYPAL_ENV must be "sandbox" or "live"');
+  return environment === "live" ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com";
 }
 
 /** Where a member updates the card or bank account PayPal charges (their automatic payments). */

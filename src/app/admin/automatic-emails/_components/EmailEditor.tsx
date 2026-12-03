@@ -33,7 +33,6 @@ import type { StoredAttachment } from "@/features/automatic-emails/files";
 import { REFER_LINK_DEMO_TEXT } from "@/features/email-footer/doc";
 import { DEMO_DATA } from "@/lib/demoData";
 import { peopleHref } from "@/lib/links";
-import { SEND_TIME } from "@/app/admin/outbox/_data";
 import { sortTags } from "@/lib/sortTags";
 import type { Recipient } from "@/features/automatic-emails/model";
 import {
@@ -354,9 +353,22 @@ const SendsLine = styled.div`
   }
 `;
 
-/* The send date beside the Send on box, as the delay inputs sit beside Then send. */
+/* The send date beside the Send on box, as the delay inputs sit beside Then send: it matches the box's height, its calendar icon centred. */
 const DateInput = styled.div`
+  display: flex;
+  flex-direction: column;
   width: 22ch;
+
+  && > div {
+    flex: 1 1 auto;
+  }
+  && input {
+    height: 100%;
+    min-height: var(--control-height);
+  }
+  && input + span {
+    height: 100%;
+  }
 
   @media (max-width: 479px) {
     width: 100%;
@@ -582,6 +594,11 @@ const ToField = styled.div`
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
+`;
+
+/* Plain text in a row: one pill row tall, so it centres on the label as the Starts when value does. */
+const SendOnValue = styled(ToField)`
+  min-height: var(--pill-height);
 `;
 
 const TagsSlot = styled.div`
@@ -1021,7 +1038,7 @@ export function EmailEditor({
       <ToBox>
         <ToLabel><Icon icon={Clock} size={14} />Send on</ToLabel>
         <ToDivider aria-hidden />
-        <ToField>Once, at {SEND_TIME}</ToField>
+        <SendOnValue>Once, around 10:30 am</SendOnValue>
       </ToBox>
       <DateInput>
         <DatePicker aria-label="Send date" value={e.sendOn ?? ""} onValueChange={(v) => onUpdate({ sendOn: v })} min={todayIso()} disabled={ro} />
