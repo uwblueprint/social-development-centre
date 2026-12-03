@@ -643,7 +643,7 @@ Members never sign in. Each page is opened from a personal link in an email.
 | ID | Steps | Expected | Type | P | Where |
 |---|---|---|---|---|---|
 | CXL-01 | Click Cancel membership in an email | `/cancel/<token>` opens without sign-in; opening it changes nothing | happy path | P0 | real |
-| CXL-02 | Walk the flow | Optional reason, confirm, done; no pause option; no retention offers (lower tier, unsubscribe instead) on the real page | happy path | P0 | real |
+| CXL-02 | Walk the flow | Optional reason, confirm, done; no pause option; "too many emails" offers unsubscribing instead and "too expensive" offers the next tier down (only with an active PayPal subscription above the lowest tier) | happy path | P0 | real |
 | CXL-03 | Confirm cancellation | Copy says it ends now (no "end of the month", no "until …") and has no refund line | happy path | P0 | real |
 | CXL-04 | After a real cancel | PayPal stops; no renewal; People shows Cancelled at once; history kept; bell "cancelled their membership"; the Membership cancelled alert goes out in the next digest | happy path | P0 | real (PayPal sandbox) |
 | CXL-05 | Cancel twice (double click, two tabs) | One cancellation; the second shows the done page | edge case | P1 | real |

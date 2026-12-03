@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import { FAILED_ATTEMPTS_BEFORE_SUSPEND } from "./config";
 import { completeJoin } from "@/features/join/complete";
-import { recordMoneyBack, recordSale, type Refund, type Sale } from "./money";
+import { applyTierChange, recordMoneyBack, recordSale, type Refund, type Sale } from "./money";
 import { getSubscription, PayPalError, stopSubscription, suspendSubscription, type PayPalSubscription } from "./paypal";
 
 /**
@@ -28,6 +28,7 @@ export const HANDLED_EVENTS = [
   "BILLING.SUBSCRIPTION.SUSPENDED",
   "BILLING.SUBSCRIPTION.CANCELLED",
   "BILLING.SUBSCRIPTION.EXPIRED",
+  "BILLING.SUBSCRIPTION.UPDATED",
   "PAYMENT.SALE.COMPLETED",
   "PAYMENT.SALE.REFUNDED",
   "PAYMENT.SALE.REVERSED",
@@ -46,6 +47,8 @@ export async function handleEvent(db: Db, event: PayPalEvent): Promise<void> {
     case "BILLING.SUBSCRIPTION.CANCELLED":
     case "BILLING.SUBSCRIPTION.EXPIRED":
       return subscriptionEnded(db, String(event.resource.id));
+    case "BILLING.SUBSCRIPTION.UPDATED":
+      return subscriptionUpdated(db, event.resource as unknown as PayPalSubscription);
     case "PAYMENT.SALE.COMPLETED":
       return saleCompleted(db, event.resource as unknown as Sale);
     case "PAYMENT.SALE.REFUNDED":
@@ -166,11 +169,22 @@ async function subscriptionEnded(db: Db, paypalId: string): Promise<void> {
   if (error) throw error;
 }
 
+/** The payer approved a plan change asked for on the cancel page. Only for what that page shows. */
+async function subscriptionUpdated(db: Db, resource: PayPalSubscription): Promise<void> {
+  if (typeof resource.id !== "string" || typeof resource.plan_id !== "string") return;
+  const { error } = await db.rpc("confirm_tier_change", {
+    p_paypal_subscription_id: resource.id,
+    p_paypal_plan_id: resource.plan_id,
+  });
+  if (error) console.error(`[paypal] confirm_tier_change ${resource.id} failed:`, error.message);
+}
+
 // ---------- money ----------
 
 /** A subscription payment went through: record it and clear any payment problem. */
 async function saleCompleted(db: Db, sale: Sale): Promise<void> {
-  const subscription = sale.billing_agreement_id ? await findSubscription(db, sale.billing_agreement_id) : null;
+  let subscription = sale.billing_agreement_id ? await findSubscription(db, sale.billing_agreement_id) : null;
+  if (subscription) subscription = await applyTierChange(db, sale, subscription);
   await recordSale(db, sale, subscription);
   // Recorded either way. A paused (cancelling) one only goes back to active through RE-ACTIVATED.
   if (!subscription || subscription.status === "cancelled" || subscription.status === "cancelling") return;

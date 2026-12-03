@@ -51,6 +51,28 @@ export function planSale(
   return subscription?.gifts_membership ? { split: true } : { split: false, needsReview: false };
 }
 
+/** A sale for the amount of a tier change asked for on the cancel page makes the change (apply_tier_change). */
+export async function applyTierChange(db: Db, sale: Sale, subscription: SubscriptionRow): Promise<SubscriptionRow> {
+  const amount = toCents(sale.amount.total);
+  if (amount === null || subscription.status === "cancelled") return subscription;
+  const applied = await db.rpc("apply_tier_change", {
+    p_subscription_id: subscription.id,
+    p_amount_cents: amount,
+    p_currency: sale.amount.currency,
+  });
+  if (applied.error) {
+    if (applied.error.code === "PGRST202" || applied.error.code === "42883") {
+      console.error("[paypal] apply_tier_change is missing; sale recorded without it");
+      return subscription;
+    }
+    throw applied.error;
+  }
+  if (applied.data !== true) return subscription;
+  const { data, error } = await db.from("subscriptions").select("*").eq("id", subscription.id).maybeSingle();
+  if (error) throw error;
+  return data ?? subscription;
+}
+
 /** Records a completed sale. Throws on any database error, so the webhook answers 500 and PayPal retries. */
 export async function recordSale(db: Db, sale: Sale, subscription: SubscriptionRow | null): Promise<void> {
   const amount = toCents(sale.amount.total);

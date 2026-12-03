@@ -7,17 +7,32 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { AppToastProvider, useToast } from "@/components/ui/Toast";
 import type { SubscriptionState } from "@/features/unsubscribe/actions";
 import { unsubscribeCopy as shared } from "@/features/unsubscribe/copy";
-import { InlineLink, Lead, Note, Options, PhotoCard, Template, useFocusHeadingOn } from "@/features/unsubscribe/parts";
+import {
+  InfoPanel,
+  InlineLink,
+  Lead,
+  Note,
+  OfferCard,
+  OfferPair,
+  Options,
+  PhotoCard,
+  Stack,
+  Template,
+  useFocusHeadingOn,
+} from "@/features/unsubscribe/parts";
 import type { UnsubscribePerson } from "@/features/unsubscribe/UnsubscribeFlow";
 import { cancelCopy as copy } from "./copy";
 import type { CancelLookup } from "./load";
+import type { PayLessOffer } from "./payLess";
 import { membershipReasons, type MembershipReason } from "./reasons";
 import sdcPhoto from "./sdc-photo.jpg";
 
-const URL_STEPS = ["reasons", "offer", "confirm", "unsubscribed", "kept"] as const;
+const URL_STEPS = ["reasons", "offer", "plan", "confirm", "unsubscribed", "switched", "kept"] as const;
 type UrlStep = (typeof URL_STEPS)[number];
 type Step = UrlStep | "cancelled" | "broken";
-const ORDER: Record<Step, number> = { reasons: 0, offer: 1, confirm: 2, unsubscribed: 3, kept: 3, cancelled: 3, broken: 3 };
+const ORDER: Record<Step, number> = { reasons: 0, offer: 1, plan: 2, confirm: 3, unsubscribed: 4, switched: 4, kept: 4, cancelled: 4, broken: 4 };
+
+const LEAVING_MS = 10_000;
 
 const isUrlStep = (s: string | null): s is UrlStep => URL_STEPS.includes(s as UrlStep);
 const isReason = (s: string | null): s is MembershipReason => membershipReasons.includes(s as MembershipReason);
@@ -26,16 +41,18 @@ export interface CancelFlowProps {
   lookup: CancelLookup;
   /** The same person's email state and membership, from the unsubscribe page's lookup. Null when it couldn't be read. */
   person: UnsubscribePerson | null;
+  payLess: PayLessOffer | null;
   /** The server action, with the token already bound. The reason is the chosen answer's words. */
   onCancel: (reason?: string) => Promise<"cancelled" | "unknown" | "failed">;
   onUnsubscribe: () => Promise<SubscriptionState>;
   onResubscribe: () => Promise<SubscriptionState>;
+  onSwitch: (tierId: string) => Promise<{ url: string } | { error: string }>;
 }
 
 /**
- * Cancel membership, from the link in SDC's emails: why (optional), the "too many emails" offer, confirm,
- * done. Opening it changes nothing; Confirm cancellation or Unsubscribe from emails does. From the design
- * in src/app/design/cancel-membership, without the lower-tier offer, which has no backend yet.
+ * Cancel membership, from the link in SDC's emails: why (optional), an offer for that answer ("too many emails":
+ * unsubscribe instead; "too expensive": the next tier down, approved in PayPal), confirm, done. Opening it changes
+ * nothing. From the design in src/app/design/cancel-membership.
  */
 export function CancelFlow(props: CancelFlowProps) {
   return (
@@ -45,7 +62,7 @@ export function CancelFlow(props: CancelFlowProps) {
   );
 }
 
-function Flow({ lookup, person, onCancel, onUnsubscribe, onResubscribe }: CancelFlowProps) {
+function Flow({ lookup, person, payLess, onCancel, onUnsubscribe, onResubscribe, onSwitch }: CancelFlowProps) {
   const { toast } = useToast();
   const params = useSearchParams();
   const membership = lookup.status === "found" ? lookup.membership : null;
@@ -60,10 +77,13 @@ function Flow({ lookup, person, onCancel, onUnsubscribe, onResubscribe }: Cancel
   const [emailsOff, setEmailsOff] = useState(person?.unsubscribed ?? false);
   const [resubscribed, setResubscribed] = useState(false);
 
-  const hasOffer = reason === "emails" && !person?.unsubscribed;
+  const lower = reason === "budget" ? (payLess?.lower ?? null) : null;
+  const hasOffer = (reason === "emails" && !person?.unsubscribed) || lower !== null;
   const urlStep = params.get("step");
   let step: Step = ended ?? (isUrlStep(urlStep) ? urlStep : "reasons");
-  if ((step === "offer" && !hasOffer) || (step === "unsubscribed" && !emailsOff && !resubscribed)) step = "reasons";
+  const notConfirmed = step === "switched" && !payLess?.switched && lower !== null;
+  if (step === "switched" && !payLess?.switched) step = lower ? "offer" : "reasons";
+  if ((step === "offer" && !hasOffer) || (step === "plan" && !lower) || (step === "unsubscribed" && !emailsOff && !resubscribed)) step = "reasons";
 
   useFocusHeadingOn(`${step}:${resubscribed}`);
 
@@ -82,7 +102,7 @@ function Flow({ lookup, person, onCancel, onUnsubscribe, onResubscribe }: Cancel
     window.history.pushState({ cancelDepth: depth() + 1 }, "", withStep(next));
   }
 
-  const previous: Partial<Record<Step, UrlStep>> = { offer: "reasons", confirm: hasOffer ? "offer" : "reasons" };
+  const previous: Partial<Record<Step, UrlStep>> = { offer: "reasons", plan: "offer", confirm: hasOffer ? "offer" : "reasons" };
   const to = previous[step];
   const back = to
     ? () => {
@@ -115,6 +135,17 @@ function Flow({ lookup, person, onCancel, onUnsubscribe, onResubscribe }: Cancel
     if (!(await change(onResubscribe, shared.resubscribeFailed))) return;
     setEmailsOff(false);
     setResubscribed(true);
+  }
+
+  async function switchPlan() {
+    if (!lower) return;
+    const result = await onSwitch(lower.id).catch(() => ({ error: copy.plan.failed }));
+    if ("error" in result) {
+      toast({ title: result.error, tone: "danger" });
+      return;
+    }
+    window.location.assign(result.url);
+    await new Promise((resolve) => setTimeout(resolve, LEAVING_MS));
   }
 
   const frame = (n: number) => ({ frame: copy.flowName, progress: { step: n, total: 3, label: copy.progressLabel } });
@@ -159,6 +190,55 @@ function Flow({ lookup, person, onCancel, onUnsubscribe, onResubscribe }: Cancel
       );
 
     case "offer":
+      if (lower && payLess) {
+        return (
+          <Template
+            {...frame(2)}
+            onBack={back}
+            backLabel={shared.back}
+            screenKey="offer-budget"
+            order={ORDER[step]}
+            heading={copy.offer.budget.heading}
+            line={copy.offer.budget.line(payLess.renewsOn)}
+            footer={
+              <>
+                {keep}
+                <Button type="button" $variant="danger-outline" onClick={() => go("confirm")}>
+                  {copy.offer.continueToCancel}
+                </Button>
+              </>
+            }
+          >
+            {notConfirmed && <InfoPanel>{copy.offer.budget.notConfirmed}</InfoPanel>}
+            <OfferPair>
+              <OfferCard
+                title={payLess.current.name}
+                badge={copy.offer.budget.current}
+                subheading={copy.offer.budget.price(payLess.current.price)}
+                action={
+                  <Button
+                    type="button"
+                    $variant="outline"
+                    aria-label={copy.offer.budget.chooseLabel(payLess.current.name)}
+                    onClick={() => go("kept")}
+                  >
+                    {copy.offer.budget.choose}
+                  </Button>
+                }
+              />
+              <OfferCard
+                title={lower.name}
+                subheading={copy.offer.budget.price(lower.price)}
+                action={
+                  <Button type="button" aria-label={copy.offer.budget.chooseLabel(lower.name)} onClick={() => go("plan")}>
+                    {copy.offer.budget.choose}
+                  </Button>
+                }
+              />
+            </OfferPair>
+          </Template>
+        );
+      }
       return (
         <Template
           {...frame(2)}
@@ -182,6 +262,33 @@ function Flow({ lookup, person, onCancel, onUnsubscribe, onResubscribe }: Cancel
             </>
           }
         />
+      );
+
+    case "plan":
+      if (!lower || !payLess) return null;
+      return (
+        <Template
+          {...frame(2)}
+          onBack={back}
+          backLabel={shared.back}
+          screenKey={step}
+          order={ORDER[step]}
+          heading={copy.plan.heading}
+          footer={
+            <>
+              {keep}
+              <form action={switchPlan}>
+                <SubmitButton>{copy.plan.confirm}</SubmitButton>
+              </form>
+            </>
+          }
+        >
+          <InfoPanel>{copy.plan.daysLeft(payLess.daysLeft, payLess.current.name)}</InfoPanel>
+          <Stack>
+            <Lead>{copy.plan.changeTo(lower.name, payLess.renewsOn, lower.price)}</Lead>
+            <Note>{copy.plan.paypalNext}</Note>
+          </Stack>
+        </Template>
       );
 
     case "confirm":
@@ -223,6 +330,18 @@ function Flow({ lookup, person, onCancel, onUnsubscribe, onResubscribe }: Cancel
               </>
             )
           }
+        />
+      );
+
+    case "switched":
+      if (!payLess?.switched) return null;
+      return (
+        <Template
+          emoji={copy.emoji.switched}
+          screenKey={step}
+          order={ORDER[step]}
+          heading={copy.switched.heading(payLess.switched.name)}
+          line={copy.switched.body(payLess.renewsOn, payLess.switched.price)}
         />
       );
 
