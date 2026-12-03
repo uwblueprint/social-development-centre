@@ -856,6 +856,7 @@ export type Database = {
           email_claimed_at: string | null
           email_settled_at: string | null
           email_superseded: boolean
+          ends_at: string | null
           id: string
           joined_at: string
           person_id: string
@@ -869,6 +870,7 @@ export type Database = {
           email_claimed_at?: string | null
           email_settled_at?: string | null
           email_superseded?: boolean
+          ends_at?: string | null
           id?: string
           joined_at: string
           person_id: string
@@ -882,6 +884,7 @@ export type Database = {
           email_claimed_at?: string | null
           email_settled_at?: string | null
           email_superseded?: boolean
+          ends_at?: string | null
           id?: string
           joined_at?: string
           person_id?: string
@@ -2552,6 +2555,9 @@ export type Database = {
         Returns: undefined
       }
       cancel_by_token: { Args: { p_reason?: string; p_token: string }; Returns: string }
+      expire_memberships: { Args: { p_limit?: number }; Returns: number }
+      membership_can_expire: { Args: { p_person_id: string }; Returns: boolean }
+      membership_expiry_due: { Args: { p_ends_at: string; p_now?: string }; Returns: boolean }
       cancel_memberships: { Args: { p_person_ids: string[] }; Returns: number }
       approve_send: {
         Args: { p_occurrence_id: string; p_person_id: string }

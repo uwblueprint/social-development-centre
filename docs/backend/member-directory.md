@@ -9,7 +9,8 @@ This file is the data model the screen reads and writes, and the specs for the p
 ## Migrations
 `20261021021813_member_directory.sql`, then `20261021021938_one_membership.sql` (one kind of member),
 `20261023000000_member_events.sql`, `20261028000000_membership_ends.sql`, `20261121000000_tag_colors.sql`,
-`20261129000000_cancel_membership.sql`. Reads go through RLS (admins see everything); every write goes through a
+`20261129000000_cancel_membership.sql`, `20261203000600_membership_expiry.sql`,
+`20261203000610_cancellation_ends_at.sql`. Reads go through RLS (admins see everything); every write goes through a
 function.
 
 ## People and memberships
@@ -33,7 +34,7 @@ Cancelling ends the membership at once (client, 27 Nov 2026; `20261129000000_can
 cancel at period end and no pause.
 - `end_membership(person, source, reason, by)` deletes the `memberships` row and writes a
   `membership_cancellations` row (`joined_at`, `tier_id`, `cancelled_at`, `cancelled_by`, `source`: `member`,
-  `admin` or `paypal`, `reason`) and a `cancelled` member event. Member and PayPal cancels also notify admins
+  `admin`, `paypal` or `expired` ([Expiry](#expiry)), `reason`) and a `cancelled` member event. Member and PayPal cancels also notify admins
   ([notifications.md](./notifications.md)). It returns false when they weren't a member, so a second call is safe.
 - `cancel_memberships(ids)`: admins, from People (panel and selection bar), at most 200 at a time. The
   `cancelMemberships` action first cancels any live PayPal subscription (`cancelMemberSubscription`, which also ends
@@ -43,6 +44,37 @@ cancel at period end and no pause.
 - Rejoining is a new membership: a new join date and a new payment. `listDirectory()` lists someone who cancelled once,
   by their latest cancellation, unless they have rejoined. People's Membership filter has a Cancelled option.
 - Cancelling doesn't unsubscribe anyone. Automatic emails only match members, so a cancelled person gets none.
+
+## Expiry
+A membership ends by itself 30 days after `memberships.ends_at` (owner, 3 Dec 2026;
+`20261203000600_membership_expiry.sql`, tests in `supabase/tests/membership_expiry.test.sql`). Without it, someone who
+paid cash once stayed a member, and kept getting member emails, forever.
+- **When:** the first daily run on or after day 31, by Toronto's calendar (`membership_expiry_due`): a membership
+  ending 1 January is still a member on 31 January and ends on 1 February.
+- **Never:** a membership with a PayPal subscription in any status but `cancelled` (`pending`, `active`,
+  `payment_problem`, `suspended` and `cancelling` all keep it, so a suspended subscription nobody cancels keeps its
+  member); one whose address has a join waiting on PayPal (`join_requests`); a deleted person
+  (`membership_can_expire`).
+- **Checked under a lock:** `expire_memberships(p_limit)` (service role) takes each person and membership row with
+  `skip locked`, so someone whose payment is being recorded, whose renewal is arriving or who is being deleted at
+  that moment is left for the next run. It then works the end date out again (`recompute_membership_end`; here the
+  date only ever moves later, so a payment the stored date missed keeps them) and checks the rules again before
+  ending anything. At most 200 a run, whatever it is asked.
+- **What it writes:** `end_membership(person, 'expired')`: the `membership_cancellations` row has `source = 'expired'`
+  and everything that reads cancellations treats it as a cancel (the Cancelled filter, adding the person again,
+  Undo of an add, Delete, which payments belong to the current membership). The Activity entry is the `cancelled`
+  member event, worded as a cancel. The row keeps the membership's end date (`ends_at`,
+  `20261203000610_cancellation_ends_at.sql`): Payments counts an expired manual payer as gone from the day after it,
+  the same day as before the membership was ended (`src/app/admin/payments/load.ts`).
+- **No emails, no notification:** an expiry sends no "Your membership is cancelled" (it says they won't be charged
+  again; the row is written with `email_settled_at` set), starts no "a member cancels" automatic email
+  (`queue_cancellation_occurrences` skips the source) and writes no `cancels` notification.
+- **Where it runs:** `expireMemberships` (`src/features/members/expire.ts`), a step of the daily run
+  (`/api/automatic-emails/run`) after the emails and before the fee fill, only with 10 seconds left before the run's
+  deadline. Its answer is the run's `expiry` field (`{ expired }`, plus `skipped` or `error`); an error is logged and
+  never fails the run. Running it twice ends nothing more.
+- **Turning it off:** set `MEMBERSHIP_EXPIRY=off` (also `0`, `false`, `no`) in the environment and redeploy. Unset
+  means on.
 
 ## Email subscription
 One state per person, for every email. **Check `can_email(person_id)` before every send.**
