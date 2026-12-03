@@ -8,19 +8,15 @@ This is where things stand on `main` after #127 to #141, checked against the cod
 
 **Counts**
 
-- **Blockers not written yet: 7.** The PayPal fee back-fill (section 17, item 4), moving `memberships.ends_at` on joins and renewals (section 15), the tier on every payment (section 6, item 2), manual payments counted under a tier (section 2, item 2), SDC's mailing address in the default footer (section 16, item 4), double sends and throughput (section 16, item 3), and the file tracing the Documentation page needs on Vercel (section 1, item 3).
-- **Blockers written but not merged: 1.** The Documentation guides (see the list below).
+- **Blockers not written yet: 1.** SDC's mailing address in the default footer (section 16, item 4). Built on `main` since 2 Dec: the PayPal fee back-fill (#170), `memberships.ends_at` on joins and renewals (`renew_membership`), the tier on every payment and manual payments (#160), double sends (#150), and the Documentation file tracing (#151).
+- **Blockers written but not merged: 0.**
 - **Blockers that are ops steps: 5.** Applying the migrations, the SMTP settings and `CRON_SECRET`, one sandbox join, the live PayPal setup, and SDC's join page address.
 - **NEEDED items still open: 57.** People 13, Tags 0, Automatic emails 6, Payments 10, Signup links 3, Join page 4, Community survey 4, Settings 3, Email sending 2, Member-facing pages 2, PayPal 3, Notifications 3, Shell 3, Sign-in 1. Gifted memberships (section 17) are a separate piece of work and are not counted. The "Support gifted memberships" checkbox doesn't show on `/join` because it stays off until that work lands. No open PR builds it: the `gaurav/gifted-membership-tier` branch only keeps a tier named Gifted membership in the People filter.
 - **Ops steps: 8.** The five blockers above, pasting the new sign-in email template into Supabase, leaving `NEXT_PUBLIC_DEMO_DATA` unset in production, and the PM confirming the wording of the cancellation email and the payment update page. Sections 14 and 19 list them.
 
 **Written but not merged.** For these items the code or text exists on an open PR. The work that is left is merging, not writing.
 
-- **Documentation guides and page (section 1, item 3):** #126 adds the twelve `admin-*.md` guides, and #142 redesigns the page on top of it. #142, #143 and #144 are stacked on #126, so none of them can merge before it. #126 is 161 commits ahead of `main` and is behind #127 to #141, so someone should check its diff before it merges. The `outputFileTracingIncludes` setting is on neither PR, so that part still has to be written.
-- **Survey welcome letter, #143:** an editable welcome letter, the SDC logo only, and a not-enough-answers state. Its migration `20261202000800_survey_intro.sql` must be renamed first (section 14, item 1).
-- **Send on row in Automatic emails, #144:** the Send on row lines up with its date field. It is a visual fix.
 - **Payment update link migration history, #129:** it renames the migration file to the version production recorded (section 14, item 3). Someone must check what sdc-dev has before it merges.
-- **CI retries, #128:** a longer first-load wait and one retry for Playwright. It is not a launch gap.
 
 **Fixed on 2 Dec.** Each item below is marked DONE or BUILT with its PR: #115 (Delete), #116 (the invite, cancellation and sign-in link fixes and tag counts), #109, #111, #117 to #125, #127, and #130 to #141.
 
@@ -70,7 +66,7 @@ This is where things stand on `main` after #127 to #141, checked against the cod
 
 1. **One notification type has no writer:** `pausesOrTierChanges`. See [section 18](#18-notifications). NEEDED, S–M. (`cancels` has one since #104.)
 2. **Command K hides settings that have no backend.** `NO_BACKEND` in `src/features/search/settings.ts`: `reply-to`, `support`, and any alert not in `ALERTS` (today only `alert-pausesOrTierChanges`). Remove each as it lands. There is no Command K entry for Community photo. S each.
-3. **Documentation page is empty on `main`.** The guides are written on #126 and #142 and are not merged. The file tracing below is not written on any branch. The last step, done after everything else on the [checklist](./checklist.md#documentation-the-last-step). `src/features/documentation/DocumentationPage.tsx` renders `docs/user-guide/admin-*.md`, and none exist on `main` (the twelve guides are on #126 and #142). Write the admin guides, run `pnpm docs:screenshots`, and add to `next.config.ts`: `outputFileTracingIncludes: { "/admin/documentation": ["./docs/user-guide/**"], "/documentation-assets/[...path]": ["./docs/user-guide/img/**"] }`, because the files are read with `fs` at runtime and Vercel won't bundle them otherwise. Check on a preview deploy. BLOCKER (deploy risk), the last step, S plus writing.
+3. **Documentation page.** DONE (#151): the guides, the search-first page and `outputFileTracingIncludes` in `next.config.ts` are on `main`. Check the page on a preview deploy.
 
 **Bugs or mismatches**
 
@@ -407,16 +403,30 @@ Until a page's migration is applied, that page shows its error state with Try ag
    40. `20261202001300_alert_digest_todo.sql`
    41. `20261202001400_trash_twice.sql`
    42. `20261202001500_renew_membership.sql`
-   43. `20261202001800_claim_sends.sql`
-   44. `20261202001810_email_run_errors.sql`
-   45. `20261202002000_unsubscribe_notification_admin.sql`
-   46. `20261202002010_swap_tier_names.sql`
-   47. `20261202002200_gift_plans.sql`
-   48. `20261202002210_gift_payments.sql`
-   49. `20261202002300_unsubscribe_why.sql`
-   - Then every later file in `supabase/migrations/`, in filename order. #143 adds `20261202002400_survey_intro.sql` (the survey's welcome letter, after 9).
+   43. `20261202001600_payment_tier.sql`
+   44. `20261202001700_manual_payments.sql`
+   45. `20261202001720_manual_payment_recompute.sql`
+   46. `20261202001730_manual_payment_base.sql`
+   47. `20261202001800_claim_sends.sql`
+   48. `20261202001810_email_run_errors.sql`
+   49. `20261202002000_unsubscribe_notification_admin.sql`
+   50. `20261202002010_swap_tier_names.sql`
+   51. `20261202002100_app_settings.sql`
+   52. `20261202002110_automatic_email_test_sends.sql`
+   53. `20261202002200_gift_plans.sql`
+   54. `20261202002210_gift_payments.sql`
+   55. `20261202002300_unsubscribe_why.sql`
+   56. `20261202002400_survey_intro.sql`
+   57. `20261203000200_payment_fee_fill.sql`
+   58. `20261203000310_remove_member_keeps_history.sql`
+   59. `20261203000330_member_tag_order.sql`
+   60. `20261203000400_update_person.sql`
+   61. `20261203000500_rejoin_join_emails_once.sql`
+   62. `20261203000600_membership_expiry.sql`
+   63. `20261203000610_cancellation_ends_at.sql`
+   - Then any later file in `supabase/migrations/`, in filename order.
    - Then run `notify pgrst, 'reload schema';`.
-2. **sdc-dev** had all of them except 9, 17 and 19, the community survey's three, when it was checked on 1 Dec. Nobody has checked it against files 21 to 49 since. #134 says it has the payment update links migration and #129 says it does not, so run `supabase migration list` against it first. `supabase db push --include-all` applies whatever is missing, in order.
+2. **sdc-dev** had all of them except 9, 17 and 19, the community survey's three, when it was checked on 1 Dec. Nobody has checked it against files 21 to 63 since. #134 says it has the payment update links migration and #129 says it does not, so run `supabase migration list` against it first. `supabase db push --include-all` applies whatever is missing, in order.
 3. **Production:** unknown, except that #129 says the payment update links migration was applied by hand on 1 Dec and recorded as `20261202033603`. Merge #129 so the file's version matches that record. Run `supabase migration list` against production first. If it shows payments recorded as `20261124000000` (#100), record `20261124000100` as applied instead of running it again: `supabase migration repair --status applied 20261124000100`.
    - `payment_update_links` was renamed from `20261202000400` to `20261202000450`, because `refer_invite_after_link` has `20261202000400` too. A database that already has `subscriptions.update_token` but no `20261202000450` in its history needs it recorded, not run again: `supabase migration repair --status applied 20261202000450`. Check that `20261202000400_refer_invite_after_link` really ran too (`referrals.invite_asked_at` exists).
 4. After applying, regenerate `src/lib/supabase/database.types.ts`. Today it matches the migrations.
@@ -582,14 +592,14 @@ NEEDED. "Support gifted memberships" on `/join` adds a gift of exactly the tier'
 
 ## 21. Order of work
 
-1. **Database.** Apply the migrations to production in order (section 14), regenerate types. Rename the survey welcome letter migration before #143 merges.
+1. **Database.** Apply the migrations to production in order (section 14), regenerate types.
 2. **Email safety.** SMTP set in production; `claim_sends`; mailing address in the footer; `APP_ORIGIN` (section 16, items 3 to 5).
 3. **PayPal.** One sandbox join; fee back-fill; `ends_at` moved by joins and renewals (sections 8, 15, 17).
 4. **Tiers and money.** `payments.tier_id` / `method` / nullable transaction id and the new checks, back-fill; `record_manual_payment`, `update_payment`, `delete_payment`, `set_member_tier`; Payments counts manual payers (sections 2, 6, 15).
 5. **The expiry job** that ends memberships past `ends_at` plus grace (section 15).
 6. **Bugs admins hit:** the Command K trash fix; 401 for `/api/*` on an expired session; trashing an automatic email twice; the survey page when its database call fails.
 7. **Everything else marked NEEDED:** retire the old member area; reply-to; the Tier changed alert; edit person and the rest of People (section 2); survey filters, download and ranking (section 9); tier audience rows, send test and preview (section 5); Payments' notices, declined rows, price history, Match and Raised by link (sections 6 and 7); gifts, including the Gifted membership option in Automatic emails (sections 5 and 17); bounce detection; the Community photo.
-8. **Last, after everything else:** merge the Documentation guides (#126, #142) and write the file tracing (section 1, item 3).
+8. **Last, after everything else:** check the Documentation guides against the finished product (section 1, item 3).
 
 ---
 

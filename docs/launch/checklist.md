@@ -15,7 +15,7 @@ Everything that has to be true before the admin portal goes live for SDC. Handof
 
 ## Backend and data (blockers)
 
-- [ ] **Migrations.** Apply every migration in order: [backend-needed.md, section 14](./backend-needed.md#14-migrations-to-apply-in-order). That list now runs to `20261202001200`. Rename #143's `20261202000800_survey_intro.sql` before it merges, because main already has a file with that version. sdc-dev was last checked on 1 Dec and production's state is unknown; #129 says production recorded the payment update links migration as `20261202033603`.
+- [ ] **Migrations.** Apply every migration in order: [backend-needed.md, section 14](./backend-needed.md#14-migrations-to-apply-in-order). That list now runs to `20261203000610`. sdc-dev was last checked on 1 Dec and production's state is unknown; #129 says production recorded the payment update links migration as `20261202033603`.
 - [ ] **Email.** Set the SMTP settings in production: without them the daily run stops with an error (#104). Set the mailing address in the email footer ([backend-needed.md](./backend-needed.md), section 16).
 - [ ] **PayPal.** Live keys with Meagan; one sandbox join first (#106 has never run against PayPal); the fee back-fill; `memberships.ends_at` moved by payments ([backend-needed.md](./backend-needed.md), sections 8 and 17).
 - [x] **Delete.** Done on 1 Dec (#115). Delete takes the person off People and keeps their record and payments, as designed. `remove_member` also deletes their tags and notes, as the dialog says ([backend-needed.md](./backend-needed.md), section 2, item 1).
@@ -88,5 +88,5 @@ Already on this list (PayPal, above). #106's join flow has never run against Pay
 
 Done after everything else on this list, so the guides describe what shipped.
 
-- [ ] **User guides.** The twelve task-based guides in `docs/user-guide/` (`admin-*.md`) are written on #126 and #142 and are not on `main`; merge them, then check that they cover the list that follows. Cover at least: adding and importing people, recording a payment, tags (including an Organisation tag), automatic emails (including renewal reminders and AGM notices), the Outbox (approve and edit), signup links, admins, email alerts, and cancel vs unsubscribe vs delete.
+- [ ] **User guides.** The twelve task-based guides in `docs/user-guide/` (`admin-*.md`) are on `main` (#151); check that they cover the list that follows. Cover at least: adding and importing people, recording a payment, tags (including an Organisation tag), automatic emails (including renewal reminders and AGM notices), the Outbox (approve and edit), signup links, admins, email alerts, and cancel vs unsubscribe vs delete.
 - [ ] **File tracing.** Not written on any branch. Run `pnpm docs:screenshots` and add the `next.config.ts` tracing in [backend-needed.md](./backend-needed.md#1-shell), section 1, item 3. Check on a preview deploy.
