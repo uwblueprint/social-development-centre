@@ -71,7 +71,7 @@ export const cancelCopy = {
       // The accessible name, so screen readers can tell the cards' Continue buttons apart. Starts with the visible label (WCAG 2.5.3).
       chooseLabel: (tier: string) => `Continue with ${tier}`,
       notConfirmed:
-        "PayPal hasn't confirmed your plan change. If you approved it, reload this page in a minute. If not, go back to try again or cancel.", // Not in doc.
+        "PayPal hasn't confirmed your change yet. Reload in a minute, or go back.", // Not in doc.
       goBack: "Go back", // Not in doc.
     },
     continueToCancel: "Continue to cancel", // Not in doc.

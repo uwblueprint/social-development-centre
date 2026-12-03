@@ -123,7 +123,7 @@ test("back from PayPal without an approved change: says so, and Go back returns 
   await page.evaluate(() => window.sessionStorage.setItem("sdc-cancel-page", window.location.pathname));
   await page.goto(RETURN);
   await expect(heading(page)).toHaveText("Pay less instead");
-  await expect(page.getByText("PayPal hasn't confirmed your plan change.")).toBeVisible();
+  await expect(page.getByText("PayPal hasn't confirmed your change yet.")).toBeVisible();
   await page.getByRole("button", { name: "Go back" }).click();
   await expect(page).toHaveURL(new RegExp(`/cancel/${TOKEN}\\?step=offer&reason=budget`));
   await expect(heading(page)).toHaveText("Pay less instead");
@@ -142,7 +142,7 @@ test("PayPal's Cancel returns straight to the offer, even if PayPal shows the ne
 test("the return link in another browser: no switched claim after Cancel, and the way back is the email", async ({ page }) => {
   await page.goto(`${RETURN}?paypal=cancelled&demo=switched`);
   await expect(heading(page)).toHaveText("Pay less instead");
-  await expect(page.getByText("PayPal hasn't confirmed your plan change.")).toBeVisible();
+  await expect(page.getByText("PayPal hasn't confirmed your change yet.")).toBeVisible();
   await expect(page.getByText("Open Cancel membership from your latest SDC email.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Go back" })).toHaveCount(0);
   await page.goto("/cancel/plan/not-a-token");
