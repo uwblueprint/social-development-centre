@@ -8,6 +8,7 @@ import { requireAdmin } from "@/features/auth/session";
 import { normalizeEmail, usableEmail } from "@/lib/email";
 import type { ActionState } from "@/lib/forms";
 import { createClient } from "@/lib/supabase/server";
+import { listPersonResponses } from "@/features/community-survey/queries";
 import { cancelMemberSubscription } from "@/features/payments/actions";
 import { LIVE_STATUSES } from "@/features/payments/types";
 import { chunks, tagImported } from "./importTags";
@@ -345,12 +346,19 @@ export async function importUnsubscribes(
 
 // ---------- the People page (src/app/admin/people) ----------
 
-/** One person's panel: getMember plus their payments. `data` is null when they aren't a member (any more). */
+/** One person's panel: getMember plus their payments and survey answers. `data` is null when they aren't a member (any more). */
 export async function loadPerson(personId: string): Promise<ActionState<PersonDetail | null>> {
   await requireAdmin();
   try {
-    const [member, payments] = await Promise.all([getMember(personId), listPayments(personId)]);
-    return { status: "success", data: member ? { member, payments } : null };
+    const [member, payments, survey] = await Promise.all([
+      getMember(personId),
+      listPayments(personId),
+      listPersonResponses(personId).catch((error) => {
+        console.error("loadPerson survey failed:", error instanceof Error ? error.message : error);
+        return null;
+      }),
+    ]);
+    return { status: "success", data: member ? { member, payments, survey } : null };
   } catch (error) {
     console.error("loadPerson failed:", error instanceof Error ? error.message : error);
     return { status: "error" };

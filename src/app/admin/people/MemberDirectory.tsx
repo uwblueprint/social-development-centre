@@ -3262,6 +3262,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
             ? {
                 loading: !details[openRow.id] && !detailFailed[openRow.id],
                 failed: !details[openRow.id] && Boolean(detailFailed[openRow.id]),
+                surveyFailed: details[openRow.id]?.survey === null,
                 onRetry: () => setDetailFailed((f) => withoutId(f, openRow.id)),
                 noteDraft: noteDrafts[openRow.id],
                 onNoteDraftShown: () => setNoteDrafts((d) => withoutKey(d, openRow.id)),

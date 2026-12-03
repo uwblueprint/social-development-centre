@@ -1,3 +1,4 @@
+import type { ResponseDetail } from "@/features/community-survey/model";
 import type { PersonRow } from "@/features/people/person";
 
 /**
@@ -183,4 +184,6 @@ export interface DirectoryTag {
 export interface PersonDetail {
   member: MemberDetail;
   payments: PersonPayment[];
+  /** Their community survey responses, newest first. Null when they couldn't load: the rest of the panel still shows. */
+  survey: ResponseDetail[] | null;
 }
