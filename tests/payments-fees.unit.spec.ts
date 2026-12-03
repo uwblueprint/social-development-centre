@@ -1,7 +1,7 @@
 import "./db/serverOnly";
 import { expect, test } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { feeFor, fillMissingFees, FEE_FILL_LIMIT, type MissingFee } from "@/features/payments/fees";
+import { feeFor, fillMissingFees, FEE_FILL_BUDGET_MS, FEE_FILL_LIMIT, type MissingFee } from "@/features/payments/fees";
 import { listSubscriptionTransactions, type PayPalTransaction } from "@/features/payments/paypal";
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -94,7 +94,7 @@ test.describe("fillMissingFees", () => {
     const asked: unknown[] = [];
     const done = await fillMissingFees(db, { listTransactions: async (...args) => (asked.push(args), [txn()]) }, later());
     expect(done).toEqual({ missing: 1, filled: 1 });
-    expect(asked).toEqual([["I-1", new Date("2026-12-01T15:00:00Z"), new Date("2026-12-03T15:00:00Z")]]);
+    expect(asked).toEqual([["I-1", new Date("2026-12-01T15:00:00Z"), new Date("2026-12-03T15:00:00Z"), 5000]]);
     expect(calls).toEqual([
       { fn: "payments_missing_fee", args: { p_limit: FEE_FILL_LIMIT } },
       { fn: "fill_payment_fee", args: { p_paypal_transaction_id: "SALE-1", p_gross_cents: 2500, p_fee_cents: 103, p_currency: "CAD" } },
@@ -123,7 +123,7 @@ test.describe("fillMissingFees", () => {
     expect(done.missing).toBe(FEE_FILL_LIMIT);
   });
 
-  test("PayPal failing stops the run without throwing; nothing is written for that sale or the ones after", async () => {
+  test("PayPal failing stops the run without throwing; no fee is written, and that sale goes to the back of the queue", async () => {
     const { db, calls } = fakeDb([sale(), sale({ paypal_transaction_id: "SALE-2" })]);
     let asked = 0;
     const done = await quiet(() =>
@@ -140,7 +140,31 @@ test.describe("fillMissingFees", () => {
     );
     expect(done).toEqual({ missing: 2, filled: 0, error: "PayPal GET failed" });
     expect(asked).toBe(1);
-    expect(calls.map((c) => c.fn)).toEqual(["payments_missing_fee"]);
+    expect(calls.map((c) => c.fn)).toEqual(["payments_missing_fee", "mark_payment_fees_checked"]);
+    expect(calls[1].args).toEqual({ p_paypal_transaction_ids: ["SALE-1"] });
+  });
+
+  test("PayPal never answering is the same: stopped, marked, nothing written", async () => {
+    const { db, calls } = fakeDb([sale()]);
+    const timedOut = Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+    const done = await quiet(() => fillMissingFees(db, { listTransactions: async () => Promise.reject(timedOut) }, later()));
+    expect(done).toMatchObject({ missing: 1, filled: 0, error: timedOut.message });
+    expect(calls.map((c) => c.fn)).toEqual(["payments_missing_fee", "mark_payment_fees_checked"]);
+  });
+
+  test("the whole step stops after its 20 seconds, whatever is left", async () => {
+    const many = Array.from({ length: FEE_FILL_LIMIT }, (_, i) => sale({ paypal_transaction_id: `SALE-${i}` }));
+    const realNow = Date.now;
+    let clock = realNow();
+    Date.now = () => clock;
+    let asked = 0;
+    try {
+      const done = await fillMissingFees(fakeDb(many).db, { listTransactions: async () => (asked++, (clock += 4_000), []) }, clock + 60_000);
+      expect(done).toEqual({ missing: FEE_FILL_LIMIT, filled: 0 });
+    } finally {
+      Date.now = realNow;
+    }
+    expect(asked).toBe(4);
   });
 
   test("a subscription PayPal doesn't know is skipped, and the next sale is still asked about", async () => {
@@ -172,11 +196,13 @@ test.describe("fillMissingFees", () => {
     expect(await quiet(() => fillMissingFees(fakeDb([sale()], { fail: "fill_payment_fee" }).db, deps, later()))).toMatchObject({ filled: 0, error: "fill_payment_fee failed" });
   });
 
-  test("out of time: PayPal isn't asked", async () => {
+  test("less than 20 seconds before the run's deadline: it doesn't start", async () => {
     let asked = 0;
-    const done = await fillMissingFees(fakeDb([sale()]).db, { listTransactions: async () => (asked++, [txn()]) }, Date.now() + 1000);
-    expect(done).toEqual({ missing: 1, filled: 0 });
+    const { db, calls } = fakeDb([sale()]);
+    const done = await fillMissingFees(db, { listTransactions: async () => (asked++, [txn()]) }, Date.now() + FEE_FILL_BUDGET_MS - 1000);
+    expect(done).toEqual({ missing: 0, filled: 0 });
     expect(asked).toBe(0);
+    expect(calls).toEqual([]);
   });
 });
 
@@ -198,9 +224,11 @@ test.describe("listSubscriptionTransactions", () => {
 
   test("one GET with both times, and an empty answer is an empty list", async () => {
     const sent: { method: string; url: string }[] = [];
+    const signals: boolean[] = [];
     let answer = JSON.stringify({ transactions: [txn()] });
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      signals.push(init?.signal instanceof AbortSignal);
       if (url.endsWith("/v1/oauth2/token")) return new Response(JSON.stringify({ access_token: "token", expires_in: 3600 }));
       sent.push({ method: init?.method ?? "GET", url });
       return new Response(answer);
@@ -215,7 +243,10 @@ test.describe("listSubscriptionTransactions", () => {
         url: "https://api-m.sandbox.paypal.com/v1/billing/subscriptions/I-1/transactions?start_time=2026-12-01T15%3A00%3A00.000Z&end_time=2026-12-03T15%3A00%3A00.000Z",
       },
     ]);
+    expect(signals.every((s) => !s), "no time limit unless asked for").toBe(true);
     answer = JSON.stringify({ total_items: 0 });
-    expect(await listSubscriptionTransactions("I-1", from, to)).toEqual([]);
+    signals.length = 0;
+    expect(await listSubscriptionTransactions("I-1", from, to, 5000)).toEqual([]);
+    expect(signals, "a time limit on the request when asked for").toEqual([true]);
   });
 });

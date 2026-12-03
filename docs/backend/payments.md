@@ -98,7 +98,10 @@ fills these in last, with whatever time is left: `fillMissingFees` (`src/feature
   sale's fee is split as `record_gift_sale` splits it. Amounts, dates, people and tiers are never touched, and a fee
   already stored is never changed. Sales PayPal gave nothing for get `fee_checked_at` and go to the back of the queue.
 - **Failing:** any PayPal or database error stops the step and is logged; the run's emails are already sent and its
-  answer only gains a `fees` field. It does nothing while PayPal isn't configured.
+  answer only gains a `fees` field. The sale PayPal failed on is marked as asked about too, so it goes to the back of
+  the queue instead of blocking the others every day. It does nothing while PayPal isn't configured.
+- **Time:** each PayPal request gets 5 seconds and the whole step 20; it doesn't start with less than 20 seconds left
+  before the run's deadline.
 
 ## Code
 

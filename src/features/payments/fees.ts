@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import type { PayPalTransaction } from "./paypal";
+import { within } from "./planChoice";
 
 /**
  * Fees PayPal never sent (payments.fee_cents is null). The daily run asks PayPal for a few of them
@@ -14,7 +15,9 @@ export type MissingFee = Database["public"]["Functions"]["payments_missing_fee"]
 
 /** The most sales one run asks PayPal about. */
 export const FEE_FILL_LIMIT = 10;
-const LOOKUP_MS = 8_000;
+const LOOKUP_MS = 5_000;
+/** The whole step's wall time. It doesn't start with less than this left before the run's deadline. */
+export const FEE_FILL_BUDGET_MS = 20_000;
 const DAY_MS = 86_400_000;
 
 const cents = (money: { currency_code: string; value: string } | undefined, currency: string): number | null =>
@@ -38,7 +41,8 @@ export function feeFor(sale: MissingFee, transactions: PayPalTransaction[]): num
 }
 
 export interface FeeFillDeps {
-  listTransactions: (subscriptionId: string, from: Date, to: Date) => Promise<PayPalTransaction[]>;
+  /** `timeoutMs`: how long the PayPal request may take. */
+  listTransactions: (subscriptionId: string, from: Date, to: Date, timeoutMs: number) => Promise<PayPalTransaction[]>;
 }
 
 export interface FeeFill {
@@ -48,22 +52,18 @@ export interface FeeFill {
   error?: string;
 }
 
-function within<T>(ms: number, work: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout>;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`PayPal didn't answer in ${ms / 1000} seconds`)), ms);
-  });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
-}
-
 /**
  * Asks PayPal for the fee of up to FEE_FILL_LIMIT sales that have none and stores each one PayPal confirms
  * (fill_payment_fee checks the amount again and never overwrites a fee). Never throws. Stops at the first PayPal or
- * database error, and before `deadline` (a time in ms); what's left is tried on a later day.
+ * database error, and after FEE_FILL_BUDGET_MS; it doesn't start with less than that left before `deadline` (a time
+ * in ms). A sale PayPal failed on is marked as asked about, like one PayPal gave nothing for, so it goes to the back
+ * of the queue and can't hold up the others day after day. What's left is tried on a later day.
  */
 export async function fillMissingFees(db: Db, deps: FeeFillDeps, deadline: number): Promise<FeeFill> {
   const done: FeeFill = { missing: 0, filled: 0 };
   const unanswered: string[] = [];
+  const stopAt = Date.now() + FEE_FILL_BUDGET_MS;
+  if (stopAt > deadline) return done;
   try {
     const queue = await db.rpc("payments_missing_fee", { p_limit: FEE_FILL_LIMIT });
     if (queue.error) throw new Error(queue.error.message);
@@ -71,18 +71,19 @@ export async function fillMissingFees(db: Db, deps: FeeFillDeps, deadline: numbe
     done.missing = sales.length;
 
     for (const sale of sales) {
-      if (Date.now() + LOOKUP_MS > deadline) break;
+      if (Date.now() + LOOKUP_MS > stopAt) break;
       const paidAt = new Date(sale.paid_at).getTime();
       let transactions: PayPalTransaction[];
       try {
         transactions = await within(
-          LOOKUP_MS,
-          deps.listTransactions(sale.paypal_subscription_id, new Date(paidAt - DAY_MS), new Date(paidAt + DAY_MS)),
+          LOOKUP_MS + 1_000,
+          deps.listTransactions(sale.paypal_subscription_id, new Date(paidAt - DAY_MS), new Date(paidAt + DAY_MS), LOOKUP_MS),
         );
       } catch (cause) {
+        unanswered.push(sale.paypal_transaction_id);
         // A subscription this PayPal account doesn't have (a sandbox one, say) mustn't hold up the rest.
         if ((cause as { status?: unknown })?.status !== 404) throw cause;
-        transactions = [];
+        continue;
       }
       const fee = feeFor(sale, transactions);
       if (fee === null) {
