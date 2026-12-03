@@ -15,6 +15,9 @@ export interface PlanDeps {
   createYearlyPlan: (input: { name: string; priceCad: number; requestId: string }) => Promise<string>;
 }
 
+/** The tier's name as its PayPal plans carry it. */
+export const planName = (tier: Pick<PlanTier, "name">) => `${tier.name} membership`;
+
 /** What a year costs on the tier's plan: its price, or twice its price with a gifted membership. */
 export const yearlyCharge = (tier: Pick<PlanTier, "price_cad">, gift: boolean) => (gift ? tier.price_cad * 2 : tier.price_cad);
 
@@ -34,7 +37,7 @@ export async function findOrMakePlan(db: Db, tier: PlanTier, gift: boolean, deps
   if (existing.data) return existing.data.paypal_plan_id;
 
   const paypal_plan_id = await deps.createYearlyPlan({
-    name: `${tier.name} membership`,
+    name: planName(tier),
     priceCad: yearlyCharge(tier, gift),
     requestId: gift ? `plan-${tier.id}-${tier.price_cad}-gift` : `plan-${tier.id}-${tier.price_cad}`,
   });
@@ -61,4 +64,48 @@ export function chargesExactly(plan: Pick<PayPalPlan, "status" | "billing_cycles
     price?.currency_code === "CAD" &&
     Math.round(Number(price.value) * 100) === cents
   );
+}
+
+export interface RenameDeps {
+  live: boolean;
+  renamePlan: (planId: string, name: string) => Promise<boolean>;
+}
+
+const MAX_PLANS_RENAMED = 40;
+
+/**
+ * After a tier is renamed: gives its PayPal plans in this environment (every price, with and without a gift) the
+ * tier's name as saved. Never throws. A plan PayPal won't rename is logged and keeps its old name; the tier's own
+ * rename has already happened and is never undone.
+ */
+export async function renamePlans(db: Db, tierIds: string[], deps: RenameDeps): Promise<{ renamed: number; failed: number }> {
+  const done = { renamed: 0, failed: 0 };
+  if (tierIds.length === 0) return done;
+  try {
+    const tiers = await db.from("tiers").select("id, name").in("id", tierIds);
+    if (tiers.error) throw new Error(tiers.error.message);
+    const plans = await db
+      .from("tier_plans")
+      .select("tier_id, paypal_plan_id")
+      .in("tier_id", tierIds)
+      .eq("live", deps.live)
+      .order("paypal_plan_id")
+      .limit(MAX_PLANS_RENAMED);
+    if (plans.error) throw new Error(plans.error.message);
+    const names = new Map(tiers.data.map((tier) => [tier.id, planName(tier)]));
+    for (const plan of plans.data) {
+      const name = names.get(plan.tier_id);
+      if (!name) continue;
+      try {
+        if (await deps.renamePlan(plan.paypal_plan_id, name)) done.renamed += 1;
+      } catch (cause) {
+        done.failed += 1;
+        const paypal = cause as { status?: unknown; body?: unknown; message?: unknown };
+        console.error(`[paypal] couldn't rename plan ${plan.paypal_plan_id}:`, paypal?.status ?? "", paypal?.body ?? paypal?.message ?? cause);
+      }
+    }
+  } catch (cause) {
+    console.error("[paypal] couldn't rename plans:", cause instanceof Error ? cause.message : cause);
+  }
+  return done;
 }

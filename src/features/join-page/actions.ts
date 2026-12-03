@@ -1,7 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { requireAdmin } from "@/features/auth/session";
+import { renameTierPlans } from "@/features/payments/plans";
 import { DEMO_DATA } from "@/lib/demoData";
 import type { Json } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
@@ -49,6 +51,17 @@ function checks(content: JoinPageContent, tiers: TierDraft[]): boolean {
   return counts && icons && validate(content).length === 0 && validateTiers(tiers).length === 0;
 }
 
+/** Each tier's name before publishing, or null when it couldn't be read (then every tier's plans are checked). */
+async function namesBefore(supabase: Awaited<ReturnType<typeof createClient>>, ids: string[]): Promise<Map<string, string> | null> {
+  if (ids.length === 0) return new Map();
+  try {
+    const { data, error } = await supabase.from("tiers").select("id, name").in("id", ids);
+    return error ? null : new Map(data.map((t) => [t.id, t.name]));
+  } catch {
+    return null;
+  }
+}
+
 /** `version`: the one the editor loaded (loadJoinPage). A publish from an older copy is refused and changes nothing. */
 export async function publishJoinPage(content: JoinPageContent, tiers: TierDraft[], version?: string | null): Promise<ActionResult> {
   const clean = toPublish(content);
@@ -65,9 +78,12 @@ export async function publishJoinPage(content: JoinPageContent, tiers: TierDraft
 
   await requireAdmin();
   const supabase = await createClient();
+  const sent = tiersToPublish(tiers);
+  const existing = sent.flatMap((t) => (t.id ? [t.id] : []));
+  const before = await namesBefore(supabase, existing);
   const { data, error } = await supabase.rpc("publish_join_page", {
     p_content: clean as unknown as Json,
-    p_tiers: tiersToPublish(tiers) as unknown as Json,
+    p_tiers: sent as unknown as Json,
     p_version: version ?? undefined,
   });
   if (error) {
@@ -78,6 +94,9 @@ export async function publishJoinPage(content: JoinPageContent, tiers: TierDraft
     return { status: "error", message: error.code === "22023" ? copy.invalid : copy.failed };
   }
   refresh();
+  // A renamed tier's PayPal plans take the new name once the response has gone; PayPal failing changes nothing here.
+  const renamed = before ? existing.filter((id) => before.get(id) !== sent.find((t) => t.id === id)?.name) : existing;
+  if (renamed.length > 0) after(() => renameTierPlans(renamed));
   const published = data as { published_at?: string; version?: string } | string | null;
   if (typeof published === "object" && typeof published?.version === "string") {
     return { status: "success", data: { publishedAt: published.published_at, version: published.version } };

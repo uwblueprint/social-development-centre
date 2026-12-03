@@ -55,7 +55,7 @@ async function accessToken(): Promise<string> {
 }
 
 async function call<T>(
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "PATCH",
   path: string,
   body?: unknown,
   requestId?: string,
@@ -93,6 +93,18 @@ export interface PayPalPlan {
 /** A Plan's name and price, as set in PayPal. Cached for an hour: Plans rarely change. */
 export function getPlan(id: string): Promise<PayPalPlan> {
   return call("GET", `/v1/billing/plans/${encodeURIComponent(id)}`, undefined, undefined, 3600);
+}
+
+/**
+ * Gives a Plan this name, the one PayPal shows when someone approves or is charged. Reads it fresh first, so a Plan
+ * that already has the name is left alone (false). Only `name` is changed: never the price or the billing cycle.
+ */
+export async function renamePlan(id: string, name: string): Promise<boolean> {
+  const path = `/v1/billing/plans/${encodeURIComponent(id)}`;
+  const plan = await call<PayPalPlan>("GET", path);
+  if (plan.name === name) return false;
+  await call("PATCH", path, [{ op: "replace", path: "/name", value: name }]);
+  return true;
 }
 
 const PRODUCT_ID = "SDC-MEMBERSHIP";
