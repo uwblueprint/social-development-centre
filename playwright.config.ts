@@ -13,8 +13,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   use: {
     baseURL: origin,
-    // Developer mode (Settings) gates the State lab (?lab=) and the notifications lab; tests rely on them. It also
-    // shows the comment tool, which starts collapsed here so its bar stays out of the way of clicks.
+    // Developer mode (Settings) gates the State lab (?lab=) and the notifications lab; tests rely on them.
     storageState: {
       cookies: [],
       origins: [
@@ -22,7 +21,6 @@ export default defineConfig({
           origin,
           localStorage: [
             { name: "potluck-developer-mode", value: "1" },
-            { name: "sdc-bug-bash-collapsed", value: "1" },
           ],
         },
       ],
