@@ -83,6 +83,23 @@ subscription is `payment_problem` or `suspended`, their Payments tab in **People
 
 Not built yet: emailing this link automatically when the webhook sees a failed payment.
 
+### Missing fees
+
+A sale's webhook normally carries PayPal's fee. When it doesn't, `payments.fee_cents` stays null (Payments can't show
+what SDC kept for that range) unless PayPal sends the same sale again. The daily run (`/api/automatic-emails/run`)
+fills these in last, with whatever time is left: `fillMissingFees` (`src/features/payments/fees.ts`).
+
+- **Which sales:** `payments_missing_fee` (`20261203000200_payment_fee_fill.sql`): PayPal sales of a subscription with
+  no fee, never-asked first, at most 10 a run. A sale with no subscription can't be looked up.
+- **Where the fee comes from:** PayPal's "List transactions for subscription", for a day either side of the sale. The
+  fee is used only when PayPal lists that transaction id as completed, for the same amount and currency, with a fee
+  and a net amount that add up. Refunded or pending sales are left alone.
+- **What is written:** `fill_payment_fee` sets `fee_cents` where it is null, after checking the amount again; a gift
+  sale's fee is split as `record_gift_sale` splits it. Amounts, dates, people and tiers are never touched, and a fee
+  already stored is never changed. Sales PayPal gave nothing for get `fee_checked_at` and go to the back of the queue.
+- **Failing:** any PayPal or database error stops the step and is logged; the run's emails are already sent and its
+  answer only gains a `fees` field. It does nothing while PayPal isn't configured.
+
 ## Code
 
 | Where | What |

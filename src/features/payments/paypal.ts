@@ -226,6 +226,31 @@ export async function activateSubscription(id: string, reason: string): Promise<
   await call("POST", `/v1/billing/subscriptions/${encodeURIComponent(id)}/activate`, { reason: reason.slice(0, 128) });
 }
 
+// ---------- transactions ----------
+
+interface PayPalMoney {
+  currency_code: string;
+  value: string;
+}
+
+/** One charge on a subscription, as "List transactions for subscription" returns it. */
+export interface PayPalTransaction {
+  id: string;
+  status?: "COMPLETED" | "DECLINED" | "PARTIALLY_REFUNDED" | "PENDING" | "REFUNDED" | "FAILED";
+  amount_with_breakdown: { gross_amount: PayPalMoney; fee_amount?: PayPalMoney; net_amount?: PayPalMoney };
+  time: string;
+}
+
+/** A subscription's charges between two times (both required by PayPal). Only the first page: keep the range short. */
+export async function listSubscriptionTransactions(id: string, from: Date, to: Date): Promise<PayPalTransaction[]> {
+  const range = new URLSearchParams({ start_time: from.toISOString(), end_time: to.toISOString() });
+  const list = await call<{ transactions?: PayPalTransaction[] }>(
+    "GET",
+    `/v1/billing/subscriptions/${encodeURIComponent(id)}/transactions?${range}`,
+  );
+  return list?.transactions ?? [];
+}
+
 // ---------- webhooks ----------
 
 /**
