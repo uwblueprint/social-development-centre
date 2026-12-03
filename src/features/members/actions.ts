@@ -414,6 +414,74 @@ export async function addPerson(
   };
 }
 
+export type PersonFields = { firstName: string; lastName: string; email: string };
+export type UpdatePersonCode = "failed" | "session" | "first_name" | "email" | "email_taken" | "email_refused" | "changed" | "gone";
+/** `final`: the edit can't be undone (it cleared a bounce, brought an unsubscribe, unlinked a sign-in or moved a join waiting on PayPal). */
+export type UpdatePersonResult = ActionState<{ code?: UpdatePersonCode; unchanged?: boolean; final?: boolean }>;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NAME_MAX = 100;
+
+/** Edit person. `was` is what the form opened with: if the stored name or email has changed since, nothing is saved ("changed"). */
+export async function updatePerson(personId: string, next: PersonFields, was: PersonFields): Promise<UpdatePersonResult> {
+  await requireAdmin();
+  const refuse = (code: UpdatePersonCode): UpdatePersonResult => ({ status: "error", data: { code } });
+  const text = (v: unknown) => (typeof v === "string" ? v.trim() : null);
+  const fields = [next?.firstName, next?.lastName, next?.email, was?.firstName, was?.lastName, was?.email].map(text);
+  if (typeof personId !== "string" || !UUID.test(personId) || fields.some((f) => f === null)) return refuse("failed");
+  const [firstName, lastName, email, wasFirstName, wasLastName, wasEmail] = fields as string[];
+  /* Only what changed is checked, here and in update_person: someone with no first name can still have their email fixed. */
+  const nameChanged = firstName !== wasFirstName || lastName !== wasLastName;
+  if (nameChanged && !firstName) return refuse("first_name");
+  if (nameChanged && ([...firstName].length > NAME_MAX || [...lastName].length > NAME_MAX)) return refuse("failed");
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("update_person", {
+    p_person_id: personId,
+    p_first_name: firstName,
+    p_last_name: lastName,
+    p_email: email,
+    p_was_first_name: wasFirstName,
+    p_was_last_name: wasLastName,
+    p_was_email: wasEmail,
+  });
+  if (error) {
+    console.error("update_person failed:", error.message);
+    return refuse(error.code === "42501" ? "session" : "failed");
+  }
+  if (data === "unchanged") return { status: "success", data: { unchanged: true } };
+  if (data === "updated" || data === "updated_final") {
+    refresh(personId);
+    revalidatePath("/admin/payments");
+    return { status: "success", data: { final: data === "updated_final" } };
+  }
+  if (data === "invalid_email") return refuse("email");
+  if (data === "email_taken") return refuse("email_taken");
+  if (data === "admin_email_locked") return refuse("email_refused");
+  if (data === "changed") return refuse("changed");
+  /* A join of theirs is completing in PayPal at this moment: nothing was saved, and saving again in a moment works. */
+  if (data === "busy") return refuse("failed");
+  if (data === "not_found") return refuse("gone");
+  return refuse(data === "invalid_name" ? "first_name" : "failed");
+}
+
+/** Undo of the admin's own latest Edit person save. `shown` is what the screen shows now: if anything has changed since, nothing is undone. */
+export async function undoPersonUpdate(personId: string, shown: PersonFields): Promise<ActionState> {
+  await requireAdmin();
+  const fields = [shown?.firstName, shown?.lastName, shown?.email];
+  if (typeof personId !== "string" || !UUID.test(personId) || fields.some((f) => typeof f !== "string")) return { status: "error" };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("undo_person_update", {
+    p_person_id: personId,
+    p_first_name: shown.firstName,
+    p_last_name: shown.lastName,
+    p_email: shown.email,
+  });
+  if (error) return failed("undo_person_update", error);
+  refresh(personId);
+  revalidatePath("/admin/payments");
+  return data === "undone" ? { status: "success" } : { status: "error" };
+}
+
 /** Colour is one of the kit's tag colours (`stone` is the grey). */
 export async function setTagColor(tagId: string, color: string): Promise<ActionState> {
   await requireAdmin();

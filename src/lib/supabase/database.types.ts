@@ -1237,6 +1237,54 @@ export type Database = {
         }
         Relationships: []
       }
+      person_edits: {
+        Row: {
+          at: string
+          by_person_id: string | null
+          id: number
+          kind: string
+          moved: Json | null
+          person_id: string
+          save_id: string
+          suppressed_hash: string | null
+          suppressed_was: string | null
+          undoable: boolean
+          was: string
+          was_first_name: string | null
+          was_last_name: string | null
+        }
+        Insert: {
+          at?: string
+          by_person_id?: string | null
+          id?: never
+          kind: string
+          moved?: Json | null
+          person_id: string
+          save_id: string
+          suppressed_hash?: string | null
+          suppressed_was?: string | null
+          undoable?: boolean
+          was: string
+          was_first_name?: string | null
+          was_last_name?: string | null
+        }
+        Update: {
+          at?: string
+          by_person_id?: string | null
+          id?: never
+          kind?: string
+          moved?: Json | null
+          person_id?: string
+          save_id?: string
+          suppressed_hash?: string | null
+          suppressed_was?: string | null
+          undoable?: boolean
+          was?: string
+          was_first_name?: string | null
+          was_last_name?: string | null
+        }
+        Relationships: []
+      }
       referrals: {
         Row: {
           created_at: string
@@ -2473,9 +2521,26 @@ export type Database = {
         Args: { p_person_ids: string[]; p_tag_id: string }
         Returns: number
       }
+      trim_ws: { Args: { p_text: string }; Returns: string }
+      undo_person_update: {
+        Args: { p_email: string; p_first_name: string; p_last_name: string; p_person_id: string }
+        Returns: string
+      }
       update_own_name: {
         Args: { p_first_name: string; p_last_name: string }
         Returns: undefined
+      }
+      update_person: {
+        Args: {
+          p_email: string
+          p_first_name: string
+          p_last_name: string
+          p_person_id: string
+          p_was_email: string
+          p_was_first_name: string
+          p_was_last_name: string
+        }
+        Returns: string
       }
       usable_email: { Args: { p_email: string }; Returns: boolean }
       assign_payment: {

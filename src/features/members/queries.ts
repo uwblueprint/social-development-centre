@@ -59,7 +59,7 @@ export async function listTags(): Promise<TagSummary[]> {
 /** Everything on one member's page, or null if they aren't a member. */
 export async function getMember(personId: string): Promise<MemberDetail | null> {
   const supabase = await createClient();
-  const [person, timeline, emails, notes, referrals, referredBy] = await Promise.all([
+  const [person, timeline, emails, notes, referrals, referredBy, edits] = await Promise.all([
     supabase
       .from("people")
       .select(
@@ -86,8 +86,14 @@ export async function getMember(personId: string): Promise<MemberDetail | null> 
       .select("referrer:people!referrer_id(id, email, full_name)")
       .eq("referred_id", personId)
       .maybeSingle(),
+    supabase
+      .from("person_edits")
+      .select("kind, was, by_person_id, at")
+      .eq("person_id", personId)
+      .order("at", { ascending: false })
+      .order("id", { ascending: false }),
   ]);
-  for (const result of [person, timeline, emails, notes, referrals, referredBy]) {
+  for (const result of [person, timeline, emails, notes, referrals, referredBy, edits]) {
     if (result.error) throw result.error;
   }
   const p = person.data;
@@ -98,9 +104,27 @@ export async function getMember(personId: string): Promise<MemberDetail | null> 
 
   // Names for whoever wrote notes or tagged them, in one lookup.
   const authorIds = [
-    ...new Set([...(timeline.data ?? []).map((t) => t.by_person_id), ...(notes.data ?? []).flatMap((n) => [n.created_by, n.updated_by])]),
+    ...new Set([
+      ...(timeline.data ?? []).map((t) => t.by_person_id),
+      ...(notes.data ?? []).flatMap((n) => [n.created_by, n.updated_by]),
+      ...(edits.data ?? []).map((e) => e.by_person_id),
+    ]),
   ].filter((id): id is string => id !== null);
   const names = await namesById(supabase, authorIds);
+  const edited = (edits.data ?? []).map(
+    (e): TimelineEntry => ({
+      at: e.at,
+      kind: e.kind === "email" ? "email_edited" : "name_edited",
+      tagName: null,
+      referralId: null,
+      noteId: null,
+      sendId: null,
+      emailStatus: null,
+      body: e.was,
+      by: e.by_person_id ? (names.get(e.by_person_id) ?? null) : null,
+      edited: false,
+    }),
+  );
 
   return {
     id: p.id,
@@ -135,20 +159,23 @@ export async function getMember(personId: string): Promise<MemberDetail | null> 
       editedAt: n.updated_at,
       editedBy: n.updated_by ? (names.get(n.updated_by) ?? null) : null,
     })),
-    timeline: (timeline.data ?? []).map(
-      (t): TimelineEntry => ({
-        at: t.at!,
-        kind: t.kind as TimelineKind,
-        tagName: t.tag_name,
-        referralId: t.referral_id,
-        noteId: t.note_id,
-        sendId: t.send_id,
-        emailStatus: t.email_status as SendStatus | null,
-        body: t.body,
-        by: t.by_person_id ? (names.get(t.by_person_id) ?? null) : null,
-        edited: t.edited ?? false,
-      }),
-    ),
+    timeline: [
+      ...(timeline.data ?? []).map(
+        (t): TimelineEntry => ({
+          at: t.at!,
+          kind: t.kind as TimelineKind,
+          tagName: t.tag_name,
+          referralId: t.referral_id,
+          noteId: t.note_id,
+          sendId: t.send_id,
+          emailStatus: t.email_status as SendStatus | null,
+          body: t.body,
+          by: t.by_person_id ? (names.get(t.by_person_id) ?? null) : null,
+          edited: t.edited ?? false,
+        }),
+      ),
+      ...edited,
+    ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
     emails: (emails.data ?? []).map(
       (e): EmailHistoryEntry => ({
         sendId: e.send_id!,

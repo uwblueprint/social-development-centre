@@ -88,7 +88,9 @@ export type TimelineKind =
   | "unsubscribed"
   | "resubscribed"
   | "bounced"
-  | "bounce_cleared";
+  | "bounce_cleared"
+  | "name_edited"
+  | "email_edited";
 
 /** One line on a member's timeline, newest first. */
 export interface TimelineEntry {
@@ -99,7 +101,7 @@ export interface TimelineEntry {
   noteId: string | null;
   sendId: string | null;
   emailStatus: SendStatus | null;
-  /** Note text, email name, chosen tier's name, unsubscribe reason or bounce detail, depending on kind. */
+  /** Note text, email name, chosen tier's name, unsubscribe reason, bounce detail, or the name or email before an edit, depending on kind. */
   body: string | null;
   /** Who did it, by name or email, when it was an admin. */
   by: string | null;
