@@ -435,7 +435,10 @@ export function EditDetailsDialog({
   const [tierId, setTierId] = React.useState(member.tier?.id ?? NONE);
   const [d, setD] = React.useState<PersonDraft>({ firstName: member.firstName, lastName: member.lastName, email: member.email });
   const [errors, setErrors] = React.useState<{ firstName?: string; email?: string }>({});
-  const set = (k: keyof PersonDraft) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: e.target.value });
+  const set = (k: keyof PersonDraft) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setD({ ...d, [k]: e.target.value });
+    setErrors((x) => ({ ...x, [k]: undefined }));
+  };
   const lab = useStateLab({
     notApplicable: [...DIALOG_NOT_APPLICABLE, ...NO_ITEMS],
     actions: [{ id: "duplicate-email", label: "Email already in use", description: "The server says someone else has this email." }],
@@ -542,7 +545,10 @@ export function AddMemberDialog({
   // Join emails always go out (PM, 24 Nov: no checkbox); they were on by default.
   const joinEmails = true;
   const [errors, setErrors] = React.useState<{ firstName?: string; email?: string; amount?: string }>({});
-  const set = (k: keyof typeof d) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: e.target.value });
+  const set = (k: keyof typeof d) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setD({ ...d, [k]: e.target.value });
+    setErrors((x) => ({ ...x, [k]: undefined }));
+  };
   /*
    * Once saved, the person's panel opens, so focus must not go back to Add person: Radix returns it a tick after the dialog
    * unmounts, by then outside the open panel, which scrolled the page under the panel and fought the panel's focus trap.
