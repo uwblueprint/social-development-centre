@@ -66,6 +66,9 @@ import {
   removeMember,
   setMemberTagOrder,
   tagMembers,
+  undoPersonUpdate,
+  updatePerson,
+  type PersonFields,
   cancelMemberships as cancelMembershipsAction,
   unsubscribeMembers,
   untagMembers,
@@ -103,6 +106,7 @@ import {
   PaymentDialog,
   UnsubscribePeopleDialog,
   type PaymentSaveResult,
+  type PersonSaveResult,
 } from "./dialogs";
 
 /* ---------- layout ---------- */
@@ -3308,8 +3312,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
               void fetchDetail(id);
             });
           },
-          /* Real data: editing details has no backend yet (docs/launch/gaps/people.md). */
-          onEditDetails: real ? undefined : () => setDialog({ kind: "details" }),
+          onEditDetails: () => setDialog({ kind: "details" }),
           onUnsubscribe: () => open && askUnsubscribe([open]),
           onCancelMembership: () => open && askCancel([open]),
           /* Real data: only a member can be recorded for; a cancelled person's past manual payments can still be fixed. */
@@ -3459,6 +3462,46 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
           tiers={real ? undefined : demoTiers}
           onSave={(d) => {
             const snap = snapshotOf(members, [open.id]);
+            if (real) {
+              const id = open.id;
+              const who = nameOf(open);
+              const was: PersonFields = { firstName: open.firstName, lastName: open.lastName, email: open.email };
+              const next: PersonFields = { firstName: d.firstName, lastName: d.lastName, email: d.email.trim().toLowerCase() };
+              if (next.firstName === was.firstName.trim() && next.lastName === was.lastName.trim() && next.email === was.email.toLowerCase()) return close();
+              return (async (): Promise<PersonSaveResult> => {
+                const result = await updatePerson(id, next, was).catch(() => null);
+                const code = result?.status === "success" ? undefined : (result?.data?.code ?? "failed");
+                if (code === "first_name") return { fields: { firstName: "Enter a first name" } };
+                if (code === "email") return { fields: { email: "Enter an email like name@example.com" } };
+                if (code === "email_taken") return { fields: { email: "Someone else already uses this email" } };
+                if (code === "email_refused") return { fields: { email: "We couldn't accept this email. Check it and try again." } };
+                if (code === "session") return { message: DIALOG_SESSION_EXPIRED };
+                if (code === "failed") return { message: DIALOG_SAVE_FAILED };
+                close();
+                void fetchDetail(id);
+                router.refresh();
+                if (code) return void toast({ title: SAVE_FAILED, tone: "danger" });
+                if (result?.data?.unchanged) return;
+                update(id, (m) => ({ ...m, ...next }));
+                /* No Undo for an edit whose side effects can't be put back exactly (update_person says which). */
+                if (result?.data?.final) return void toast({ title: `Updated ${who}'s details` });
+                undoable(
+                  `Updated ${who}'s details`,
+                  snap,
+                  `Restored ${who}'s previous details`,
+                  undefined,
+                  () =>
+                    undoPersonUpdate(id, next)
+                      .catch(() => ({ status: "error" }))
+                      .then((undone) => {
+                        void fetchDetail(id);
+                        router.refresh();
+                        return undone;
+                      }),
+                  false,
+                );
+              })();
+            }
             update(open.id, (m) => {
               /* Activity keeps a line for a changed name or email (PM, 28 Nov), with what it was. */
               const oldName = [m.firstName, m.lastName].filter(Boolean).join(" ");
