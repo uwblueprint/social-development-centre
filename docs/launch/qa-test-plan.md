@@ -2,7 +2,7 @@
 
 For the handoff to SDC on Wednesday 2 Dec 2026. After that nobody fixes bugs, so this plan tries to cover every use case and every way each one can go wrong.
 
-Sources: `AGENTS.md`, `docs/launch/gaps/` (what's wired, what's hidden in production), `docs/launch/client-meeting-2026-11-27.md` (SDC's decisions), `docs/backend/*.md` and the screens on `gaurav/admin-launch`.
+Sources: `AGENTS.md`, [backend-needed.md](./backend-needed.md) (what's missing and hidden in production), `docs/backend/*.md` and the screens on `gaurav/admin-launch`.
 
 ## How to use this plan
 
@@ -13,8 +13,8 @@ Each test has:
 - **P**: P0 must pass before handoff. P1 should pass. P2 is nice to have.
 - **Where**:
   - **demo**: https://potluck-admin-demo.vercel.app. No sign-in, fake data, saves don't persist and changes on one page don't show on another.
-  - **real**: signed in against sdc-dev or production. sdc-dev is missing the community survey's three migrations ([migrations.md](./migrations.md)), so Community survey shows its error state there. Test it on a database with every migration applied.
-  - **blocked: …**: the backend gap that stops it, named as in `docs/launch/gaps/`. Run it once the gap is closed. Until then, check the UI is hidden in production and file nothing.
+  - **real**: signed in against sdc-dev or production. sdc-dev is missing the community survey's three migrations ([backend-needed.md, section 14](./backend-needed.md#14-migrations-to-apply-in-order)), so Community survey shows its error state there. Test it on a database with every migration applied.
+  - **blocked: …**: the backend gap that stops it, named as in [backend-needed.md](./backend-needed.md). Run it once the gap is closed. Before that, check the UI is hidden in production and file nothing.
 
 Stories marked **New** cover work that landed from 27 Nov on: the tags page, tier on People, notification filters, the footer links and the survey response panel.
 
@@ -127,8 +127,8 @@ Run this first on every new deploy. All P0. If any fails, stop and file it befor
 | PPL-13 | Tags filter with two tags; Not tagged filter | "Any of" behaviour as labelled; Not tagged removes people with that tag | happy path | P1 | demo + real |
 | PPL-14 | Joined filter: before, after, between | Inclusive/exclusive as labelled; reversed dates still work | edge case | P1 | demo + real |
 | PPL-15 | Membership filter: Subscribed, Unsubscribed | Counts add up to the total | happy path | P1 | real |
-| PPL-16 | Membership filter | Cancelled is offered and works; Added without payment is hidden in production | edge case | P1 | real; Added without payment blocked (people.md) |
-| PPL-17 | Interests, Ways to help, Location, Availability filters | Hidden in production | edge case | P2 | blocked: Intake form (people.md) |
+| PPL-16 | Membership filter | Cancelled is offered and works; Added without payment is hidden in production | edge case | P1 | real; Added without payment blocked (backend-needed.md, section 2) |
+| PPL-17 | Interests, Ways to help, Location, Availability filters | Hidden in production | edge case | P2 | blocked: Intake form (backend-needed.md, section 2) |
 | PPL-18 | Quick search help | Real data says "Try subscribed or unsubscribed" (no "cancelled") | edge case | P2 | real |
 | PPL-19 | Brand-new database with no people | "No people yet" empty state with Add person and Import, not the filtered state | edge case | P0 | real |
 | PPL-20 | Sort by each sortable column, both directions | Order is right; ties stable; long names don't break columns | happy path | P1 | demo + real |
@@ -147,13 +147,13 @@ Run this first on every new deploy. All P0. If any fails, stop and file it befor
 | PPL-29 | Activity: a person who joined by referral, got emails, was tagged, unsubscribed | Each event shows with who and when, newest first; "Referred by X" on Joined | happy path | P1 | real |
 | PPL-30 | Write a note, click away, reload | Note saved; tooltip says who wrote it | happy path | P0 | demo + real |
 | PPL-31 | Clear the note completely and save | Note deleted; empty note prompt shows | edge case | P1 | real |
-| PPL-32 | Two admins edit the same person's note at once | The later save wins with no crash (no conflict warning exists; known) | edge case | P2 | real |
+| PPL-32 | Two admins edit the same person's note at once | The last save wins with no crash (no conflict warning exists; known) | edge case | P2 | real |
 | PPL-33 | Note with 5,000 characters and emoji | Saves or shows a clear length error | edge case | P2 | real |
 | PPL-34 | Go offline, edit the note, save | Error toast; your text stays in the box | failure mode | P0 | real |
 | PPL-35 | Payments tab for a PayPal member | Their payments, newest first, labelled Online | happy path | P1 | real |
-| PPL-36 | Record, edit, delete a cash or e-transfer payment with a tier | Hidden in production | happy path | P0 | blocked: Record, edit and delete payments + tier field (people.md; meeting "Record payment with a tier") |
-| PPL-37 | Edit person (pencil): name, email | Hidden in production; to change email, remove and re-add | edge case | P1 | blocked: Edit person (people.md) |
-| PPL-38 | Click an email in Activity to read its body | Plain line, not clickable, in production | edge case | P2 | blocked: Email bodies in Activity (people.md) |
+| PPL-36 | Record, edit, delete a cash or e-transfer payment with a tier | Hidden in production | happy path | P0 | blocked: Record, edit and delete payments + tier field (backend-needed.md, section 2) |
+| PPL-37 | Edit person (pencil): name, email | Hidden in production; to change email, remove and re-add | edge case | P1 | blocked: Edit person (backend-needed.md, section 2) |
+| PPL-38 | Click an email in Activity to read its body | Plain line, not clickable, in production | edge case | P2 | blocked: Email bodies in Activity (backend-needed.md, section 2) |
 | PPL-39 | J/K with the panel open | Moves to next/previous person; URL updates without piling up Back history | accessibility | P2 | demo + real |
 
 ### Story: As an admin, I want to unsubscribe someone who asks by phone so that they stop getting emails.
@@ -165,7 +165,7 @@ Run this first on every new deploy. All P0. If any fails, stop and file it befor
 | PPL-42 | Unsubscribe someone already unsubscribed | No error, nothing changes | edge case | P2 | real |
 | PPL-43 | Select 450 people → Unsubscribe | Sent in batches of 200; all done; one toast | edge case | P1 | real (seeded) |
 | PPL-44 | Same as PPL-43, go offline after the first batch | Failed-save toast; list re-reads and shows what changed; nothing claims all 450 | failure mode | P1 | real (seeded) |
-| PPL-45 | Undo after unsubscribe | Plain toast in production (no Undo) | edge case | P2 | blocked: Undo (people.md) |
+| PPL-45 | Undo after unsubscribe | Plain toast in production (no Undo) | edge case | P2 | blocked: Undo (backend-needed.md, section 2) |
 | PPL-46 | Unsubscribed person gets a legally required email (Also send to unsubscribed) | They still get it | happy path | P0 | real |
 
 ### Story: As an admin, I want to delete a person who asks to be forgotten so that we keep only what we must.
@@ -173,7 +173,7 @@ Run this first on every new deploy. All P0. If any fails, stop and file it befor
 | ID | Steps | Expected | Type | P | Where |
 |---|---|---|---|---|---|
 | PPL-50 | Delete one person from the panel | Dialog says tags, notes and activity will be deleted, payments stay; needs "I understand"; person leaves the list | happy path | P0 | demo + real |
-| PPL-51 | After delete: check notes, tags, activity, email subscription are gone in the database; payments remain under "Deleted person" | All gone except payments | happy path | P0 | blocked: `delete_people` (people.md, launch blocker) |
+| PPL-51 | After delete: check the database | Their tags and notes are gone; their person record and payments remain | happy path | P0 | blocked: `remove_member` also deletes tags and notes (backend-needed.md, section 2) |
 | PPL-52 | Delete a person with a live PayPal subscription | PayPal subscription cancelled first; no more charges | happy path | P0 | real (PayPal sandbox) |
 | PPL-53 | Delete a person whose PayPal subscription is still `pending` (they never approved), then approve it in PayPal | PayPal must not start billing | failure mode | P0 | real (PayPal sandbox) |
 | PPL-54 | Type "i understand" or "I understand " (case, spaces) | Accepted or refused consistently; button explains why it's disabled | edge case | P2 | demo + real |
@@ -305,7 +305,7 @@ Emails go out once a day at about 10:30 am Waterloo Region time (the cron can st
 |---|---|---|---|---|---|
 | OUT-20 | Edit subject and message for one send, save | Marked edited; reload keeps it | happy path | P0 | demo + real |
 | OUT-21 | After OUT-20, change that automatic email's template in Automatic emails | The edited send keeps your text (template link severed); unedited sends show the new template | edge case | P0 | real |
-| OUT-22 | Reset to original template | Edit gone; send follows the template again, including later template changes | happy path | P0 | real |
+| OUT-22 | Reset to original template | Edit gone; send follows the template again, including template changes made afterwards | happy path | P0 | real |
 | OUT-23 | Edit a subject with bold or a chip | Saved as plain text (formatting in subjects is dropped; known); chips still fill in | edge case | P2 | real |
 | OUT-24 | Edit message to empty, or subject to empty, and save | Should be refused with a field error; today it's sent as-is (known: no validation) | edge case | P1 | real |
 | OUT-25 | Edit an email that has the Community survey link chip | Chip stays a chip; the sent email still has its personal survey link | edge case | P0 | real |
@@ -320,7 +320,7 @@ Emails go out once a day at about 10:30 am Waterloo Region time (the cron can st
 | OUT-31 | Save edits offline | "Couldn't save your edits"; your text is kept on screen | failure mode | P0 | real |
 | OUT-32 | Approve, then click another sidebar page within 9 s | Change sent at once; on failure the toast shows on the new page | failure mode | P1 | real |
 | OUT-33 | Approve, close the tab within 9 s, reopen | Approval saved | failure mode | P1 | real |
-| OUT-34 | Bulk approve 400, close the tab within 9 s | Ideally all saved; known risk that later chunks are lost | failure mode | P2 | real |
+| OUT-34 | Bulk approve 400, close the tab within 9 s | Ideally all saved; known risk that the last chunks are lost | failure mode | P2 | real |
 | OUT-35 | Two admins: A deletes a send, B approves the same send | B gets "That email had already changed. The Outbox is up to date now."; list refreshes | edge case | P0 | real |
 | OUT-36 | Two admins edit the same send | Second save reads "already changed" (no merge view; known) | edge case | P1 | real |
 | OUT-37 | Two tabs, same admin: approve in one | Other tab updates on refresh; no double send | edge case | P2 | real |
@@ -336,7 +336,7 @@ Emails go out once a day at about 10:30 am Waterloo Region time (the cron can st
 |---|---|---|---|---|---|
 | OUT-50 | Platform failure (e.g. bad SMTP password) on the daily run | Couldn't send tab appears with the reason; bell shows "N emails couldn't send" | failure mode | P1 | real (staging) |
 | OUT-51 | A bounced address | Known: Gmail never reports bounces, so the send shows as sent and the bounce arrives in the sdcentre inbox. Someone unsubscribes the address by hand | edge case | P1 | real |
-| OUT-52 | Resend on a bounced send | Not offered in production (no retry); a bounced selection offers Delete only | edge case | P1 | blocked: Resend (outbox.md) |
+| OUT-52 | Resend on a bounced send | Not offered in production (no retry); a bounced selection offers Delete only | edge case | P1 | demo + real |
 | OUT-53 | FailureAlert copy says "We'll try again tomorrow at 10:30 AM" | Check whether a third failure is really retried; if not, the copy is wrong (known open question) | edge case | P2 | real |
 | OUT-54 | No sends have failed | Couldn't send tab is hidden | edge case | P2 | demo + real |
 
@@ -383,11 +383,11 @@ Who gets an email: **Send to** = has any of these tags ("can have"). **Must have
 | AE-11 | Publish a tag email with no tag | Blocked: "To publish: pick a tag" | edge case | P0 | demo + real |
 | AE-12 | Publish with an empty subject or body | Blocked with the reason | edge case | P1 | demo + real |
 | AE-13 | Unpublish an email with edited, approved and waiting sends | Dialog lists each count; afterwards those sends stop | happy path | P0 | real |
-| AE-14 | Republish after unpublishing | Works; the "N members missed this email" line is hidden in production | edge case | P1 | blocked: `automatic_email_missed` (automatic-emails.md) |
+| AE-14 | Republish after unpublishing | Works; there's no "N members missed this email" line on real data | edge case | P1 | real |
 | AE-15 | Publish offline | Error in the dialog; still a draft | failure mode | P0 | real |
 | AE-16 | Edit a published email's text | Autosaves; unedited Outbox sends pick up the change; edited sends don't (see OUT-21) | edge case | P0 | real |
-| AE-17 | Send test to my inbox | Hidden in production | happy path | P1 | blocked: Send test to my inbox (automatic-emails.md) |
-| AE-18 | Images and attachments | No Image or Attach buttons in production | edge case | P2 | blocked: Images and attachments (automatic-emails.md) |
+| AE-17 | Send test to my inbox | Hidden in production | happy path | P1 | blocked: Send test to my inbox (backend-needed.md, section 5) |
+| AE-18 | Images and attachments | No Image or Attach buttons in production | edge case | P2 | blocked: Images and attachments (backend-needed.md, section 5) |
 
 ### Story: As an admin, I want to choose exactly who gets an email (tags and dates) so that the right people get it.
 
@@ -404,7 +404,7 @@ Who gets an email: **Send to** = has any of these tags ("can have"). **Must have
 | AE-28 | Tag someone so they newly match a published email | They appear in Outbox (if their send date is still ahead) | edge case | P0 | real |
 | AE-29 | Remove the tag before send day | They drop out; recorded as no longer matched | edge case | P0 | real |
 | AE-30 | "N members will get this" on a published email with 1,500 queued sends | Count is right (not capped at 1,000); each person counted once | edge case | P0 | real (seeded) |
-| AE-31 | A draft email | No count in production (drafts can't be previewed) | edge case | P1 | blocked: `automatic_email_preview` (automatic-emails.md) |
+| AE-31 | A draft email | No count in production (drafts can't be previewed) | edge case | P1 | blocked: `automatic_email_preview` (backend-needed.md, section 5) |
 | AE-32 | Send only to one tier (e.g. Sustainers) | No tier condition exists; the workaround is a tag per tier | edge case | P1 | blocked: tier condition (backend-needed.md, section 5, item 1) |
 | AE-33 | Renewal reminder: "11 months after joining", two emails (Paid online tag, Paid cash tag) | Works for the first year only (known workaround until a "before renewal" rule) | edge case | P1 | real |
 | AE-34 | View members with this tag | Opens People filtered to that tag | happy path | P2 | demo + real |
@@ -461,12 +461,12 @@ Membership is annual: one payment a year, auto-renewing at 12 months, no refunds
 | PAY-02 | Switch period (month, year, custom); reload | Numbers change; period restored from the URL | happy path | P1 | demo + real |
 | PAY-03 | Default period with annual billing | The last 12 months, so it isn't empty in a month with no renewals | edge case | P1 | real |
 | PAY-04 | A sale whose PayPal fee hasn't arrived | Raised shows a dash: "PayPal hasn't sent the fee for N payments yet"; other periods unaffected | edge case | P1 | real |
-| PAY-05 | PayPal sends the fee later (second webhook) | Dash should clear; today it stays for good | failure mode | P0 | blocked: fee back-fill (payments.md, Backend fix) |
+| PAY-05 | PayPal sends the fee in a second webhook | Dash should clear; today it stays for good | failure mode | P0 | blocked: fee back-fill (backend-needed.md, section 6, Backend fix) |
 | PAY-06 | No payments at all | "No payments yet"; period and download hidden | edge case | P0 | real |
 | PAY-07 | Period with no payments | Empty-range state, not "No payments yet" | edge case | P1 | demo + real |
 | PAY-08 | Any "a month", "monthly" or "next payment" copy on Payments and the Join page | Reads per year (annual model); file each one | edge case | P0 | demo + real |
-| PAY-09 | Earned by tier, Raised by signup link, Gifted memberships cards | Hidden in production | edge case | P1 | blocked: tier on each payment; signup link per person; gifted memberships (payments.md) |
-| PAY-10 | "PayPal is behind" / "isn't set up" notices | Hidden in production | edge case | P2 | blocked: PayPal status (payments.md) |
+| PAY-09 | Earned by tier, Raised by signup link, Gifted memberships cards | Hidden in production | edge case | P1 | blocked: tier on each payment; signup link per person; gifted memberships (backend-needed.md, section 6) |
+| PAY-10 | "PayPal is behind" / "isn't set up" notices | Hidden in production | edge case | P2 | blocked: PayPal status (backend-needed.md, section 6) |
 | PAY-11 | 25,000 payments | Page still loads (known: totals computed in the browser; slows past ~20,000) | edge case | P2 | real (seeded) |
 | PAY-12 | 360 px: Overview and chart | Chart readable or scrolls inside its card; numbers don't overlap | mobile | P1 | demo + real |
 | PAY-13 | Payments data fails to load | "Couldn't load payments" with Try again | failure mode | P1 | real |
@@ -481,9 +481,9 @@ Membership is annual: one payment a year, auto-renewing at 12 months, no refunds
 | PAY-23 | Match an unmatched payment to a member | "Matched $25 to {name}"; counted as matched; no Undo in production | happy path | P0 | real |
 | PAY-24 | Two admins match the same payment | Second sees "Couldn't match the payment. Your changes are still here" and the page refreshes | edge case | P1 | real |
 | PAY-25 | Match to someone who stopped being a member meanwhile | "{name} isn't a member any more" | edge case | P1 | real |
-| PAY-26 | A deleted person's payment | Reads "Deleted person": no link, no email, counted as matched, no Match, same in the spreadsheet | edge case | P0 | blocked: `delete_people` (today the person still loads by name) |
+| PAY-26 | A deleted person's payment | Stays linked to them, under their name; counted as matched | edge case | P0 | real |
 | PAY-27 | Refund or chargeback row | Shows as money back and nets out of Raised; exports as negative numbers | edge case | P1 | real (sandbox) |
-| PAY-28 | Declined filter | Hidden in production | edge case | P2 | blocked: declined cards as rows (payments.md) |
+| PAY-28 | Declined filter | Hidden in production | edge case | P2 | blocked: declined cards as rows (backend-needed.md, section 6) |
 | PAY-29 | Unmatched copy | Separates "not linked to a person" from "no tier" (meeting decision) | edge case | P0 | demo + real |
 | PAY-30 | Session expired, then Match | Signed-out note; nothing matched | failure mode | P1 | real |
 
@@ -515,7 +515,7 @@ Tiers are edited on the Join page and go live with Publish; `/admin/payments?tab
 | PAY-65 | Buyer cancels in PayPal | Membership ends at once; People shows Cancelled; Active members drops; the bell says they cancelled | edge case | P1 | real (sandbox) |
 | PAY-66 | Non-CAD payment | Left out of the page and logged | edge case | P2 | real |
 | PAY-67 | Sandbox rows in the production database | Must never happen: no environment column, so they would count as money. Check before go-live | failure mode | P0 | real (prod) |
-| PAY-68 | Membership end date for a PayPal member | `ends_at` = join date + 12 months, moved on at each renewal | happy path | P0 | blocked: annual end dates (meeting "Annual model") |
+| PAY-68 | Membership end date for a PayPal member | `ends_at` = join date + 12 months, moved on at each renewal | happy path | P0 | blocked: annual end dates (backend-needed.md, section 15) |
 
 ---
 
@@ -537,7 +537,7 @@ Tiers are edited on the Join page and go live with Publish; `/admin/payments?tab
 | SL-10 | Open the link in a private window | Clicks +1; reloading adds another click (by design) | happy path | P0 | real |
 | SL-11 | Pay through the link | Joins +1 once PayPal confirms, once per person | happy path | P0 | real (PayPal sandbox) |
 | SL-12 | No links yet | Empty state with Create | edge case | P1 | real |
-| SL-13 | Raised column | Hidden in production | edge case | P2 | blocked: Raised column (signup-links.md) |
+| SL-13 | Raised column | Hidden in production | edge case | P2 | blocked: Raised column (backend-needed.md, section 7) |
 | SL-14 | 360 px and keyboard only: create, copy, close | Dialog fits; QR visible; focus returns to Create | mobile | P1 | demo + real |
 
 ---
@@ -713,7 +713,7 @@ Members never sign in. Each page is opened from a personal link in an email.
 |---|---|---|---|---|---|
 | SET-30 | Email alerts section | Every alert but Tier changed shows; pick admins for one, Save, reload | happy path | P0 | demo + real |
 | SET-31 | An admin picked for Someone joins; a person joins | That admin gets it in the next 10:30 digest; nothing new, no email | happy path | P0 | real (staging) |
-| SET-32 | Reply-to address, Support row (Settings) and Community photo (Join page) | Hidden in production | edge case | P2 | blocked: reply-to, support, community photo (settings-admins.md, join-page.md) |
+| SET-32 | Reply-to address, Support row (Settings) and Community photo (Join page) | Hidden in production | edge case | P2 | blocked: reply-to, support, community photo (backend-needed.md, sections 11 and 8) |
 
 ---
 
@@ -795,10 +795,10 @@ Wired types today: joins, referral joins, unsubscribes, emails waiting for revie
 
 ## Known gaps not to file as bugs
 
-These are known, written up in `docs/launch/gaps/`, and hidden in production or listed for the backend engineer. Test that they're hidden; don't file them.
+These are known, written up in [backend-needed.md](./backend-needed.md), and hidden in production or listed for the backend engineer. Test that they're hidden; don't file them.
 
 **People**
-- Delete only removes the membership today: notes, tags and activity stay until `delete_people` lands (launch blocker, already tracked).
+- Delete takes the person off People and keeps their record and payments, as designed. Their tags and notes stay in the database until `remove_member` deletes them (backend-needed.md, section 2, item 1).
 - No Edit person, Record payment, Community survey tab, "Added without payment" filter, Last emailed column, email bodies in Activity, tag drag order or gifted memberships.
 - No Undo for delete, unsubscribe, tag delete or import (plain toast).
 - "Mary Ann" saves as first "Mary", last "Ann Smith".

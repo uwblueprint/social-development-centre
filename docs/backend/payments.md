@@ -10,7 +10,7 @@ the subscription. **Updated 29 Nov 2026:** cancelling ends the subscription and 
 Rejoining is a new subscription and a new membership. SDC never refunds.
 
 Cash, cheque and e-transfer are recorded by an admin in People, as separate methods. That's demo data only:
-`payments` has no `method` column yet ([gaps/payments-connections.md](../launch/gaps/payments-connections.md)).
+`payments` has no `method` column yet ([backend-needed.md](../launch/backend-needed.md#6-payments-adminpayments)).
 
 ## How it works
 

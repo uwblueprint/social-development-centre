@@ -7,4 +7,4 @@ Notes from every client meeting with SDC are in [docs/client-meetings](../client
 In this folder:
 - [payment-edit-states.md](./payment-edit-states.md): what an admin can edit on a payment in each state, on People and Payments.
 
-Launch status and what is still missing: [docs/launch](../launch/README.md). How each feature connects to the backend: [docs/backend](../backend/README.md).
+Launch status and what is still missing: [docs/launch](../launch/checklist.md). How each feature connects to the backend: [docs/backend](../backend/README.md).

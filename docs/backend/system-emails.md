@@ -10,7 +10,7 @@ The emails the platform sends on its own, as opposed to the automatic and one-of
 | [Your membership is cancelled](#4-your-membership-is-cancelled) | A member            | Not built                                         | S                                 |
 | [Your membership changed](#5-your-membership-changed)           | A member            | Not built                                         | S, once tier changes exist        |
 
-Members get nothing else from the platform (decided 29 Nov 2026). PayPal already emails them receipts, declined cards and subscription changes, so there's no "you're a member", renewal reminder or "payment failed" email. Members don't sign in, so they never get a sign-in link: turn off `/login` (docs/launch/backend-needed.md, section 13, item 4).
+Members get nothing else from the platform (decided 29 Nov 2026). PayPal already emails them receipts, declined cards and subscription changes, so there's no "you're a member", renewal reminder or "payment failed" email. Members don't sign in, so they never get a sign-in link: turn off `/login` (docs/launch/backend-needed.md, section 13, item 2).
 
 ## Rules for all of them
 
@@ -178,7 +178,7 @@ Cancelling takes effect at once, from a link with no account to check, so the me
 | Footer  | The member footer                                                                           |
 
 - **Next payment** is the subscription's `next_billing_at`. Leave the row out when there's no subscription (someone who paid another way).
-- "The new amount starts at your next payment" is only true if the PayPal plan is revised too (docs/launch/backend-needed.md, section 17, item 1). Don't send this email for a tier change that doesn't reach PayPal.
+- "The new amount starts at your next payment" is only true if the PayPal plan is revised too, which nothing does today. Don't send this email for a tier change that doesn't reach PayPal.
 
 ## Open questions
 
