@@ -10,6 +10,8 @@ type Db = NonNullable<ReturnType<typeof createSecretClient>>;
  * The tier's yearly PayPal plan at its current price, made in PayPal the first time someone picks it (planChoice.ts).
  * Used by the join page (with or without a gifted membership) and the payment update link's "pay again".
  */
-export function planFor(db: Db, tier: PlanTier, gift = false): Promise<string> {
-  return findOrMakePlan(db, tier, gift, { live: paypalEnvironment() === "live", createYearlyPlan });
+export async function planFor(db: Db, tier: PlanTier, gift = false): Promise<string> {
+  const environment = paypalEnvironment();
+  if (!environment) throw new Error('PAYPAL_ENV must be "sandbox" or "live"');
+  return findOrMakePlan(db, tier, gift, { live: environment === "live", createYearlyPlan });
 }

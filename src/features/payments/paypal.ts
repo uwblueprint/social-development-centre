@@ -1,5 +1,5 @@
 import "server-only";
-import { paypalApiBase, PAYPAL_BRAND_NAME } from "./config";
+import { missingPayPalSettings, paypalApiBase, PAYPAL_BRAND_NAME } from "./config";
 
 /**
  * The few PayPal REST calls membership payments need (Subscriptions v1, Webhooks v1). Server only:
@@ -18,8 +18,16 @@ export class PayPalError extends Error {
   }
 }
 
+let reported = "";
+
+/** False, and logged once per server start, while any PayPal setting is missing: the webhook id and PAYPAL_ENV too. */
 export function isPayPalConfigured(): boolean {
-  return Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET);
+  const missing = missingPayPalSettings().join(", ");
+  if (missing && missing !== reported) {
+    reported = missing;
+    console.error(`[paypal] PayPal is off until these are set: ${missing}. PAYPAL_ENV must be "sandbox" or "live".`);
+  }
+  return !missing;
 }
 
 let cachedToken: { value: string; expiresAt: number } | null = null;

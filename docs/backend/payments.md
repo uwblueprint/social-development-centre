@@ -128,10 +128,14 @@ webhook are only typechecked. Do one sandbox join before live keys.
 
 | Name | Value |
 | --- | --- |
-| `PAYPAL_ENV` | `sandbox` (default) or `live` |
+| `PAYPAL_ENV` | `sandbox` or `live`. Required: there is no default |
 | `PAYPAL_CLIENT_ID` | developer.paypal.com → Apps & Credentials → your app |
 | `PAYPAL_CLIENT_SECRET` | Same place. Sensitive: server only, never in the repo |
 | `PAYPAL_WEBHOOK_ID` | The app's webhook → Webhook ID |
+
+All four are required. While any is missing (or `PAYPAL_ENV` is anything else), `isPayPalConfigured()` is false: joining
+and paying show the "not set up" error, no PayPal call is made, the webhook answers 503 without verifying or recording
+anything (PayPal retries for about three days), and the server log names what's missing.
 
 `SUPABASE_SECRET_KEY` must also be set: the webhook and actions write with it.
 
