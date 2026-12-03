@@ -111,7 +111,7 @@ export function rank<T extends Searchable>(items: readonly T[], query: string, l
 
 /* ---- Documentation: when to show it, and where ---- */
 
-export type DocIntent = "task" | "person" | "nav";
+export type DocIntent = "task" | "person" | "email" | "nav";
 
 /** Words that say the person wants to do or fix something, not find someone. Matched whole, after normalizing. */
 const TASK_WORDS = new Set([
@@ -129,17 +129,25 @@ const TASK_WORDS = new Set([
  * - "task": 3+ words, a task or question word anywhere ("how", "can't", "cancel", "refund", "email", "payment", "AGM"…),
  *   or no one matches. Documentation first.
  * - "nav": the query names a page, setting or action (or a word of one), so it stays first and Documentation trails.
- * Order of checks: person shape, then page match, then task words, then 3+ words, then people match.
+ * - `named`: the query is a person's whole name or an automatic email's whole title, or the start of one (namedBy).
+ *   That person or email comes first whatever words the name holds, so Enter opens it and never a guide.
+ * Order of checks: person shape, then page match, then a name or title, then task words, then 3+ words, then people match.
  * While people are still loading, a one or two word query with no task word counts as a person.
  */
 export function docIntent(
   query: string,
-  { peopleMatches, peopleLoaded, navMatch }: { peopleMatches: number; peopleLoaded: boolean; navMatch: boolean },
+  {
+    peopleMatches,
+    peopleLoaded,
+    navMatch,
+    named = null,
+  }: { peopleMatches: number; peopleLoaded: boolean; navMatch: boolean; named?: "person" | "email" | null },
 ): DocIntent {
   const q = normalize(query).trim();
   const words = q.split(/\s+/).filter(Boolean);
   if (/@/.test(q) || (q.match(/\d/g) ?? []).length >= 3) return "person";
   if (navMatch) return "nav";
+  if (named) return named;
   if (words.some((w) => TASK_WORDS.has(w))) return "task";
   if (words.length >= 3) return "task";
   if (!peopleLoaded) return "person";
@@ -152,9 +160,20 @@ export function namesPlace(query: string, labels: readonly string[]): boolean {
   return labels.some((label) => scoreText(label, q).score >= SCORE.laterWord);
 }
 
+/** Whether the query is a person's whole name or an email's whole title, or the start of one. A person wins a tie. */
+export function namedBy(query: string, people: readonly string[], emails: readonly string[]): "person" | "email" | null {
+  const q = normalize(query).trim().replace(/\s+/g, " ");
+  const best = (labels: readonly string[]) => Math.max(0, ...labels.map((label) => scoreText(label, q).score));
+  const person = best(people);
+  const email = best(emails);
+  if (Math.max(person, email) < SCORE.prefix) return null;
+  return person >= email ? "person" : "email";
+}
+
 /** How many Documentation results each intent shows, and how well they must match (searchDocs score). */
 export const DOC_LIMITS: Record<DocIntent, { max: number; minScore: number }> = {
   task: { max: 5, minScore: 6 },
   person: { max: 2, minScore: 15 },
+  email: { max: 2, minScore: 15 },
   nav: { max: 2, minScore: 12 },
 };

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { DOC_LIMITS, docIntent, namesPlace, normalize, rank, scoreText } from "../src/features/search/rank";
+import { DOC_LIMITS, docIntent, namedBy, namesPlace, normalize, rank, scoreText } from "../src/features/search/rank";
 
 /* Unit tests for the palette's ranking (no browser). */
 
@@ -91,4 +91,40 @@ test("a question or task still puts the guides first", () => {
   for (const q of ["refund", "agm", "cancel", "how do I cancel a membership", "voting list"]) {
     expect(intentFor(q), q).toBe("task");
   }
+});
+
+/* A person's name or an email's title, whole or its start, comes before the guides whatever words it holds. */
+const NAMES = ["Zzqa Adm Six", "Joan Smith", "Howard Chan"];
+const TITLES = ["Zzqa Adm Email One", "Welcome to SDC", "AGM notice"];
+const intentWithNames = (q: string, peopleMatches = 0) =>
+  docIntent(q, { peopleLoaded: true, peopleMatches, navMatch: namesPlace(q, PLACES), named: namedBy(q, NAMES, TITLES) });
+
+test("a person's full name of three words opens the person, not a guide", () => {
+  expect(intentFor("zzqa adm six", 1)).toBe("task");
+  expect(intentWithNames("zzqa adm six", 1)).toBe("person");
+  expect(intentWithNames("Zzqa  Adm", 1)).toBe("person");
+});
+
+test("an automatic email's exact title opens the email, even with a task word in it", () => {
+  expect(intentFor("zzqa adm email one")).toBe("task");
+  expect(intentWithNames("zzqa adm email one")).toBe("email");
+  expect(intentWithNames("welcome to sdc")).toBe("email");
+  expect(intentWithNames("welcome")).toBe("email");
+  expect(DOC_LIMITS.email).toEqual(DOC_LIMITS.person);
+});
+
+test("only the whole name or its start counts, and a person wins a tie", () => {
+  expect(namedBy("smith", NAMES, TITLES)).toBeNull();
+  expect(namedBy("email one", NAMES, TITLES)).toBeNull();
+  expect(namedBy("", NAMES, TITLES)).toBeNull();
+  expect(namedBy("zzqa adm", NAMES, TITLES)).toBe("person");
+  expect(namedBy("welcome to sdc", ["Welcome"], TITLES)).toBe("email");
+});
+
+test("a task that is nobody's name still puts the guides first, and a page name stays first", () => {
+  for (const q of ["record a cash payment", "refund", "cancel", "how do I cancel a membership", "voting list", "send an email"]) {
+    expect(intentWithNames(q), q).toBe("task");
+  }
+  expect(intentWithNames("outbox")).toBe("nav");
+  expect(intentWithNames("joan@example.com")).toBe("person");
 });
