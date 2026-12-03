@@ -11,7 +11,6 @@ import { CAST, DEMO_LINKS, DEMO_PAYMENTS, DEMO_SENDS, DEMO_TODAY, UNMATCHED_PAYM
  * An in-memory stand-in for the backend, so the panel runs end to end: paging, seen and done. The default list is
  * the demo world's last three months (src/lib/demo/world.ts): its joins, payments, declined cards, a chargeback,
  * cancels, unsubscribes, tier changes and Outbox emails, about the same people People and Payments show.
- * The notifications lab (lab.ts) builds other data on the same source to show each edge case.
  */
 export const HOUR = 3_600_000;
 /** The same page size as the server actions (src/features/notifications/actions.ts). */
@@ -149,8 +148,7 @@ export function createDemoSource(build: () => AdminNotification[], options: Demo
 }
 
 /**
- * The design screens' stand-in for the server actions. `?notifications=empty` in the URL starts with none;
- * the notifications lab (NotificationsLab.tsx) offers that and every other edge case.
+ * The stand-in for the server actions on demo data. `?notifications=empty` in the URL starts with none.
  */
 export const demoNotifications: NotificationsSource = createDemoSource(
   () => {

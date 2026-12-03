@@ -1,7 +1,9 @@
 import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { listTiers } from "@/features/tiers/queries";
 import { CAST, currentTier, isCancelled } from "@/lib/demo/world";
 import { DEMO_DATA } from "@/lib/demoData";
+import type { Database } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
 import { DEFAULT_JOIN_PAGE, readContent, type JoinPageContent, type OfferedTier } from "./model";
 import { demoStore } from "./store";
@@ -30,7 +32,16 @@ export async function loadJoinPage(): Promise<JoinPageLoad> {
     return { status: "ok", data: { content: readContent(store.content), publishedAt: store.publishedAt, tiers: store.tiers, version: null } };
   }
   try {
-    const supabase = await createClient();
+    return await readJoinPage(await createClient());
+  } catch (error) {
+    console.error("[join-page] get_join_page failed:", error);
+    return { status: "error" };
+  }
+}
+
+/** `get_join_page()` on the given client. A failed read is "error", never empty content or no tiers. */
+export async function readJoinPage(supabase: Pick<SupabaseClient<Database>, "rpc">): Promise<JoinPageLoad> {
+  try {
     const { data, error } = await supabase.rpc("get_join_page");
     if (error) {
       console.error("[join-page] get_join_page failed:", error.message);
@@ -53,8 +64,8 @@ export async function loadJoinPage(): Promise<JoinPageLoad> {
 }
 
 /**
- * For the member-facing join pages: never fails. If the read fails, today's copy and no tiers (the page then
- * shows its own placeholder tiers), so the page people pay on always renders.
+ * For the design screens and the pay-again list: never fails. If the read fails, today's copy and no tiers.
+ * The pages people pay on (/join, /join/thank-you) use loadJoinPage and show a failed load instead.
  */
 export async function getJoinPage(): Promise<JoinPageData> {
   const result = await loadJoinPage();

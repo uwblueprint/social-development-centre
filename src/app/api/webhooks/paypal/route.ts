@@ -1,5 +1,6 @@
 import { after } from "next/server";
 import { sendCancellationEmails } from "@/features/cancel-membership/email";
+import { missingPayPalSettings } from "@/features/payments/config";
 import { isPayPalConfigured, verifyWebhook } from "@/features/payments/paypal";
 import { handleEvent, type PayPalEvent } from "@/features/payments/webhook";
 import { createSecretClient } from "@/lib/supabase/secret";
@@ -17,7 +18,7 @@ export const maxDuration = 60;
  */
 export async function POST(request: Request) {
   if (!isPayPalConfigured()) {
-    console.error("[paypal] webhook received but PayPal isn't configured");
+    console.error(`[paypal] webhook refused, not verified: ${missingPayPalSettings().join(", ")} not set`);
     return Response.json({ error: "Not configured" }, { status: 503 });
   }
 

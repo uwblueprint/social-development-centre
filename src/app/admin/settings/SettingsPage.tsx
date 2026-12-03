@@ -29,7 +29,7 @@ import { Toast, ToastAction, ToastTitle, useToast } from "@/components/ui/Toast"
 import { Tooltip } from "@/components/ui/Tooltip";
 import { ADMINS, ALERTS, ALERT_GROUPS, ALERT_GROUP_TITLES, LOGIN_EMAIL, SEED, isEmail, splitName, type Settings } from "./data";
 import { HintedRow } from "./HintedRow";
-import { Cell, Column, ControlLine, Row, RowLabel, Section, SectionTitle, Sections } from "./parts";
+import { Cell, Column, Row, RowLabel, Section, SectionTitle, Sections } from "./parts";
 import { settingTargetId } from "@/features/search/targets";
 import { deleteAccount, updateName } from "@/features/account/actions";
 import { saveEmailFooter } from "@/features/email-footer/actions";
@@ -38,8 +38,6 @@ import { saveReplyTo } from "@/features/reply-to/actions";
 import { BSF_SUPPORT_EMAIL } from "@/lib/contact";
 import { ALERTS as SENT_ALERTS, type AlertAdmin, type AlertRecipients } from "@/features/notifications/alerts";
 import { DEMO_DATA } from "@/lib/demoData";
-import { setDeveloperMode, useDeveloperMode } from "@/lib/developerMode";
-import { Switch } from "@/components/ui/Switch";
 
 /* For rows whose control is shorter than a field (a button): centre it on the label, which is as tall as a field. */
 const ButtonRow = styled(Row)`
@@ -208,7 +206,6 @@ export interface SettingsInitial {
 function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: SettingsInitial }) {
   const router = useRouter();
   const { toast } = useToast();
-  const developer = useDeveloperMode();
   const loginEmail = initial?.email ?? LOGIN_EMAIL;
   // Shown only once the saved address is known: saving over it from a default would replace the real one.
   const replyToShown = !initial || initial.replyTo !== null;
@@ -479,16 +476,6 @@ function SettingsScreen({ onlyAdmin, initial }: { onlyAdmin: boolean; initial?: 
                   <Field label="Theme">{(props) => <ThemeChoice {...props} />}</Field>
                 </Cell>
               </Row>
-              {/* A preference of this browser, saved at once like Theme (not by Save). Review tool: removed before launch. */}
-              <HintedRow id={settingTargetId("developer-mode")} label="Developer mode" hint="Shows comments, the State lab, DialKit and the developer reference in Documentation.">
-                <Field label="Developer mode">
-                  {(props) => (
-                    <ControlLine>
-                      <Switch {...props} checked={developer} onCheckedChange={setDeveloperMode} />
-                    </ControlLine>
-                  )}
-                </Field>
-              </HintedRow>
               <Row id={settingTargetId("support")}>
                 <RowLabel>Support</RowLabel>
                 <Cell>

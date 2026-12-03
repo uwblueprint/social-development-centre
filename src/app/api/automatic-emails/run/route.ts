@@ -6,6 +6,9 @@ import { savedReplyTo } from "@/features/automatic-emails/replyTo";
 import { canSend, createSender } from "@/features/automatic-emails/sender";
 import { sendAlertEmails } from "@/features/notifications/sendDigests";
 import { sendCancellationEmails } from "@/features/cancel-membership/email";
+import { expireMemberships } from "@/features/members/expire";
+import { fillMissingFees } from "@/features/payments/fees";
+import { isPayPalConfigured, listSubscriptionTransactions } from "@/features/payments/paypal";
 import { sendReferralInvites } from "@/features/referrals/invites";
 import { createSecretClient } from "@/lib/supabase/secret";
 
@@ -51,7 +54,7 @@ export async function GET(request: NextRequest) {
   if (run.error && !run.begun) return Response.json({ error: run.error }, { status: 500 });
   const { ready, sent, failed, held, left } = run;
 
-  const alerts = await sendAlertEmails(supabase, sender, request.nextUrl.origin);
+  const alerts = await sendAlertEmails(supabase, sender, request.nextUrl.origin, run.deadline);
   // Referral invites that couldn't be sent when their member asked for them, if there's time left.
   const invites = Date.now() < run.deadline ? await sendReferralInvites(request.nextUrl.origin, supabase, sender) : null;
 
@@ -59,7 +62,16 @@ export async function GET(request: NextRequest) {
   const remaining = run.deadline - Date.now();
   const cancellations = await sendCancellationEmails(request.nextUrl.origin, supabase, sender, remaining);
 
-  const body = { ready, sent, failed, held, left, alerts, invites, cancellations };
+  // Memberships more than 30 days past their end date, if there's time left. Never fails the run.
+  const expiry = await expireMemberships(supabase, run.deadline);
+
+  // PayPal fees that never arrived, a few a day, last and only with time left. Never fails the run.
+  const fees =
+    Date.now() < run.deadline && isPayPalConfigured()
+      ? await fillMissingFees(supabase, { listTransactions: listSubscriptionTransactions }, run.deadline)
+      : null;
+
+  const body = { ready, sent, failed, held, left, alerts, invites, cancellations, expiry, fees };
   return run.error ? Response.json({ error: run.error, ...body }, { status: 500 }) : Response.json(body);
 }
 

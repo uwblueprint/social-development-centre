@@ -9,8 +9,9 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { SortableList } from "@/components/ui/SortableList";
 import { useToast } from "@/components/ui/Toast";
-import type { ActionResult, Choice, EditorActions, EditorData, Question, QuestionType, SurveyVersion } from "@/features/community-survey/model";
+import { DEFAULT_INTRO, type ActionResult, type Choice, type EditorActions, type EditorData, type Question, type QuestionType, type SurveyVersion } from "@/features/community-survey/model";
 import { PublishDialog } from "./ConfirmDialogs";
+import { INTRO_ID, IntroEditor } from "./IntroEditor";
 import { PUBLISH_BUTTON_ID, PUBLISH_STATUS_ID, PublishBar } from "./PublishBar";
 import { QuestionEditor } from "./QuestionEditor";
 import {
@@ -165,7 +166,8 @@ function AddQuestionMenu({ onAdd }: { onAdd: (type: QuestionType) => string }) {
 }
 
 /**
- * The Questions tab: edit a copy of the latest published version, then publish it as the next version.
+ * The Questions tab: edit a copy of the latest published version (its welcome letter and questions), then publish it as
+ * the next version.
  * Nothing is saved until Publish; closing the editor drops unpublished edits, and reopening starts from what's published.
  */
 export function QuestionsTab({
@@ -181,6 +183,8 @@ export function QuestionsTab({
   const { toast } = useToast();
   const [published, setPublished] = React.useState<SurveyVersion | null>(editor.published);
   const [questions, setQuestions] = React.useState<Question[]>(() => structuredClone(editor.published?.questions ?? []));
+  const [intro, setIntro] = React.useState(editor.published?.intro ?? DEFAULT_INTRO);
+  const [introTouched, setIntroTouched] = React.useState(false);
   const [seenPublished, setSeenPublished] = React.useState(editor.published);
   if (editor.published !== seenPublished) {
     setSeenPublished(editor.published);
@@ -302,7 +306,9 @@ export function QuestionsTab({
   const issues = React.useMemo(() => validate(questions), [questions]);
   const shown = issues.filter((i) => attempted || touched.has(issueKey(i)));
   const problems = attempted ? new Set(issues.map((i) => i.questionId)).size : 0;
-  const changed = !published || !sameQuestions(questions, published.questions);
+  const introMissing = !intro.trim();
+  const introError = introMissing && (attempted || introTouched) ? "Write the welcome letter" : undefined;
+  const changed = !published || !sameQuestions(questions, published.questions) || intro.trim() !== published.intro;
   // "Changed" for closing means something would be lost: with nothing published and no questions, nothing is.
   const unsaved = published ? changed : questions.length > 0;
   const reportChanged = React.useRef(onChangedChange);
@@ -332,6 +338,10 @@ export function QuestionsTab({
       document.getElementById(ADD_ID)?.focus();
       return;
     }
+    if (introMissing) {
+      document.getElementById(INTRO_ID)?.focus();
+      return;
+    }
     const first = issues[0];
     if (first) {
       // Straight away: when the errors were already showing, nothing re-renders to run focusAfter.
@@ -346,12 +356,13 @@ export function QuestionsTab({
     if (publishingRef.current) return;
     publishingRef.current = true;
     const snapshot = questions;
+    const letter = intro.trim();
     setConfirming(false);
     setPublishing(true);
     setPublishError(null);
     // The server publishes the questions it holds, so hand it these first. If either step fails, nothing is published.
     // Text questions lose any options kept while trying types.
-    const saved = await attempt(() => actions.saveDraft(toPublish(snapshot)));
+    const saved = await attempt(() => actions.saveDraft(toPublish(snapshot), letter));
     const result = saved.status === "error" ? saved : await attempt(actions.publish);
     publishingRef.current = false;
     setPublishing(false);
@@ -365,7 +376,8 @@ export function QuestionsTab({
     }
     const data = result.data as { versionNumber?: number } | undefined;
     const number = data?.versionNumber ?? nextVersion;
-    setPublished({ id: `version-${number}`, number, publishedAt: new Date().toISOString(), questions: structuredClone(toPublish(snapshot)) });
+    setPublished({ id: `version-${number}`, number, publishedAt: new Date().toISOString(), intro: letter, questions: structuredClone(toPublish(snapshot)) });
+    setIntro(letter);
     setAttempted(false);
     // Publish goes away with nothing left to publish: the cursor moves to the version it made.
     focusAfter(PUBLISH_STATUS_ID);
@@ -398,6 +410,7 @@ export function QuestionsTab({
 
       {/* While publishing, the questions hold still: what's being published is what's on screen. */}
       <Locked inert={publishing} aria-busy={publishing || undefined}>
+        <IntroEditor value={intro} error={introError} onChange={setIntro} onBlur={() => setIntroTouched(true)} />
         {questions.length === 0 ? (
           <EmptyState icon={ListChecks} title="No questions yet" action={<AddQuestionMenu onAdd={add} />} />
         ) : (

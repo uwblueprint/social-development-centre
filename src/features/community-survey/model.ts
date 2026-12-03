@@ -39,17 +39,26 @@ export interface Question {
   allowOther: boolean;
 }
 
-/** A published version: an immutable snapshot of the questions, in order. */
+/** A published version: an immutable snapshot of the welcome letter and the questions, in order. */
 export interface SurveyVersion {
   id: string;
   /** 1, 2, 3… Version 1 is the intake form as it was. */
   number: number;
   publishedAt: string;
+  /** The welcome letter people read after opening the envelope, before the first question. Line breaks are kept. */
+  intro: string;
   questions: Question[];
 }
 
+/** The welcome letter every version had before admins could write it. */
+export const DEFAULT_INTRO = "A few questions about what matters to you. Your answers help SDC decide what to do next.";
+
+/** The longest welcome letter the database takes. */
+export const MAX_INTRO = 2000;
+
 /** What the admin is editing. Null `basedOn` means nothing has been published yet. */
 export interface SurveyDraft {
+  intro: string;
   questions: Question[];
   basedOn: number | null;
   updatedAt: string;
@@ -300,7 +309,7 @@ export interface EditorData {
  * versions that change demo data, so the same component runs on both.
  */
 export interface EditorActions {
-  saveDraft: (questions: Question[]) => Promise<ActionResult<{ updatedAt: string }>>;
+  saveDraft: (questions: Question[], intro: string) => Promise<ActionResult<{ updatedAt: string }>>;
   discardDraft: () => Promise<ActionResult>;
   publish: () => Promise<ActionResult<{ versionNumber: number }>>;
 }

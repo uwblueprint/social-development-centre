@@ -2,8 +2,6 @@
 
 import * as React from "react";
 import { styled } from "next-yak";
-import { useDialKitController } from "dialkit";
-import { useDeveloperMode } from "@/lib/developerMode";
 
 /*
  * The photo overlay from the referral page's banner (/design/referrals, FigmaShade with its banner
@@ -16,11 +14,13 @@ import { useDeveloperMode } from "@/lib/developerMode";
  */
 
 /*
- * Tune it live with the "Panel gradient" DialKit panel (bottom right, only with Developer mode on in Settings; the panel itself comes
- * from DoodlePattern's DialRoot): angle, where the fade starts and ends (% of the panel), and how dark
- * the deep green gets (darkness, 0 to 1). The defaults are Justin's tuned values (Nov 25). Copy the panel's values
- * and paste them in as the defaults to keep them.
+ * The settings: angle, where the fade starts and ends (% of the panel), and how dark the deep green gets
+ * (darkness, 0 to 1). These are Justin's tuned values (Nov 25).
  */
+const ANGLE = 188.5;
+const FADE_START = 7.5;
+const FADE_END = 100;
+const DARKNESS = 1;
 
 const Shade = styled.div`
   position: absolute;
@@ -54,22 +54,9 @@ function gradient(angle: number, fadeStart: number, fadeEnd: number, darkness: n
 
 export function PhotoShade() {
   const ref = React.useRef<HTMLDivElement>(null);
-  const developer = useDeveloperMode();
-  const dial = useDialKitController("Panel gradient", {
-    angle: [188.5, 90, 270, 0.5],
-    fadeStart: [7.5, 0, 90, 0.5],
-    fadeEnd: [100, 10, 100, 0.5],
-    darkness: [1, 0, 1, 0.01],
-  });
-  const g = dial.values;
-  // Developer mode off: the gradient goes back to the defaults above.
-  const { resetValues } = dial;
+  // Needs the tokens' resolved colours, so it's applied once the page has them.
   React.useEffect(() => {
-    if (!developer) resetValues();
-  }, [developer, resetValues]);
-  // Needs the tokens' resolved colours, so it's applied once the page has them, and again as a dial moves.
-  React.useEffect(() => {
-    if (ref.current) ref.current.style.backgroundImage = gradient(g.angle, g.fadeStart, g.fadeEnd, g.darkness);
-  }, [g.angle, g.fadeStart, g.fadeEnd, g.darkness]);
+    if (ref.current) ref.current.style.backgroundImage = gradient(ANGLE, FADE_START, FADE_END, DARKNESS);
+  }, []);
   return <Shade aria-hidden="true" ref={ref} />;
 }

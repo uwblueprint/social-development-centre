@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { renderDelivery, type Delivery, type Doc } from "@/features/automatic-emails/render";
-import { toDraft, toValue } from "@/features/community-survey/components/QuestionInput";
+import { otherIsBlank, toDraft, toValue } from "@/features/community-survey/components/QuestionInput";
 import {
   changeType,
   duplicateQuestion,
@@ -297,7 +297,7 @@ const choiceQ = (id: string, type: Question["type"], labels: string[], extra: Pa
   ...extra,
 });
 const textQ = (id: string, prompt = `Question ${id}`): Question => ({ id, type: "short_text", prompt, required: false, choices: [], allowOther: false });
-const versionOf = (questions: Question[], number = 1): SurveyVersion => ({ id: `v${number}`, number, publishedAt: "2026-11-04T15:00:00.000Z", questions });
+const versionOf = (questions: Question[], number = 1): SurveyVersion => ({ id: `v${number}`, number, publishedAt: "2026-11-04T15:00:00.000Z", intro: "Hello", questions });
 
 test.describe("editor: making and changing questions", () => {
   test("a new question is empty, optional and of the type asked for, with a fresh id each time", () => {
@@ -536,6 +536,18 @@ test.describe("question input values", () => {
     expect(toValue({ kind: "choices", choices: ["m-c0"], other: "stale" })).toEqual({ kind: "choices", choices: ["m-c0"] });
     expect(toValue({ kind: "choices", choices: ["m-c0", "other"], other: " hi " })).toEqual({ kind: "choices", choices: ["m-c0", "other"], other: "hi" });
     expect(toValue({ kind: "choices", choices: ["other"], other: "" })).toEqual({ kind: "choices", choices: ["other"] });
+  });
+
+  test("Other chosen with nothing typed is caught before saving", () => {
+    expect(otherIsBlank({ kind: "choice", choice: OTHER_CHOICE_ID, other: "  " })).toBe(true);
+    expect(otherIsBlank({ kind: "choice", choice: OTHER_CHOICE_ID, other: "mine" })).toBe(false);
+    expect(otherIsBlank({ kind: "choice", choice: "s-c0", other: "" })).toBe(false);
+    expect(otherIsBlank({ kind: "choice", choice: null, other: "" })).toBe(false);
+    expect(otherIsBlank({ kind: "choices", choices: ["m-c0", "other"], other: "" })).toBe(true);
+    expect(otherIsBlank({ kind: "choices", choices: ["m-c0", "other"], other: "hi" })).toBe(false);
+    expect(otherIsBlank({ kind: "choices", choices: ["m-c0"], other: "" })).toBe(false);
+    expect(otherIsBlank({ kind: "rank", ranked: ["a"], other: "" })).toBe(false);
+    expect(otherIsBlank({ kind: "text", text: "" })).toBe(false);
   });
 
   test("a ranking with a typed topic ranks Other last, and comes back without it in the list", () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { css, styled } from "next-yak";
-import { keepOpenForBugBash, overlayMotion } from "./internal";
+import { overlayMotion } from "./internal";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 import { Check } from "lucide-react";
 import type { ReactNode } from "react";
@@ -185,7 +185,7 @@ export function DropdownMenuContent({
 }: DropdownMenuPrimitive.DropdownMenuContentProps & { children: ReactNode }) {
   return (
     <DropdownMenuPrimitive.Portal>
-      <Content sideOffset={sideOffset} {...keepOpenForBugBash(props)}>
+      <Content sideOffset={sideOffset} {...props}>
         {children}
       </Content>
     </DropdownMenuPrimitive.Portal>

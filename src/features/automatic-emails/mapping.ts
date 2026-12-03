@@ -78,11 +78,13 @@ export function emailFromRow(row: AutomaticEmailRow, counts: Counts = NO_COUNTS)
 
 /**
  * The whole draft as save_automatic_email's patch. Dates left blank are left out, as the database expects.
- * A delay over the unit's maximum (DELAY_MAX) is left out too, never clamped: the database would refuse it
- * and fail the whole save, and the editor blocks publishing until it's shortened (checkEmail).
+ * A delay that isn't a whole number from 1 to the unit's maximum (DELAY_MAX) is left out too, never clamped or
+ * rounded: the database would refuse it and fail the whole save. The editor shows "Not saved" while it's left out
+ * (delayRefused) and blocks publishing until it's shortened (checkEmail).
  */
 export function patchFromEmail(e: AutomaticEmail): Record<string, Json> {
-  const n = Number(e.days);
+  const days = String(e.days).trim();
+  const n = /^\d+$/.test(days) ? Number(days) : NaN;
   const amount = e.delay === "same" ? 0 : Number.isInteger(n) && n >= 1 && n <= DELAY_MAX[e.unit] ? n : null;
   const { op, from, to } = e.audience.joined;
   return {

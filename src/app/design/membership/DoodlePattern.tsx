@@ -2,9 +2,6 @@
 
 import * as React from "react";
 import { styled } from "next-yak";
-import { DialRoot, useDialKitController } from "dialkit";
-import "dialkit/styles.css";
-import { useDeveloperMode } from "@/lib/developerMode";
 
 /*
  * A tiled pattern of small hand-drawn doodles about what SDC members do, for the welcome screen's panel,
@@ -18,10 +15,9 @@ import { useDeveloperMode } from "@/lib/developerMode";
  * (getting around), a book (learning), an apple (food), a cup (meeting up), a calendar (events), a map
  * pin (local), an envelope, a star and an umbrella (looking out for each other).
  *
- * Tune it live with the "Doodle pattern" DialKit panel (bottom right, only with Developer mode on in Settings): opacity, density (how
- * many doodles), doodle size, size mix (how much sizes vary), spacing, line weight, tilt (the most a doodle
- * leans, in degrees), the angle of the whole pattern, and shuffle (a different arrangement). Copy the
- * panel's values and paste them in as the defaults below to keep them.
+ * The settings below are the tuned values: opacity, density (how many doodles), doodle size, size mix (how
+ * much sizes vary), spacing, line weight, tilt (the most a doodle leans, in degrees), the angle of the whole
+ * pattern, and shuffle (a different arrangement).
  */
 
 const DOODLES: Record<string, React.ReactNode> = {
@@ -274,24 +270,17 @@ const Layer = styled.svg`
 
 export function DoodlePattern() {
   const id = `sdc-doodles-${React.useId().replace(/:/g, "")}`;
-  const developer = useDeveloperMode();
-  const dial = useDialKitController("Doodle pattern", {
-    opacity: [0.4, 0, 1, 0.01],
-    density: [42, 2, 60, 1],
-    size: [1, 0.5, 2.5, 0.05],
-    sizeMix: [1, 0, 1, 0.05],
-    spacing: [340, 200, 900, 4],
-    lineWeight: [0.8, 0.5, 3.5, 0.1],
-    tilt: [3, 0, 60, 1],
-    angle: [-15, -45, 45, 1],
-    shuffle: [1, 1, 50, 1],
-  });
-  const d = dial.values;
-  // Developer mode off: no panel, and the pattern goes back to the defaults above.
-  const { resetValues } = dial;
-  React.useEffect(() => {
-    if (!developer) resetValues();
-  }, [developer, resetValues]);
+  const d = {
+    opacity: 0.4,
+    density: 42,
+    size: 1,
+    sizeMix: 1,
+    spacing: 340,
+    lineWeight: 0.8,
+    tilt: 3,
+    angle: -15,
+    shuffle: 1,
+  };
   // Density is how many doodles share one tile; spacing is the tile's size, so together they set how close
   // the doodles sit. Size mix varies each doodle's size around Size. Tilt is the most a doodle leans, in
   // degrees. Shuffle picks a different (repeatable) arrangement. Line weight stays the same on screen
@@ -300,7 +289,6 @@ export function DoodlePattern() {
   const half = 18;
   return (
     <>
-      {developer && <DialRoot position="bottom-right" productionEnabled />}
       <Layer aria-hidden="true" focusable="false" style={{ opacity: d.opacity }}>
         <defs>
           <pattern

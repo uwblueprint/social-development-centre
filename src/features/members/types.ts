@@ -1,3 +1,4 @@
+import type { ResponseDetail } from "@/features/community-survey/model";
 import type { PersonRow } from "@/features/people/person";
 
 /**
@@ -36,6 +37,8 @@ export interface Note {
   createdBy: string | null;
   /** When it was last edited; earlier versions are in getNoteRevisions(). */
   editedAt: string | null;
+  /** Who last edited it, when it has been edited and they're still on the list. */
+  editedBy: string | null;
 }
 
 export interface NoteRevision {
@@ -85,7 +88,9 @@ export type TimelineKind =
   | "unsubscribed"
   | "resubscribed"
   | "bounced"
-  | "bounce_cleared";
+  | "bounce_cleared"
+  | "name_edited"
+  | "email_edited";
 
 /** One line on a member's timeline, newest first. */
 export interface TimelineEntry {
@@ -96,7 +101,7 @@ export interface TimelineEntry {
   noteId: string | null;
   sendId: string | null;
   emailStatus: SendStatus | null;
-  /** Note text, email name, chosen tier's name, unsubscribe reason or bounce detail, depending on kind. */
+  /** Note text, email name, chosen tier's name, unsubscribe reason, bounce detail, or the name or email before an edit, depending on kind. */
   body: string | null;
   /** Who did it, by name or email, when it was an admin. */
   by: string | null;
@@ -126,7 +131,7 @@ export interface MemberDetail {
   emails: EmailHistoryEntry[];
 }
 
-/** One person on the People page's list. Dates are timestamps; tags are in the order they were added. */
+/** One person on the People page's list. Dates are timestamps; tags are in the order an admin put them, then the order they were added. */
 export interface DirectoryPerson {
   id: string;
   firstName: string | null;
@@ -164,6 +169,8 @@ export interface PersonPayment {
   amountCents: number;
   currency: string;
   paidAt: string;
+  /** When the row was written: for a payment an admin recorded, when they recorded it. */
+  recordedAt: string;
   /** "online" is PayPal; cash, cheque and e-transfer were recorded by an admin. */
   method: "online" | "cash" | "cheque" | "etransfer";
   note: string | null;
@@ -181,4 +188,6 @@ export interface DirectoryTag {
 export interface PersonDetail {
   member: MemberDetail;
   payments: PersonPayment[];
+  /** Their community survey responses, newest first. Null when they couldn't load: the rest of the panel still shows. */
+  survey: ResponseDetail[] | null;
 }

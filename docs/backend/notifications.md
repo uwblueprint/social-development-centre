@@ -85,7 +85,7 @@ panel loads it once, then again on a page change or when the window regains focu
 | `paymentUnmatched` | A payment saved with no `person_id`. Closed (done, by nobody) when an admin assigns it | `paymentUnmatched:<payment id>` | Built |
 | `refunds` | A `refund` or `reversal` row in `payments` for a known person; `amount` is positive | `refunds:<payment id>` | Built |
 | `paymentReceived` | A `payment` row in `payments` for a known person | `paymentReceived:<payment id>` | Built |
-| `cancels` | `end_membership()` ends a membership cancelled by the member (their link) or by PayPal. Not when an admin cancels from People. `data.reason` is the member's reason, if they gave one | `cancels:<person id>:<joined_at>` | Built |
+| `cancels` | `end_membership()` ends a membership cancelled by the member (their link) or by PayPal. Not when an admin cancels from People, and not when a membership expires. `data.reason` is the member's reason, if they gave one | `cancels:<person id>:<joined_at>` | Built |
 | `pausesOrTierChanges` | A tier change (there is no pause) | `pausesOrTierChanges:<member event id>` | Not written yet |
 
 The payment ones come from triggers on `payments` and `subscriptions`

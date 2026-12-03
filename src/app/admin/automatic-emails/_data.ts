@@ -330,6 +330,12 @@ export function daysNum(e: AutomaticEmail) {
   const s = String(e.days).trim();
   return /^\d+$/.test(s) && +s >= 1 ? +s : null;
 }
+/** A delay the save leaves out (patchFromEmail), so the database keeps the one before it. */
+export function delayRefused(e: AutomaticEmail) {
+  if (e.trigger === "on_date" || e.delay !== "days") return false;
+  const n = daysNum(e);
+  return n === null || n > DELAY_MAX[unitOf(e)];
+}
 // Calendar days until the send; weeks, months and years are approximated as 7, 30 and 365 days for the preview.
 function delayDays(e: AutomaticEmail) {
   const n = daysNum(e);

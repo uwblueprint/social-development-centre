@@ -10,14 +10,14 @@ import { celebrate } from "@/lib/celebrate";
 import { Envelope } from "@/features/intake/components/Envelope";
 import { Goose } from "@/features/intake/components/Goose";
 import type { ActionResult, Answer, AnswerValue, SurveyVersion } from "../model";
-import { QuestionInput, toDraft, toValue, type Draft } from "./QuestionInput";
+import { otherIsBlank, QuestionInput, toDraft, toValue, type Draft } from "./QuestionInput";
 import { Actions, Celebration, Desk, HEADING_ID, Heading, Lead, Step, SurveyPaper } from "./SurveyShell";
 import { surveyCopy } from "./surveyCopy";
 
 /*
  * The public survey as the intake letter: an envelope, then one question per page, each saved when they
  * move on, so closing the tab loses nothing and reopening the link continues where they stopped.
- * Reads the questions from the version their invite was pinned to.
+ * Reads the welcome letter and the questions from the version their invite was pinned to.
  */
 
 /** The three writes. The real page passes the server actions; the design screen passes demo ones. */
@@ -144,6 +144,12 @@ export function SurveyForm({
     if (step === "done") celebrate();
   }, [step]);
 
+  // On a phone the notice can land under the sticky buttons: bring it into view.
+  const notice = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (error) notice.current?.scrollIntoView({ block: "center" });
+  }, [error]);
+
   const setDraft = (draft: Draft) => {
     if (!question) return;
     setError(null);
@@ -153,7 +159,7 @@ export function SurveyForm({
   async function advance() {
     if (!question || saving) return;
     const value = toValue(drafts[question.id]);
-    if (value === null && question.required) return setError("required");
+    if ((value === null && question.required) || otherIsBlank(drafts[question.id])) return setError("required");
     if (!navigator.onLine) return setError("offline");
 
     setSaving(true);
@@ -211,7 +217,7 @@ export function SurveyForm({
               <Heading id={HEADING_ID} tabIndex={-1}>
                 {resuming ? surveyCopy.welcome.back(firstName) : surveyCopy.welcome.hello(firstName)}
               </Heading>
-              <Lead>{surveyCopy.welcome.body}</Lead>
+              <Lead>{version.intro}</Lead>
             </Step>
             <Actions>
               <Button type="button" $size="lg" onClick={() => setStep(resuming ? startIndex : 0)}>
@@ -246,13 +252,13 @@ export function SurveyForm({
               {question.required && <SmallText>{surveyCopy.required}</SmallText>}
               <QuestionInput question={question} draft={drafts[question.id]} onChange={setDraft} headingId={HEADING_ID} error={fieldError} />
               {pageError && (
-                <Notice role="alert">
+                <Notice role="alert" ref={notice}>
                   <Icon icon={CircleAlert} size={16} />
                   <p>{pageError}</p>
                 </Notice>
               )}
               {(error === "failed" || error === "offline" || !online) && (
-                <Notice role="alert">
+                <Notice role="alert" ref={notice}>
                   <Icon icon={error === "failed" ? CircleAlert : WifiOff} size={16} />
                   <p>{error === "failed" ? (refusal ?? surveyCopy.errors.saveFailed) : surveyCopy.errors.offline}</p>
                   {error === "failed" && (

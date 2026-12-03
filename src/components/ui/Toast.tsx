@@ -3,7 +3,7 @@
 import { keyframes, styled } from "next-yak";
 import { Portal, Toast as ToastPrimitive } from "radix-ui";
 import { CircleAlert, X } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 
@@ -173,7 +173,14 @@ const Close = styled(ToastPrimitive.Close)`
 `;
 
 export const ToastProvider = ToastPrimitive.Provider;
-export const ToastViewport = Viewport;
+/*
+ * An open Sheet or Dialog marks everything outside itself aria-hidden (Radix, through the aria-hidden package), which
+ * hid toasts and their Undo from assistive tech. That package leaves any element with aria-live alone, and "off" is
+ * what a list already is, so nothing new is announced: Radix announces each toast from its own live region.
+ */
+export function ToastViewport(props: ComponentProps<typeof Viewport>) {
+  return <Viewport aria-live="off" {...props} />;
+}
 export const ToastTitle = Title;
 export const ToastDescription = Description;
 export const ToastAction = Action;
