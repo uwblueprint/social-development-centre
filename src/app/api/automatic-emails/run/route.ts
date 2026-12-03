@@ -53,7 +53,7 @@ export async function GET(request: NextRequest) {
   if (run.error && !run.begun) return Response.json({ error: run.error }, { status: 500 });
   const { ready, sent, failed, held, left } = run;
 
-  const alerts = await sendAlertEmails(supabase, sender, request.nextUrl.origin);
+  const alerts = await sendAlertEmails(supabase, sender, request.nextUrl.origin, run.deadline);
   // Referral invites that couldn't be sent when their member asked for them, if there's time left.
   const invites = Date.now() < run.deadline ? await sendReferralInvites(request.nextUrl.origin, supabase, sender) : null;
 

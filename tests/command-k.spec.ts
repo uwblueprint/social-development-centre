@@ -289,3 +289,19 @@ test("Sign out is an action, found by its name or 'log out'", async ({ page }) =
   await searchBox(page).fill("sign out");
   await expect(option(page, /Sign out/)).toBeVisible();
 });
+
+test("an automatic email's exact title puts the email first, above the guides, so Enter opens it", async ({ page }) => {
+  await openSettings(page);
+  await openWithShortcut(page);
+  await page.keyboard.type("welcome to sdc");
+  await expect(palette(page).getByRole("option").first()).toHaveAccessibleName(/Welcome to SDC/);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/admin\/automatic-emails\?email=welcome$/);
+});
+
+test("a task still lists the guides first", async ({ page }) => {
+  await openSettings(page);
+  await openWithShortcut(page);
+  await page.keyboard.type("record a cash payment");
+  await expect(palette(page).getByRole("group").first()).toHaveAccessibleName("Documentation");
+});

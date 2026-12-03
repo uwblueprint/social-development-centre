@@ -24,7 +24,7 @@ import { Select } from "@/components/ui/Select";
 import { TagCombobox } from "@/components/ui/TagCombobox";
 import { parseJoinedQuery } from "../_joinedQuery";
 import { Tag, type TagColor } from "@/components/ui/Tag";
-import { DateRulePicker, formatDateRule, monthOf, type DateRule } from "@/components/ui/DateRulePicker";
+import { DateRulePicker, formatDateRule, type DateRule } from "@/components/ui/DateRulePicker";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { EmailEditor as MessageEditor } from "@/app/design/email-editor";
 import { EmailEditor as ProductMessageEditor, type AttachmentItem } from "@/features/email-editor";
@@ -753,8 +753,10 @@ export function EmailEditor({
   const shownRows = [...(["joined", "require", "never", "tier", "notTier"] as CondKind[]).filter((k) => rowOrder.base.includes(k)), ...rowOrder.added]
     .filter((k) => a.rows.includes(k))
     .flatMap((k): CondKind[] => (k === "tier" || (k === "notTier" && !tiersOn) ? [] : k === "notTier" ? ["never"] : [k]));
-  const orderedRows = [...new Set(shownRows)];
   const showJoined = a.rows.includes("joined");
+  const [joinedDraft, setJoinedDraft] = useState<DateRule | null>(null);
+  const joinedRow = showJoined || joinedDraft !== null;
+  const orderedRows = [...new Set(joinedRow && !showJoined ? [...shownRows, "joined" as const] : shownRows)];
   const showExclude = a.rows.includes("never") || (tiersOn && a.rows.includes("notTier"));
   const showRequire = a.rows.includes("require");
   // Focus moves into a tag box only when it was just added, not when an email opens with one.
@@ -895,6 +897,19 @@ export function EmailEditor({
   function setJoined(patch: Partial<JoinedRule>) {
     setAudience({ joined: { ...a.joined, ...patch } });
   }
+  function changeJoined(v: DateRule) {
+    if (!joinedDraft) return setJoined(v);
+    if (v.op !== joinedDraft.op) return setJoinedDraft({ op: v.op, from: "", to: "" });
+    setJoinedDraft(null);
+    setAudience({ rows: [...a.rows, "joined"], joined: v });
+  }
+  const addJoinedRef = useRef<HTMLButtonElement>(null);
+  const hadJoinedRow = useRef(joinedRow);
+  useEffect(() => {
+    const had = hadJoinedRow.current;
+    hadJoinedRow.current = joinedRow;
+    if (had && !joinedRow && document.activeElement === document.body) addJoinedRef.current?.focus();
+  }, [joinedRow]);
   const [sendToQuery, setSendToQuery] = useState("");
   const [joinedOpenRequest, setJoinedOpenRequest] = useState(false);
   const joinedQuery = parseJoinedQuery(sendToQuery, new Date());
@@ -980,7 +995,7 @@ export function EmailEditor({
   function addRow(kind: CondKind) {
     if (kind === "joined") {
       setJoinedOpenRequest(true);
-      setAudience({ rows: [...a.rows, kind], joined: { op: "between", ...monthOf(new Date()) } });
+      setJoinedDraft({ op: "between", from: "", to: "" });
     } else {
       setFocusRow(kind);
       setAudience({ rows: [...a.rows, kind] });
@@ -998,6 +1013,7 @@ export function EmailEditor({
   const excludeOptions = [...tags.names.filter((t) => t !== triggerTag).map((t) => ({ value: t, label: t, hint: movesFrom(t, "never") })), ...tierOptionsFor("notTier")];
   const mustOptions = tags.names.filter((t) => t !== triggerTag).map((t) => ({ value: t, label: t, hint: movesFrom(t, "require") }));
 
+  const daysAtFocus = useRef(e.days);
   const sendsRow = (
     <SendsLine>
       <PickRow
@@ -1018,11 +1034,18 @@ export function EmailEditor({
             aria-label={`How many ${unitOf(e)}`}
             value={e.days}
             onKeyDown={(ev) => {
-              if (ev.key.length === 1 && !/\d/.test(ev.key) && !ev.ctrlKey && !ev.metaKey) ev.preventDefault();
+              if (ev.key.length === 1 && !/[\d.,+-]/.test(ev.key) && !ev.ctrlKey && !ev.metaKey) ev.preventDefault();
             }}
-            onChange={(ev) => onUpdate({ days: ev.target.value.replace(/\D/g, "").replace(/^0+/, ""), daysEdited: true })}
+            onFocus={() => {
+              daysAtFocus.current = e.days;
+            }}
+            onChange={(ev) => onUpdate({ days: ev.target.value, daysEdited: true })}
             onBlur={() => {
-              if (!/^[1-9]\d*$/.test(e.days)) onUpdate({ days: defaultFor(unitOf(e)) });
+              const typed = e.days.trim();
+              const whole = (s: string) => /^\d+$/.test(s) && Number(s) >= 1;
+              if (whole(typed)) onUpdate({ days: String(Number(typed)) });
+              else if (/^0*$/.test(typed) || !whole(daysAtFocus.current)) onUpdate({ days: defaultFor(unitOf(e)) });
+              else onUpdate({ days: daysAtFocus.current });
             }}
             disabled={ro}
           />
@@ -1076,7 +1099,7 @@ export function EmailEditor({
   const sendToText = sendToHint(sendTo, showJoined ? a.joined : null, inTiers);
   const excludeText = notTiers.length ? EXCLUDE_TAGS_TIERS_HINT : EXCLUDE_HINT;
   const rowNodes: Partial<Record<CondKind, React.ReactNode>> = {};
-  rowNodes.joined = showJoined && (
+  rowNodes.joined = joinedRow && (
       <ToBox>
         <Tooltip content={JOINED_HINT} pinOnClick={false}>
           <ToLabel tabIndex={0}><Icon icon={CalendarDays} size={14} />Join date</ToLabel>
@@ -1085,10 +1108,13 @@ export function EmailEditor({
         <ToField>
           <DateRulePicker
             label="Join date"
-            value={asDateRule(a.joined)}
-            onValueChange={(v) => setJoined(v)}
+            value={joinedDraft ?? asDateRule(a.joined)}
+            onValueChange={changeJoined}
             disabled={ro}
-            onOpenChange={groupJoined}
+            onOpenChange={(open) => {
+              groupJoined(open);
+              if (!open) setJoinedDraft(null);
+            }}
             openRequest={joinedOpenRequest}
             onOpenRequestHandled={() => setJoinedOpenRequest(false)}
           />
@@ -1194,7 +1220,7 @@ export function EmailEditor({
           </ToField>
         </ToBox>
         {orderedRows.map((k) => <Fragment key={k}>{rowNodes[k]}</Fragment>)}
-        {!ro && (!showJoined || !showExclude || !showRequire) && (
+        {!ro && (!joinedRow || !showExclude || !showRequire) && (
           <AddRow>
             {!showRequire && (
               <Button $variant="secondary" $size="sm" onClick={() => addRow("require")}>
@@ -1208,8 +1234,8 @@ export function EmailEditor({
                 Exclude
               </Button>
             )}
-            {!showJoined && (
-              <Button $variant="secondary" $size="sm" onClick={() => addRow("joined")}>
+            {!joinedRow && (
+              <Button ref={addJoinedRef} $variant="secondary" $size="sm" onClick={() => addRow("joined")}>
                 <Icon icon={Plus} size={14} />
                 Join date
               </Button>

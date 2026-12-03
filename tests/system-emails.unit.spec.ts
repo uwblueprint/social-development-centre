@@ -317,32 +317,88 @@ test.describe("notifications digest: New notifications", () => {
 });
 
 test.describe("notifications digest: sending", () => {
-  function fakes(rows: unknown[]) {
+  const LATER = Date.now() + 60_000;
+  function fakes(rows: unknown[], onSend: () => void = () => {}) {
     const rpcs: string[] = [];
     const sent: OutgoingEmail[] = [];
+    const events: string[] = [];
     const db = {
-      rpc: async (name: string) => {
+      rpc: async (name: string, args?: { p_person_id?: string }) => {
         rpcs.push(name);
+        if (name === "record_admin_alert_sent") events.push(`record ${args?.p_person_id}`);
         return name === "admin_alert_digests" ? { data: rows, error: null } : { data: null, error: null };
       },
     } as unknown as Parameters<typeof sendAlertEmails>[0];
-    const sender = { send: async (email: OutgoingEmail) => (sent.push(email), { ok: true as const, messageId: "m1" }) };
-    return { db, sender, rpcs, sent };
+    const sender = {
+      send: async (email: OutgoingEmail) => {
+        sent.push(email);
+        events.push(`send ${email.to}`);
+        onSend();
+        return { ok: true as const, messageId: "m1" };
+      },
+    };
+    return { db, sender, rpcs, sent, events };
   }
+  const forAdmin = (n: number) => ({ ...digestOf(joined("Jordan Lee")), person_id: `a${n}`, email: `admin${n}@example.org` });
 
   test("an old database's digests (no since, no new) are neither sent nor recorded", async () => {
     const old = { person_id: "a1", email: "admin@example.org", first_name: null, through: NEW,
       notifications: [{ id: "n1", type: "memberJoins", data: { person: person("Jordan Lee") }, occurred_at: NEW }] };
     const f = fakes([old]);
-    expect(await sendAlertEmails(f.db, f.sender, ORIGIN)).toEqual({ sent: 0, failed: 0 });
+    expect(await sendAlertEmails(f.db, f.sender, ORIGIN, LATER)).toEqual({ sent: 0, failed: 0, left: 0 });
     expect(f.sent).toEqual([]);
     expect(f.rpcs).toEqual(["admin_alert_digests"]);
   });
 
   test("a current digest is sent, then recorded", async () => {
     const f = fakes([digestOf(joined("Jordan Lee"))]);
-    expect(await sendAlertEmails(f.db, f.sender, ORIGIN)).toEqual({ sent: 1, failed: 0 });
+    expect(await sendAlertEmails(f.db, f.sender, ORIGIN, LATER)).toEqual({ sent: 1, failed: 0, left: 0 });
     expect(f.sent.map((e) => e.subject)).toEqual(["Jordan Lee joined"]);
     expect(f.rpcs).toEqual(["admin_alert_digests", "record_admin_alert_sent"]);
+  });
+
+  test("each digest is recorded straight after it is sent, before the next one goes", async () => {
+    const f = fakes([forAdmin(1), forAdmin(2)]);
+    expect(await sendAlertEmails(f.db, f.sender, ORIGIN, LATER)).toEqual({ sent: 2, failed: 0, left: 0 });
+    expect(f.events).toEqual(["send admin1@example.org", "record a1", "send admin2@example.org", "record a2"]);
+  });
+
+  test("at the run's deadline no more digests are sent or recorded: the rest wait for the next run", async () => {
+    let clock = 1_000;
+    const f = fakes([forAdmin(1), forAdmin(2), forAdmin(3)], () => (clock += 30_000));
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      expect(await sendAlertEmails(f.db, f.sender, ORIGIN, 50_000, () => clock)).toEqual({ sent: 2, failed: 0, left: 1 });
+    } finally {
+      console.warn = warn;
+    }
+    expect(f.events).toEqual(["send admin1@example.org", "record a1", "send admin2@example.org", "record a2"]);
+  });
+
+  test("a run already out of time sends no digest at all", async () => {
+    const f = fakes([forAdmin(1), forAdmin(2)]);
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      expect(await sendAlertEmails(f.db, f.sender, ORIGIN, 1_000, () => 1_001)).toEqual({ sent: 0, failed: 0, left: 2 });
+    } finally {
+      console.warn = warn;
+    }
+    expect(f.events).toEqual([]);
+  });
+
+  test("a digest that fails to send is not recorded, and the next admin still gets theirs", async () => {
+    const f = fakes([forAdmin(1), forAdmin(2)]);
+    let n = 0;
+    const sender = { send: async (email: OutgoingEmail) => (++n === 1 ? { ok: false as const, error: "smtp down" } : f.sender.send(email)) };
+    const error = console.error;
+    console.error = () => {};
+    try {
+      expect(await sendAlertEmails(f.db, sender, ORIGIN, LATER)).toEqual({ sent: 1, failed: 1, left: 0 });
+    } finally {
+      console.error = error;
+    }
+    expect(f.events).toEqual(["send admin2@example.org", "record a2"]);
   });
 });
