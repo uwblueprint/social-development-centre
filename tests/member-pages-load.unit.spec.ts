@@ -2,6 +2,7 @@ import "./db/serverOnly";
 import { expect, test } from "@playwright/test";
 import { loadJoined } from "../src/features/join/complete";
 import { readJoinPage } from "../src/features/join-page/queries";
+import { lookUpReferrer } from "../src/features/referrals/load";
 
 /*
  * Unit tests (no browser, no database): the public pages' loaders tell a read that failed from a read that
@@ -122,5 +123,30 @@ test.describe("the join page's loader (readJoinPage)", () => {
     );
     expect(result.status).toBe("ok");
     expect(result.status === "ok" && result.data.tiers).toEqual([{ id: "t1", name: "Bronze", price: 10 }]);
+  });
+});
+
+test.describe("the refer page's loader (lookUpReferrer)", () => {
+  const TOKEN = "11111111-1111-4111-8111-111111111111";
+  type Result = { data: { first_name: string }[] | null; error: { message: string } | null };
+  const connect = (reply: Result | "down") => async () =>
+    ({ rpc: async () => (reply === "down" ? Promise.reject(new TypeError("fetch failed")) : reply) }) as never;
+
+  test("a read that fails is 'unread', never 'this link doesn't work'", async () => {
+    expect(await lookUpReferrer(TOKEN, connect("down"))).toEqual({ status: "unread" });
+    expect(await lookUpReferrer(TOKEN, connect({ data: null, error: { message: "TypeError: fetch failed" } }))).toEqual({ status: "unread" });
+    expect(await lookUpReferrer(TOKEN, () => Promise.reject(new Error("no connection")))).toEqual({ status: "unread" });
+  });
+
+  test("a read that finds no member is 'unknown'", async () => {
+    expect(await lookUpReferrer(TOKEN, connect({ data: [], error: null }))).toEqual({ status: "unknown" });
+  });
+
+  test("a token that isn't one is 'unknown' without asking the database", async () => {
+    expect(await lookUpReferrer(null, () => Promise.reject(new Error("asked")))).toEqual({ status: "unknown" });
+  });
+
+  test("a member's token is found with their first name", async () => {
+    expect(await lookUpReferrer(TOKEN, connect({ data: [{ first_name: "Dan" }], error: null }))).toEqual({ status: "found", firstName: "Dan" });
   });
 });
