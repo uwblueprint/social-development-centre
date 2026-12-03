@@ -83,6 +83,26 @@ subscription is `payment_problem` or `suspended`, their Payments tab in **People
 
 Not built yet: emailing this link automatically when the webhook sees a failed payment.
 
+### Missing fees
+
+A sale's webhook normally carries PayPal's fee. When it doesn't, `payments.fee_cents` stays null (Payments can't show
+what SDC kept for that range) unless PayPal sends the same sale again. The daily run (`/api/automatic-emails/run`)
+fills these in last, with whatever time is left: `fillMissingFees` (`src/features/payments/fees.ts`).
+
+- **Which sales:** `payments_missing_fee` (`20261203000200_payment_fee_fill.sql`): PayPal sales of a subscription with
+  no fee, never-asked first, at most 10 a run. A sale with no subscription can't be looked up.
+- **Where the fee comes from:** PayPal's "List transactions for subscription", for a day either side of the sale. The
+  fee is used only when PayPal lists that transaction id as completed, for the same amount and currency, with a fee
+  and a net amount that add up. Refunded or pending sales are left alone.
+- **What is written:** `fill_payment_fee` sets `fee_cents` where it is null, after checking the amount again; a gift
+  sale's fee is split as `record_gift_sale` splits it. Amounts, dates, people and tiers are never touched, and a fee
+  already stored is never changed. Sales PayPal gave nothing for get `fee_checked_at` and go to the back of the queue.
+- **Failing:** any PayPal or database error stops the step and is logged; the run's emails are already sent and its
+  answer only gains a `fees` field. The sale PayPal failed on is marked as asked about too, so it goes to the back of
+  the queue instead of blocking the others every day. It does nothing while PayPal isn't configured.
+- **Time:** each PayPal request gets 5 seconds and the whole step 20; it doesn't start with less than 20 seconds left
+  before the run's deadline.
+
 ## Code
 
 | Where | What |
@@ -128,10 +148,14 @@ webhook are only typechecked. Do one sandbox join before live keys.
 
 | Name | Value |
 | --- | --- |
-| `PAYPAL_ENV` | `sandbox` (default) or `live` |
+| `PAYPAL_ENV` | `sandbox` or `live`. Required: there is no default |
 | `PAYPAL_CLIENT_ID` | developer.paypal.com → Apps & Credentials → your app |
 | `PAYPAL_CLIENT_SECRET` | Same place. Sensitive: server only, never in the repo |
 | `PAYPAL_WEBHOOK_ID` | The app's webhook → Webhook ID |
+
+All four are required. While any is missing (or `PAYPAL_ENV` is anything else), `isPayPalConfigured()` is false: joining
+and paying show the "not set up" error, no PayPal call is made, the webhook answers 503 without verifying or recording
+anything (PayPal retries for about three days), and the server log names what's missing.
 
 `SUPABASE_SECRET_KEY` must also be set: the webhook and actions write with it.
 

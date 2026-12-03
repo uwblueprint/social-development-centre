@@ -34,5 +34,6 @@ A test file raises on the first failed check and prints each check that passes. 
 | `manual_payments.test.sql` | `record_manual_payment`, `update_payment`, `delete_payment`: who may call them, every refusal, the end date and tier worked out again after each change, notifications, deleted people |
 | `payment_tier.test.sql` | `payments.tier_id`, its back-fill, and `assign_payment` filling it from the member's tier |
 | `gifted_memberships.test.sql` | Gift plans, `begin_join` with a gift, `record_gift_sale` and `record_gift_money_back` (split to the cent, replays, mismatches), matching, notifications, privileges; the deployed webhook's and planFor's upserts against the new schema before `supabase/after-deploy/20261202002290_gift_keys.sql` |
+| `payment_fee_fill.test.sql` | `payments_missing_fee`, `fill_payment_fee`, `mark_payment_fees_checked`: which sales are asked about, fees never overwritten, amounts and dates never touched, the gift split, privileges |
 
 Not in CI yet.

@@ -1064,6 +1064,7 @@ export type Database = {
           created_at: string
           currency: string
           fee_cents: number | null
+          fee_checked_at: string | null
           id: string
           kind: string
           method: string
@@ -1082,6 +1083,7 @@ export type Database = {
           created_at?: string
           currency: string
           fee_cents?: number | null
+          fee_checked_at?: string | null
           id?: string
           kind?: string
           method?: string
@@ -1100,6 +1102,7 @@ export type Database = {
           created_at?: string
           currency?: string
           fee_cents?: number | null
+          fee_checked_at?: string | null
           id?: string
           kind?: string
           method?: string
@@ -2178,6 +2181,29 @@ export type Database = {
         Returns: string
       }
       gifts_ready: { Args: never; Returns: boolean }
+      payments_missing_fee: {
+        Args: { p_limit: number }
+        Returns: {
+          amount_cents: number
+          currency: string
+          paid_at: string
+          paypal_subscription_id: string
+          paypal_transaction_id: string
+        }[]
+      }
+      fill_payment_fee: {
+        Args: {
+          p_currency: string
+          p_fee_cents: number
+          p_gross_cents: number
+          p_paypal_transaction_id: string
+        }
+        Returns: number
+      }
+      mark_payment_fees_checked: {
+        Args: { p_paypal_transaction_ids: string[] }
+        Returns: undefined
+      }
       record_gift_money_back: {
         Args: {
           p_amount_cents: number
