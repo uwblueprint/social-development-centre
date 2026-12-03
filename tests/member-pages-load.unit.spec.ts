@@ -1,6 +1,7 @@
 import "./db/serverOnly";
 import { expect, test } from "@playwright/test";
 import { loadJoined } from "../src/features/join/complete";
+import { readJoinPage } from "../src/features/join-page/queries";
 
 /*
  * Unit tests (no browser, no database): the public pages' loaders tell a read that failed from a read that
@@ -103,5 +104,23 @@ test.describe("the thank-you page's loader (loadJoined)", () => {
     expect(await loadJoined("I-ABC123DEF456")).toEqual({ status: "failed" });
     database({ subscriptions: [SUBSCRIPTION], tiers: [{ name: "Silver", price_cad: 25 }], memberships: "down" });
     expect(await loadJoined("I-ABC123DEF456")).toEqual({ status: "failed" });
+  });
+});
+
+test.describe("the join page's loader (readJoinPage)", () => {
+  const client = (reply: { data: unknown; error: { message: string } | null } | "down") =>
+    ({ rpc: async () => (reply === "down" ? Promise.reject(new TypeError("fetch failed")) : reply) }) as unknown as Parameters<typeof readJoinPage>[0];
+
+  test("a read that fails is an error, so the page never offers placeholder tiers", async () => {
+    expect(await readJoinPage(client("down"))).toEqual({ status: "error" });
+    expect(await readJoinPage(client({ data: null, error: { message: "TypeError: fetch failed" } }))).toEqual({ status: "error" });
+  });
+
+  test("a read that works returns the published tiers", async () => {
+    const result = await readJoinPage(
+      client({ data: { content: null, published_at: null, tiers: [{ id: "t1", name: "Bronze", price_cad: 10 }], version: "v1" }, error: null }),
+    );
+    expect(result.status).toBe("ok");
+    expect(result.status === "ok" && result.data.tiers).toEqual([{ id: "t1", name: "Bronze", price: 10 }]);
   });
 });
