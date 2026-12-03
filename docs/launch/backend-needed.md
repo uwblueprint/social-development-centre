@@ -2,6 +2,26 @@
 
 Every backend piece the admin portal and the member-facing pages still need, page by page. The launch list is [checklist.md](./checklist.md); the tests are [qa-test-plan.md](./qa-test-plan.md).
 
+## Status on 2 Dec 2026
+
+This is where things stand on `main` after #127 to #141, checked against the code. The sections below give the detail.
+
+**Counts**
+
+- **Blockers not written yet: 1.** SDC's mailing address in the default footer (section 16, item 4). Built on `main` since 2 Dec: the PayPal fee back-fill (#170), `memberships.ends_at` on joins and renewals (`renew_membership`), the tier on every payment and manual payments (#160), double sends (#150), and the Documentation file tracing (#151).
+- **Blockers written but not merged: 0.**
+- **Blockers that are ops steps: 5.** Applying the migrations, the SMTP settings and `CRON_SECRET`, one sandbox join, the live PayPal setup, and SDC's join page address.
+- **NEEDED items still open: 57.** People 13, Tags 0, Automatic emails 6, Payments 10, Signup links 3, Join page 4, Community survey 4, Settings 3, Email sending 2, Member-facing pages 2, PayPal 3, Notifications 3, Shell 3, Sign-in 1. Gifted memberships (section 17) are a separate piece of work and are not counted. The "Support gifted memberships" checkbox doesn't show on `/join` because it stays off until that work lands. No open PR builds it: the `gaurav/gifted-membership-tier` branch only keeps a tier named Gifted membership in the People filter.
+- **Ops steps: 8.** The five blockers above, pasting the new sign-in email template into Supabase, leaving `NEXT_PUBLIC_DEMO_DATA` unset in production, and the PM confirming the wording of the cancellation email and the payment update page. Sections 14 and 19 list them.
+
+**Written but not merged.** For these items the code or text exists on an open PR. The work that is left is merging, not writing.
+
+- **Payment update link migration history, #129:** it renames the migration file to the version production recorded (section 14, item 3). Someone must check what sdc-dev has before it merges.
+
+**Fixed on 2 Dec.** Each item below is marked DONE or BUILT with its PR: #115 (Delete), #116 (the invite, cancellation and sign-in link fixes and tag counts), #109, #111, #117 to #125, #127, and #130 to #141.
+
+---
+
 **How to read it**
 
 - **Priority:** BLOCKER = launch breaks without it. NEEDED = a page or control the PM designed doesn't work on real data until it's built, or there's a real bug. BUILT = done; kept here so nobody builds it twice.
@@ -12,6 +32,7 @@ Every backend piece the admin portal and the member-facing pages still need, pag
 
 **Contents**
 
+0. [Status on 2 Dec 2026](#status-on-2-dec-2026)
 1. [Shell: sidebar, bell, Command K, Documentation](#1-shell)
 2. [People](#2-people-adminpeople)
 3. [Tags](#3-tags-admintags)
@@ -45,13 +66,14 @@ Every backend piece the admin portal and the member-facing pages still need, pag
 
 1. **One notification type has no writer:** `pausesOrTierChanges`. See [section 18](#18-notifications). NEEDED, S–M. (`cancels` has one since #104.)
 2. **Command K hides settings that have no backend.** `NO_BACKEND` in `src/features/search/settings.ts`: `reply-to`, `support`, and any alert not in `ALERTS` (today only `alert-pausesOrTierChanges`). Remove each as it lands. There is no Command K entry for Community photo. S each.
-3. **Documentation page is empty.** The last step, done after everything else on the [checklist](./checklist.md#documentation-the-last-step). `src/features/documentation/DocumentationPage.tsx` renders `docs/user-guide/admin-*.md`, and none exist (the guides are frozen until just before launch). Write the admin guides, run `pnpm docs:screenshots`, and add to `next.config.ts`: `outputFileTracingIncludes: { "/admin/documentation": ["./docs/user-guide/**"], "/documentation-assets/[...path]": ["./docs/user-guide/img/**"] }`, because the files are read with `fs` at runtime and Vercel won't bundle them otherwise. Check on a preview deploy. BLOCKER (deploy risk), the last step, S plus writing.
+3. **Documentation page.** DONE (#151): the guides, the search-first page and `outputFileTracingIncludes` in `next.config.ts` are on `main`. Check the page on a preview deploy.
 
 **Bugs or mismatches**
 
 - `src/features/search/queries.ts`: the real index selects `automatic_emails (id, name)` with no state filter, so trashed emails show up in Command K. Fix: `.neq("state", "trash")`; show "Untitled automatic email" for a blank name. S.
 - `memberJoins` notifications: the copy reads `data.source` ("From the X signup link"), but `notify_member_event` (`20261128000000_admin_notifications.sql`) only stores `person`. Write the signup link name (from `join_requests.signup_link_id`, or `memberships.source_detail` once it exists, section 15) or drop that line of copy. S.
 - `unsubscribes` also fires for admin unsubscribes and spam complaints (`notify_subscription_event` skips only `'imported'`). Skip `'admin'` too. S.
+- Still open on `main` (2 Dec): the Command K trash filter above and the expired session below.
 - Expired session on `/api/*`: `updateSession` (`src/lib/supabase/proxy.ts`) redirects to `/login/admin`, so `fetch` gets a 200 HTML page. The trash call in `AutomaticEmails.tsx` (`fetch("/api/automatic-emails/trash")`) treats that as success, so a trash is silently lost. Fix in `updateSession`: for `pathname.startsWith("/api/")` (except the public ones) return `Response.json({ error: "Unauthorized" }, { status: 401 })`. NEEDED, S.
 - Command K's "That person isn't on the list anymore" toast can never fire. `arrive` (`src/features/search/targets.ts`) calls `onMissing` only for an `#person-…` hash, and `personHref` is `/admin/people?person=<id>` with no hash. Check `?person=` against the loaded list instead (the panel already shows its own not-found state). S.
 
@@ -63,7 +85,7 @@ Every backend piece the admin portal and the member-facing pages still need, pag
 
 **Missing backend**
 
-1. **Delete doesn't delete: `delete_people`.** BUILT (1 Dec, `20261202000000_delete_people.sql`, tests in `supabase/tests/delete_people.test.sql`): `delete_people`, `people.deleted_at`, the two foreign keys on restrict, tombstones skipped by People, Command K and Payments, and `tag_members`, `unsubscribe_member`, `add_note` and `add_referral` doing nothing for a tombstone. Differs from the plan below: `add_member` is unchanged, and Undo of Add person calls `remove_member`, so only the membership the add made comes off (the address may belong to someone with intake answers and no `people` row, so "created" is not a safe reason to delete). A join request whose subscription is still `pending` is kept, so someone who then approves in PayPal becomes a member, as a new person. Anyone with a subscription that isn't `cancelled` (linked by `person_id`) is skipped and not counted; the app stops PayPal first, which leaves it `cancelled`. `complete_join` and `begin_join` are unchanged: a tombstone's address is `deleted+<id>@invalid`, which no real address matches. Not done: the Supabase sign-in user of a deleted person stays (they can't sign in), and a kept referral still holds the friend's address. Was: BLOCKER, M.
+1. **Delete doesn't delete: `delete_people`.** BUILT (1 Dec, #115, `20261202000000_delete_people.sql`, tests in `supabase/tests/delete_people.test.sql`): `delete_people`, `people.deleted_at`, the two foreign keys on restrict, tombstones skipped by People, Command K and Payments, and `tag_members`, `unsubscribe_member`, `add_note` and `add_referral` doing nothing for a tombstone. Differs from the plan below: `add_member` is unchanged, and Undo of Add person calls `remove_member`, so only the membership the add made comes off (the address may belong to someone with intake answers and no `people` row, so "created" is not a safe reason to delete). A join request whose subscription is still `pending` is kept, so someone who then approves in PayPal becomes a member, as a new person. Anyone with a subscription that isn't `cancelled` (linked by `person_id`) is skipped and not counted; the app stops PayPal first, which leaves it `cancelled`. `complete_join` and `begin_join` are unchanged: a tombstone's address is `deleted+<id>@invalid`, which no real address matches. Not done: the Supabase sign-in user of a deleted person stays (they can't sign in), and a kept referral still holds the friend's address. Was: BLOCKER, M.
    - Seen: the Delete dialog (panel and selection bar) says "Their tags, notes and activity will be deleted. Their payments stay in Payments, from a deleted person." Today `deletePeople` (`src/features/members/actions.ts`) cancels any live PayPal subscription (pending included) and then calls `remove_member`, which only deletes the `memberships` and `membership_cancellations` rows (`20261129000000_cancel_membership.sql`). Everything else stays.
    - Backend: `delete_people(p_person_ids uuid[]) returns integer` (how many were deleted). Admin check, at most 200 ids (`22023` otherwise), one transaction. Per person:
      - Skip anyone in `admins` (`admins.person_id` cascades and would silently remove an admin) and the caller. Not counted.
@@ -83,7 +105,7 @@ Every backend piece the admin portal and the member-facing pages still need, pag
      - `update_payment` and `delete_payment` for manual rows: one signature for People and Payments, in section 6, item 13. This only fixes a mistaken entry; it is not a refund.
    - Wiring: `page.tsx` loads `listTiers()` (`src/features/tiers/queries.ts`) into `PeopleInitial`; pass them as `tiers`; `listPayments` (`src/features/members/queries.ts`) selects `method, note, gift, tier_id`; `real.ts` maps them.
    - Payments must count manual payers too (section 6, item 4).
-3. **Add person: tier and first payment; Tier column on import.** NEEDED, M.
+3. **Add person: tier and first payment; Tier column on import.** NEEDED, M. Add person and the import refuse addresses that can't be emailed (DONE, 2 Dec, #119).
    - Gates in `MemberDirectory.tsx`: `tiers={real ? undefined : demoTiers}` and `payments={!real}` on `AddMemberDialog`, and `tiers` on `ImportMembersDialog`.
    - Backend: `set_member_tier(p_person_id uuid, p_tier_id uuid) returns text`: `'updated' | 'not_member' | 'unavailable' | 'paypal'` (unknown or deleted tier; admins can't newly put someone on a deleted tier; `'paypal'` for anyone with a live PayPal subscription, whose tier only changes by cancelling and joining again). Admin only. Sets `memberships.tier_id`, `tier_chosen_at = now()`, inserts `member_events` `tier_chosen` with `tier_id` and `tier_name`. Null clears the tier: add a `tier_cleared` event kind or log nothing (the `tier_chosen_has_tier` check needs a name). `choose_tier` is the member's own and refuses a second choice, so admins need this one.
    - Better: one transaction. `add_member(p_email, p_first_name, p_last_name, p_tier_id uuid default null, p_first_payment_cents integer default null, p_first_payment_method text default null, p_joined_at, p_join_emails)`, and `add_members` rows gain `first_name`, `last_name`, `tier_id`.
@@ -118,10 +140,13 @@ Every backend piece the admin portal and the member-facing pages still need, pag
     - Survey lines: item 5.
     - Tag saves are grouped in the browser (same admin, within two minutes). Exact: `set_member_tags(p_person_id uuid, p_add uuid[], p_remove uuid[]) returns text`, one call per save, writing `tag_events.save_id uuid` on each row and returning it in `member_timeline`.
 
+15. **"Not sent" doesn't say why.** NEEDED, S (frontend only). The person panel's Activity and Emails tab show "Not sent" for every automatic email that didn't go, with no reason. `queries.ts` already selects `not_sent_reason`, but `real.ts` drops it. Map it with `NOT_SENT_LABEL` (`src/features/emails/model.ts`), as the Outbox does, so the line reads like "Not sent · Unsubscribed".
+16. **Find people by the signup link they joined through.** NEEDED, M. Comes with item 7. The join is recorded (`signup_link_events` with `kind = 'join'` and `person_id`, and `join_requests.signup_link_id`), but `listDirectory` doesn't return it, so People can't show, filter or search by it. Return the link's name per person. Show "Joined via <link>" on the Joined row and in Activity, add a Signup link filter (kept in the URL like the other filters), and match link names in search. An admin can then filter by a link, select everyone and tag them.
+
 **Bugs or mismatches**
 
 - `listPayments` (`src/features/members/queries.ts`): sums every currency as dollars; Payments counts CAD only. Add `.eq("currency", "CAD")`.
-- `addPerson` and `importPeople` (`actions.ts`): `add_member` splits one name at the first space ("Mary Ann" "Smith" → "Mary" "Ann Smith"). Add `p_first_name`, `p_last_name`.
+- DONE (2 Dec, #140, `20261202001200_add_member_names.sql`): `addPerson` and `importPeople` sent one joined name, and `add_member` split it at the first space ("Mary Ann" "Smith" became "Mary" "Ann Smith"). It now takes `p_first_name` and `p_last_name`.
 - `add_member` keeps the old name on conflict, so a corrected name is silently ignored. Update names when given.
 - After adding, the row shows `subscribed: true` even when `apply_suppression` marked them unsubscribed. Return the state from `add_member`.
 - On real data the Tier filter only lists tiers someone holds, alphabetically (`known` is empty off demo data in `MemberDirectory.tsx`). Pass `listTiers()` through `PeopleInitial`.
@@ -135,8 +160,8 @@ Every backend piece the admin portal and the member-facing pages still need, pag
 
 **Missing backend**
 
-1. **`tag_people_counts`.** DONE (1 Dec, `20261202000300_tag_counts.sql`). Was: NEEDED soon (scale), S. `countPeopleByTag` (`src/features/tags/queries.ts`) reads one row per membership. Add `tag_people_counts() returns table (tag_id uuid, people integer)`, admin only: `select mt.tag_id, count(distinct mt.person_id)::integer from public.member_tags mt join public.memberships m on m.person_id = mt.person_id group by mt.tag_id`. Then `countPeopleByTag` is one `rpc` call reduced to `Record<string, number>` (missing tags read as 0).
-2. **`delete_tag` refuses for removed condition rows.** NEEDED soon, S. Not safe as written below (checked 1 Dec): `automatic_email_matches` and the editor's Send to box read the lists whatever `rows` says, so stripping a "removed" list can widen a draft from "people with tag A" to every member. Fix the page instead: have `emailUsesByTag` count a list whether or not its kind is in `rows`, so Delete is disabled whenever `delete_tag` would refuse. Original note: The latest `delete_tag` (`20261112000000_automatic_emails_editor.sql`) returns `'in_use'` when `conditions.only/never/require` hold the tag even if that kind isn't in `conditions.rows`. The page enables Delete and the click fails. Fix: count a list only when `conditions->'rows' ? '<kind>'`, keep `trigger_tag_id = p_tag_id`, and strip the tag from leftover lists on every email, not only trashed ones.
+1. **`tag_people_counts`.** DONE (1 Dec, #114 in #116, `20261202000300_tag_counts.sql`). Was: NEEDED soon (scale), S. `countPeopleByTag` (`src/features/tags/queries.ts`) reads one row per membership. Add `tag_people_counts() returns table (tag_id uuid, people integer)`, admin only: `select mt.tag_id, count(distinct mt.person_id)::integer from public.member_tags mt join public.memberships m on m.person_id = mt.person_id group by mt.tag_id`. Then `countPeopleByTag` is one `rpc` call reduced to `Record<string, number>` (missing tags read as 0).
+2. **`delete_tag` refuses for removed condition rows.** DONE (2 Dec, #120): the page now counts a list whether or not its row was removed, so Delete is disabled whenever the database would refuse. Was: NEEDED soon, S. Not safe as written below (checked 1 Dec): `automatic_email_matches` and the editor's Send to box read the lists whatever `rows` says, so stripping a "removed" list can widen a draft from "people with tag A" to every member. Fix the page instead: have `emailUsesByTag` count a list whether or not its kind is in `rows`, so Delete is disabled whenever `delete_tag` would refuse. Original note: The latest `delete_tag` (`20261112000000_automatic_emails_editor.sql`) returns `'in_use'` when `conditions.only/never/require` hold the tag even if that kind isn't in `conditions.rows`. The page enables Delete and the click fails. Fix: count a list only when `conditions->'rows' ? '<kind>'`, keep `trigger_tag_id = p_tag_id`, and strip the tag from leftover lists on every email, not only trashed ones.
 
 `tags/parts.tsx` hides "Stone" on real data on purpose (the grey is stored as `stone`); not a gap.
 
@@ -171,17 +196,24 @@ Split by a tag was removed from the product (PM, 28 Nov); its migration is harml
    - "Gifted membership" as one more tier value: [Gifted memberships](#gifted-memberships), section 17.
 2. **Send test to my inbox.** NEEDED, S. Button in `EmailDialogs.tsx` ("Send test to my inbox", demo only). Server action `sendAutomaticEmailTest(emailId: string, personId: string | null): Promise<ActionState>`: `requireAdmin()`, renders with `renderDelivery` using that person's (or sample) fields, sends only to the signed-in admin, subject prefixed "[Test]", unsubscribe link points at a harmless page, rate-limited (e.g. 10 an hour per admin). Never calls `record_send_result`.
 3. **Audience preview for drafts.** NEEDED, M. UI ready: `real.eligible` (`EmailEditor.tsx`), `EligibleAccordion` (`AutomaticEmails.tsx`, `!real`). `automatic_email_preview(p_patch jsonb) returns table (person_id uuid, full_name text, email text, due_on date)`: people whose trigger has happened and whose send date is ahead, under the unsaved rule. Admin only.
-4. **Images and attachments.** NEEDED, L. Gates: `files={false}` (`EmailEditor.tsx`), the attachment check skipped (`AutomaticEmails.tsx`). A Supabase Storage bucket (public read, since mail clients fetch images; admin-only write), `uploadEmailImage(file): Promise<{ url: string }>` (HTTPS URL; JPEG/PNG/GIF/WebP; size cap), `automatic_emails.attachments jsonb` plus nodemailer `attachments`, and a cleanup job for unused uploads. Rendering already allows `emailImage` with https `src`.
+4. **Images and attachments.** DONE (1 Dec, #111, `20261201000000_email_files.sql`, `src/features/automatic-emails/files.ts`). Was: NEEDED, L. Gates: `files={false}` (`EmailEditor.tsx`), the attachment check skipped (`AutomaticEmails.tsx`). A Supabase Storage bucket (public read, since mail clients fetch images; admin-only write), `uploadEmailImage(file): Promise<{ url: string }>` (HTTPS URL; JPEG/PNG/GIF/WebP; size cap), `automatic_emails.attachments jsonb` plus nodemailer `attachments`, and a cleanup job for unused uploads. Rendering already allows `emailImage` with https `src`.
+
+5. **Gifted membership in the tier audience.** NEEDED. The design is built on demo data (#107) and hidden on real data. If someone gifts a membership, Automatic emails should list every tier under the tags, plus a special "Gifted membership" option, so an admin can email people who gifted. This needs two things first: the tier audience rows in item 1, and gift recording in [Gifted memberships](#gifted-memberships), section 17 (item 4 there has the SQL for the `"gifted"` value).
+
+6. **The audience count has no loading or failed state.** NEEDED, S (frontend only). In `EmailEditor.tsx` the "N people" line renders only when `eligible.length > 0`. On real data the recipients load after the page does (`loadEmailOutbox` in `AutomaticEmails.tsx`), so while they load, and if loading fails, the line is simply missing. That looks the same as nobody qualifying. Show a loading line while it counts, and the failed state with Try again ([state lab rules](../design/state-lab.md)).
 
 **Bugs or mismatches**
 
-- `trash_automatic_email` raises `55000` when already trashed, so a retried trash returns 500. Return success.
+- Still open on `main` (2 Dec): `trash_automatic_email` raises `55000` when the email is already trashed, so trashing an email twice returns 500. Return success instead.
+- DONE (2 Dec, #138): the Trash tab lists trashed emails, New automatic email leaves no blank draft, and a send that failed has no Edit button.
 
 ---
 
 ## 6. Payments (`/admin/payments`)
 
 Cancelling ends the membership at once (decided 27 Nov, confirmed 29 Nov, built in #104). Nothing creates a `cancelling` subscription any more; `load.ts` still counts an old `cancelling` row as cancelled.
+
+**Done on 2 Dec:** amounts show cents and the Transactions download exports what the list shows (#134), and a failed PayPal payment has a link members open to fix it (#127, #130).
 
 **Works on real data today:** Overview (Raised net of fees and chargebacks, Active members, the Earned chart by week/month/quarter/year), Transactions (search, Type, linked/not linked, paging, details sheet), the spreadsheet (built in the browser) and Match (`assign_payment`). PayPal subscription payments only, read by `load.ts` 1,000 rows at a time. Tiers are edited on the Join page now (`/admin/payments?tab=tiers` redirects there; section 8).
 
@@ -219,9 +251,14 @@ Cancelling ends the membership at once (decided 27 Nov, confirmed 29 Nov, built 
 
 1. **Raised column.** NEEDED, S. In the design (git 31cdecd, `src/app/design/(admin)/signup-links/SignupLinksPage.tsx`), hidden in production and absent from the CSV. Add `raised integer` (whole dollars, net of fees) to `signup_link_counts`, summing the net payments of the people on the link's `join` events (`signup_link_events.person_id`), then re-add the column and the CSV field.
 
+2. **Who joined through a link.** NEEDED, S–M. The page shows Joins as a number only. Opening a link should list the people who joined through it (`signup_link_events` with `kind = 'join'`), each opening their person panel. Pairs with section 2, item 16.
+3. **Tags added on join.** NEEDED, M. Asked for on 2 Dec. The 23 Oct client meeting planned "automatic tags (e.g. campaign links, QR codes)", and the Notion PRD is "Automatic Tags & Signup Links". Creating or editing a link gets an optional Tags field that takes one or more tags. Anyone who joins through the link gets those tags.
+   - Design first: the field isn't in the design yet.
+   - Backend: a `signup_link_tags (link_id, tag_id)` table, `create_signup_link` taking `p_tag_ids uuid[]`, a way to change a link's tags, and `complete_join` adding them to the person in the same transaction. It writes `tag_events` like any tag added, so automatic emails that start when a tag is added still fire.
+
 **Bugs or mismatches**
 
-- `src/features/signup-links/links.ts`: links use `NEXT_PUBLIC_JOIN_URL` (baked in at build). Unset, they use the address the admin has the portal open on (2 Dec: the Vercel project's own production domain turned out to be one nobody uses). `join.socialdevelopmentcentre.ca` doesn't exist. Before any QR code is printed: pick SDC's address for the join page (e.g. `join.waterlooregion.org`), point its DNS at the Vercel project, add it as a domain there, and set `NEXT_PUBLIC_JOIN_URL` to `https://<it>/join`.
+- `src/features/signup-links/links.ts`: links use `NEXT_PUBLIC_JOIN_URL` (baked in at build). Unset, they use the address the admin has the portal open on (DONE, 2 Dec, #131). `join.socialdevelopmentcentre.ca` doesn't exist. Before any QR code is printed: pick SDC's address for the join page (e.g. `join.waterlooregion.org`), point its DNS at the Vercel project, add it as a domain there, and set `NEXT_PUBLIC_JOIN_URL` to `https://<it>/join`.
 - No delete by design (slugs are fixed by `keep_signup_link_slug`).
 
 ---
@@ -267,7 +304,8 @@ Cancelling ends the membership at once (decided 27 Nov, confirmed 29 Nov, built 
 
 **Bugs or mismatches**
 
-- `src/app/survey/[token]/page.tsx`: `openInvite` throws on any RPC error and the page has no handling, so an outage shows the generic error page. Catch it and show a `SurveyMessage` with Try again. S.
+- Still open on `main` (2 Dec): `src/app/survey/[token]/page.tsx` calls `openInvite`, which throws on any RPC error, and the page does not catch it, so an outage shows the generic error page. Catch it and show a `SurveyMessage` with Try again. S.
+- DONE (2 Dec): a typed topic on the ranking question saves, and refused saves say why (#132). An empty newest version points to the version that has answers (#141).
 - "Opened" counts include link scanners (`link_opened` at most once per 10 minutes). Known, accepted.
 - Intake labels are matched as text into survey choices (`survey_intake_choice`). Changing `src/features/intake/copy.ts` labels silently turns mirrored answers into Other; keep `tests/community-survey.db.spec.ts` passing.
 
@@ -300,10 +338,10 @@ Cancelling ends the membership at once (decided 27 Nov, confirmed 29 Nov, built 
 
 **Missing backend**
 
-1. **The member's cancellation email.** BUILT (1 Dec, `20261201000150_cancellation_email.sql`, `src/features/cancel-membership/email.ts`); the PM still confirms the copy. Was: BLOCKER (promised to SDC on 1 Dec), S. Spec: [docs/backend/system-emails.md](../backend/system-emails.md), section 4. Owners and plan: [checklist.md](./checklist.md), "From the 1 Dec call".
+1. **The member's cancellation email.** BUILT (1 Dec, #110 in #116; one email only since #139, 2 Dec, `20261201000150_cancellation_email.sql`, `src/features/cancel-membership/email.ts`); the PM still confirms the copy. Was: BLOCKER (promised to SDC on 1 Dec), S. Spec: [docs/backend/system-emails.md](../backend/system-emails.md), section 4. Owners and plan: [checklist.md](./checklist.md), "From the 1 Dec call".
 2. **Unsubscribe reason question.** NEEDED, M. `/unsubscribe/[token]` doesn't pass `askReason`. `people.unsubscribe_why text check (unsubscribe_why in ('too-many','not-relevant','done'))`, cleared by `resubscribe_by_token`; `give_unsubscribe_reason(p_token uuid, p_reason text) returns boolean`, anon, sets it only while unsubscribed, keeps the first answer. Don't reuse `unsubscribe_reason` (that's `self | admin | complaint | imported`). Show it in the People panel.
-3. **Referral invite emails are never sent.** DONE (1 Dec): sent right after the request and retried by the daily run; see [referrals.md](../backend/referrals.md#invite-emails). Was: BLOCKER if "Email them for me" stays on `/refer`, M. `refer_friend` sets `referrals.invite_requested_at` and the page says "we've taken it from here", but nothing reads it or writes `invite_sent_at`. Add `claim_referral_invites(p_limit integer) returns table (referral_id uuid, friend_email text, friend_link text, referrer_name text)` (service role; re-checks the friend is still emailable: not a member, not unsubscribed, bounced or suppressed; claims with `for update skip locked`) and `mark_referral_invite_sent(p_referral_id uuid) returns void`, called from the daily run. One email ever per address, no reminders, unsubscribe link included, names the referrer, says why they got it.
-4. **Retire the old member area.** NEEDED soon, M. `/` (`MembershipCard`: pay, cancel, resume), `/membership/thanks` and `/tiers` all need `requireMember` and a member sign-in, which goes against "only admins sign in". `/join`, `/cancel/<token>` and PayPal's own "manage payments" page replace them. No member can reach them, since members don't sign in. Delete them with `MembershipCard.tsx`, `AutoRefresh.tsx`, `startSubscription`, `cancelMyMembership`, `resumeMyMembership`, `reactivate` and `settlePending` (`src/features/payments/actions.ts`), `planOptions` and `getMyMembership` (`src/features/payments/queries.ts`), `PLANS`, `chooseTier` (`src/features/tiers/actions.ts`), `TierPicker.tsx`, and the `choose_tier` and `list_offered_tiers` RPCs once nothing calls them.
+3. **Referral invite emails are never sent.** DONE (1 Dec, #108 in #116, and #118): sent right after the request and retried by the daily run; see [referrals.md](../backend/referrals.md#invite-emails). Was: BLOCKER if "Email them for me" stays on `/refer`, M. `refer_friend` sets `referrals.invite_requested_at` and the page says "we've taken it from here", but nothing reads it or writes `invite_sent_at`. Add `claim_referral_invites(p_limit integer) returns table (referral_id uuid, friend_email text, friend_link text, referrer_name text)` (service role; re-checks the friend is still emailable: not a member, not unsubscribed, bounced or suppressed; claims with `for update skip locked`) and `mark_referral_invite_sent(p_referral_id uuid) returns void`, called from the daily run. One email ever per address, no reminders, unsubscribe link included, names the referrer, says why they got it.
+4. **Retire the old member area.** NEEDED, M. `/tiers`, the tier picker and the member's three tier functions are gone (DONE, 2 Dec, #117). `/` (`MembershipCard`: pay, cancel, resume) and `/membership/thanks` still exist on `main`, and both need `requireMember` and a member sign-in, which goes against "only admins sign in". `/join`, `/cancel/<token>` and PayPal's own "manage payments" page replace them. No member can reach them, since members don't sign in. Delete the two pages with `MembershipCard.tsx`, `AutoRefresh.tsx`, `startSubscription`, `cancelMyMembership`, `resumeMyMembership`, `reactivate` and `settlePending` (`src/features/payments/actions.ts`), `planOptions` and `getMyMembership` (`src/features/payments/queries.ts`), `PLANS`, `chooseTier` (`src/features/tiers/actions.ts`), `TierPicker.tsx`, and the `choose_tier` and `list_offered_tiers` RPCs once nothing calls them.
 
 ---
 
@@ -313,8 +351,8 @@ Cancelling ends the membership at once (decided 27 Nov, confirmed 29 Nov, built 
 
 **Missing backend**
 
-1. **Link scanners burn the sign-in link.** NEEDED, S. `/auth/confirm` consumes the one-time token on GET; Microsoft SafeLinks and similar (waterlooregion.org) prefetch it, so the admin sees "expired". Make the email link (`supabase/templates/sign-in.html`) open a page with a button that POSTs to verify.
-2. **Member sign-in.** NEEDED, S. `/login` with `can_sign_in(…, 'member')` tells non-members "not allowed" (reveals who's a member) and shows placeholders "{SDC contact email}" and two URLs (`src/lib/contact.ts`, `SignIn.tsx`). Turn the member portal off with the old member area (section 12, item 4).
+1. **Link scanners burn the sign-in link.** DONE (1 Dec, #112 in #116): the email link opens `/auth/confirm`, and only its button signs in. Was: NEEDED, S. `/auth/confirm` consumes the one-time token on GET; Microsoft SafeLinks and similar (waterlooregion.org) prefetch it, so the admin sees "expired". Make the email link (`supabase/templates/sign-in.html`) open a page with a button that POSTs to verify.
+2. **Member sign-in.** NEEDED, S. `/login` now redirects to the admin sign-in, so members no longer see a sign-in page. The placeholders "{SDC contact email}" and two URLs are still in `src/lib/contact.ts` and `SignIn.tsx`. Fill them in, or remove them with the old member area (section 12, item 4).
 
 ---
 
@@ -343,10 +381,53 @@ Until a page's migration is applied, that page shows its error state with Try ag
    18. `20261129000000_cancel_membership.sql`
    19. `20261129000100_link_survey_responses.sql` (after 9)
    20. `20261130000000_join.sql`
-   21. Everything after it (1–2 Dec: email files, referral invites, cancellation email, delete people, sign-in link limit, tag counts, payment update links, join page version, retried sends, claim sends and the rest), in filename order.
+   21. `20261201000000_email_files.sql` (also needs the Supabase Storage bucket it creates)
+   22. `20261201000050_referral_invites.sql`
+   23. `20261201000100_cancellation_trigger.sql`
+   24. `20261201000150_cancellation_email.sql`
+   25. `20261202000000_delete_people.sql`
+   26. `20261202000100_sign_in_link_limit.sql`
+   27. `20261202000200_join_intake_hardening.sql`
+   28. `20261202000300_tag_counts.sql`
+   29. `20261202000400_refer_invite_after_link.sql`
+   30. `20261202000450_payment_update_links.sql` (see item 3)
+   31. `20261202000500_usable_email.sql`
+   32. `20261202000600_retire_tier_picker.sql`
+   33. `20261202000700_join_page_version.sql`
+   34. `20261202000800_publish_join_page_returns_version.sql`
+   35. `20261202000900_recheck_retried_sends.sql`
+   36. `20261202001000_tag_readd_once.sql`
+   37. `20261202001010_tag_two_admins.sql`
+   38. `20261202001100_cancellation_email_once.sql`
+   39. `20261202001200_add_member_names.sql`
+   40. `20261202001300_alert_digest_todo.sql`
+   41. `20261202001400_trash_twice.sql`
+   42. `20261202001500_renew_membership.sql`
+   43. `20261202001600_payment_tier.sql`
+   44. `20261202001700_manual_payments.sql`
+   45. `20261202001720_manual_payment_recompute.sql`
+   46. `20261202001730_manual_payment_base.sql`
+   47. `20261202001800_claim_sends.sql`
+   48. `20261202001810_email_run_errors.sql`
+   49. `20261202002000_unsubscribe_notification_admin.sql`
+   50. `20261202002010_swap_tier_names.sql`
+   51. `20261202002100_app_settings.sql`
+   52. `20261202002110_automatic_email_test_sends.sql`
+   53. `20261202002200_gift_plans.sql`
+   54. `20261202002210_gift_payments.sql`
+   55. `20261202002300_unsubscribe_why.sql`
+   56. `20261202002400_survey_intro.sql`
+   57. `20261203000200_payment_fee_fill.sql`
+   58. `20261203000310_remove_member_keeps_history.sql`
+   59. `20261203000330_member_tag_order.sql`
+   60. `20261203000400_update_person.sql`
+   61. `20261203000500_rejoin_join_emails_once.sql`
+   62. `20261203000600_membership_expiry.sql`
+   63. `20261203000610_cancellation_ends_at.sql`
+   - Then any later file in `supabase/migrations/`, in filename order.
    - Then run `notify pgrst, 'reload schema';`.
-2. **sdc-dev** has all of them except 9, 17 and 19, the community survey's three (checked 1 Dec). `supabase db push --include-all` applies those three, in order.
-3. **Production:** unknown. Run `supabase migration list` against it first. If it shows payments recorded as `20261124000000` (#100), record `20261124000100` as applied instead of running it again: `supabase migration repair --status applied 20261124000100`.
+2. **sdc-dev** had all of them except 9, 17 and 19, the community survey's three, when it was checked on 1 Dec. Nobody has checked it against files 21 to 63 since. #134 says it has the payment update links migration and #129 says it does not, so run `supabase migration list` against it first. `supabase db push --include-all` applies whatever is missing, in order.
+3. **Production:** unknown, except that #129 says the payment update links migration was applied by hand on 1 Dec and recorded as `20261202033603`. Merge #129 so the file's version matches that record. Run `supabase migration list` against production first. If it shows payments recorded as `20261124000000` (#100), record `20261124000100` as applied instead of running it again: `supabase migration repair --status applied 20261124000100`.
    - `payment_update_links` was renamed from `20261202000400` to `20261202000450`, because `refer_invite_after_link` has `20261202000400` too. A database that already has `subscriptions.update_token` but no `20261202000450` in its history needs it recorded, not run again: `supabase migration repair --status applied 20261202000450`. Check that `20261202000400_refer_invite_after_link` really ran too (`referrals.invite_asked_at` exists).
 4. After applying, regenerate `src/lib/supabase/database.types.ts`. Today it matches the migrations.
 5. **Without the CLI:** paste each file into the SQL editor in order, inside `begin;` and `commit;`.
@@ -393,10 +474,10 @@ Do these as a small number of reviewed migrations. Each line names who reads it.
 
 ## 16. Email sending
 
-The daily run (`src/app/api/automatic-emails/run/route.ts`) renders and sends everything: automatic emails, Outbox edits, survey links, the footer links and the alert digest. Fix these before launch, in this order:
+The daily run (`src/app/api/automatic-emails/run/route.ts`) renders and sends everything: automatic emails, Outbox edits, survey links, the footer links and the alert digest. Items marked DONE are finished. Fix the rest before launch, in this order:
 
 1. **Production without SMTP settings.** BUILT (#104): in production the run stops with a 500 when the SMTP settings are missing (`canSend()`, `src/features/automatic-emails/sender.ts`). Set them before launch.
-2. **A retried send ignores a new unsubscribe or bounce.** BUILT (`20261202000900_recheck_retried_sends.sql`): a send still `sending` from an earlier run is checked again by `prepare_due_sends` with the first-time rules (unsubscribed, bounced, not a member, no longer matches) and recorded `not_sent` with the same reasons; `email_deliveries()` never hands one out.
+2. **A retried send ignores a new unsubscribe or bounce.** DONE (2 Dec, #135, `20261202000900_recheck_retried_sends.sql`): a waiting send is checked again with the same rules as the first time. Was: BLOCKER (CASL), S. A failed send stays `sending` and is retried the next day; `email_deliveries()` (last recreated in `20261128000500_email_deliveries_survey_link.sql`) selects `status = 'sending' and state = 'published'` without checking the person. Add `and (e.send_to_unsubscribed or public.can_email(s.person_id))`, and mark the excluded ones `not_sent` with reason `unsubscribed` or `bounced`.
 3. **Double sends and throughput.** BLOCKER, M.
    - No claim step: two overlapping runs (cron plus `?force=1`, or a retried invocation) send the same rows. Add `claim_sends(p_limit integer) returns <email_deliveries' columns>`: `update email_sends set attempts = attempts + 1, claimed_at = now() where status = 'sending' and (claimed_at is null or claimed_at < now() - interval '15 minutes') … for update skip locked returning …` (new columns `attempts integer not null default 0`, `claimed_at timestamptz`).
    - If SMTP succeeds and `record_send_result` fails (only logged), the email goes again tomorrow. Retry `record_send_result` and reuse the Message-ID.
@@ -409,7 +490,7 @@ The daily run (`src/app/api/automatic-emails/run/route.ts`) renders and sends ev
 7. **Bounce detection.** NEEDED soon, L. Nothing marks a bounce: `record_email_event(email, 'hard_bounce' | 'complaint', detail)` exists (service role) but has no caller, because Gmail SMTP returns bounces as emails. Move to a provider with webhooks (Postmark, SES, Resend or SendGrid; the `Sender` interface and `provider_message_id` are ready), add `POST /api/webhooks/email` (signature-verified, public in `signInPathFor`) calling `record_email_event` and a new `record_send_bounce(p_provider_message_id text, p_detail text) returns void` that sets a new `email_sends.bounced_at` (a sent row can't flip to `not_sent` under `sent_has_time`). `outbox_not_sent` returns sent-then-bounced rows. Treat an SMTP 5xx "mailbox doesn't exist" as a hard bounce at once, not three days of retries. Then Outbox Resend (section 4, item 2).
 8. **Reply-To** from Settings (section 11, item 2). LATER, S.
 9. **Referral invites** are sent by the same run (section 12, item 3).
-10. **Potluck and membership emails.** The admin invite, the redesigned notifications digest, and the two member confirmations (cancelled, tier changed): copy, triggers and changes in [system-emails.md](../backend/system-emails.md). The member's cancellation email is a BLOCKER (section 12, item 1); the rest are NEEDED, S–M. The sign-in template is already updated there; it needs pasting into Supabase.
+10. **Potluck and membership emails.** The admin invite, the redesigned notifications digest, and the two member confirmations (cancelled, tier changed): copy, triggers and changes in [system-emails.md](../backend/system-emails.md). The member's cancellation email is built (section 12, item 1); the rest are NEEDED, S–M. The sign-in template is already updated there; it needs pasting into Supabase.
 
 ---
 
@@ -502,7 +583,7 @@ NEEDED. "Support gifted memberships" on `/join` adds a gift of exactly the tier'
 - **Admin checks.** Every admin server action calls `requireAdmin()` or an `is_admin()`-checked RPC (checked). Every new RPC in this file: admin check first line, `revoke … from public, anon`.
 - **Public token routes** (`signInPathFor` in `src/features/auth/portals.ts`): `/unsubscribe/*`, `/cancel/*`, `/refer/*`, `/survey/*`, `/join*`, `/intake-form*`, `/goodbye`, `/auth/*`, `/login*`, `/api/webhooks/paypal`, `/api/automatic-emails/run` (secret), `/api/intake/page-visits`. Add `/api/webhooks/email` with bounce detection. Rules for each token page: opening it changes nothing (link scanners), a POST makes the change, unknown tokens get the same message as expired ones (no enumeration), the page shows only the first name, tokens are random UUIDs, and writes are rate-limited (the survey has 120 a minute per invite; refer has 10 a day per referrer; join has 5 an hour per address).
 - **Webhooks** verify signatures (PayPal does through the verify API); the email webhook must too.
-- **Sign-in:** the scanner interstitial and turning off member sign-in (section 13).
+- **Sign-in:** the scanner interstitial is done (#112). Turning off member sign-in is finished once the old member area is gone (section 13).
 - **`/api/*` and expired sessions** return 401 JSON, not a redirect (section 1).
 - **Demo mode:** production must have `NEXT_PUBLIC_SUPABASE_URL` and must never set `NEXT_PUBLIC_DEMO_DATA`.
 - **Email HTML** escapes all text, allows only http(s) links and https images (checked).
@@ -512,13 +593,13 @@ NEEDED. "Support gifted memberships" on `/join` adds a gift of exactly the tier'
 ## 21. Order of work
 
 1. **Database.** Apply the migrations to production in order (section 14), regenerate types.
-2. **Email safety.** SMTP set in production; `can_email` on retries; `claim_sends`; mailing address in the footer; `APP_ORIGIN`; one-click headers (section 16, items 2–6). The member's cancellation email (section 12, item 1).
+2. **Email safety.** SMTP set in production; `claim_sends`; mailing address in the footer; `APP_ORIGIN` (section 16, items 3 to 5).
 3. **PayPal.** One sandbox join; fee back-fill; `ends_at` moved by joins and renewals (sections 8, 15, 17).
 4. **Tiers and money.** `payments.tier_id` / `method` / nullable transaction id and the new checks, back-fill; `record_manual_payment`, `update_payment`, `delete_payment`, `set_member_tier`; Payments counts manual payers (sections 2, 6, 15).
 5. **The expiry job** that ends memberships past `ends_at` plus grace (section 15).
-6. **Bugs admins hit:** the Command K trash fix; 401 for `/api/*` on an expired session; the sign-in scanner interstitial; `remove_member` also deletes tags and notes; the `delete_tag` fix; referral invites (or hide "Email them for me").
-7. **Everything else marked NEEDED:** retire the old member area; reply-to; the Tier changed alert; edit person and the rest of People (section 2); survey filters, download and ranking (section 9); tier audience rows, send test, preview and images (section 5); Payments' notices, declined rows, price history, Match and Raised by link (sections 6 and 7); gifts (section 17); bounce detection; the Community photo.
-8. **Last, after everything else:** the Documentation guides and file tracing (section 1, item 3).
+6. **Bugs admins hit:** the Command K trash fix; 401 for `/api/*` on an expired session; trashing an automatic email twice; the survey page when its database call fails.
+7. **Everything else marked NEEDED:** retire the old member area; reply-to; the Tier changed alert; edit person and the rest of People (section 2); survey filters, download and ranking (section 9); tier audience rows, send test and preview (section 5); Payments' notices, declined rows, price history, Match and Raised by link (sections 6 and 7); gifts, including the Gifted membership option in Automatic emails (sections 5 and 17); bounce detection; the Community photo.
+8. **Last, after everything else:** check the Documentation guides against the finished product (section 1, item 3).
 
 ---
 
