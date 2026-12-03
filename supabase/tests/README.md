@@ -18,6 +18,7 @@ A test file raises on the first failed check and prints each check that passes. 
 | `date_trigger.test.sql` | Automatic emails sent once on a set date |
 | `join_page.test.sql` | `get_join_page`, `publish_join_page` |
 | `link_survey_responses.test.sql` | Survey answers linked to the person who gave them |
+| `survey_intro.test.sql` | The survey's welcome letter: `save_survey_draft`, `publish_survey_draft`, `discard_survey_draft`, `survey_open` |
 | `cancel_membership.test.sql` | `end_membership`, `cancel_memberships`, `cancel_by_token`, the `cancels` notification |
 | `join.test.sql` | `begin_join`, `complete_join`, `tier_plans` |
 | `add_members.test.sql` | Which addresses `add_member` and `add_members` store |
