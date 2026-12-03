@@ -1552,6 +1552,21 @@ test.describe("public survey", () => {
     await expect(group.getByRole("checkbox").first()).toBeChecked();
   });
 
+  test("Other ticked with nothing typed is asked for before saving, not refused after", async ({ page }) => {
+    await begin(page);
+    await next(page).click();
+    await expect(heading(page)).toHaveText(QUESTIONS[1]);
+    await page.getByLabel("Other", { exact: true }).check();
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Answer this question" })).toContainText("Answer this question to continue.");
+    await expect(page.getByText("We couldn't save")).toHaveCount(0);
+    await expect(heading(page)).toHaveText(QUESTIONS[1]);
+    await page.getByRole("textbox", { name: "Other:" }).fill("Help with photography");
+    await expect(page.getByRole("alert").filter({ hasText: "Answer this question" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(heading(page)).toHaveText(QUESTIONS[2]);
+  });
+
   test("a required question blocks with an error until it's answered, and says what to do", async ({ page }) => {
     await begin(page);
     await next(page).click();
@@ -2110,6 +2125,7 @@ test.describe("accessibility (WCAG 2.2 AA)", () => {
           await page.getByRole("checkbox").first().check();
           await page.getByLabel("Other", { exact: true }).check();
           await expectNoViolations(page);
+          await page.getByRole("textbox", { name: "Other:" }).fill("Something else");
         }
         if (i === 2) {
           // The required question with its error showing.
