@@ -72,7 +72,7 @@ export async function getMember(personId: string): Promise<MemberDetail | null> 
     supabase.from("member_email_history").select("*").eq("person_id", personId).order("send_at", { ascending: false }),
     supabase
       .from("member_notes")
-      .select("id, body, created_at, created_by, updated_at")
+      .select("id, body, created_at, created_by, updated_at, updated_by")
       .eq("person_id", personId)
       .is("deleted_at", null)
       .order("created_at", { ascending: false }),
@@ -98,7 +98,7 @@ export async function getMember(personId: string): Promise<MemberDetail | null> 
 
   // Names for whoever wrote notes or tagged them, in one lookup.
   const authorIds = [
-    ...new Set([...(timeline.data ?? []).map((t) => t.by_person_id), ...(notes.data ?? []).map((n) => n.created_by)]),
+    ...new Set([...(timeline.data ?? []).map((t) => t.by_person_id), ...(notes.data ?? []).flatMap((n) => [n.created_by, n.updated_by])]),
   ].filter((id): id is string => id !== null);
   const names = await namesById(supabase, authorIds);
 
@@ -133,6 +133,7 @@ export async function getMember(personId: string): Promise<MemberDetail | null> 
       createdAt: n.created_at,
       createdBy: n.created_by ? (names.get(n.created_by) ?? null) : null,
       editedAt: n.updated_at,
+      editedBy: n.updated_by ? (names.get(n.updated_by) ?? null) : null,
     })),
     timeline: (timeline.data ?? []).map(
       (t): TimelineEntry => ({
@@ -211,11 +212,11 @@ async function everyRow<T>(
   }
 }
 
-/** Everyone on the People list with what the list shows: tags (in the order they were added), tier, payments, who referred them. */
+/** Everyone on the People list with what the list shows: tags (in the order an admin put them, then the order they were added), tier, payments, who referred them. */
 export async function listDirectory(): Promise<{ people: DirectoryPerson[]; payments: PersonPayment[] }> {
   const supabase = await createClient();
   const personColumns =
-    "id, email, first_name, last_name, unsubscribed_at, deleted_at, member_tags!member_tags_person_id_fkey(added_at, tag:tags(id, name))";
+    "id, email, first_name, last_name, unsubscribed_at, deleted_at, member_tags!member_tags_person_id_fkey(added_at, position, tag:tags(id, name))";
   const [members, cancellations, payments, referrals, failing, live] = await Promise.all([
     everyRow((from, to) =>
       supabase
@@ -283,8 +284,9 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
       joinedAt: joined_at,
       unsubscribedAt: person.unsubscribed_at,
       tags: person.member_tags
-        .map(({ added_at, tag }) => ({ id: tag.id, name: tag.name, addedAt: added_at }))
-        .sort((a, b) => a.addedAt.localeCompare(b.addedAt) || a.name.localeCompare(b.name)),
+        .map(({ added_at, position, tag }) => ({ id: tag.id, name: tag.name, addedAt: added_at, position }))
+        .sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity) || a.addedAt.localeCompare(b.addedAt) || a.name.localeCompare(b.name))
+        .map(({ id, name, addedAt }) => ({ id, name, addedAt })),
       referredBy: referrerOf.get(person.id) ?? null,
       tier: tier ? { id: tier.id, name: tier.name } : null,
       cancelledAt: cancelled_at,
@@ -297,7 +299,7 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
 
 /**
  * Payments matched to a person, chargebacks included (negative, so a sum is what SDC kept, as on Payments); one
- * person's when `personId` is given.
+ * person's when `personId` is given. Canadian dollars only, as on Payments.
  */
 export async function listPayments(personId?: string): Promise<PersonPayment[]> {
   const supabase = await createClient();
@@ -305,7 +307,8 @@ export async function listPayments(personId?: string): Promise<PersonPayment[]> 
     let query = supabase
       .from("payments")
       .select("id, person_id, kind, amount_cents, currency, paid_at, method, note, paypal_transaction_id, tier:tiers(id, name)")
-      .not("person_id", "is", null);
+      .not("person_id", "is", null)
+      .eq("currency", "CAD");
     if (personId) query = query.eq("person_id", personId);
     // Newest first, and on the same day the one recorded last first: People keeps this order within a day.
     return query.order("paid_at", { ascending: false }).order("created_at", { ascending: false }).order("id").range(from, to);
