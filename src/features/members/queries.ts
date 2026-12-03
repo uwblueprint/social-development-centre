@@ -297,7 +297,7 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
 
 /**
  * Payments matched to a person, chargebacks included (negative, so a sum is what SDC kept, as on Payments); one
- * person's when `personId` is given.
+ * person's when `personId` is given. Canadian dollars only, as on Payments.
  */
 export async function listPayments(personId?: string): Promise<PersonPayment[]> {
   const supabase = await createClient();
@@ -305,7 +305,8 @@ export async function listPayments(personId?: string): Promise<PersonPayment[]> 
     let query = supabase
       .from("payments")
       .select("id, person_id, kind, amount_cents, currency, paid_at, method, note, paypal_transaction_id, tier:tiers(id, name)")
-      .not("person_id", "is", null);
+      .not("person_id", "is", null)
+      .eq("currency", "CAD");
     if (personId) query = query.eq("person_id", personId);
     // Newest first, and on the same day the one recorded last first: People keeps this order within a day.
     return query.order("paid_at", { ascending: false }).order("created_at", { ascending: false }).order("id").range(from, to);

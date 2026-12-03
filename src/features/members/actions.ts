@@ -346,6 +346,9 @@ export async function loadPerson(personId: string): Promise<ActionState<PersonDe
   }
 }
 
+/** The person as stored after the add: someone already on record keeps their name, and an address that had unsubscribed starts unsubscribed. */
+type AddedPerson = { personId: string; canUndo?: boolean; firstName?: string; lastName?: string; subscribed?: boolean };
+
 /**
  * Add person (first name, last name, email). Returns their id so the panel can open on them. Join emails go out.
  * `canUndo` is false when remove_member would refuse to undo the add: they have a payment or a cancelled membership on record.
@@ -354,9 +357,9 @@ export async function addPerson(
   firstName: string,
   lastName: string,
   email: string,
-): Promise<ActionState<{ personId: string; canUndo?: boolean }>> {
+): Promise<ActionState<AddedPerson>> {
   await requireAdmin();
-  const notAnEmail: ActionState<{ personId: string; canUndo?: boolean }> = {
+  const notAnEmail: ActionState<AddedPerson> = {
     status: "error",
     fieldErrors: { email: "Enter an email like name@example.com" },
   };
@@ -372,7 +375,11 @@ export async function addPerson(
   });
   if (error) return failed("add_member", error);
   if (result === "invalid_email") return notAnEmail;
-  const { data: person, error: lookup } = await supabase.from("people").select("id").eq("email", normalized).maybeSingle();
+  const { data: person, error: lookup } = await supabase
+    .from("people")
+    .select("id, first_name, last_name, unsubscribed_at")
+    .eq("email", normalized)
+    .maybeSingle();
   /* Already added: their id comes back too, so a page that doesn't show them yet can read the list again and open them. */
   if (result === "already_member") return { status: "error", fieldErrors: { email: "This person is already added" }, data: person ? { personId: person.id } : undefined };
   if (lookup || !person) return failed("add_member lookup", lookup ?? { message: "not found" });
@@ -382,7 +389,10 @@ export async function addPerson(
     supabase.from("payments").select("id", { count: "exact", head: true }).eq("person_id", person.id),
   ]);
   const canUndo = !cancelled.error && !paid.error && cancelled.count === 0 && paid.count === 0;
-  return { status: "success", data: { personId: person.id, canUndo } };
+  return {
+    status: "success",
+    data: { personId: person.id, canUndo, firstName: person.first_name ?? "", lastName: person.last_name ?? "", subscribed: !person.unsubscribed_at },
+  };
 }
 
 /** Colour is one of the kit's tag colours (`stone` is the grey). */

@@ -838,12 +838,12 @@ function valuesOf(m: Member, key: CheckKey): string[] {
 }
 
 /**
- * The Tier filter's values: the tiers in their order (the demo's list; real data has no tier list here), any other
- * tier someone has, "Gifted membership", then "No tier".
+ * The Tier filter's values: the tiers in their order, any other tier someone has (a deleted one), "Gifted membership",
+ * then "No tier".
  */
-function tierValues(pool: Member[]): string[] {
-  const known = DEMO_DATA ? demoTiers.map((t) => t.name) : [];
+function tierValues(pool: Member[], offered: string[]): string[] {
   const gifted = [GIFTED_MEMBERSHIP];
+  const known = offered.filter((n) => !gifted.includes(n));
   const others = [...new Set(pool.flatMap((m) => (m.tier ? [m.tier.name] : [])))].filter((n) => !known.includes(n) && !gifted.includes(n)).sort((a, b) => a.localeCompare(b));
   return [...known, ...others, ...gifted, NO_TIER];
 }
@@ -1660,7 +1660,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   const noPeople = pool.length === 0;
   /** The title counts the default view: subscribed members. Unsubscribed and cancelled people are not counted. */
   const memberCount = React.useMemo(() => pool.filter((m) => membershipOf(m) === "subscribed").length, [pool]);
-  const tierOptions = React.useMemo(() => tierValues(pool), [pool]);
+  const offeredTiers = initial ? initial.tiers : demoTiers;
+  const tierOptions = React.useMemo(() => tierValues(pool, (offeredTiers ?? []).map((t) => t.name)), [pool, offeredTiers]);
   const allTags = lab.longText ? Array.from(new Set([...Object.keys(tagColors), ...pool.flatMap((m) => m.tags)])) : Object.keys(tagColors);
   const openRow = pool.find((m) => m.id === openId) ?? null;
   /* Real data: the panel's activity, note and payments are read when it opens (loadPerson). */
@@ -3345,11 +3346,11 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 const id = result.data.personId;
                 const m: Member = {
                   id,
-                  firstName: d.firstName,
-                  lastName: d.lastName,
+                  firstName: result.data.firstName ?? d.firstName,
+                  lastName: result.data.lastName ?? d.lastName,
                   email: d.email,
                   joinedAt: today,
-                  subscribed: true,
+                  subscribed: result.data.subscribed ?? true,
                   tags: d.tags,
                   payments: [],
                   activity: [],
@@ -3360,7 +3361,13 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 const prior = members.find((x) => x.id === id);
                 const newOnThem = d.tags.filter((t) => !prior?.tags.includes(t));
                 setMembers((list) =>
-                  prior ? list.map((x) => (x.id === id ? { ...x, cancelledAt: undefined, joinedAt: today, tags: [...x.tags, ...newOnThem] } : x)) : [m, ...list],
+                  prior
+                    ? list.map((x) =>
+                        x.id === id
+                          ? { ...x, firstName: m.firstName, lastName: m.lastName, subscribed: m.subscribed, cancelledAt: undefined, joinedAt: today, tags: [...x.tags, ...newOnThem] }
+                          : x,
+                      )
+                    : [m, ...list],
                 );
                 setOpenId(id);
                 if (prior) void fetchDetail(id);
