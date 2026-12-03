@@ -920,7 +920,7 @@ export function MemberSheet({
                 <Name tabIndex={-1} data-member-title="">Person</Name>
               </Header>
               <Body>
-                <Muted role="status">That person isn’t on the list anymore</Muted>
+                <Muted role="status" data-person-missing="">That person isn’t on the list anymore</Muted>
               </Body>
             </>
           ) : null}
