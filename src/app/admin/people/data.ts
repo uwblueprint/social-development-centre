@@ -91,6 +91,8 @@ export interface Payment {
   amount: number;
   date: string;
   method: PaymentMethod;
+  /** Real data: the moment it was paid or, for one an admin recorded on the day it was paid, recorded. Orders Activity within a day. */
+  time?: string;
   note?: string;
   /**
    * A gifted membership: the extra amount a member chose to pay at sign-up. It goes into one pot that covers free
@@ -128,11 +130,23 @@ export interface ActivityItem {
   kind: ActivityKind;
   title: string;
   at: string;
+  /** Real data: the moment it happened (a timestamp), which orders the rows within a day. */
+  time?: string;
   detail?: string;
   /** Emails only: the message as sent, without the footer. */
   body?: string;
   /** Emails only: which email SDC sends this is (e.g. "monthly-update"), so repeats can be folded together. */
   template?: string;
+}
+
+/**
+ * Newest first. Within a day the stored times decide; without them (demo data), or at the same moment, "Joined" goes
+ * last since everything else follows it.
+ */
+export function newestFirst(a: Pick<ActivityItem, "kind" | "at" | "time">, b: Pick<ActivityItem, "kind" | "at" | "time">): number {
+  if (a.at !== b.at) return a.at < b.at ? 1 : -1;
+  const later = a.time && b.time ? Date.parse(b.time) - Date.parse(a.time) : 0;
+  return later || (a.kind === "joined" ? 1 : 0) - (b.kind === "joined" ? 1 : 0);
 }
 
 /** "A", "A and B", "A, B and C". */
