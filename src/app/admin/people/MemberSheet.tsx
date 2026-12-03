@@ -58,6 +58,7 @@ import {
   hasGiftedMembership,
   paymentKind,
   methodLabel,
+  newestFirst,
   plural,
   tierLabel,
   TODAY,
@@ -691,6 +692,7 @@ interface Row {
   kind: ActivityKind;
   title: string;
   at: string;
+  time?: string;
   detail?: string;
   body?: string;
   /** A payment row: what the edit pencil opens. Absent for a declined card or payments stopped. */
@@ -1590,10 +1592,6 @@ const SEARCH_MIN = 12;
 /* Everything newer than this many months back is grouped by month; older items are grouped by year. */
 const RECENT_MONTHS = 12;
 
-/* Newest first; on the same day, "Joined" goes last since everything else follows it. */
-const joined = (r: Row) => (r.kind === "joined" ? 1 : 0);
-const newestFirst = (a: Row, b: Row) => (a.at < b.at ? 1 : a.at > b.at ? -1 : joined(a) - joined(b));
-
 const dot = (parts: (string | undefined | false)[]) => parts.filter(Boolean).join(" · ");
 
 /** "Matched to them by Sarah on Jun 3": it came in not linked to anyone. */
@@ -1608,6 +1606,8 @@ const matchedText = (p: Payment) => p.matched && `Came in not linked, matched to
 function paymentRows(m: Member, where: "activity" | "payments" = "payments"): Row[] {
   /* Matching is about the payment, not the person (PM, 28 Nov): the Payments tab says so, Activity doesn't. */
   const matched = (p: Payment) => where === "payments" && matchedText(p);
+  /* Activity orders a day by the time of each row. The Payments tab keeps the order payments are listed in. */
+  const time = (p: Payment) => (where === "activity" ? p.time : undefined);
   const gifts = new Map(m.payments.filter((p) => p.gift && p.chargeId).map((p) => [p.chargeId, p]));
   const merged = new Set<string>();
   const rows: Row[] = [];
@@ -1616,8 +1616,8 @@ function paymentRows(m: Member, where: "activity" | "payments" = "payments"): Ro
       const back = formatMoney(Math.abs(p.amount));
       rows.push(
         p.refund
-          ? { id: p.id, kind: "payment", title: `Reversed ${back}`, at: p.date, detail: "This payment was reversed in PayPal", payment: p, tone: "danger" }
-          : { id: p.id, kind: "payment", title: `Chargeback of ${back}`, at: p.date, detail: "Their bank took this money back", payment: p, tone: "danger" },
+          ? { id: p.id, kind: "payment", title: `Reversed ${back}`, at: p.date, time: time(p), detail: "This payment was reversed in PayPal", payment: p, tone: "danger" }
+          : { id: p.id, kind: "payment", title: `Chargeback of ${back}`, at: p.date, time: time(p), detail: "Their bank took this money back", payment: p, tone: "danger" },
       );
       continue;
     }
@@ -1626,8 +1626,8 @@ function paymentRows(m: Member, where: "activity" | "payments" = "payments"): Ro
       /* Pushed one after the other, so the stable sort keeps the gift's line right under its payment's. */
       merged.add(gift.id);
       rows.push(
-        { id: p.id, kind: "payment", title: `Paid ${formatMoney(p.amount)}`, at: p.date, detail: dot([methodLabel[p.method], p.tier?.name, matched(p)]), payment: p, merged: true },
-        { id: `${gift.id}-line`, kind: "payment", title: giftedLine(formatMoney(gift.amount)), at: p.date, detail: dot([methodLabel[gift.method], matched(gift)]), payment: gift, merged: true },
+        { id: p.id, kind: "payment", title: `Paid ${formatMoney(p.amount)}`, at: p.date, time: time(p), detail: dot([methodLabel[p.method], p.tier?.name, matched(p)]), payment: p, merged: true },
+        { id: `${gift.id}-line`, kind: "payment", title: giftedLine(formatMoney(gift.amount)), at: p.date, time: time(p), detail: dot([methodLabel[gift.method], matched(gift)]), payment: gift, merged: true },
       );
       continue;
     }
@@ -1636,6 +1636,7 @@ function paymentRows(m: Member, where: "activity" | "payments" = "payments"): Ro
       kind: "payment",
       title: p.gift ? giftedLine(formatMoney(p.amount)) : `Paid ${formatMoney(p.amount)}`,
       at: p.date,
+      time: time(p),
       detail: dot([methodLabel[p.method], p.gift ? undefined : p.tier?.name, p.note, matched(p)]),
       payment: p,
     });
