@@ -3,7 +3,7 @@ import { CancelFlow } from "@/features/cancel-membership/CancelFlow";
 import { cancelCopy as copy } from "@/features/cancel-membership/copy";
 import { lookUpCancel } from "@/features/cancel-membership/load";
 import { cancelByToken } from "@/features/payments/actions";
-import { resubscribe, unsubscribe } from "@/features/unsubscribe/actions";
+import { resubscribe, unsubscribeInstead } from "@/features/unsubscribe/actions";
 import { lookUpUnsubscribe, parseToken } from "@/features/unsubscribe/load";
 import { LightOnly } from "@/features/unsubscribe/parts";
 
@@ -27,7 +27,7 @@ export default async function CancelPage({ params }: { params: Promise<{ token: 
         lookup={lookup}
         person={emails.status === "found" ? emails.person : null}
         onCancel={cancelByToken.bind(null, token ?? "")}
-        onUnsubscribe={unsubscribe.bind(null, token ?? "")}
+        onUnsubscribe={unsubscribeInstead.bind(null, token ?? "")}
         onResubscribe={resubscribe.bind(null, token ?? "")}
       />
     </>

@@ -37,6 +37,11 @@ export async function unsubscribe(token: string, reason?: EmailReason | null): P
   return result;
 }
 
+/** "Unsubscribe from emails" on the cancel page: only offered after "I get too many emails", so that is the answer saved. */
+export async function unsubscribeInstead(token: string): Promise<SubscriptionState> {
+  return unsubscribe(token, "too-many");
+}
+
 export async function resubscribe(token: string): Promise<SubscriptionState> {
   return change("resubscribe_by_token", token, copy.resubscribeFailed);
 }
