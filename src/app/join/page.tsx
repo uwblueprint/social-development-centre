@@ -1,9 +1,10 @@
+import { LoadFailed } from "@/app/_components/LoadFailed";
 import { JoinPage } from "@/app/design/membership/JoinPage";
 import { startJoin } from "@/features/join/actions";
 import { giftsEnabled } from "@/features/join/gifts";
 import { SignupLinkClick } from "@/features/join/SignupLinkClick";
 import { withIcons } from "@/features/join-page/JoinContent";
-import { getJoinPage } from "@/features/join-page/queries";
+import { loadJoinPage } from "@/features/join-page/queries";
 import { parseUuid } from "@/features/referrals/types";
 import { createClient } from "@/lib/supabase/server";
 import { createSecretClient } from "@/lib/supabase/secret";
@@ -11,11 +12,14 @@ import { createSecretClient } from "@/lib/supabase/secret";
 /**
  * Where anyone joins and pays: signup links (`?source=<slug>`, each load counts a click, except coming back from PayPal's Cancel), a friend's
  * referral link (`?ref=<referral id>`) and "rejoin" all land here. `?paypal=cancelled` is PayPal's
- * Cancel: the form again, details kept. docs/backend/join.md.
+ * Cancel: the form again, details kept. If the page's content and tiers can't be read, "We couldn't load
+ * this page" with Try again: never placeholder tiers or a form. docs/backend/join.md.
  */
 export default async function Join({ searchParams }: PageProps<"/join">) {
   const { source, ref, paypal } = await searchParams;
-  const { content, tiers } = await getJoinPage();
+  const page = await loadJoinPage();
+  if (page.status === "error") return <LoadFailed />;
+  const { content, tiers } = page.data;
   const referralId = parseUuid(ref);
   const referrer = referralId ? await referrerName(referralId) : undefined;
   // As a link is typed or pasted: capitals, a trailing slash, or the parameter twice still find the link.

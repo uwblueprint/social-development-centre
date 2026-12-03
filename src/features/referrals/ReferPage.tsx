@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/Input";
 import { AppToastProvider } from "@/components/ui/Toast";
 import { copy } from "./copy";
 import type { Delivery, ReferralResult, ReferralValues } from "./types";
-import { checkRecipient, completeEmail, firstNameOf, suggestEmail } from "./recipient";
+import { checkRecipient, completeEmail, firstNameOf, stepFromUrl, suggestEmail, type ReferStep } from "./recipient";
 import { SplitLayout } from "./SplitLayout";
 
 /*
@@ -129,8 +129,7 @@ function UnknownLink() {
   );
 }
 
-/** The form's steps: who it's for, how to invite them, then thank you. */
-type Step = "who" | "how" | "thanks";
+type Step = ReferStep;
 
 
 /** Where a demo starts: used by the edge-case gallery (/design/referrals/states) to open in a given state. */
@@ -158,6 +157,8 @@ function Refer({
   const [unknown, setUnknown] = useState(false);
   /** Which step the form is on; the banner's subtext follows it. */
   const [step, setStepState] = useState<Step>(start?.step ?? "who");
+  /** Marks the history entries made for the person typed on step 1; empty until Next, and again after "Invite someone else". */
+  const recipient = useRef("");
 
   /*
    * The step lives in the URL (?step=how, ?step=thanks; step 1 has none), so the browser's Back and Forward
@@ -171,20 +172,21 @@ function Refer({
     if (next === "who") url.searchParams.delete("step");
     else url.searchParams.set("step", next);
     if (url.href === window.location.href) return;
-    window.history[replace ? "replaceState" : "pushState"](null, "", url);
+    window.history[replace ? "replaceState" : "pushState"]({ referRecipient: recipient.current }, "", url);
   }
   useEffect(() => {
     if (bare) return;
     const fromUrl = (): Step => {
-      const s = new URL(window.location.href).searchParams.get("step");
-      return s === "how" || s === "thanks" ? s : "who";
-    };
-    const initial = fromUrl();
-    if (initial !== "who") {
       const url = new URL(window.location.href);
-      url.searchParams.delete("step");
-      window.history.replaceState(null, "", url);
-    }
+      const mine = recipient.current !== "" && window.history.state?.referRecipient === recipient.current;
+      const next = stepFromUrl(url.searchParams.get("step"), mine);
+      if (next === "who" && url.searchParams.has("step")) {
+        url.searchParams.delete("step");
+        window.history.replaceState(null, "", url);
+      }
+      return next;
+    };
+    fromUrl();
     const onPop = () => setStepState(fromUrl());
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -210,6 +212,7 @@ function Refer({
 
   // "Send another referral": a blank form for the next person (who gets their own link).
   function onNew() {
+    recipient.current = "";
     setView({});
   }
 
@@ -219,7 +222,10 @@ function Refer({
       start={start}
       step={step}
       onStep={setStep}
-      onFriend={setFriendFirst}
+      onFriend={(firstName) => {
+        recipient.current ||= `${Date.now()}-${Math.random()}`;
+        setFriendFirst(firstName);
+      }}
       onSubmit={submit}
       onEditing={onEditing}
       onNew={onNew}

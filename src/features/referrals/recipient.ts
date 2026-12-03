@@ -68,6 +68,17 @@ export function checkRecipient(rawName: string, rawEmail: string): { name?: stri
 
 
 
+/** The form's steps: who it's for, how to invite them, then thank you. */
+export type ReferStep = "who" | "how" | "thanks";
+
+/**
+ * The step a URL's `?step=` shows. Steps 2 and 3 are about the person typed on step 1, so a history entry
+ * that isn't about them (the link opened fresh, or Back after a reload or after "Invite someone else") is step 1.
+ */
+export function stepFromUrl(step: string | null, forThisRecipient: boolean): ReferStep {
+  return forThisRecipient && (step === "how" || step === "thanks") ? step : "who";
+}
+
 /** Titles people type before a name. Matched without case, with or without a full stop. */
 const TITLES = new Set(["mr", "mrs", "ms", "miss", "mx", "dr", "prof", "professor", "rev", "sir", "madam", "dame"]);
 

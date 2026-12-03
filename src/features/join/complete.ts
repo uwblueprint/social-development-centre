@@ -31,13 +31,25 @@ export interface Joined {
   renewsAt: string | null;
 }
 
+export type JoinedLoad =
+  | { status: "found"; joined: Joined }
+  /** Read fine, and it isn't a join of ours. */
+  | { status: "none" }
+  /** A read failed: nothing is known about the payment, so the page must not act as if there were none. */
+  | { status: "failed" };
+
+const failed = (what: string, cause: unknown): JoinedLoad => {
+  console.error(`[join] ${what} failed:`, cause instanceof Error ? cause.message : ((cause as { message?: string } | null)?.message ?? cause));
+  return { status: "failed" };
+};
+
 /**
- * What the thank-you page shows for the subscription PayPal sent them back with. Null when it isn't
- * a join of ours. PayPal's id is only ever in the payer's own return link.
+ * What the thank-you page shows for the subscription PayPal sent them back with. PayPal's id is only
+ * ever in the payer's own return link.
  */
-export async function loadJoined(paypalId: string): Promise<Joined | null> {
+export async function loadJoined(paypalId: string): Promise<JoinedLoad> {
   const db = createSecretClient();
-  if (!db || !/^I-[A-Z0-9]{6,30}$/.test(paypalId)) return null;
+  if (!db || !/^I-[A-Z0-9]{6,30}$/.test(paypalId)) return { status: "none" };
   const read = () =>
     db
       .from("subscriptions")
@@ -45,32 +57,49 @@ export async function loadJoined(paypalId: string): Promise<Joined | null> {
       .eq("paypal_subscription_id", paypalId)
       .maybeSingle();
 
-  let { data: row } = await read();
-  if (row?.status === "pending") {
-    try {
-      const subscription = await getSubscription(paypalId);
-      if (subscription.status === "ACTIVE") {
-        await completeJoin(db, paypalId, subscription.billing_info?.next_billing_time ?? null);
-        ({ data: row } = await read());
+  try {
+    const first = await read();
+    if (first.error) return failed("reading the subscription", first.error);
+    let row = first.data;
+    if (row?.status === "pending") {
+      let confirmed = false;
+      try {
+        const subscription = await getSubscription(paypalId);
+        if (subscription.status === "ACTIVE") {
+          await completeJoin(db, paypalId, subscription.billing_info?.next_billing_time ?? null);
+          confirmed = true;
+        }
+      } catch (cause) {
+        console.error(`[join] couldn't confirm ${paypalId}:`, cause instanceof Error ? cause.message : cause);
       }
-    } catch (cause) {
-      console.error(`[join] couldn't confirm ${paypalId}:`, cause instanceof Error ? cause.message : cause);
+      if (confirmed) {
+        const again = await read();
+        if (again.error) return failed("reading the subscription", again.error);
+        row = again.data;
+      }
     }
+    if (!row || !["pending", "active"].includes(row.status)) return { status: "none" };
+    const [tier, membership] = await Promise.all([
+      row.tier_id ? db.from("tiers").select("name, price_cad").eq("id", row.tier_id).maybeSingle() : null,
+      row.person_id ? db.from("memberships").select("joined_at").eq("person_id", row.person_id).maybeSingle() : null,
+    ]);
+    if (tier?.error) return failed("reading the tier", tier.error);
+    if (membership?.error) return failed("reading the membership", membership.error);
+    const gift = row.gifts_membership;
+    return {
+      status: "found",
+      joined: {
+        active: row.status === "active",
+        tierId: row.tier_id,
+        tier: tier?.data
+          ? { name: tier.data.name, price: gift && row.expected_amount_cents ? row.expected_amount_cents / 200 : tier.data.price_cad }
+          : null,
+        gift,
+        joinedAt: membership?.data?.joined_at ?? row.created_at,
+        renewsAt: row.next_billing_at,
+      },
+    };
+  } catch (cause) {
+    return failed("loading the thank-you page", cause);
   }
-  if (!row || !["pending", "active"].includes(row.status)) return null;
-  const [tier, membership] = await Promise.all([
-    row.tier_id ? db.from("tiers").select("name, price_cad").eq("id", row.tier_id).maybeSingle() : null,
-    row.person_id ? db.from("memberships").select("joined_at").eq("person_id", row.person_id).maybeSingle() : null,
-  ]);
-  const gift = row.gifts_membership;
-  return {
-    active: row.status === "active",
-    tierId: row.tier_id,
-    tier: tier?.data
-      ? { name: tier.data.name, price: gift && row.expected_amount_cents ? row.expected_amount_cents / 200 : tier.data.price_cad }
-      : null,
-    gift,
-    joinedAt: membership?.data?.joined_at ?? row.created_at,
-    renewsAt: row.next_billing_at,
-  };
 }
