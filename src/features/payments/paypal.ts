@@ -33,7 +33,7 @@ export function isPayPalConfigured(): boolean {
 let cachedToken: { value: string; expiresAt: number } | null = null;
 
 /** An access token from the app's Client ID and Secret, reused until a minute before it expires. */
-async function accessToken(): Promise<string> {
+async function accessToken(timeoutMs?: number): Promise<string> {
   if (cachedToken && Date.now() < cachedToken.expiresAt) return cachedToken.value;
   const id = process.env.PAYPAL_CLIENT_ID;
   const secret = process.env.PAYPAL_CLIENT_SECRET;
@@ -47,6 +47,7 @@ async function accessToken(): Promise<string> {
     },
     body: "grant_type=client_credentials",
     cache: "no-store",
+    ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
   });
   if (!response.ok) throw new PayPalError("PayPal sign-in failed", response.status, await response.text());
   const body = (await response.json()) as { access_token: string; expires_in: number };
@@ -60,17 +61,19 @@ async function call<T>(
   body?: unknown,
   requestId?: string,
   revalidateSeconds?: number,
+  timeoutMs?: number,
 ): Promise<T> {
   const response = await fetch(`${paypalApiBase()}${path}`, {
     method,
     headers: {
-      Authorization: `Bearer ${await accessToken()}`,
+      Authorization: `Bearer ${await accessToken(timeoutMs)}`,
       "Content-Type": "application/json",
       // Makes a retried POST safe: PayPal returns the first result instead of acting twice.
       ...(requestId ? { "PayPal-Request-Id": requestId } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
     ...(revalidateSeconds ? { next: { revalidate: revalidateSeconds } } : { cache: "no-store" as const }),
+    ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
   });
   const text = await response.text();
   if (!response.ok) throw new PayPalError(`PayPal ${method} ${path} failed`, response.status, text);
@@ -99,11 +102,11 @@ export function getPlan(id: string): Promise<PayPalPlan> {
  * Gives a Plan this name, the one PayPal shows when someone approves or is charged. Reads it fresh first, so a Plan
  * that already has the name is left alone (false). Only `name` is changed: never the price or the billing cycle.
  */
-export async function renamePlan(id: string, name: string): Promise<boolean> {
+export async function renamePlan(id: string, name: string, timeoutMs?: number): Promise<boolean> {
   const path = `/v1/billing/plans/${encodeURIComponent(id)}`;
-  const plan = await call<PayPalPlan>("GET", path);
+  const plan = await call<PayPalPlan>("GET", path, undefined, undefined, undefined, timeoutMs);
   if (plan.name === name) return false;
-  await call("PATCH", path, [{ op: "replace", path: "/name", value: name }]);
+  await call("PATCH", path, [{ op: "replace", path: "/name", value: name }], undefined, undefined, timeoutMs);
   return true;
 }
 
@@ -242,11 +245,15 @@ export interface PayPalTransaction {
 }
 
 /** A subscription's charges between two times (both required by PayPal). Only the first page: keep the range short. */
-export async function listSubscriptionTransactions(id: string, from: Date, to: Date): Promise<PayPalTransaction[]> {
+export async function listSubscriptionTransactions(id: string, from: Date, to: Date, timeoutMs?: number): Promise<PayPalTransaction[]> {
   const range = new URLSearchParams({ start_time: from.toISOString(), end_time: to.toISOString() });
   const list = await call<{ transactions?: PayPalTransaction[] }>(
     "GET",
     `/v1/billing/subscriptions/${encodeURIComponent(id)}/transactions?${range}`,
+    undefined,
+    undefined,
+    undefined,
+    timeoutMs,
   );
   return list?.transactions ?? [];
 }

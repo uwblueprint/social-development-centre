@@ -68,15 +68,19 @@ export function chargesExactly(plan: Pick<PayPalPlan, "status" | "billing_cycles
 
 export interface RenameDeps {
   live: boolean;
-  renamePlan: (planId: string, name: string) => Promise<boolean>;
+  /** `timeoutMs`: how long each PayPal request may take. */
+  renamePlan: (planId: string, name: string, timeoutMs: number) => Promise<boolean>;
 }
 
 const MAX_PLANS_RENAMED = 40;
+const RENAME_REQUEST_MS = 5_000;
+export const RENAME_BUDGET_MS = 20_000;
 
 /**
  * After a tier is renamed: gives its PayPal plans in this environment (every price, with and without a gift) the
  * tier's name as saved. Never throws. A plan PayPal won't rename is logged and keeps its old name; the tier's own
- * rename has already happened and is never undone.
+ * rename has already happened and is never undone. Each PayPal request gets 5 seconds and the whole pass 20, so a
+ * PayPal that hangs can't keep the server working; plans not reached keep their old name and are logged.
  */
 export async function renamePlans(db: Db, tierIds: string[], deps: RenameDeps): Promise<{ renamed: number; failed: number }> {
   const done = { renamed: 0, failed: 0 };
@@ -93,11 +97,16 @@ export async function renamePlans(db: Db, tierIds: string[], deps: RenameDeps): 
       .limit(MAX_PLANS_RENAMED);
     if (plans.error) throw new Error(plans.error.message);
     const names = new Map(tiers.data.map((tier) => [tier.id, planName(tier)]));
-    for (const plan of plans.data) {
+    const stopAt = Date.now() + RENAME_BUDGET_MS;
+    for (const [index, plan] of plans.data.entries()) {
       const name = names.get(plan.tier_id);
       if (!name) continue;
+      if (Date.now() + 2 * RENAME_REQUEST_MS > stopAt) {
+        console.error(`[paypal] out of time renaming plans: ${plans.data.length - index} not reached, from ${plan.paypal_plan_id}`);
+        break;
+      }
       try {
-        if (await deps.renamePlan(plan.paypal_plan_id, name)) done.renamed += 1;
+        if (await within(2 * RENAME_REQUEST_MS, deps.renamePlan(plan.paypal_plan_id, name, RENAME_REQUEST_MS))) done.renamed += 1;
       } catch (cause) {
         done.failed += 1;
         const paypal = cause as { status?: unknown; body?: unknown; message?: unknown };
@@ -108,4 +117,13 @@ export async function renamePlans(db: Db, tierIds: string[], deps: RenameDeps): 
     console.error("[paypal] couldn't rename plans:", cause instanceof Error ? cause.message : cause);
   }
   return done;
+}
+
+/** `work`, or a rejection once `ms` have passed: a backstop for a request that ignores its own timeout. */
+export function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`PayPal didn't answer in ${ms / 1000} seconds`)), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }

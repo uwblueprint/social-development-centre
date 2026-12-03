@@ -53,11 +53,11 @@ test.describe("renamePlans", () => {
 
   test("every plan of the tier in this environment gets the tier's saved name", async () => {
     const { db, filters } = fakeDb({ tiers, tier_plans });
-    const asked: [string, string][] = [];
-    const done = await renamePlans(db, ["tier-a"], { live: false, renamePlan: async (id, name) => (asked.push([id, name]), true) });
+    const asked: [string, string, number][] = [];
+    const done = await renamePlans(db, ["tier-a"], { live: false, renamePlan: async (id, name, ms) => (asked.push([id, name, ms]), true) });
     expect(asked).toEqual([
-      ["P-1", "Friend membership"],
-      ["P-2", "Friend membership"],
+      ["P-1", "Friend membership", 5000],
+      ["P-2", "Friend membership", 5000],
     ]);
     expect(done).toEqual({ renamed: 2, failed: 0 });
     expect(filters.tier_plans).toEqual([
@@ -80,6 +80,32 @@ test.describe("renamePlans", () => {
     );
     expect(value).toEqual({ renamed: 1, failed: 1 });
     expect(logged.join("\n")).toContain("P-1");
+  });
+
+  test("the whole pass stops after its 20 seconds; plans not reached are logged and left", async () => {
+    const plans = Array.from({ length: 6 }, (_, i) => ({ tier_id: "tier-a", paypal_plan_id: `P-${i}` }));
+    const { db } = fakeDb({ tiers, tier_plans: plans });
+    const realNow = Date.now;
+    let clock = realNow();
+    Date.now = () => clock;
+    let asked = 0;
+    try {
+      const { value, logged } = await quiet(() => renamePlans(db, ["tier-a"], { live: false, renamePlan: async () => (asked++, (clock += 6_000), true) }));
+      expect(value).toEqual({ renamed: 2, failed: 0 });
+      expect(logged.join("\n")).toContain("4 not reached, from P-2");
+    } finally {
+      Date.now = realNow;
+    }
+    expect(asked).toBe(2);
+  });
+
+  test("a PayPal request that times out is one failed plan, and the next is still tried", async () => {
+    const { db } = fakeDb({ tiers, tier_plans });
+    const timedOut = Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+    const { value } = await quiet(() =>
+      renamePlans(db, ["tier-a"], { live: false, renamePlan: async (id) => (id === "P-1" ? Promise.reject(timedOut) : true) }),
+    );
+    expect(value).toEqual({ renamed: 1, failed: 1 });
   });
 
   test("a plan that already has the name isn't counted", async () => {
