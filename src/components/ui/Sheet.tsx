@@ -7,7 +7,6 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Icon } from "./Icon";
-import { keepOpenForBugBash } from "./internal";
 import { keepEscapeForTagSelection } from "./TagInput";
 
 // Calm: the sheet slides from its edge (shows where it lives); exit is faster. See docs/design/motion.md.
@@ -274,7 +273,7 @@ export function SheetContent({
           keepEscapeForTagSelection(event);
           if (!event.defaultPrevented) onEscapeKeyDown?.(event);
         }}
-        {...keepOpenForBugBash(props)}
+        {...props}
       >
         <InlineCloseContext.Provider value={setInlineClose}>{children}</InlineCloseContext.Provider>
         {!inlineClose && (

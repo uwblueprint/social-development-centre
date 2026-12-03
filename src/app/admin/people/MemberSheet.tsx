@@ -58,6 +58,7 @@ import {
   hasGiftedMembership,
   paymentKind,
   methodLabel,
+  newestFirst,
   plural,
   tierLabel,
   TODAY,
@@ -68,7 +69,6 @@ import {
   type TagColor,
 } from "./data";
 import { inOwnWidget, isTyping, plain } from "./listKeys";
-import { DEMO_DATA } from "@/lib/demoData";
 import { PAYPAL_LOCK, editRule } from "@/features/payments/editRules";
 import { GIFTED_MEMBERSHIP, giftedLine } from "@/features/tiers/gifted";
 import { sortTagNames } from "@/lib/sortTags";
@@ -692,6 +692,7 @@ interface Row {
   kind: ActivityKind;
   title: string;
   at: string;
+  time?: string;
   detail?: string;
   body?: string;
   /** A payment row: what the edit pencil opens. Absent for a declined card or payments stopped. */
@@ -921,7 +922,7 @@ export function MemberSheet({
                 <Name tabIndex={-1} data-member-title="">Person</Name>
               </Header>
               <Body>
-                <Muted role="status">That person isn’t on the list anymore</Muted>
+                <Muted role="status" data-person-missing="">That person isn’t on the list anymore</Muted>
               </Body>
             </>
           ) : null}
@@ -935,6 +936,8 @@ export function MemberSheet({
 export interface PanelDetail {
   loading: boolean;
   failed: boolean;
+  /** The survey answers alone couldn't load. */
+  surveyFailed?: boolean;
   onRetry: () => void;
   /** The text of a note whose save failed: the editor opens again with it. */
   noteDraft?: string;
@@ -1002,7 +1005,7 @@ function MemberPanel({
   const failed = lab.loadFailed && !loading;
   const noteFailed = lab.is("notes-failed");
   const activityFailed = lab.sectionFailed || lab.is("activity-failed");
-  const surveyFailed = lab.is("survey-failed");
+  const surveyFailed = lab.is("survey-failed") || Boolean(detail?.surveyFailed);
   const name = fullName(m) || "No name";
   // Slow loading: the header comes from list data, so it is instant. The sections are fetched, on first open
   // and again for each member stepped to (this panel is keyed by member, so the delay starts afresh).
@@ -1361,7 +1364,7 @@ function TagsRow({
           picker={
             <TagPicker
               autoFocus
-              reorderable={DEMO_DATA}
+              reorderable
               aria-label="Add a tag"
               value={shown}
               options={tagOptions}
@@ -1589,10 +1592,6 @@ const SEARCH_MIN = 12;
 /* Everything newer than this many months back is grouped by month; older items are grouped by year. */
 const RECENT_MONTHS = 12;
 
-/* Newest first; on the same day, "Joined" goes last since everything else follows it. */
-const joined = (r: Row) => (r.kind === "joined" ? 1 : 0);
-const newestFirst = (a: Row, b: Row) => (a.at < b.at ? 1 : a.at > b.at ? -1 : joined(a) - joined(b));
-
 const dot = (parts: (string | undefined | false)[]) => parts.filter(Boolean).join(" · ");
 
 /** "Matched to them by Sarah on Jun 3": it came in not linked to anyone. */
@@ -1607,6 +1606,8 @@ const matchedText = (p: Payment) => p.matched && `Came in not linked, matched to
 function paymentRows(m: Member, where: "activity" | "payments" = "payments"): Row[] {
   /* Matching is about the payment, not the person (PM, 28 Nov): the Payments tab says so, Activity doesn't. */
   const matched = (p: Payment) => where === "payments" && matchedText(p);
+  /* Activity orders a day by the time of each row. The Payments tab keeps the order payments are listed in. */
+  const time = (p: Payment) => (where === "activity" ? p.time : undefined);
   const gifts = new Map(m.payments.filter((p) => p.gift && p.chargeId).map((p) => [p.chargeId, p]));
   const merged = new Set<string>();
   const rows: Row[] = [];
@@ -1615,8 +1616,8 @@ function paymentRows(m: Member, where: "activity" | "payments" = "payments"): Ro
       const back = formatMoney(Math.abs(p.amount));
       rows.push(
         p.refund
-          ? { id: p.id, kind: "payment", title: `Reversed ${back}`, at: p.date, detail: "This payment was reversed in PayPal", payment: p, tone: "danger" }
-          : { id: p.id, kind: "payment", title: `Chargeback of ${back}`, at: p.date, detail: "Their bank took this money back", payment: p, tone: "danger" },
+          ? { id: p.id, kind: "payment", title: `Reversed ${back}`, at: p.date, time: time(p), detail: "This payment was reversed in PayPal", payment: p, tone: "danger" }
+          : { id: p.id, kind: "payment", title: `Chargeback of ${back}`, at: p.date, time: time(p), detail: "Their bank took this money back", payment: p, tone: "danger" },
       );
       continue;
     }
@@ -1625,8 +1626,8 @@ function paymentRows(m: Member, where: "activity" | "payments" = "payments"): Ro
       /* Pushed one after the other, so the stable sort keeps the gift's line right under its payment's. */
       merged.add(gift.id);
       rows.push(
-        { id: p.id, kind: "payment", title: `Paid ${formatMoney(p.amount)}`, at: p.date, detail: dot([methodLabel[p.method], p.tier?.name, matched(p)]), payment: p, merged: true },
-        { id: `${gift.id}-line`, kind: "payment", title: giftedLine(formatMoney(gift.amount)), at: p.date, detail: dot([methodLabel[gift.method], matched(gift)]), payment: gift, merged: true },
+        { id: p.id, kind: "payment", title: `Paid ${formatMoney(p.amount)}`, at: p.date, time: time(p), detail: dot([methodLabel[p.method], p.tier?.name, matched(p)]), payment: p, merged: true },
+        { id: `${gift.id}-line`, kind: "payment", title: giftedLine(formatMoney(gift.amount)), at: p.date, time: time(p), detail: dot([methodLabel[gift.method], matched(gift)]), payment: gift, merged: true },
       );
       continue;
     }
@@ -1635,6 +1636,7 @@ function paymentRows(m: Member, where: "activity" | "payments" = "payments"): Ro
       kind: "payment",
       title: p.gift ? giftedLine(formatMoney(p.amount)) : `Paid ${formatMoney(p.amount)}`,
       at: p.date,
+      time: time(p),
       detail: dot([methodLabel[p.method], p.gift ? undefined : p.tier?.name, p.note, matched(p)]),
       payment: p,
     });
@@ -1900,8 +1902,8 @@ function MemberTabs({
   const shownGroups = [...recent, ...older.slice(0, revealed)];
   const nextYear = searching ? undefined : older[revealed];
 
-  /* A survey line opens the Community survey tab, where the answers are (demo data only for now). */
-  const onOpenSurvey = DEMO_DATA ? () => setTab("survey") : undefined;
+  /* A survey line opens the Community survey tab, where the answers are. */
+  const onOpenSurvey = () => setTab("survey");
   const rowProps = { onEditPayment, onOpenSurvey, lab, loadedEmails, onEmailLoaded: markLoaded };
   const searchLabel = view === "email" ? "Search emails" : "Search activity";
   const gifts = giftsGiven(m);
@@ -1926,8 +1928,7 @@ function MemberTabs({
         <TabsTrigger value="activity">Activity ({counts.activity})</TabsTrigger>
         <TabsTrigger value="email">Emails ({counts.email})</TabsTrigger>
         <TabsTrigger value="payments">Payments ({payments.length})</TabsTrigger>
-        {/* Survey answers on real data: docs/launch/backend-needed.md, section 2 (listPersonResponses exists; not loaded here yet). */}
-        {DEMO_DATA && <TabsTrigger value="survey">Community survey</TabsTrigger>}
+        <TabsTrigger value="survey">Community survey</TabsTrigger>
       </DetailTabs>
       <TabPanel value="payments">
         {m.paymentProblem && <PaymentLinkAlert problem={m.paymentProblem} />}
@@ -1955,7 +1956,6 @@ function MemberTabs({
           </Timeline>
         )}
       </TabPanel>
-      {DEMO_DATA && (
       <TabPanel value="survey">
         {surveyFailed ? (
           <SectionFailed title="Couldn't load the survey answers">Everything else here still works</SectionFailed>
@@ -1963,7 +1963,6 @@ function MemberTabs({
           <PersonSurveyResponses responses={m.survey ?? []} />
         )}
       </TabPanel>
-      )}
       <TabPanel value={view}>
       {failed ? (
         <SectionFailed title="Couldn't load activity">Emails, payments and changes are hidden until it loads</SectionFailed>

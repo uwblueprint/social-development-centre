@@ -62,6 +62,13 @@ export function toValue(draft: Draft): AnswerValue | null {
   }
 }
 
+/** "Other" is chosen with nothing typed beside it: the database refuses that answer, so the page asks first. */
+export function otherIsBlank(draft: Draft): boolean {
+  if (draft.kind === "choice") return draft.choice === OTHER && !draft.other.trim();
+  if (draft.kind === "choices") return draft.choices.includes(OTHER) && !draft.other.trim();
+  return false;
+}
+
 /* One column, as in the letter design: each choice on its own line. */
 const Choices = styled(RadioCardGroup)`
   grid-template-columns: 1fr;

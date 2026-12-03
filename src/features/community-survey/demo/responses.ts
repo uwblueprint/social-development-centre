@@ -1,5 +1,6 @@
 import { locationChoices, OTHER, timeChoices, topicChoices, wayChoices } from "@/features/intake/copy";
 import {
+  DEFAULT_INTRO,
   MEMBERSHIPS,
   RESPONSES_PAGE_SIZE,
   isDefaultMembership,
@@ -84,9 +85,9 @@ const topicsV3 = housingRelabelled.filter((c) => c.id !== "arts");
 const published = (n: number, time: string) => `${SURVEY_VERSIONS[n - 1].on}T${time}Z`;
 
 export const DEMO_VERSIONS: SurveyVersion[] = [
-  { id: "ver-1", number: 1, publishedAt: published(1, "09:00:00"), questions: [topicsQ(topics), waysQ, locationQ, timeQ, hopesQ] },
-  { id: "ver-2", number: 2, publishedAt: published(2, "14:30:00"), questions: [topicsQ(housingRelabelled), waysQ, frequencyQ, locationQ, timeQ, hopesQ] },
-  { id: "ver-3", number: 3, publishedAt: published(3, "10:15:00"), questions: [topicsQ(topicsV3), waysQ, frequencyQ, timeQ, hopesQ, nextQ] },
+  { id: "ver-1", number: 1, publishedAt: published(1, "09:00:00"), intro: DEFAULT_INTRO, questions: [topicsQ(topics), waysQ, locationQ, timeQ, hopesQ] },
+  { id: "ver-2", number: 2, publishedAt: published(2, "14:30:00"), intro: DEFAULT_INTRO, questions: [topicsQ(housingRelabelled), waysQ, frequencyQ, locationQ, timeQ, hopesQ] },
+  { id: "ver-3", number: 3, publishedAt: published(3, "10:15:00"), intro: DEFAULT_INTRO, questions: [topicsQ(topicsV3), waysQ, frequencyQ, timeQ, hopesQ, nextQ] },
 ];
 
 /** "Ride for Refuge" is "ride-for-refuge": the tag ids the filters use. */

@@ -7,8 +7,6 @@ import { TooltipProvider } from "@/components/ui/Tooltip";
 import { inputModalityScript } from "@/components/ui/inputModality";
 import { sidebarBootScript } from "@/lib/sidebar";
 import { themeBootScript } from "@/lib/theme";
-// Temporary: the bug bash comment tool on every page. Delete this line and src/features/bug-bash/ after the bug bash.
-import { BugBash } from "@/features/bug-bash/BugBash";
 
 export const metadata: Metadata = {
   title: "Social Development Centre",
@@ -29,7 +27,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body>
         <TooltipProvider>
           {children}
-          <BugBash />
         </TooltipProvider>
       </body>
     </html>

@@ -25,11 +25,11 @@ function failed(what: string, error: { message: string }, message: string): Acti
   return { status: "error", message };
 }
 
-/** Autosave: the whole draft, in order. */
-export async function saveDraft(questions: Question[]): Promise<ActionResult<{ updatedAt: string }>> {
+/** The whole draft: the questions in order and the welcome letter. */
+export async function saveDraft(questions: Question[], intro: string): Promise<ActionResult<{ updatedAt: string }>> {
   await requireAdmin();
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("save_survey_draft", { p_questions: questions as unknown as Json });
+  const { data, error } = await supabase.rpc("save_survey_draft", { p_questions: questions as unknown as Json, p_intro: intro });
   if (error) return failed("save_survey_draft", error, error.code === "22023" ? copy.invalid : copy.saveFailed);
   return { status: "success", data: { updatedAt: data } };
 }

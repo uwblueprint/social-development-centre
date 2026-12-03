@@ -9,15 +9,13 @@ import { AdminSearchWithToast, useAdminSearch } from "./AdminSearch";
 import { signOut } from "@/features/auth/actions";
 import { NotificationsButton } from "@/features/notifications/NotificationsPanel";
 import { serverNotifications } from "@/features/notifications/source";
-import { DEMO_DATA, SHOW_LABS } from "@/lib/demoData";
-import { useNotificationsLab } from "./notifications/NotificationsLab";
+import { DEMO_DATA } from "@/lib/demoData";
+import { demoNotifications } from "./notifications/demo";
 
 /** No section shows a count badge yet (owner decision 10); a count needs `count` plus a `countLabel` that explains it. */
 export function AdminShell({ children }: { children: ReactNode }) {
   const { items, footerItems } = adminNav();
   const search = useAdminSearch();
-  // On demo data (dev and previews) the bell reads the notifications lab, which also swaps in its edge cases.
-  const notifications = useNotificationsLab();
   return (
     // One provider for the whole portal so a toast survives navigating from a form back to its list.
     <AppToastProvider>
@@ -31,7 +29,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           docsHref: ADMIN_DOCS_HREF,
           headerActions: (
             <NotificationsButton
-              source={DEMO_DATA ? notifications.source : serverNotifications}
+              source={DEMO_DATA ? demoNotifications : serverNotifications}
               settingsHref="/admin/settings#alerts"
             />
           ),
@@ -42,7 +40,6 @@ export function AdminShell({ children }: { children: ReactNode }) {
         {children}
       </SidebarLayout>
       <AdminSearchWithToast open={search.open} onOpenChange={search.setOpen} />
-      {SHOW_LABS && notifications.lab}
     </AppToastProvider>
   );
 }

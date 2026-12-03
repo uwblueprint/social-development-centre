@@ -5,7 +5,6 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Icon } from "./Icon";
-import { keepOpenForBugBash } from "./internal";
 import { keepEscapeForTagSelection } from "./TagInput";
 
 // Calm enter and exit: fade plus a 4px rise (no scale); exit is a faster fade. See docs/design/motion.md. Radix keeps the element mounted until the exit animation ends.
@@ -214,7 +213,7 @@ export function DialogContent({
     <DialogPrimitive.Portal>
       {size === "default" && <Overlay />}
       <Box
-        {...keepOpenForBugBash(props)}
+        {...props}
         onEscapeKeyDown={(event) => {
           keepEscapeForTagSelection(event);
           if (!event.defaultPrevented) onEscapeKeyDown?.(event);

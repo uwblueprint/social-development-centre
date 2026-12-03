@@ -78,7 +78,7 @@ async function loadCore(db: Db, tiers: Tier[], today: string) {
         .range(from, to),
     ),
     allPages((from, to) =>
-      db.from("membership_cancellations").select("id, person_id, tier_id, joined_at, cancelled_at").order("cancelled_at", { ascending: false }).order("id").range(from, to),
+      db.from("membership_cancellations").select("id, person_id, tier_id, joined_at, cancelled_at, source, ends_at").order("cancelled_at", { ascending: false }).order("id").range(from, to),
     ),
   ]);
 
@@ -171,7 +171,8 @@ async function loadCore(db: Db, tiers: Tier[], today: string) {
           member: false,
           joinedAt: dayKey(cancellation.joined_at),
           nextPaymentAt: null,
-          cancelledAt: dayKey(cancellation.cancelled_at),
+          // An expired membership stopped counting the day after its end date, 30 days or more before it was ended.
+          cancelledAt: cancellation.source === "expired" && cancellation.ends_at ? dayAfter(cancellation.ends_at) : dayKey(cancellation.cancelled_at),
         };
       }
       return {

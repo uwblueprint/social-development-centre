@@ -21,7 +21,7 @@ The list has three tabs: **Published** (sending), **Drafts** (not sending yet) a
 3. Under **When it sends**, pick what starts it in **Starts when**, then when it goes in **Then send**: **Within 24 hours** or **After a delay** (like 3 days, 2 weeks or 11 months).
 4. Under **Who gets it**, choose who it's for (see below). Leave it empty for every member.
 5. Under **What it says**, write the **Subject** and the message. Use **Personalize** in the toolbar to add the person's first name or their community survey link.
-6. Select **Preview** to see it as a member will.
+6. Select **Preview** to see it as a member will. From there you can [send a test to yourself](#send-a-test-to-yourself).
 
 Potluck saves as you type; **Saved as a draft** shows at the top. It stays a draft until you [publish it](#publish-an-email).
 
@@ -96,6 +96,21 @@ The number beside **Who gets it** (like **2 members will get this**) shows who i
 - **Tag emails:** the starting tag is ignored in its own lists
 - **Count:** published emails only; drafts show no count
 - **Not available:** sending by tier (use a tag per tier); see `docs/launch/backend-needed.md`
+:::
+
+## Send a test to yourself
+<!-- search: test email, send test, try it, my inbox, check before publishing -->
+
+1. Open the automatic email and select **Preview**.
+2. Select **Send test to my inbox**.
+
+The test goes only to the email address you sign in with, never to members. Its subject starts with **[Test]**. The unsubscribe, cancel, refer and survey links in a test don't work, because the test isn't for a real person.
+
+You can send 10 tests an hour. After that you see **Something went wrong. Try again.** until the hour has passed.
+
+:::dev
+- **Action:** `sendAutomaticEmailTest` in `src/features/automatic-emails/actions.ts` → `sendTestEmail` (`src/features/automatic-emails/testSend.ts`); the saved email is sent, so the latest edits are saved first
+- **Limit:** RPC `automatic_email_test_allowed` (`supabase/migrations/20261202002110_automatic_email_test_sends.sql`)
 :::
 
 ## Review emails before they send
@@ -191,7 +206,7 @@ That person has no first name in Potluck, so the backup text is used. Change the
 ### Can I send a test to myself?
 <!-- search: test email, send test, preview email -->
 
-No, you can't yet. Select **Preview** to see it exactly as a member will.
+Yes. Select **Preview**, then **Send test to my inbox**. See [Send a test to yourself](#send-a-test-to-yourself).
 
 ## Related guides
 

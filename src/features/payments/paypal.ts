@@ -1,5 +1,5 @@
 import "server-only";
-import { paypalApiBase, PAYPAL_BRAND_NAME } from "./config";
+import { missingPayPalSettings, paypalApiBase, PAYPAL_BRAND_NAME } from "./config";
 
 /**
  * The few PayPal REST calls membership payments need (Subscriptions v1, Webhooks v1). Server only:
@@ -18,14 +18,22 @@ export class PayPalError extends Error {
   }
 }
 
+let reported = "";
+
+/** False, and logged once per server start, while any PayPal setting is missing: the webhook id and PAYPAL_ENV too. */
 export function isPayPalConfigured(): boolean {
-  return Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET);
+  const missing = missingPayPalSettings().join(", ");
+  if (missing && missing !== reported) {
+    reported = missing;
+    console.error(`[paypal] PayPal is off until these are set: ${missing}. PAYPAL_ENV must be "sandbox" or "live".`);
+  }
+  return !missing;
 }
 
 let cachedToken: { value: string; expiresAt: number } | null = null;
 
 /** An access token from the app's Client ID and Secret, reused until a minute before it expires. */
-async function accessToken(): Promise<string> {
+async function accessToken(timeoutMs?: number): Promise<string> {
   if (cachedToken && Date.now() < cachedToken.expiresAt) return cachedToken.value;
   const id = process.env.PAYPAL_CLIENT_ID;
   const secret = process.env.PAYPAL_CLIENT_SECRET;
@@ -39,6 +47,7 @@ async function accessToken(): Promise<string> {
     },
     body: "grant_type=client_credentials",
     cache: "no-store",
+    ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
   });
   if (!response.ok) throw new PayPalError("PayPal sign-in failed", response.status, await response.text());
   const body = (await response.json()) as { access_token: string; expires_in: number };
@@ -47,22 +56,24 @@ async function accessToken(): Promise<string> {
 }
 
 async function call<T>(
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "PATCH",
   path: string,
   body?: unknown,
   requestId?: string,
   revalidateSeconds?: number,
+  timeoutMs?: number,
 ): Promise<T> {
   const response = await fetch(`${paypalApiBase()}${path}`, {
     method,
     headers: {
-      Authorization: `Bearer ${await accessToken()}`,
+      Authorization: `Bearer ${await accessToken(timeoutMs)}`,
       "Content-Type": "application/json",
       // Makes a retried POST safe: PayPal returns the first result instead of acting twice.
       ...(requestId ? { "PayPal-Request-Id": requestId } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
     ...(revalidateSeconds ? { next: { revalidate: revalidateSeconds } } : { cache: "no-store" as const }),
+    ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
   });
   const text = await response.text();
   if (!response.ok) throw new PayPalError(`PayPal ${method} ${path} failed`, response.status, text);
@@ -85,6 +96,18 @@ export interface PayPalPlan {
 /** A Plan's name and price, as set in PayPal. Cached for an hour: Plans rarely change. */
 export function getPlan(id: string): Promise<PayPalPlan> {
   return call("GET", `/v1/billing/plans/${encodeURIComponent(id)}`, undefined, undefined, 3600);
+}
+
+/**
+ * Gives a Plan this name, the one PayPal shows when someone approves or is charged. Reads it fresh first, so a Plan
+ * that already has the name is left alone (false). Only `name` is changed: never the price or the billing cycle.
+ */
+export async function renamePlan(id: string, name: string, timeoutMs?: number): Promise<boolean> {
+  const path = `/v1/billing/plans/${encodeURIComponent(id)}`;
+  const plan = await call<PayPalPlan>("GET", path, undefined, undefined, undefined, timeoutMs);
+  if (plan.name === name) return false;
+  await call("PATCH", path, [{ op: "replace", path: "/name", value: name }], undefined, undefined, timeoutMs);
+  return true;
 }
 
 const PRODUCT_ID = "SDC-MEMBERSHIP";
@@ -204,6 +227,35 @@ export async function suspendSubscription(id: string, reason: string): Promise<v
 
 export async function activateSubscription(id: string, reason: string): Promise<void> {
   await call("POST", `/v1/billing/subscriptions/${encodeURIComponent(id)}/activate`, { reason: reason.slice(0, 128) });
+}
+
+// ---------- transactions ----------
+
+interface PayPalMoney {
+  currency_code: string;
+  value: string;
+}
+
+/** One charge on a subscription, as "List transactions for subscription" returns it. */
+export interface PayPalTransaction {
+  id: string;
+  status?: "COMPLETED" | "DECLINED" | "PARTIALLY_REFUNDED" | "PENDING" | "REFUNDED" | "FAILED";
+  amount_with_breakdown: { gross_amount: PayPalMoney; fee_amount?: PayPalMoney; net_amount?: PayPalMoney };
+  time: string;
+}
+
+/** A subscription's charges between two times (both required by PayPal). Only the first page: keep the range short. */
+export async function listSubscriptionTransactions(id: string, from: Date, to: Date, timeoutMs?: number): Promise<PayPalTransaction[]> {
+  const range = new URLSearchParams({ start_time: from.toISOString(), end_time: to.toISOString() });
+  const list = await call<{ transactions?: PayPalTransaction[] }>(
+    "GET",
+    `/v1/billing/subscriptions/${encodeURIComponent(id)}/transactions?${range}`,
+    undefined,
+    undefined,
+    undefined,
+    timeoutMs,
+  );
+  return list?.transactions ?? [];
 }
 
 // ---------- webhooks ----------

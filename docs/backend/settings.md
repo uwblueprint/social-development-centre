@@ -3,7 +3,7 @@
 `/admin/settings` (`src/app/admin/settings/`). With demo data on (`DEMO_DATA`, `src/lib/demoData.ts`) it also shows the rows that have no backend yet; on real data those are hidden. Decisions: [../decisions/account.md](../decisions/account.md).
 
 ## Connected today
-Four things on the page work against the database: your name, delete account, the email footer and email alerts. Theme and Developer mode are preferences of this browser and need no backend.
+Four things on the page work against the database: your name, delete account, the email footer and email alerts. Theme is a preference of this browser and needs no backend.
 
 ### Your name
 - Table `people`: `first_name`, `last_name` (`full_name` is generated from them).
@@ -39,7 +39,7 @@ Four things on the page work against the database: your name, delete account, th
 
 ## Not stored
 - **Your email** (the address you sign in with) is shown read-only: the signed-in admin's `people.email` (or the auth email). Admins can't change it; another admin removes and re-adds them.
-- **Theme** and **Developer mode** are kept in this browser (localStorage). Developer mode (`src/lib/developerMode.ts`, off by default) shows the review tools: comments, the State lab and DialKit. It goes before launch ([../launch/checklist.md](../launch/checklist.md)).
+- **Theme** is kept in this browser (localStorage).
 - Save button label: **Save** when only your name changed, **Save for all admins** when the reply-to, the footer or an alert changed.
 
 ## Community photo
