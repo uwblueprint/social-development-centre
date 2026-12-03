@@ -207,10 +207,14 @@ export function getSubscription(id: string): Promise<PayPalSubscription> {
   return call("GET", `/v1/billing/subscriptions/${encodeURIComponent(id)}`);
 }
 
-/** Asks PayPal to move a subscription to another plan from its next billing date. Returns the page where the payer approves it. */
+/**
+ * Asks PayPal to move a subscription to another plan from its next billing date. Returns the page where the payer
+ * approves it. The same `requestId` again is the same request to PayPal, not a second one.
+ */
 export async function reviseSubscriptionPlan(input: {
   id: string;
   planId: string;
+  requestId: string;
   returnUrl: string;
   cancelUrl: string;
 }): Promise<string | null> {
@@ -227,6 +231,7 @@ export async function reviseSubscriptionPlan(input: {
         cancel_url: input.cancelUrl,
       },
     },
+    input.requestId,
   );
   return revised?.links?.find((link) => link.rel === "approve")?.href ?? null;
 }

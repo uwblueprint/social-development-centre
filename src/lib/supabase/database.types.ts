@@ -2032,27 +2032,39 @@ export type Database = {
       tier_change_requests: {
         Row: {
           amount_cents: number
-          confirmed_at: string | null
+          expires_at: string
+          id: string
           paypal_plan_id: string
           requested_at: string
+          return_token: string
+          starts: number
           subscription_id: string
           tier_id: string
+          window_started_at: string
         }
         Insert: {
           amount_cents: number
-          confirmed_at?: string | null
+          expires_at?: string
+          id?: string
           paypal_plan_id: string
           requested_at?: string
+          return_token?: string
+          starts?: number
           subscription_id: string
           tier_id: string
+          window_started_at?: string
         }
         Update: {
           amount_cents?: number
-          confirmed_at?: string | null
+          expires_at?: string
+          id?: string
           paypal_plan_id?: string
           requested_at?: string
+          return_token?: string
+          starts?: number
           subscription_id?: string
           tier_id?: string
+          window_started_at?: string
         }
         Relationships: [
           {
@@ -2528,15 +2540,12 @@ export type Database = {
         Args: { p_amount_cents: number; p_currency: string; p_subscription_id: string }
         Returns: boolean
       }
-      confirm_tier_change: {
-        Args: { p_paypal_plan_id: string; p_paypal_subscription_id: string }
-        Returns: boolean
-      }
       pay_less_offer: { Args: { p_token: string }; Returns: Json }
       request_tier_change: {
         Args: { p_paypal_plan_id: string; p_tier_id: string; p_token: string }
-        Returns: string
+        Returns: Json
       }
+      tier_change_return: { Args: { p_return_token: string }; Returns: Json }
       cancel_by_token: { Args: { p_reason?: string; p_token: string }; Returns: string }
       cancel_memberships: { Args: { p_person_ids: string[] }; Returns: number }
       approve_send: {

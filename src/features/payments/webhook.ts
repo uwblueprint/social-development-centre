@@ -28,7 +28,6 @@ export const HANDLED_EVENTS = [
   "BILLING.SUBSCRIPTION.SUSPENDED",
   "BILLING.SUBSCRIPTION.CANCELLED",
   "BILLING.SUBSCRIPTION.EXPIRED",
-  "BILLING.SUBSCRIPTION.UPDATED",
   "PAYMENT.SALE.COMPLETED",
   "PAYMENT.SALE.REFUNDED",
   "PAYMENT.SALE.REVERSED",
@@ -47,8 +46,6 @@ export async function handleEvent(db: Db, event: PayPalEvent): Promise<void> {
     case "BILLING.SUBSCRIPTION.CANCELLED":
     case "BILLING.SUBSCRIPTION.EXPIRED":
       return subscriptionEnded(db, String(event.resource.id));
-    case "BILLING.SUBSCRIPTION.UPDATED":
-      return subscriptionUpdated(db, event.resource as unknown as PayPalSubscription);
     case "PAYMENT.SALE.COMPLETED":
       return saleCompleted(db, event.resource as unknown as Sale);
     case "PAYMENT.SALE.REFUNDED":
@@ -167,16 +164,6 @@ async function subscriptionEnded(db: Db, paypalId: string): Promise<void> {
   if (!subscription) return;
   const { error } = await db.rpc("end_paid_membership", { p_subscription_id: subscription.id });
   if (error) throw error;
-}
-
-/** The payer approved a plan change asked for on the cancel page. Only for what that page shows. */
-async function subscriptionUpdated(db: Db, resource: PayPalSubscription): Promise<void> {
-  if (typeof resource.id !== "string" || typeof resource.plan_id !== "string") return;
-  const { error } = await db.rpc("confirm_tier_change", {
-    p_paypal_subscription_id: resource.id,
-    p_paypal_plan_id: resource.plan_id,
-  });
-  if (error) console.error(`[paypal] confirm_tier_change ${resource.id} failed:`, error.message);
 }
 
 // ---------- money ----------

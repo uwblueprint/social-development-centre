@@ -11,10 +11,20 @@ import { createSecretClient } from "@/lib/supabase/secret";
 
 interface Offer {
   live: boolean;
-  lower: { tier_id: string; name: string; price_cad: number } | null;
+  lower: { tier_id: string; name: string; price_cad: number };
 }
 
-/** "Confirm plan change" on the cancel page: returns PayPal's page, where they approve the lower tier. Changes no tier itself. */
+interface Started {
+  limited?: boolean;
+  paypal_subscription_id?: string;
+  request_id?: string;
+  return_token?: string;
+}
+
+/**
+ * "Confirm plan change" on the cancel page: returns PayPal's page, where they approve the lower tier. Changes no tier
+ * itself. PayPal is given the request's own token to send them back with, never the person's.
+ */
 export async function switchTierByToken(token: string, tierId: string): Promise<{ url: string } | { error: string }> {
   const errors = memberCopy.errors;
   const personToken = parseToken(token);
@@ -28,7 +38,7 @@ export async function switchTierByToken(token: string, tierId: string): Promise<
     console.error("[pay less] pay_less_offer failed:", offered.error.message);
     return { error: errors.generic };
   }
-  const offer = offered.data as Offer | null;
+  const offer = offered.data as unknown as Offer | null;
   const tier = offer?.lower;
   if (!offer || !tier || tier.tier_id !== chosen) return { error: errors.unknownPlan };
   if (offer.live !== (paypalEnvironment() === "live")) {
@@ -47,15 +57,19 @@ export async function switchTierByToken(token: string, tierId: string): Promise<
       console.error("[pay less] request_tier_change failed:", saved.error.message);
       return { error: errors.generic };
     }
-    if (!saved.data) return { error: errors.unknownPlan };
+    const started = saved.data as Started | null;
+    if (!started) return { error: errors.unknownPlan };
+    if (started.limited || !started.paypal_subscription_id || !started.request_id || !started.return_token) {
+      return { error: errors.generic };
+    }
 
-    const page = `${await requestOrigin()}/cancel/${personToken}`;
-    const returnUrl = `${page}?step=switched&reason=budget`;
+    const returnUrl = `${await requestOrigin()}/cancel/plan/${started.return_token}`;
     const approveUrl = await reviseSubscriptionPlan({
-      id: saved.data,
+      id: started.paypal_subscription_id,
       planId,
+      requestId: `revise-${started.request_id}`,
       returnUrl,
-      cancelUrl: `${page}?step=offer&reason=budget`,
+      cancelUrl: `${returnUrl}?paypal=cancelled`,
     });
     return { url: approveUrl ?? returnUrl };
   } catch (cause) {

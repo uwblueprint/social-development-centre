@@ -32,7 +32,7 @@ A test file raises on the first failed check and prints each check that passes. 
 | `renew_membership.test.sql` | `renew_membership` and `complete_join` move `memberships.ends_at` to the next billing date, never back |
 | `trash_twice.test.sql` | Trashing an automatic email that is already in trash is done; an unknown id is still an error |
 | `manual_payments.test.sql` | `record_manual_payment`, `update_payment`, `delete_payment`: who may call them, every refusal, the end date and tier worked out again after each change, notifications, deleted people |
-| `pay_less.test.sql` | `pay_less_offer`, `request_tier_change`, `confirm_tier_change`, `apply_tier_change`: who is offered which tier, every refusal, repeats, a cancel in between, tiers renamed or removed, privileges |
+| `pay_less.test.sql` | `pay_less_offer`, `request_tier_change`, `tier_change_return`, `apply_tier_change`: who is offered which tier, every refusal, repeated starts and the hourly limit, expiry, the return token, a cancel in between, tiers renamed or removed, a tier set by a manual payment, privileges |
 | `payment_tier.test.sql` | `payments.tier_id`, its back-fill, and `assign_payment` filling it from the member's tier |
 | `gifted_memberships.test.sql` | Gift plans, `begin_join` with a gift, `record_gift_sale` and `record_gift_money_back` (split to the cent, replays, mismatches), matching, notifications, privileges; the deployed webhook's and planFor's upserts against the new schema before `supabase/after-deploy/20261202002290_gift_keys.sql` |
 | `payment_fee_fill.test.sql` | `payments_missing_fee`, `fill_payment_fee`, `mark_payment_fees_checked`: which sales are asked about, fees never overwritten, amounts and dates never touched, the gift split, privileges |

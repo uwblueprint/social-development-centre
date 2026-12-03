@@ -24,13 +24,14 @@ import type { UnsubscribePerson } from "@/features/unsubscribe/UnsubscribeFlow";
 import { cancelCopy as copy } from "./copy";
 import type { CancelLookup } from "./load";
 import type { PayLessOffer } from "./payLess";
+import { rememberCancelPage } from "./PlanReturn";
 import { membershipReasons, type MembershipReason } from "./reasons";
 import sdcPhoto from "./sdc-photo.jpg";
 
-const URL_STEPS = ["reasons", "offer", "plan", "confirm", "unsubscribed", "switched", "kept"] as const;
+const URL_STEPS = ["reasons", "offer", "plan", "confirm", "unsubscribed", "kept"] as const;
 type UrlStep = (typeof URL_STEPS)[number];
 type Step = UrlStep | "cancelled" | "broken";
-const ORDER: Record<Step, number> = { reasons: 0, offer: 1, plan: 2, confirm: 3, unsubscribed: 4, switched: 4, kept: 4, cancelled: 4, broken: 4 };
+const ORDER: Record<Step, number> = { reasons: 0, offer: 1, plan: 2, confirm: 3, unsubscribed: 4, kept: 4, cancelled: 4, broken: 4 };
 
 const LEAVING_MS = 10_000;
 
@@ -81,8 +82,6 @@ function Flow({ lookup, person, payLess, onCancel, onUnsubscribe, onResubscribe,
   const hasOffer = (reason === "emails" && !person?.unsubscribed) || lower !== null;
   const urlStep = params.get("step");
   let step: Step = ended ?? (isUrlStep(urlStep) ? urlStep : "reasons");
-  const notConfirmed = step === "switched" && !payLess?.switched && lower !== null;
-  if (step === "switched" && !payLess?.switched) step = lower ? "offer" : "reasons";
   if ((step === "offer" && !hasOffer) || (step === "plan" && !lower) || (step === "unsubscribed" && !emailsOff && !resubscribed)) step = "reasons";
 
   useFocusHeadingOn(`${step}:${resubscribed}`);
@@ -144,6 +143,7 @@ function Flow({ lookup, person, payLess, onCancel, onUnsubscribe, onResubscribe,
       toast({ title: result.error, tone: "danger" });
       return;
     }
+    rememberCancelPage();
     window.location.assign(result.url);
     await new Promise((resolve) => setTimeout(resolve, LEAVING_MS));
   }
@@ -209,7 +209,6 @@ function Flow({ lookup, person, payLess, onCancel, onUnsubscribe, onResubscribe,
               </>
             }
           >
-            {notConfirmed && <InfoPanel>{copy.offer.budget.notConfirmed}</InfoPanel>}
             <OfferPair>
               <OfferCard
                 title={payLess.current.name}
@@ -330,18 +329,6 @@ function Flow({ lookup, person, payLess, onCancel, onUnsubscribe, onResubscribe,
               </>
             )
           }
-        />
-      );
-
-    case "switched":
-      if (!payLess?.switched) return null;
-      return (
-        <Template
-          emoji={copy.emoji.switched}
-          screenKey={step}
-          order={ORDER[step]}
-          heading={copy.switched.heading(payLess.switched.name)}
-          line={copy.switched.body(payLess.renewsOn, payLess.switched.price)}
         />
       );
 

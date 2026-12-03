@@ -66,20 +66,15 @@ test("any other database error is thrown, so PayPal sends the sale again", async
 
 test("the page shows prices, the renewal date and days left in Waterloo Region's calendar", () => {
   const stored = {
-    paypal_subscription_id: "I-1",
     renews_at: "2027-04-16T03:30:00Z",
     current: { name: "Gold", price_cad: 50 },
     lower: { tier_id: "t-silver", name: "Silver", price_cad: 25 },
-    switched: null,
-    pending_plan_id: null,
   };
   expect(shownOffer(stored, new Date("2027-03-26T12:00:00Z"))).toEqual({
     current: { name: "Gold", price: "$50" },
     lower: { id: "t-silver", name: "Silver", price: "$25" },
-    switched: null,
     renewsOn: "April 15, 2027",
     daysLeft: 20,
   });
-  const switched = shownOffer({ ...stored, lower: null, switched: { name: "Silver", amount_cents: 2500 } }, new Date("2027-04-15T12:00:00Z"));
-  expect(switched).toMatchObject({ lower: null, switched: { name: "Silver", price: "$25" }, daysLeft: 0 });
+  expect(shownOffer(stored, new Date("2027-04-15T12:00:00Z")).daysLeft).toBe(0);
 });

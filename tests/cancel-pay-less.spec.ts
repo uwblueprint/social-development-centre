@@ -3,12 +3,13 @@ import AxeBuilder from "@axe-core/playwright";
 
 /*
  * "Pay less instead" on the cancel page, on demo data (no Supabase keys: a Sustainer at $60 offered Supporter at $25;
- * `?demo=lowest` has no lower tier, `?demo=switched` is back from PayPal with the change approved). Skipped on a
- * server with a database, where the demo member doesn't exist.
+ * `?demo=lowest` has no lower tier). PayPal's return page is /cancel/plan/<token>; `?demo=switched` there is back
+ * with the change approved. Skipped on a server with a database, where the demo member doesn't exist.
  */
 
 const TOKEN = "11111111-1111-4111-8111-111111111111";
 const url = (query = "") => `/cancel/${TOKEN}${query}`;
+const RETURN = "/cancel/plan/22222222-2222-4222-8222-222222222222";
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 
 async function openOffer(page: Page) {
@@ -83,7 +84,7 @@ test("the lowest tier has no offer: too expensive goes straight to the confirmat
   await page.getByRole("radio", { name: "It's too expensive right now" }).check();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(heading(page)).toHaveText("Cancel your membership?");
-  for (const step of ["offer", "plan", "switched"]) {
+  for (const step of ["offer", "plan"]) {
     await page.goto(url(`?demo=lowest&step=${step}&reason=budget`));
     await expect(heading(page)).toHaveText("Before you go");
   }
@@ -101,31 +102,66 @@ test("other answers are unchanged: emails offers unsubscribing, no answer goes t
   await expect(heading(page)).toHaveText("Cancel your membership?");
 });
 
-test("back from PayPal with the change approved: switched, and nothing further is offered", async ({ page }) => {
-  await page.goto(url("?demo=switched&step=switched&reason=budget&subscription_id=I-1&ba_token=BA-1&token=T"));
+test("back from PayPal with the change approved: switched, with nothing to press", async ({ page }) => {
+  await page.goto(`${RETURN}?demo=switched&subscription_id=I-1&ba_token=BA-1&token=T`);
   await expect(heading(page)).toHaveText("You've switched to Supporter");
   await expect(page.getByText("From April 15, 2027, you'll pay $25 a year.")).toBeVisible();
   await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
-  await page.goto(url("?demo=switched&reason=budget"));
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(heading(page)).toHaveText("Cancel your membership?");
 });
 
-test("back from PayPal without an approved change: the offer again, saying so", async ({ page }) => {
+test("the cancel page itself never says switched, and always offers the lower tier again", async ({ page }) => {
   await page.goto(url("?step=switched&reason=budget"));
+  await expect(heading(page)).toHaveText("Before you go");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(heading(page)).toHaveText("Pay less instead");
+  await expect(page.getByRole("button", { name: "Continue to cancel" })).toBeVisible();
+});
+
+test("back from PayPal without an approved change: says so, and Go back returns to the offer", async ({ page }) => {
+  await openOffer(page);
+  await page.getByRole("button", { name: "Continue with Supporter" }).click();
+  await page.evaluate(() => window.sessionStorage.setItem("sdc-cancel-page", window.location.pathname));
+  await page.goto(RETURN);
   await expect(heading(page)).toHaveText("Pay less instead");
   await expect(page.getByText("PayPal hasn't confirmed your plan change.")).toBeVisible();
-  await page.goto(url("?step=offer&reason=budget"));
-  await expect(page.getByText("PayPal hasn't confirmed your plan change.")).toHaveCount(0);
-  await page.goto(url("?step=switched"));
-  await expect(heading(page)).toHaveText("Before you go");
+  await page.getByRole("button", { name: "Go back" }).click();
+  await expect(page).toHaveURL(new RegExp(`/cancel/${TOKEN}\\?step=offer&reason=budget`));
+  await expect(heading(page)).toHaveText("Pay less instead");
+  await expect(page.getByRole("button", { name: "Continue to cancel" })).toBeVisible();
+});
+
+test("PayPal's Cancel returns straight to the offer, even if PayPal shows the new plan", async ({ page }) => {
+  await page.goto(url());
+  await page.evaluate(() => window.sessionStorage.setItem("sdc-cancel-page", window.location.pathname));
+  await page.goto(`${RETURN}?paypal=cancelled&demo=switched`);
+  await expect(page).toHaveURL(new RegExp(`/cancel/${TOKEN}\\?step=offer&reason=budget`));
+  await expect(heading(page)).toHaveText("Pay less instead");
+  await expect(page.getByText("PayPal hasn't confirmed")).toHaveCount(0);
+});
+
+test("the return link in another browser: no switched claim after Cancel, and the way back is the email", async ({ page }) => {
+  await page.goto(`${RETURN}?paypal=cancelled&demo=switched`);
+  await expect(heading(page)).toHaveText("Pay less instead");
+  await expect(page.getByText("PayPal hasn't confirmed your plan change.")).toBeVisible();
+  await expect(page.getByText("Open Cancel membership from your latest SDC email.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Go back" })).toHaveCount(0);
+  await page.goto("/cancel/plan/not-a-token");
+  await expect(heading(page)).toHaveText("This link doesn’t work");
+});
+
+test("a remembered page that isn't a cancel page is never followed", async ({ page }) => {
+  await page.goto(url());
+  await page.evaluate(() => window.sessionStorage.setItem("sdc-cancel-page", "//evil.example/cancel"));
+  await page.goto(`${RETURN}?paypal=cancelled`);
+  await expect(heading(page)).toHaveText("Pay less instead");
+  await expect(page.getByRole("button", { name: "Go back" })).toHaveCount(0);
 });
 
 for (const width of [1280, 360]) {
   test(`fits ${width}px and passes axe on the offer, confirm and switched steps`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    for (const query of ["?step=offer&reason=budget", "?step=switched&reason=budget", "?step=plan&reason=budget", "?demo=switched&step=switched&reason=budget"]) {
-      await page.goto(url(query));
+    for (const query of [url("?step=offer&reason=budget"), url("?step=plan&reason=budget"), RETURN, `${RETURN}?demo=switched`]) {
+      await page.goto(query);
       await page.waitForLoadState("networkidle");
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(700);
