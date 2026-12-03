@@ -1,6 +1,6 @@
 # Settings
 
-**Settings** holds the email alerts each admin gets, the footer at the bottom of every email SDC sends, and your own account. Select **Settings** near the bottom of the sidebar to open it.
+**Settings** holds the email alerts each admin gets, the reply-to address and the footer of every email SDC sends, and your own account. Select **Settings** near the bottom of the sidebar to open it.
 
 ![The Settings page: email alerts at the top, then email sending and your account](img/admin-settings/overview.png "Settings holds alerts, email sending and your account.")
 
@@ -14,7 +14,7 @@ Changes save when you select **Save** at the bottom of the screen. If your chang
 ## Choose your email alerts
 <!-- search: alerts, email alerts, notifications by email, digest, vacation, cover, who gets told, board -->
 
-Email alerts tell admins about important things by email, so nobody has to keep checking Potluck. They arrive once a day at about 10:30 am, with everything since the day before. No email is sent on a quiet day.
+Email alerts tell admins about important things by email, so nobody has to keep checking Potluck. They arrive once a day at about 10:30 am, with everything new since the last one. Things still waiting on someone, like an email to review or a payment that isn't matched, are listed again under **To do** until they're done. No email is sent on a day with nothing new.
 
 1. Find the alert, like **Someone joins** or **Card declined**.
 2. Select the box beside it and pick the admins who should get it. Select **×** beside a name to remove them.
@@ -43,6 +43,21 @@ Email alerts tell admins about important things by email, so nobody has to keep 
 - **Action:** `saveAlerts` in `src/features/notifications/alertActions.ts` → RPC `set_admin_alerts`; read with `admin_alert_settings` (`supabase/migrations/20261128000200_admin_alerts.sql`; recipients reference `admins`)
 - **Sending:** in the daily run: `admin_alert_digests` → email → `record_admin_alert_sent` (`src/features/notifications/digest.ts`)
 - **Alert list:** `src/features/notifications/alerts.ts`; "Tier changed" is hidden in production
+:::
+
+## Change where replies go
+<!-- search: reply-to, reply to, replies, who gets replies, reply address, member replied -->
+
+When a member replies to an email from SDC, the reply goes to the **Reply-to address**. Every email Potluck sends uses it.
+
+1. Under **Email sending**, change the **Reply-to address**.
+2. Select **Save for all admins**.
+
+Emails sent from then on use the new address. If you see **Enter an email address like name@example.org.**, check the address for typos.
+
+:::dev
+- **Action:** `saveReplyTo` in `src/features/reply-to/actions.ts` → RPC `set_reply_to` (table `app_settings`, `supabase/migrations/20261202002100_app_settings.sql`)
+- **Used by:** `savedReplyTo` in `src/features/automatic-emails/replyTo.ts`, read when emails go out
 :::
 
 ## Change the email footer

@@ -34,7 +34,7 @@ The sidebar lists every section, grouped by how often you'll use them:
 | **Automatic emails** | Write emails that send themselves when something happens. |
 | **Tags** | Group people with labels. |
 | **Join page** | Change what people see when they join, including prices. |
-| **Payments** | See what SDC has raised through PayPal. |
+| **Payments** | See what SDC has raised from memberships. |
 | **Community survey** | Read members' answers and change the survey questions. |
 | **Signup links** | Make links and QR codes for events. |
 | **Admins** | Control who can use Potluck. |

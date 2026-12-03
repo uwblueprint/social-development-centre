@@ -39,10 +39,11 @@ Every link in an email is personal: it knows who the member is. That's why there
 
 1. They open the join page. It shows a short welcome with the benefits you chose, then a form. If a friend invited them, the heading names that friend.
 2. They enter **First name**, **Last name** and **Email address**, and choose a **Membership tier**.
-3. They select the **Pay with PayPal** button, which shows the tier's yearly price.
-4. They approve the yearly payment on PayPal's own page.
-5. PayPal sends them back to SDC. The page opens with **Welcome to SDC, {first name}!**, a summary of their **Membership**, what they paid and when it **Renews**, and **What happens next** (the steps you set on the Join page).
-6. PayPal emails them a receipt. Your own welcome emails follow, if you've set them up.
+3. If they like, they tick **Support gifted memberships**. It adds the tier's price again, so a $25 tier costs $50 a year.
+4. They select the **Pay with PayPal** button, which shows the yearly total.
+5. They approve the yearly payment on PayPal's own page.
+6. PayPal sends them back to SDC. The page opens with **Welcome to SDC, {first name}!**, a summary of their **Membership**, what they paid and when it **Renews**, and **What happens next** (the steps you set on the Join page).
+7. PayPal emails them a receipt. Your own welcome emails follow, if you've set them up.
 
 ![The join page opens with the benefits you chose and a Become a member button that starts the form.](img/admin-member-side/joining-sdc.png "The join page shows your membership benefits first, and the member selects Become a member to reach the form.")
 
@@ -51,7 +52,7 @@ Every link in an email is personal: it knows who the member is. That's why there
 **What you see afterwards**
 
 - They appear in [People](./admin-people.md#see-someones-details) with their tier. A **Joined** line starts their **Activity**.
-- Their payment shows in [Payments](./admin-payments.md).
+- Their payment shows in [Payments](./admin-payments.md). If they supported gifted memberships, the gift shows as its own payment, marked **Gifted membership**, and they get a **Gifted membership** tag in People.
 - The bell says "{name} joined".
 - If they used a signup link, that link's **Joins** goes up by one. If a friend invited them, their Activity says **Joined through a referral from {name}**.
 - Every automatic email that starts when a member joins lines up for them in the [Outbox](./admin-outbox.md).
@@ -72,7 +73,7 @@ Their membership starts when PayPal confirms the payment. That's usually seconds
 - **Action:** `startJoin` in `src/features/join/actions.ts` → PayPal subscription, then RPC `begin_join` (table `join_requests`, pending row in `subscriptions`)
 - **Completion:** `completeJoin` (`src/features/join/complete.ts`) → RPC `complete_join`; run by the PayPal webhook or the thank-you page, whichever comes first
 - **Limits:** five starts an hour per email; an email already paying is refused
-- **Hidden in production:** the gifted memberships checkbox (`docs/launch/backend-needed.md`, section 8)
+- **Gifted memberships:** the checkbox shows unless `GIFTS_ENABLED` is off (`src/features/join/gifts.ts`) and once `gifts_ready()` is true; the gift is a `payments` row with kind `gift` (`docs/backend/join.md`)
 - **More:** `docs/backend/join.md`
 :::
 
@@ -146,9 +147,10 @@ The friend's email is from SDC. Its subject is "{member's name} invited you to j
 **What the member sees**
 
 1. They select **Unsubscribe from emails** at the bottom of any email. The page is called **Unsubscribe from SDC emails**.
-2. They select **Unsubscribe**.
-3. The page says **You're unsubscribed from emails**. For a member it adds that their membership is still active, and when it renews.
-4. Below that, side by side, they can select **Resubscribe** if it was a mistake, or **Cancel membership** if they meant to leave.
+2. If they like, they answer **Mind telling us why you are unsubscribing?**: "I get too many emails", "The emails aren't relevant to me" or "I don't want to be involved with SDC anymore".
+3. They select **Unsubscribe**.
+4. The page says **You're unsubscribed from emails**. For a member it adds that their membership is still active, and when it renews.
+5. Below that, side by side, they can select **Resubscribe** if it was a mistake, or **Cancel membership** if they meant to leave.
 
 Opening the page doesn't unsubscribe anyone. Some mail apps show their own **Unsubscribe** near the sender's name. That opens this same page.
 
@@ -169,13 +171,13 @@ Opening the page doesn't unsubscribe anyone. Some mail apps show their own **Uns
 
 ![After unsubscribing, the page says You're unsubscribed from emails and offers a Resubscribe button.](img/admin-member-side/unsubscribing-from-emails-done.png "After they unsubscribe, the page confirms it and offers Resubscribe in case they change their mind.")
 
-The page doesn't ask why they're unsubscribing. That question isn't available yet.
+Their answer to the "why" question is saved, but Potluck doesn't show it anywhere yet.
 
 :::dev
 - **Screen:** `src/app/unsubscribe/[token]/page.tsx`, `src/features/unsubscribe/UnsubscribeFlow.tsx`; words in `src/features/unsubscribe/copy.tsx`
 - **Actions:** `unsubscribe` / `resubscribe` in `src/features/unsubscribe/actions.ts` → RPCs `unsubscribe_by_token`, `resubscribe_by_token`; both are safe to repeat
 - **Also:** `POST /unsubscribe/<token>/one-click` (`src/app/unsubscribe/[token]/one-click/route.ts`) unsubscribes without a page; emails carry a `List-Unsubscribe` link (`src/features/automatic-emails/sender.ts`)
-- **Hidden in production:** the "why are you unsubscribing?" question (`askReason`, `docs/launch/backend-needed.md`, section 12)
+- **The "why" answer:** `give_unsubscribe_reason` → `people.unsubscribe_why`; no screen shows it yet (`docs/backend/unsubscribe.md`)
 - **More:** `docs/backend/unsubscribe.md`
 :::
 
@@ -189,10 +191,11 @@ The page doesn't ask why they're unsubscribing. That question isn't available ye
 
 1. They select **Cancel membership** at the bottom of an email, or on the unsubscribe page. The page is titled **Before you go**.
 2. They can pick the main reason from **What's the main reason you're cancelling?**: "I get too many emails", "It's too expensive right now" or "I don't want to be involved with SDC anymore". Then they select **Continue**.
-3. The next page, **Cancel your membership?**, says their voting rights and member benefits end immediately, that memberships are yearly and non-refundable, and that they won't be charged again. They select **Confirm cancellation**.
-4. The last page says **Your membership has been cancelled**, thanks them, and says when they became a member and for how long. Someone who was a member for less than a month only sees the thanks. It has a **rejoin** link.
+3. If they picked "I get too many emails", a page asks **Unsubscribe from emails instead?** They can select **Unsubscribe from emails** to stop the emails and stay a member, or **Continue to cancel**. Someone who is already unsubscribed doesn't see this page.
+4. The next page, **Cancel your membership?**, says their voting rights and member benefits end immediately, that memberships are yearly and non-refundable, and that they won't be charged again. They select **Confirm cancellation**.
+5. The last page says **Your membership has been cancelled**, thanks them, and says when they became a member and for how long. Someone who was a member for less than a month only sees the thanks. It has a **rejoin** link.
 
-On either of the first two pages, **Keep membership** stops the cancellation and shows **Your membership is kept active**.
+On any page before they confirm, **Keep membership** stops the cancellation and shows **Your membership is kept active**.
 
 ![The first cancel page asks for the main reason and offers Keep membership beside Continue.](img/admin-member-side/cancelling-a-membership.png "The first cancel page asks why they are leaving, and it always offers Keep membership.")
 
@@ -207,7 +210,7 @@ SDC doesn't refund memberships. The page tells them memberships are non-refundab
 - PayPal stops charging them.
 - They get an email, **Your SDC membership is cancelled**, with a **Rejoin SDC** link. It tells them they'll keep getting SDC emails unless they unsubscribe.
 
-Cancelling doesn't unsubscribe them. If they want both, they need to unsubscribe too.
+Cancelling doesn't unsubscribe them. If they want both, they need to unsubscribe too. If they chose **Unsubscribe from emails** instead of cancelling, they stay a member and you see what [Unsubscribing from emails](#unsubscribing-from-emails) describes.
 
 **If something goes wrong**
 
@@ -217,13 +220,14 @@ Cancelling doesn't unsubscribe them. If they want both, they need to unsubscribe
 - **They cancelled in PayPal instead.** That also ends their membership in Potluck.
 - **They changed their mind.** Once cancelled, they join again from the join page with the same email. It starts a new year and a new payment.
 
-The page doesn't offer a cheaper tier or an unsubscribe-instead option on real data. Don't promise these.
+The page doesn't offer a cheaper tier. Don't promise one.
 
 :::dev
 - **Screen:** `src/app/cancel/[token]/page.tsx`, `src/features/cancel-membership/CancelFlow.tsx`; words in `src/features/cancel-membership/copy.tsx`
 - **Action:** `cancelByToken` in `src/features/payments/actions.ts`: ends any PayPal subscription (pending too), then RPC `cancel_by_token` → `end_membership` (table `membership_cancellations`, reason kept); starts the cancellation email
 - **Email:** `sendCancellationEmails` in `src/features/cancel-membership/email.ts` → RPC `claim_cancellation_emails`; the daily run retries
-- **Hidden in production:** the pay-less and unsubscribe-instead offers (designed in `src/app/design/cancel-membership/`, no backend)
+- **Unsubscribe instead:** the same `unsubscribe` action as the unsubscribe page, with no "why" answer
+- **Hidden in production:** the pay-less offer (designed in `src/app/design/cancel-membership/`, no backend)
 - **More:** `docs/backend/system-emails.md`
 :::
 
