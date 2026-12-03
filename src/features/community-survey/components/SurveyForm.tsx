@@ -17,7 +17,7 @@ import { surveyCopy } from "./surveyCopy";
 /*
  * The public survey as the intake letter: an envelope, then one question per page, each saved when they
  * move on, so closing the tab loses nothing and reopening the link continues where they stopped.
- * Reads the questions from the version their invite was pinned to.
+ * Reads the welcome letter and the questions from the version their invite was pinned to.
  */
 
 /** The three writes. The real page passes the server actions; the design screen passes demo ones. */
@@ -211,7 +211,7 @@ export function SurveyForm({
               <Heading id={HEADING_ID} tabIndex={-1}>
                 {resuming ? surveyCopy.welcome.back(firstName) : surveyCopy.welcome.hello(firstName)}
               </Heading>
-              <Lead>{surveyCopy.welcome.body}</Lead>
+              <Lead>{version.intro}</Lead>
             </Step>
             <Actions>
               <Button type="button" $size="lg" onClick={() => setStep(resuming ? startIndex : 0)}>

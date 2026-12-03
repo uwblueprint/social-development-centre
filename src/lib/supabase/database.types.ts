@@ -1559,6 +1559,7 @@ export type Database = {
       }
       survey_drafts: {
         Row: {
+          intro: string
           based_on: number | null
           questions: Json
           survey_id: string
@@ -1566,6 +1567,7 @@ export type Database = {
           updated_by: string | null
         }
         Insert: {
+          intro?: string
           based_on?: number | null
           questions?: Json
           survey_id: string
@@ -1573,6 +1575,7 @@ export type Database = {
           updated_by?: string | null
         }
         Update: {
+          intro?: string
           based_on?: number | null
           questions?: Json
           survey_id?: string
@@ -1821,6 +1824,7 @@ export type Database = {
       }
       survey_versions: {
         Row: {
+          intro: string
           id: string
           number: number
           published_at: string
@@ -1829,6 +1833,7 @@ export type Database = {
           survey_id: string
         }
         Insert: {
+          intro?: string
           id?: string
           number: number
           published_at?: string
@@ -1837,6 +1842,7 @@ export type Database = {
           survey_id: string
         }
         Update: {
+          intro?: string
           id?: string
           number?: number
           published_at?: string
@@ -2672,7 +2678,7 @@ export type Database = {
       create_survey_invites: { Args: never; Returns: number }
       discard_survey_draft: { Args: never; Returns: undefined }
       publish_survey_draft: { Args: never; Returns: number }
-      save_survey_draft: { Args: { p_questions: Json }; Returns: string }
+      save_survey_draft: { Args: { p_intro?: string; p_questions: Json }; Returns: string }
       survey_answers_insights: {
         Args: { p_period: string; p_tag: string | null; p_version: number | null }
         Returns: Json

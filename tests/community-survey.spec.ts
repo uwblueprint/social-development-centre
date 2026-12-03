@@ -593,14 +593,12 @@ test.describe("admin: Answers", () => {
     await expect(region(page, "What is one thing SDC should do next?")).toContainText("No answers yet");
   });
 
-  test("fewer than 5 people: counts show, percentages don't, a hidden average is a dash that says why", async ({ page }) => {
+  test("fewer than 5 people: counts show, percentages don't, a ranking says how many more answers it needs", async ({ page }) => {
     await openAdmin(page, "?lab=tiny-group");
     await expect(page.getByRole("tabpanel")).not.toContainText("%");
     await expectNoBrokenNumbers(page);
-    const dash = region(page, TOPICS).getByRole("listitem").first().locator("[tabindex]").first();
-    await expect(dash).toContainText("—");
-    await dash.focus();
-    await expect(page.getByRole("tooltip")).toContainText("Fewer than 5 people ranked it");
+    // A ranking with no average yet shows how many answers it has of the 5 needed, not a list of dashes.
+    await expect(region(page, TOPICS)).toContainText(/Results show after 5 answers\. \d+ so far\./);
     // In the stats, a median that can't be worked out says so.
     await region(page, TOPICS).getByRole("button", { name: "Statistics" }).click();
     await expect(page.getByLabel(`About “${TOPICS}”`)).toContainText("Not enough answers yet");

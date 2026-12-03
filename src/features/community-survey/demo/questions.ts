@@ -1,5 +1,5 @@
 import { locationChoices, OTHER, timeChoices, topicChoices, wayChoices } from "@/features/intake/copy";
-import type { ActionResult, Choice, EditorActions, EditorData, Question, QuestionHealth, SurveyVersion } from "../model";
+import { DEFAULT_INTRO, type ActionResult, type Choice, type EditorActions, type EditorData, type Question, type QuestionHealth, type SurveyVersion } from "../model";
 
 /*
  * The editor on demo data. Version 3 is the intake form's five questions, all optional, none with more than 8 choices.
@@ -49,6 +49,7 @@ const publishedVersion: SurveyVersion = {
   id: "version-3",
   number: 3,
   publishedAt: "2026-11-04T15:00:00.000Z",
+  intro: DEFAULT_INTRO,
   questions: publishedQuestions,
 };
 
@@ -62,7 +63,7 @@ const health: Record<string, QuestionHealth> = {
 };
 
 export const demoEditor: EditorData = {
-  draft: { questions: structuredClone(publishedQuestions), basedOn: 3, updatedAt: "2026-11-24T18:20:00.000Z" },
+  draft: { intro: DEFAULT_INTRO, questions: structuredClone(publishedQuestions), basedOn: 3, updatedAt: "2026-11-24T18:20:00.000Z" },
   published: publishedVersion,
   health,
   inProgress: 18,
@@ -81,9 +82,15 @@ function mapQuestions(editor: EditorData, change: (q: Question, i: number) => Qu
   };
 }
 
-/** State lab "Long text": every prompt and option runs long, with an unbroken word, to see the one-line fields cut. */
+/**
+ * State lab "Long text": the welcome letter runs to several lines, and every prompt and option runs long, with an
+ * unbroken word, to see the one-line fields cut.
+ */
 export function withLongEditorText(editor: EditorData): EditorData {
-  return mapQuestions(editor, (q) => ({
+  const intro = `${editor.draft.intro}
+${`${LONG} `.repeat(20).trim()}`;
+  const long = { ...editor, draft: { ...editor.draft, intro }, published: editor.published && { ...editor.published, intro } };
+  return mapQuestions(long, (q) => ({
     ...q,
     prompt: `${q.prompt} ${LONG} ${LONG} and a little more to read`,
     choices: q.choices.map((c) => ({ ...c, label: `${c.label} ${LONG} ${LONG}` })),
@@ -142,6 +149,7 @@ const SLOW_WRITE = 5000;
 /** Writes that change a copy of the demo data in memory, with a short delay like a network. */
 export function demoEditorActions(failing: () => DemoEditorFailures = () => ({})): EditorActions {
   let draft = structuredClone(demoEditor.draft.questions);
+  let draftIntro = demoEditor.draft.intro;
   let published = structuredClone(publishedVersion);
   // Versions published from "Nothing published yet", numbered from 1 and kept apart from the demo's version 3.
   let freshCount = 0;
@@ -149,16 +157,18 @@ export function demoEditorActions(failing: () => DemoEditorFailures = () => ({})
   const fail = (message: string): ActionResult<never> => ({ status: "error", message });
 
   return {
-    async saveDraft(questions) {
+    async saveDraft(questions, intro) {
       await wait(failing().slow ? SLOW_WRITE : 400);
       if (failing().save) return fail("Check your connection and try again");
       draft = structuredClone(questions);
+      draftIntro = intro;
       return { status: "success", data: { updatedAt: new Date().toISOString() } };
     },
     async discardDraft() {
       await wait(failing().slow ? SLOW_WRITE : 400);
       if (failing().discard) return fail("Check your connection and try again");
       draft = structuredClone(published.questions);
+      draftIntro = published.intro;
       return { status: "success" };
     },
     async publish() {
@@ -169,7 +179,7 @@ export function demoEditorActions(failing: () => DemoEditorFailures = () => ({})
         freshCount += 1;
         return { status: "success", data: { versionNumber: freshCount } };
       }
-      published = { id: `version-${published.number + 1}`, number: published.number + 1, publishedAt: new Date().toISOString(), questions: structuredClone(draft) };
+      published = { id: `version-${published.number + 1}`, number: published.number + 1, publishedAt: new Date().toISOString(), intro: draftIntro, questions: structuredClone(draft) };
       return { status: "success", data: { versionNumber: published.number } };
     },
   };

@@ -10,7 +10,6 @@ export const surveyCopy = {
   welcome: {
     hello: (name: string | null) => (name ? `Hi ${name}` : "Hello"),
     back: (name: string | null) => (name ? `Welcome back, ${name}` : "Welcome back"),
-    body: "A few questions about what matters to you. Your answers help SDC decide what to do next.",
     start: "Begin",
     resume: "Continue",
   },
