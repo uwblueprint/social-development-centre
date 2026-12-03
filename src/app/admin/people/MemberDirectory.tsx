@@ -1578,7 +1578,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
       /* Demo: the saved change, one Activity line for the whole save. */
       const line: ActivityItem = { id: newId("a"), kind: "tag", title: tagLine(added.map(([t]) => t), removed.map(([t]) => t)), at: today, detail: "By Suhanya" };
       update(id, (m) => ({ ...m, activity: [line, ...m.activity] }));
-      return undoable(title, snap, restored);
+      return void undoable(title, snap, restored);
     }
     /* Real data: the server writes the activity rows; the panel reads them again once it has saved. */
     tagSavesInFlight.current += 1;
@@ -1833,6 +1833,8 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
   const update = (id: string, change: (m: Member) => Member) => setMembers((list) => list.map((m) => (m.id === id ? change(m) : m)));
   /** Real data: payments deleted here, so an earlier Record or Edit toast's Undo does nothing for them. */
   const deletedPayments = React.useRef(new Set<string>());
+  /** Real data: how to withdraw the Undo of each Add person. A payment recorded for them ends it. */
+  const addUndos = React.useRef(new Map<string, () => void>());
   /** Real data: the tiers Record payment offers, plus a deleted tier the person or the payment is already on. Undefined hides the field. */
   const paymentTiers = (m: Member, payment?: Payment) => {
     if (!initial?.tiers) return undefined;
@@ -3365,11 +3367,11 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 /* Not a delete: the address may be someone SDC already knew (a past member, or intake answers), and a delete would take their history too. Only the membership the add made comes off. */
                 const undo = () => removeMember(id);
                 const opened = () => setOpenId((o) => (o === id ? null : o));
-                /* Someone who had cancelled gets no Undo: removing the membership would take their cancellation with it. */
-                const added = () =>
-                  prior?.cancelledAt
-                    ? toast({ title: `Added ${nameOf(m)}` })
-                    : undoable(`Added ${nameOf(m)}`, { before: [], created: [id] }, `Removed ${nameOf(m)}`, opened, undo);
+                /* No Undo for someone with a cancelled membership or a payment on record: remove_member refuses to take those with it. */
+                const added = () => {
+                  if (prior?.cancelledAt || !result.data?.canUndo) return toast({ title: `Added ${nameOf(m)}` });
+                  addUndos.current.set(id, undoable(`Added ${nameOf(m)}`, { before: [], created: [id] }, `Removed ${nameOf(m)}`, opened, undo));
+                };
                 if (!d.tags.length) return added();
                 /* The person is added; their tags are a second save. If it fails, the toast says so and the tags come off. */
                 const ok = await commit(null, () => saveTagChanges(d.tags.map((t): [string, string[]] => [t, [id]]), []));
@@ -3492,6 +3494,9 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                     () => !deletedPayments.current.has(editing.id),
                   );
                 } else {
+                  /* Withdrawn before the save is sent: Ctrl/Cmd+Z while it's in flight mustn't undo the add under the payment. */
+                  addUndos.current.get(id)?.();
+                  addUndos.current.delete(id);
                   const result = await recordManualPayment(id, input).catch(() => null);
                   const refused = paymentRefused(id, result);
                   if (refused) return refused;

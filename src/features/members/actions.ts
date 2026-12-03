@@ -346,14 +346,17 @@ export async function loadPerson(personId: string): Promise<ActionState<PersonDe
   }
 }
 
-/** Add person (first name, last name, email). Returns their id so the panel can open on them. Join emails go out. */
+/**
+ * Add person (first name, last name, email). Returns their id so the panel can open on them. Join emails go out.
+ * `canUndo` is false when remove_member would refuse to undo the add: they have a payment or a cancelled membership on record.
+ */
 export async function addPerson(
   firstName: string,
   lastName: string,
   email: string,
-): Promise<ActionState<{ personId: string }>> {
+): Promise<ActionState<{ personId: string; canUndo?: boolean }>> {
   await requireAdmin();
-  const notAnEmail: ActionState<{ personId: string }> = {
+  const notAnEmail: ActionState<{ personId: string; canUndo?: boolean }> = {
     status: "error",
     fieldErrors: { email: "Enter an email like name@example.com" },
   };
@@ -374,7 +377,12 @@ export async function addPerson(
   if (result === "already_member") return { status: "error", fieldErrors: { email: "This person is already added" }, data: person ? { personId: person.id } : undefined };
   if (lookup || !person) return failed("add_member lookup", lookup ?? { message: "not found" });
   refresh();
-  return { status: "success", data: { personId: person.id } };
+  const [cancelled, paid] = await Promise.all([
+    supabase.from("membership_cancellations").select("id", { count: "exact", head: true }).eq("person_id", person.id),
+    supabase.from("payments").select("id", { count: "exact", head: true }).eq("person_id", person.id),
+  ]);
+  const canUndo = !cancelled.error && !paid.error && cancelled.count === 0 && paid.count === 0;
+  return { status: "success", data: { personId: person.id, canUndo } };
 }
 
 /** Colour is one of the kit's tag colours (`stone` is the grey). */
