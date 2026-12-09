@@ -43,7 +43,7 @@ export interface Rule {
   trigger: Trigger;
   /** How long after the trigger it sends; null sends within 24 hours. Monthly and one-off emails have none. */
   delay: { n: number; unit: DelayUnit } | null;
-  /** `tiers`: on any of these tier names, "Gifted membership" included. Demo only: real rules have no tiers yet. */
+  /** `tiers`: on any of these tier names, "Gifted membership" included. */
   audience: { only: string[]; require: string[]; never: string[]; tiers?: string[] };
 }
 
@@ -72,7 +72,7 @@ export interface Member {
   last?: string;
   email: string;
   tags: string[];
-  /** Demo only: their tier's name, and whether they pay for a gifted membership, for "Why this email". */
+  /** Their tier's name, and whether they pay for a gifted membership, for "Why this email". */
   tier?: string;
   gifted?: boolean;
   /** When they joined, in days from today (negative: in the past); null when it isn't on file. Demo emails that react to joining override this. */

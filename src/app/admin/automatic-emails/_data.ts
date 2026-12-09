@@ -64,11 +64,7 @@ export interface Audience {
   require: string[];
   never: string[];
   joined: JoinedRule;
-  /**
-   * On any of these tiers (names). Demo only: the database's conditions have no tiers yet, so the editor lists no
-   * tiers on real data (docs/launch/gaps/automatic-emails.md). Optional, so emails saved before tiers
-   * (the demo keeps its emails for the tab) still read.
-   */
+  /** On any of these tiers (names). Optional, so emails saved before tiers (the demo keeps its emails for the tab) still read. */
   tiers?: string[];
   /** Not on any of these tiers. */
   notTiers?: string[];
