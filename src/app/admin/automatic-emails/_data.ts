@@ -109,6 +109,8 @@ export interface AutomaticEmail {
    * The screen keys the editor by it, so getting the real id doesn't rebuild the editor mid-typing.
    */
   clientKey?: string;
+  /** Real data: the tier ids the email loaded with, so a save writes the same ids back for the names still chosen. */
+  tierIds?: { tiers: string[]; notTiers: string[] };
 }
 
 /** The demo clock: today at noon, so send dates and the Join date default agree. Seed data is relative to it. On demo

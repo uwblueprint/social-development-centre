@@ -65,3 +65,71 @@ test("an email saved before tiers reads with none and saves empty lists", () => 
   expect(design.audience).toMatchObject({ rows: [], tiers: [], notTiers: [] });
   expect(toPatch(design, catalog).conditions).toMatchObject({ rows: [], tiers: [], not_tiers: [] });
 });
+
+const OLD_GOLD = "10000000-0000-0000-0000-00000000000a";
+const OLDER_GOLD = "10000000-0000-0000-0000-00000000000b";
+const NEW_GOLD = "10000000-0000-0000-0000-00000000000c";
+const REAL_GIFTED = "10000000-0000-0000-0000-00000000000d";
+const golds = [
+  { id: NEW_GOLD, name: "Gold", archived: false },
+  { id: FRIEND, name: "Friend", archived: false },
+  { id: REAL_GIFTED, name: "Gifted membership", archived: false },
+  { id: OLD_GOLD, name: "Gold", archived: true },
+  { id: OLDER_GOLD, name: "Gold", archived: true },
+];
+const conditions = (lists: { tiers?: string[]; not_tiers?: string[] }) => ({
+  version: 2,
+  rows: ["tier", "not_tier"],
+  only: [],
+  require: [],
+  never: [],
+  joined: { op: "any" },
+  tiers: [],
+  not_tiers: [],
+  ...lists,
+});
+const load = (lists: { tiers?: string[]; not_tiers?: string[] }) => {
+  const email = emailFromRow(row(conditions(lists)));
+  const catalog = tagCatalog([], golds, [email]);
+  return { catalog, design: toDesign(email, catalog) };
+};
+
+test("an archived tier with an offered tier's name keeps its id on a save", () => {
+  const { catalog, design } = load({ tiers: [OLD_GOLD] });
+  expect(design.audience.tiers).toEqual(["Gold"]);
+  expect(toPatch({ ...design, subject: "Hello" }, catalog).conditions).toEqual(conditions({ tiers: [OLD_GOLD] }));
+});
+
+test("two archived tiers with the same name both keep their ids", () => {
+  const { catalog, design } = load({ tiers: [OLDER_GOLD, FRIEND, OLD_GOLD] });
+  expect(design.audience.tiers).toEqual(["Gold", "Friend"]);
+  expect(toPatch(design, catalog).conditions).toEqual(conditions({ tiers: [OLDER_GOLD, FRIEND, OLD_GOLD] }));
+});
+
+test("the same name in both lists keeps each list's own id", () => {
+  const { catalog, design } = load({ tiers: [OLD_GOLD], not_tiers: [NEW_GOLD] });
+  expect(toPatch(design, catalog).conditions).toEqual(conditions({ tiers: [OLD_GOLD], not_tiers: [NEW_GOLD] }));
+});
+
+test("a name added in the editor saves as the offered tier", () => {
+  const { catalog, design } = load({ tiers: [FRIEND], not_tiers: [OLD_GOLD] });
+  const edited = { ...design, audience: { ...design.audience, tiers: ["Friend", "Gold"], notTiers: [] } };
+  expect(toPatch(edited, catalog).conditions).toEqual(conditions({ tiers: [FRIEND, NEW_GOLD] }));
+});
+
+test("removing a name drops every id it stood for", () => {
+  const { catalog, design } = load({ tiers: [OLD_GOLD, FRIEND, OLDER_GOLD] });
+  const edited = { ...design, audience: { ...design.audience, tiers: ["Friend"] } };
+  expect(toPatch(edited, catalog).conditions).toEqual(conditions({ tiers: [FRIEND] }));
+});
+
+test("a tier named Gifted membership keeps its id; the gifted choice still saves as gifted", () => {
+  const real = load({ tiers: [REAL_GIFTED] });
+  expect(real.design.audience.tiers).toEqual(["Gifted membership"]);
+  expect(toPatch(real.design, real.catalog).conditions).toEqual(conditions({ tiers: [REAL_GIFTED] }));
+  const choice = load({ tiers: ["gifted"] });
+  expect(toPatch(choice.design, choice.catalog).conditions).toEqual(conditions({ tiers: ["gifted"] }));
+  const fresh = load({});
+  const edited = { ...fresh.design, audience: { ...fresh.design.audience, tiers: ["Gifted membership"] } };
+  expect(toPatch(edited, fresh.catalog).conditions).toEqual(conditions({ tiers: ["gifted"] }));
+});

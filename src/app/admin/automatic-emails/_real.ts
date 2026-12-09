@@ -123,13 +123,19 @@ export function toDesign(e: DbEmail, tags: TagCatalog): AutomaticEmail {
     waiting: e.waiting,
     wasPublished: e.wasPublished,
     sendToUnsubscribed: e.sendToUnsubscribed,
+    tierIds: { tiers: e.audience.tiers ?? [], notTiers: e.audience.notTiers ?? [] },
   };
 }
 
 /** The draft as save_automatic_email's patch, in ids. ProseMirror's prototype-less attrs become plain objects. */
 export function toPatch(e: AutomaticEmail, tags: TagCatalog): Record<string, Json> {
   const ids = (names: string[]) => names.map(tags.id).filter((x): x is string => !!x);
-  const tierIds = (names: string[] = []) => names.map(tags.tierId).filter((x): x is string => !!x);
+  const tierIds = (names: string[] = [], loaded: string[] = []) => {
+    const kept = loaded.filter((id) => names.includes(tags.tierName(id) ?? ""));
+    const keptNames = kept.map(tags.tierName);
+    const added = names.filter((n) => !keptNames.includes(n)).map(tags.tierId).filter((x): x is string => !!x);
+    return [...new Set([...kept, ...added])];
+  };
   const db: DbEmail = {
     id: e.id,
     name: e.name,
@@ -147,8 +153,8 @@ export function toPatch(e: AutomaticEmail, tags: TagCatalog): Record<string, Jso
       require: ids(e.audience.require),
       never: ids(e.audience.never),
       joined: e.audience.joined,
-      tiers: tierIds(e.audience.tiers),
-      notTiers: tierIds(e.audience.notTiers),
+      tiers: tierIds(e.audience.tiers, e.tierIds?.tiers),
+      notTiers: tierIds(e.audience.notTiers, e.tierIds?.notTiers),
     },
     mode: e.mode,
     sendToUnsubscribed: e.sendToUnsubscribed,
