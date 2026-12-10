@@ -75,6 +75,8 @@ Stored on `automatic_emails.conditions` and validated on save (`22023` if malfor
   "only":    ["<tag id>", "…"],
   "require": ["<tag id>", "…"],
   "never":   ["<tag id>", "…"],
+  "tiers":     ["<tier id>", "gifted", "…"],
+  "not_tiers": ["<tier id>", "…"],
   "joined":  { "op": "between", "from": "2025-01-01", "to": "2025-06-30" } }
 ```
 
@@ -83,6 +85,8 @@ Stored on `automatic_emails.conditions` and validated on save (`22023` if malfor
 | `only` (Has tag) | Has **any** of these tags. Empty = no rule. |
 | `require` (Must have) | Has **every** one of these tags. |
 | `never` (Doesn't have tag) | Has **none** of these tags. Always wins over `only`. |
+| `tiers` (Tier) | On **any** of these tiers. Optional; missing or empty = no rule. Someone with no tier never matches. |
+| `not_tiers` (Exclude tier) | On **none** of these tiers. Optional. Always wins over `tiers`. Someone with no tier is never left out. |
 | `rows` | The editor's own list of which conditions the admin added, in order. The database doesn't read it. |
 | `joined.op` | `any`; `before` / `after` `from` (exclusive); `between` `from` and `to` (inclusive, either order; with one end it means on or after / on or before). A rule missing its date counts as every member, as the editor shows it. |
 
@@ -92,7 +96,10 @@ Stored on `automatic_emails.conditions` and validated on save (`22023` if malfor
   if it's removed before send day, they drop out of the Outbox and are recorded `no_longer_matched`.
 - `delete_tag` returns `'in_use'` while a draft or published email starts from the tag or lists it.
   Emails in trash just lose it from their conditions.
-- Roles and tiers aren't conditions yet. The editor's Tier and Exclude tier work on demo data only; the spec to connect them is in [Automatic emails launch gaps](../launch/gaps/automatic-emails.md). They belong in `validate_conditions()` and `automatic_email_matches()`.
+- Tiers are stored as **ids** and read from `memberships.tier_id` (`20261208000100_automatic_email_tiers.sql`). An archived tier keeps its id, so it still matches the people on it. A cancellation email uses the tier of the membership they cancelled (`membership_cancellations.tier_id`).
+- `"gifted"` in `tiers` or `not_tiers` stands for "Gifted membership": people with a `payments` row of kind `gift` above zero, whatever their tier.
+- In `rows`, the tier kinds are `tier` and `not_tier`.
+- Roles aren't conditions yet.
 
 ## Storage
 
@@ -288,7 +295,7 @@ there). Reads in `src/features/automatic-emails/queries.ts`, writes in `actions.
 ## Not built
 - **A draft's audience** ("N members will get this" for a draft): `automatic_email_preview(p_patch jsonb)`.
 - **Members missed while unpublished** (the republish dialog): `automatic_email_missed(p_id uuid)`.
-- **Send test to my inbox** and **tiers as a condition**: specs in
+- **Send test to my inbox**: spec in
   [Automatic emails launch gaps](../launch/gaps/automatic-emails.md).
 - **One email's recipients**, past and future, if another page wants it. `outbox_upcoming()` stops at the days asked
   for, and nothing lists past sends per email. Proposal: `automatic_email_recipients(p_email_id)` →

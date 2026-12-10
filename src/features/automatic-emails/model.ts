@@ -21,9 +21,10 @@ export type Mode = "auto" | "review";
  * - Different kinds = AND. "Only Volunteer" and "joined after Jan 1" narrow each other.
  * - "require" (Must have) is AND within itself: the member needs every tag in it.
  * - "never" subtracts last.
+ * - Tiers work like tags: "tier" is on any of these tiers, "notTier" subtracts.
  * Tags are ids; `TagNames` turns them into words.
  */
-export type CondKind = "only" | "require" | "never" | "joined";
+export type CondKind = "only" | "require" | "never" | "joined" | "tier" | "notTier";
 export interface JoinedRule {
   op: JoinedOp;
   from: string;
@@ -37,6 +38,10 @@ export interface Audience {
   require: string[];
   never: string[];
   joined: JoinedRule;
+  /** On any of these tiers: tier ids, or GIFTED_TIER_ID (src/features/tiers/gifted.ts). */
+  tiers?: string[];
+  /** On none of these tiers. */
+  notTiers?: string[];
 }
 export const EVERYONE: Audience = { rows: [], only: [], require: [], never: [], joined: { op: "any", from: "", to: "" } };
 
@@ -100,6 +105,12 @@ export interface TagOption {
   name: string;
   /** One of the kit's tag colours (TAG_COLORS); "stone" until an admin picks one. */
   color: string;
+}
+export interface TierOption {
+  id: string;
+  name: string;
+  /** No longer offered. People on it keep it, so emails that name it still match them. */
+  archived: boolean;
 }
 /** Tag names by id. A tag that was deleted reads as "a deleted tag". */
 export type TagNames = Map<string, string>;

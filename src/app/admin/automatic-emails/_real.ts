@@ -2,7 +2,8 @@
  * The bridge between the database's automatic emails (src/features/automatic-emails: tag ids, the stored trigger
  * names) and the design's (tag names, its own trigger names). The screen works in names, as the design does;
  * every write goes back through these so the database only ever sees ids. Tag names are unique (tags_name_key),
- * and the page keeps the tag list it loaded with, so a name always maps back to the id it came from.
+ * and the page keeps the tag list it loaded with, so a name always maps back to the id it came from. Tiers work
+ * the same way; "Gifted membership" is stored as GIFTED_TIER_ID.
  */
 
 import type { TagColor } from "@/components/ui/Tag";
@@ -10,7 +11,8 @@ import { TAG_COLORS as TAG_PALETTE } from "@/components/ui/Tag";
 import { sortTagNames } from "@/lib/sortTags";
 import type { FooterDoc } from "@/features/email-footer/doc";
 import { patchFromEmail } from "@/features/automatic-emails/mapping";
-import type { AutomaticEmail as DbEmail, Recipient, TagOption, Trigger as DbTrigger } from "@/features/automatic-emails/model";
+import type { AutomaticEmail as DbEmail, Recipient, TagOption, TierOption, Trigger as DbTrigger } from "@/features/automatic-emails/model";
+import { GIFTED_MEMBERSHIP, GIFTED_TIER_ID } from "@/features/tiers/gifted";
 import type { Json } from "@/lib/supabase/database.types";
 import type { AutomaticEmail, EligibleMember, Trigger } from "./_data";
 
@@ -18,6 +20,7 @@ import type { AutomaticEmail, EligibleMember, Trigger } from "./_data";
 export interface RealInitial {
   emails: DbEmail[] | null;
   tags: TagOption[] | null;
+  tiers: TierOption[] | null;
   fallbacks: Record<string, string> | null;
   footer: FooterDoc | null;
   replyTo: string | null;
@@ -44,9 +47,20 @@ export interface TagCatalog {
   color: (name: string) => TagColor | undefined;
   id: (name: string) => string | undefined;
   name: (id: string) => string;
+  /** Tier names: the ones still offered in the order admins set, archived ones an email uses, then "Gifted membership". */
+  tiers: string[];
+  tierId: (name: string) => string | undefined;
+  tierName: (id: string) => string | undefined;
 }
 
-export function tagCatalog(tags: TagOption[]): TagCatalog {
+export function tagCatalog(tags: TagOption[], tiers: TierOption[], emails: DbEmail[]): TagCatalog {
+  const used = new Set(emails.flatMap((e) => [...(e.audience.tiers ?? []), ...(e.audience.notTiers ?? [])]));
+  const tierIdByName = new Map<string, string>();
+  for (const t of [...tiers.filter((x) => !x.archived), ...tiers.filter((x) => x.archived && used.has(x.id))]) {
+    if (!tierIdByName.has(t.name)) tierIdByName.set(t.name, t.id);
+  }
+  tierIdByName.set(GIFTED_MEMBERSHIP, GIFTED_TIER_ID);
+  const tierNameById = new Map([...tiers.map((t) => [t.id, t.name] as const), [GIFTED_TIER_ID, GIFTED_MEMBERSHIP] as const]);
   const byId = new Map(tags.map((t) => [t.id, t]));
   const idByName = new Map(tags.map((t) => [t.name, t.id]));
   const colorByName = new Map(tags.map((t) => [t.name, (TAG_PALETTE as readonly string[]).includes(t.color) ? (t.color as TagColor) : undefined]));
@@ -66,12 +80,16 @@ export function tagCatalog(tags: TagOption[]): TagCatalog {
       if (!gone.has(id)) gone.set(id, gone.size ? `${GONE} (${gone.size + 1})` : GONE);
       return gone.get(id)!;
     },
+    tiers: [...tierIdByName.keys()],
+    tierId: (n) => tierIdByName.get(n),
+    tierName: (id) => tierNameById.get(id),
   };
 }
 
 /** One database email as the design draws it. */
 export function toDesign(e: DbEmail, tags: TagCatalog): AutomaticEmail {
   const names = (ids: string[]) => ids.map(tags.name);
+  const tierNames = (ids: string[] = []) => [...new Set(ids.map(tags.tierName).filter((x): x is string => !!x))];
   return {
     id: e.id,
     name: e.name,
@@ -90,9 +108,8 @@ export function toDesign(e: DbEmail, tags: TagCatalog): AutomaticEmail {
       require: names(e.audience.require),
       never: names(e.audience.never),
       joined: e.audience.joined,
-      // The database has no tier conditions yet; the editor hides them on real data.
-      tiers: [],
-      notTiers: [],
+      tiers: tierNames(e.audience.tiers),
+      notTiers: tierNames(e.audience.notTiers),
     },
     mode: e.mode,
     state: e.state,
@@ -106,12 +123,25 @@ export function toDesign(e: DbEmail, tags: TagCatalog): AutomaticEmail {
     waiting: e.waiting,
     wasPublished: e.wasPublished,
     sendToUnsubscribed: e.sendToUnsubscribed,
+    tierIds: { tiers: e.audience.tiers ?? [], notTiers: e.audience.notTiers ?? [] },
   };
 }
 
 /** The draft as save_automatic_email's patch, in ids. ProseMirror's prototype-less attrs become plain objects. */
 export function toPatch(e: AutomaticEmail, tags: TagCatalog): Record<string, Json> {
   const ids = (names: string[]) => names.map(tags.id).filter((x): x is string => !!x);
+  const tierIds = (names: string[] = [], loaded: string[] = [], other: string[] = []) => {
+    const kept = loaded.filter((id) => names.includes(tags.tierName(id) ?? ""));
+    const keptNames = kept.map(tags.tierName);
+    const added = names
+      .filter((n) => !keptNames.includes(n))
+      .flatMap((n) => {
+        const moved = other.filter((id) => tags.tierName(id) === n);
+        const id = tags.tierId(n);
+        return moved.length ? moved : id ? [id] : [];
+      });
+    return [...new Set([...kept, ...added])];
+  };
   const db: DbEmail = {
     id: e.id,
     name: e.name,
@@ -123,13 +153,14 @@ export function toPatch(e: AutomaticEmail, tags: TagCatalog): Record<string, Jso
     unit: e.unit ?? "days",
     sendOn: e.trigger === "on_date" ? (e.sendOn ?? "") : "",
     daysEdited: e.daysEdited,
-    // Tier rows are demo only (the database can't read them yet), so they never reach a save.
     audience: {
-      rows: e.audience.rows.filter((k): k is DbEmail["audience"]["rows"][number] => k !== "tier" && k !== "notTier"),
+      rows: e.audience.rows,
       only: ids(e.audience.only),
       require: ids(e.audience.require),
       never: ids(e.audience.never),
       joined: e.audience.joined,
+      tiers: tierIds(e.audience.tiers, e.tierIds?.tiers, e.tierIds?.notTiers),
+      notTiers: tierIds(e.audience.notTiers, e.tierIds?.notTiers, e.tierIds?.tiers),
     },
     mode: e.mode,
     sendToUnsubscribed: e.sendToUnsubscribed,
