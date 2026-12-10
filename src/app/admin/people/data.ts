@@ -173,8 +173,10 @@ export interface Member {
   email: string;
   /** When they started. */
   joinedAt: string;
-  /** When their membership ends (YYYY-MM-DD). Unset for someone who isn't a member now. */
+  /** `memberships.ends_at`. Unset for someone who isn't a member now. */
   endsAt?: string;
+  /** Real data: the day PayPal charges their active subscription next. */
+  renewsOn?: string;
   /** Set when they cancelled: they leave the members list but stay findable. */
   cancelledAt?: string;
   /** Their PayPal payment failed (real data): the status and the token for the link that fixes it. */
@@ -267,10 +269,11 @@ export function paysThroughPayPal(m: Member): boolean {
   return latest?.method === "online";
 }
 
-/** The panel header's line for when the membership ends: "Renews" while PayPal will charge them again, "Ends" otherwise. */
+/** "Renews" with PayPal's next billing day for an active subscription (demo: whoever pays online), else "Ends" with the membership's end date. */
 export function membershipDateLine(m: Member): string | null {
   if (!m.endsAt || m.cancelledAt) return null;
-  return `${paysThroughPayPal(m) ? "Renews" : "Ends"} ${formatDate(m.endsAt)}`;
+  const renewsOn = m.payPalLive === undefined ? (paysThroughPayPal(m) ? m.endsAt : undefined) : m.renewsOn;
+  return renewsOn ? `Renews ${formatDate(renewsOn)}` : `Ends ${formatDate(m.endsAt)}`;
 }
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -359,7 +362,6 @@ const droppable = new Set<string>();
 let activityCount = 0;
 const aid = () => `a${++activityCount}`;
 
-/** The demo's end date: the next anniversary of the day they joined. */
 function nextAnniversary(joinedAt: string): string {
   let end = addMonths(joinedAt, 12);
   while (end < TODAY) end = addMonths(end, 12);

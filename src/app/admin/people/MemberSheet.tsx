@@ -213,7 +213,7 @@ const HeaderValue = styled.p`
   }
 `;
 
-/* Offline, reconnecting and signed out, right under the lifetime contribution: --space-3 clear of it. The live region stays
+/* Offline, reconnecting and signed out, right under the header's last line: --space-3 clear of it. The live region stays
    mounted; while it's empty it takes back the header's gap, so it adds no space. */
 const HeaderBanner = styled.div`
   margin-top: var(--space-1);
@@ -1111,7 +1111,7 @@ function MemberPanel({
                 </>
               )}
             </HeaderValue>
-            {dateLine && <Muted data-membership-date="">{dateLine}</Muted>}
+            {dateLine && <Muted>{dateLine}</Muted>}
           </>
         )}
         <HeaderBanner>

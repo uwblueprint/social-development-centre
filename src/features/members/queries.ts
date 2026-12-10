@@ -2,6 +2,7 @@ import "server-only";
 import { displayName } from "@/features/people/person";
 import { createClient } from "@/lib/supabase/server";
 import { BILLING_STATUSES, isBilling } from "@/features/payments/types";
+import { dayKey } from "@/lib/date";
 import type {
   DirectoryPerson,
   DirectoryTag,
@@ -278,9 +279,10 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
         .order("id")
         .range(from, to),
     ),
-    everyRow((from, to) => supabase.from("subscriptions").select("person_id, status, cancel_at").in("status", BILLING_STATUSES).order("id").range(from, to)),
+    everyRow((from, to) => supabase.from("subscriptions").select("person_id, status, cancel_at, next_billing_at").in("status", BILLING_STATUSES).order("id").range(from, to)),
   ]);
   const billed = new Set(live.filter(isBilling).map((s) => s.person_id));
+  const renewsOn = new Map(live.flatMap((s) => (s.status === "active" && s.person_id && s.next_billing_at ? [[s.person_id, dayKey(s.next_billing_at)] as const] : [])));
   const problemOf = new Map(
     failing.flatMap((s) =>
       s.person_id ? [[s.person_id, { status: s.status as "payment_problem" | "suspended", updateToken: s.update_token }] as const] : [],
@@ -310,6 +312,7 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
       email: person.email,
       joinedAt: joined_at,
       endsAt: ends_at,
+      renewsOn: (ends_at && renewsOn.get(person.id)) || null,
       unsubscribedAt: person.unsubscribed_at,
       tags: person.member_tags
         .map(({ added_at, position, tag }) => ({ id: tag.id, name: tag.name, addedAt: added_at, position }))

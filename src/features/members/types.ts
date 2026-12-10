@@ -140,6 +140,8 @@ export interface DirectoryPerson {
   joinedAt: string;
   /** YYYY-MM-DD (`memberships.ends_at`). Null for someone who isn't a member now. */
   endsAt: string | null;
+  /** Their active PayPal subscription's next billing day in Waterloo Region (YYYY-MM-DD). Null without one. */
+  renewsOn: string | null;
   unsubscribedAt: string | null;
   tags: { id: string; name: string; addedAt: string }[];
   /** The referrer's name, or their email when there's no name. */

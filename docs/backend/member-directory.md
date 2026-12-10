@@ -25,8 +25,9 @@ function.
   new member. `tier_id` is the tier they joined on ([tiers.md](./tiers.md)).
 - `memberships.join_emails`: the admin's "Send join emails" choice when adding (default true). Automatic emails skip
   the join trigger when it's false. `add_members` (import) always sets it false.
-- `memberships.ends_at`: 12 months after joining unless moved by `set_membership_end`. Nothing on the People screen
-  reads or sets it any more: memberships renew until they're cancelled.
+- `memberships.ends_at`: 12 months after joining unless moved by `set_membership_end`. The person panel on People
+  shows it as "Ends {date}", or "Renews {date}" with `subscriptions.next_billing_at` (Toronto's calendar) when their
+  subscription is `active` and has one. Nothing on the People screen sets it.
 - Adding a member sends no sign-in link. Members never sign in ([../auth.md](../auth.md)).
 
 ## Cancelling

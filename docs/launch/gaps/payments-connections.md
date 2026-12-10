@@ -19,8 +19,8 @@ Each item gives what's true today and what's left. The backend spec for everythi
 
 ### People
 
-- **Today:** lifetime contribution and a payment list with every row marked "Online"; the Tier column, filter and panel header; cancelled people with their badge (#104). Record and edit payment are demo only. No next payment, subscription status, `ends_at` or signup link.
-- **Left:** record payment with a Tier and a method; "Renews {date}" (PayPal) or "Ends {date}" (manual) from `ends_at`; payment status (active, declined, stopped); a link from a payment to Payments' details (`/admin/payments?tab=transactions&payment=<id>`). Spec: section 2, items 2 and 16.
+- **Today:** lifetime contribution and a payment list with every row marked "Online"; the Tier column, filter and panel header; cancelled people with their badge (#104). Record and edit payment are demo only. The panel header shows "Renews {date}" (an active PayPal subscription's next billing date) or "Ends {date}" (`ends_at`). No subscription status or signup link.
+- **Left:** record payment with a Tier and a method; payment status (active, declined, stopped); a link from a payment to Payments' details (`/admin/payments?tab=transactions&payment=<id>`). Spec: section 2, items 2 and 16.
 - **Priority:** before. Cash and e-transfer members are invisible on Payments without it.
 
 ### Automatic emails

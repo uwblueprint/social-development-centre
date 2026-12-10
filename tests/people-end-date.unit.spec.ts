@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { membershipDateLine, type Member, type Payment } from "../src/app/admin/people/data";
 import { toMembers } from "../src/app/admin/people/real";
+import { dayKey } from "../src/lib/date";
 import type { DirectoryPerson } from "../src/features/members/types";
 
 /* Unit tests (no browser, no database) for the person panel's "Renews" / "Ends" line. */
@@ -15,6 +16,7 @@ const row = (more: Partial<DirectoryPerson> = {}): Member =>
         email: "zed@example.org",
         joinedAt: "2026-12-01T15:00:00+00:00",
         endsAt: "2027-12-01",
+        renewsOn: null,
         unsubscribedAt: null,
         tags: [],
         referredBy: null,
@@ -30,26 +32,36 @@ const row = (more: Partial<DirectoryPerson> = {}): Member =>
 
 const paid = (method: Payment["method"], date: string): Payment => ({ id: date, amount: 25, date, method });
 
-test("someone PayPal is billing renews", () => {
-  expect(membershipDateLine(row({ payPalLive: true }))).toBe("Renews Dec 1, 2027");
+test("an active subscription renews on its next billing day, even when the membership ends later", () => {
+  expect(membershipDateLine(row({ payPalLive: true, renewsOn: "2027-03-01", endsAt: "2027-12-09" }))).toBe("Renews Mar 1, 2027");
 });
 
-test("a failed PayPal payment that PayPal still holds renews", () => {
-  expect(membershipDateLine(row({ payPalLive: true, paymentProblem: { status: "suspended", updateToken: "t" } }))).toBe("Renews Dec 1, 2027");
+test("the next billing day is Waterloo Region's", () => {
+  expect(dayKey("2027-03-01T03:30:00Z")).toBe("2027-02-28");
+  expect(membershipDateLine(row({ payPalLive: true, renewsOn: dayKey("2027-03-01T03:30:00Z") }))).toBe("Renews Feb 28, 2027");
+});
+
+test("an active subscription with no next billing day ends", () => {
+  expect(membershipDateLine(row({ payPalLive: true }))).toBe("Ends Dec 1, 2027");
+});
+
+test("a failed, suspended or cancelling subscription ends", () => {
+  expect(membershipDateLine(row({ payPalLive: true, paymentProblem: { status: "payment_problem", updateToken: "t" } }))).toBe("Ends Dec 1, 2027");
+  expect(membershipDateLine(row({ payPalLive: true, paymentProblem: { status: "suspended", updateToken: "t" } }))).toBe("Ends Dec 1, 2027");
+  expect(membershipDateLine(row({ payPalLive: true }))).toBe("Ends Dec 1, 2027");
 });
 
 test("no subscription, or a cancelled one, ends", () => {
-  expect(membershipDateLine(row({ payPalLive: false }))).toBe("Ends Dec 1, 2027");
+  expect(membershipDateLine(row())).toBe("Ends Dec 1, 2027");
 });
 
-test("a past end date keeps the same words", () => {
+test("a past end date keeps the same word", () => {
   expect(membershipDateLine(row({ endsAt: "2026-11-20" }))).toBe("Ends Nov 20, 2026");
-  expect(membershipDateLine(row({ endsAt: "2026-11-20", payPalLive: true }))).toBe("Renews Nov 20, 2026");
 });
 
 test("no membership shows nothing", () => {
   expect(membershipDateLine(row({ endsAt: null, cancelledAt: "2026-12-05T15:00:00+00:00" }))).toBeNull();
-  expect(membershipDateLine(row({ cancelledAt: "2026-12-05T15:00:00+00:00", payPalLive: true }))).toBeNull();
+  expect(membershipDateLine(row({ cancelledAt: "2026-12-05T15:00:00+00:00", renewsOn: "2027-03-01" }))).toBeNull();
 });
 
 test("no end date shows nothing", () => {

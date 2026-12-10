@@ -73,6 +73,7 @@ export function toMembers(people: DirectoryPerson[], payments: PersonPayment[]):
     email: p.email,
     joinedAt: localDay(p.joinedAt),
     ...(p.endsAt ? { endsAt: p.endsAt } : {}),
+    ...(p.renewsOn ? { renewsOn: p.renewsOn } : {}),
     ...(p.cancelledAt ? { cancelledAt: localDay(p.cancelledAt) } : {}),
     subscribed: !p.unsubscribedAt,
     tags: p.tags.map((t) => t.name),
