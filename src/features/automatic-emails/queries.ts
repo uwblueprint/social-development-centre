@@ -1,7 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { AUTOMATIC_EMAIL_COLUMNS, emailFromRow, type AutomaticEmailRow } from "./mapping";
-import { pretty, type AutomaticEmail, type Recipient, type TagOption } from "./model";
+import { pretty, type AutomaticEmail, type Recipient, type TagOption, type TierOption } from "./model";
 
 /** Every automatic email, oldest first, as the list shows them. */
 export async function listAutomaticEmails(): Promise<AutomaticEmail[]> {
@@ -20,6 +20,14 @@ export async function listTagOptions(): Promise<TagOption[]> {
   const { data, error } = await supabase.from("tags").select("id, name, color").order("name");
   if (error) throw error;
   return data;
+}
+
+/** Every tier in the order admins set, archived ones included, for the pickers and to name the tiers emails use. */
+export async function listTierOptions(): Promise<TierOption[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("tiers").select("id, name, archived_at").order("position");
+  if (error) throw error;
+  return data.map((t) => ({ id: t.id, name: t.name, archived: t.archived_at !== null }));
 }
 
 /** Saved backup text by field id. Fields without a row use the editor's defaults. */

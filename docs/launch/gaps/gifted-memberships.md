@@ -30,7 +30,7 @@ The PM asked (1 Dec) for gifted membership to behave like a tier: a grey "Gifted
 
 So everything below is built on demo data only, and on real data it's hidden, never guessed:
 - The tag and the Tier filter's "Gifted membership" option come from gift rows in a person's payments (`hasGiftedMembership`, `src/app/admin/people/data.ts`), and real payments have none (`toPayment` in `src/app/admin/people/real.ts`).
-- The automatic email tier lists, "Gifted membership" included, only show on demo data (`tiersOn`).
+- The automatic email tier lists, "Gifted membership" included, are on real data (`20261208000100_automatic_email_tiers.sql`).
 
 What the frontend reads, and what has to exist for it to work on real data:
 
@@ -38,7 +38,7 @@ What the frontend reads, and what has to exist for it to work on real data:
 - [ ] **What counts as "has a gifted membership".** At least one `payments` row with `kind = 'gift'`, `amount_cents > 0`, and `person_id` set to them. That row is written by the webhook's split (item 3), so it only exists once PayPal says the money arrived. A pending subscription, an approved but uncharged one, and a declined charge all leave no gift row, so none of them shows the tag. Don't read `subscriptions.gifts_membership` for this: it's set before anyone has paid.
 - [ ] **People list (`listDirectory`, `src/features/members/queries.ts`).** `listPayments` must return `kind = 'gift'` rows too. `PersonPayment.kind` gains `"gift"` (`src/features/members/types.ts`), and `toPayment` in `real.ts` maps it to `gift: true`, keeping the row's `paypal_transaction_id` as `chargeId` so People can pair the gift with its payment. With that, the tag, the Tier column ("Supporter · Gifted membership") and the Tier filter (`?tier=Gifted%20membership`) work without other changes. Then drop the `DEMO_DATA` check on the filter option in `tierValues` (`MemberDirectory.tsx`).
 - [ ] **A person's Activity and Payments tab (`loadPerson`).** The same gift rows, with `chargeId`. A charge with a gift shows as "Paid $25" for their own membership, then "Gifted $25" right under it on the same day (`paymentRows` in `MemberSheet.tsx`). Both lines are PayPal's, so neither can be edited.
-- [ ] **Automatic emails (`docs/launch/gaps/automatic-emails.md`, "Send by tier").** Do the tier work there first. Then "Gifted membership" is one more value in the conditions' `tiers` and `not_tiers` arrays: store it as the string `"gifted"` (not a uuid), and let `validate_conditions` accept it next to tier ids. In `automatic_email_matches`, a person is "on" `"gifted"` when they have a gift row as above:
+- [x] **Automatic emails (`docs/launch/gaps/automatic-emails.md`, "Send by tier").** Do the tier work there first. Then "Gifted membership" is one more value in the conditions' `tiers` and `not_tiers` arrays: store it as the string `"gifted"` (not a uuid), and let `validate_conditions` accept it next to tier ids. In `automatic_email_matches`, a person is "on" `"gifted"` when they have a gift row as above:
 
   ```sql
   exists (select 1 from public.payments g
@@ -46,7 +46,7 @@ What the frontend reads, and what has to exist for it to work on real data:
   ```
 
   `tiers` matches when their `memberships.tier_id` is in it **or** it holds `"gifted"` and that `exists` is true. `not_tiers` leaves them out on either. Someone who gifts stays on their own tier, so "Supporter" and "Gifted membership" can both match the same person. In `_real.ts`, map `"gifted"` to the name "Gifted membership" and back (`src/features/tiers/gifted.ts` has both).
-- [ ] **"Why this email" in the Outbox (`src/features/outbox/queries.ts`).** Pass the rule's tiers (names, "Gifted membership" included) and, per person, their tier name and whether they have a gift row. `whyLines` already words it: "Pays for a gifted membership".
+- [x] **"Why this email" in the Outbox (`src/features/outbox/queries.ts`).** Pass the rule's tiers (names, "Gifted membership" included) and, per person, their tier name and whether they have a gift row. `whyLines` already words it: "Pays for a gifted membership".
 - [ ] **Chargebacks.** A chargeback on a gift charge adds a negative row; it doesn't remove the gift row. PM to decide whether the tag should go once the whole gift is taken back. Today the tag stays.
 
 ## 1. Gift plans in PayPal (BLOCKER for gifts)

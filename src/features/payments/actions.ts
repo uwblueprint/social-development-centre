@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { sendCancellationEmails } from "@/features/cancel-membership/email";
 import { requireAdmin } from "@/features/auth/session";
+import { appOrigin } from "@/lib/appOrigin";
 import type { ActionState } from "@/lib/forms";
 import { requestOrigin } from "@/lib/requestOrigin";
 import { createClient } from "@/lib/supabase/server";
@@ -115,7 +116,7 @@ export async function cancelByToken(token: string, reason?: string): Promise<"ca
   }
   revalidatePath("/admin/payments");
   revalidatePath("/admin/people");
-  const origin = await requestOrigin();
+  const origin = appOrigin(await requestOrigin());
   after(() => sendCancellationEmails(origin));
   return "cancelled";
 }
