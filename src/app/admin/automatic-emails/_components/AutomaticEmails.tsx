@@ -676,13 +676,15 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
       toast({ title: "Your latest changes didn't save." });
       return false;
     }
+    let message: string | undefined;
     try {
       const result = await sendAutomaticEmailTest(id, personId);
       if (result.status === "success") return true;
+      message = result.message;
     } catch (error) {
       console.error("Sending the test failed:", error);
     }
-    toast({ title: SOMETHING_WRONG });
+    toast({ title: message ?? SOMETHING_WRONG });
     return false;
   }
 

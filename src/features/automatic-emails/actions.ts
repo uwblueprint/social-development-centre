@@ -127,5 +127,6 @@ export async function sendAutomaticEmailTest(emailId: string, personId: string |
     loadFiles: emailAttachments,
   });
   if (result !== "sent") console.error("[automatic-emails] test send not sent:", result);
+  if (result === "limit") return { status: "error", message: "You've sent 10 tests this hour. Try again later." };
   return { status: result === "sent" ? "success" : "error" };
 }
