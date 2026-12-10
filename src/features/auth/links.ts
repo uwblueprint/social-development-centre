@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { renderAdminInvite, type Adder } from "@/features/admins/inviteEmail";
 import { savedReplyTo } from "@/features/automatic-emails/replyTo";
 import { canSend, createSender } from "@/features/automatic-emails/sender";
+import { appOrigin } from "@/lib/appOrigin";
 import { normalizeEmail } from "@/lib/email";
 import { requestOrigin } from "@/lib/requestOrigin";
 import { createClient } from "@/lib/supabase/server";
@@ -10,7 +11,7 @@ import { createSecretClient } from "@/lib/supabase/secret";
 import type { Portal } from "./portals";
 
 export async function emailSignInLink(email: string, portal: Portal, next?: string) {
-  const origin = (await headers()).get("origin");
+  const origin = appOrigin((await headers()).get("origin"));
   const supabase = await createClient();
   const redirect = new URL("/auth/confirm", origin ?? undefined);
   redirect.searchParams.set("portal", portal);
@@ -49,7 +50,7 @@ export async function sendAdminInvite(input: string, sentBy: { id: string }): Pr
     }
     const adder = await whoAdded(db, email, sentBy.id);
     if (!adder) return false;
-    const result = await createSender(await savedReplyTo(secret)).send(renderAdminInvite(email, adder, await requestOrigin()));
+    const result = await createSender(await savedReplyTo(secret)).send(renderAdminInvite(email, adder, appOrigin(await requestOrigin())));
     if (!result.ok) console.error("Admin invite failed:", result.error);
     // Only logged (outside production, an address not on EMAIL_TEST_ALLOWLIST): it didn't reach them.
     else if (result.messageId.startsWith("log:")) console.error("Admin invite only logged, not sent");
