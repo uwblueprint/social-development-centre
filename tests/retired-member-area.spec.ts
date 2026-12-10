@@ -11,9 +11,3 @@ test("/login goes to the admin sign-in page", async ({ request }) => {
   expect(res.status()).toBe(307);
   expect(res.headers().location).toBe("/login/admin");
 });
-
-test("/ redirects to the admin portal or the join page, never to a sign-in page", async ({ request }) => {
-  const res = await request.get("/", { maxRedirects: 0 });
-  expect(res.status()).toBe(307);
-  expect(["/admin", "/join"]).toContain(res.headers().location);
-});

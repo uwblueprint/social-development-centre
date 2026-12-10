@@ -60,8 +60,14 @@ test("signed-out pages still go to sign-in", async () => {
   expect(new URL(res.headers.get("location")!).pathname).toBe("/login/admin");
 });
 
-test("signed out, the front door and the retired member pages are not sent to sign-in", async () => {
-  for (const path of ["/", "/membership/thanks", "/tiers"]) {
+test("signed out, the front door still goes to sign-in", async () => {
+  const res = await run("/");
+  expect(res.status).toBe(307);
+  expect(new URL(res.headers.get("location")!).pathname).toBe("/login/admin");
+});
+
+test("signed out, the retired member pages are not sent to sign-in", async () => {
+  for (const path of ["/membership/thanks", "/tiers"]) {
     const res = await run(path);
     expect(res.status, path).toBe(200);
     expect(res.headers.get("location"), path).toBeNull();

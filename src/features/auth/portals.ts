@@ -69,5 +69,5 @@ export function signInPathFor(pathname: string): string | null {
   if (PUBLIC_ASSETS.some((prefix) => pathname.startsWith(prefix))) return null;
   // Anything else that isn't ours to protect is left to show the "page not found" screen: a stranger who
   // mistypes a public address shouldn't land on the staff sign-in page.
-  return PRIVATE.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)) ? portals.admin.signInPath : null;
+  return PRIVATE.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)) || pathname === "/" ? portals.admin.signInPath : null;
 }
