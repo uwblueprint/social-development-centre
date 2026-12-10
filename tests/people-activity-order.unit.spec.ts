@@ -42,6 +42,8 @@ const person = (payments: PersonPayment[] = []): Member =>
         lastName: "Q",
         email: "zed@example.org",
         joinedAt: "2026-12-03T22:03:00+00:00",
+        endsAt: "2027-12-03",
+        renewsOn: null,
         unsubscribedAt: null,
         tags: [],
         referredBy: null,

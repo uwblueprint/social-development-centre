@@ -72,6 +72,8 @@ export function toMembers(people: DirectoryPerson[], payments: PersonPayment[]):
     lastName: p.lastName ?? "",
     email: p.email,
     joinedAt: localDay(p.joinedAt),
+    ...(p.endsAt ? { endsAt: p.endsAt } : {}),
+    ...(p.renewsOn ? { renewsOn: p.renewsOn } : {}),
     ...(p.cancelledAt ? { cancelledAt: localDay(p.cancelledAt) } : {}),
     subscribed: !p.unsubscribedAt,
     tags: p.tags.map((t) => t.name),
@@ -220,6 +222,7 @@ export function withDetail(m: Member, detail: PersonDetail): Member {
   const gifted = giftedCharges(detail.payments);
   return {
     ...m,
+    endsAt: d.endsAt ?? undefined,
     note: note ? { id: note.id, text: note.body, updatedAt: localDay(note.editedAt ?? note.createdAt), by: (note.editedAt ? note.editedBy : note.createdBy) ?? "" } : undefined,
     payments: detail.payments.map((p) => toPayment(p, gifted)).sort(byNewestDate),
     activity: [...activityOf(d), ...surveyLines(detail.survey ?? [])].sort(newestFirst),
