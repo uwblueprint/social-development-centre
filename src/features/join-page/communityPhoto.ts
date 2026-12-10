@@ -1,6 +1,6 @@
 /*
  * The community photo on demo data. Nothing here touches a server: uploads stay in this browser, and the published
- * photo lasts until the page reloads. The backend this stands in for is in docs/launch/gaps/join-page.md
+ * photo lasts until the page reloads. The backend this stands in for is in docs/launch/backend-needed.md, section 8
  * ("Community photo"); until it exists the section is hidden in production.
  */
 

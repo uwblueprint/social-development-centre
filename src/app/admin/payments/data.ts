@@ -110,7 +110,7 @@ export interface Payment {
 /**
  * Set on real data (not demo data). The real backend can't answer everything the design shows yet: a tier on each
  * payment, signup links, gifted memberships, declined cards, undoing a match, restoring a tier, PayPal's status.
- * Those parts are hidden when this is set (docs/launch/gaps/payments.md).
+ * Those parts are hidden when this is set (docs/launch/backend-needed.md, section 6).
  */
 export interface LiveInfo {
   /** The tiers query failed: the Tiers tab shows its error with Try again. */

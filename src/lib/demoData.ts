@@ -5,7 +5,7 @@ const NO_KEYS = !process.env.NEXT_PUBLIC_SUPABASE_URL;
  * Whether the admin portal runs on demo data instead of Supabase. On with NEXT_PUBLIC_DEMO_DATA=1 (reviewing
  * screens, the shareable demo deployment) and in `pnpm dev` without credentials (UI work, tests). Never set
  * NEXT_PUBLIC_DEMO_DATA in production. Off, every screen reads the real backend, and anything that has no backend
- * yet is hidden, never faked. What still has no backend: docs/launch/gaps/.
+ * yet is hidden, never faked. What still has no backend: docs/launch/backend-needed.md.
  */
 export const DEMO_DATA =
   process.env.NODE_ENV === "production"

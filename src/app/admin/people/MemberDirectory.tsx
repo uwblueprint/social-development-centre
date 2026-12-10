@@ -1126,7 +1126,7 @@ const allOptionalColumns: [OptionalColumn, string][] = [
   ["emailed", "Last emailed"],
   ["referred", "Referred by"],
 ];
-/* Real data has no per-person "last emailed" date yet (docs/launch/gaps/people.md), so that column is hidden. */
+/* Real data has no per-person "last emailed" date yet (docs/launch/backend-needed.md, section 2), so that column is hidden. */
 const optionalColumns = DEMO_DATA ? allOptionalColumns : allOptionalColumns.filter(([key]) => key !== "emailed");
 
 const DEFAULT_COLUMNS: OptionalColumn[] = ["email", "tags", "value"];
@@ -1235,7 +1235,7 @@ function sortValue(m: Member, key: string): string | number {
 
 /**
  * The CSV columns for the table as shown, then whether they are subscribed and (demo only: real data has no cancelled
- * memberships yet, docs/launch/gaps/people.md) when they cancelled.
+ * memberships yet, docs/launch/backend-needed.md, section 2) when they cancelled.
  */
 function csvColumns(shown: Set<OptionalColumn>): { label: string; value: (m: Member) => string | number }[] {
   return [
@@ -2001,7 +2001,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
         joinedAt: real ? today : d.joinedAt,
         subscribed: true,
         tags: [...(prior?.tags ?? []), ...d.tags.filter((t) => !prior?.tags.includes(t))],
-        /* Real data stores no tier yet (docs/launch/gaps/people.md), and the dialog is given none then. */
+        /* Real data stores no tier yet (docs/launch/backend-needed.md, section 2), and the dialog is given none then. */
         tier: real ? undefined : d.tier,
         payments: prior?.payments ?? [],
         ...(real ? { payPalLive: prior?.payPalLive ?? false } : {}),
@@ -2726,7 +2726,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     setMembers((list) => list.filter((m) => !ids.has(m.id)));
     setSelected((s) => new Set([...s].filter((id) => !ids.has(id))));
     if (openId && ids.has(openId)) closePanel();
-    /* Real data: no Undo yet (docs/launch/gaps/people.md). Anyone not deleted goes back on screen, and the list is read again. */
+    /* Real data: no Undo yet (docs/launch/backend-needed.md, section 2). Anyone not deleted goes back on screen, and the list is read again. */
     if (real) {
       const all = [...ids];
       all.forEach((id) => deleting.current.add(id));
@@ -2790,7 +2790,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
     );
     setSelected(new Set());
     if (!real) return undoable(`Unsubscribed ${whom(people)}`, snap, `Resubscribed ${whom(people)}`);
-    /* Real data: no Undo (admins can't resubscribe anyone; docs/launch/gaps/people.md). */
+    /* Real data: no Undo (admins can't resubscribe anyone; docs/launch/backend-needed.md, section 2). */
     void commitInBatches([...ids], snap, (batch) => unsubscribeMembers(batch)).then((ok) => {
       if (!ok) return;
       toast({ title: `Unsubscribed ${whom(people)}` });
@@ -3340,7 +3340,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
           emailTaken={(e) => emailTaken(e) && !cancelledWith(e)}
           allTags={allTags}
           tagColors={tagColors}
-          /* Real data: no RPC stores a tier or a manual payment yet (docs/launch/gaps/people.md), so both fields are hidden. */
+          /* Real data: no RPC stores a tier or a manual payment yet (docs/launch/backend-needed.md, section 2), so both fields are hidden. */
           tiers={real ? undefined : demoTiers}
           payments={!real}
           onSave={(d) => {

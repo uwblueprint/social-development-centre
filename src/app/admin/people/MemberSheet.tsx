@@ -2105,7 +2105,7 @@ function ActivityRow({
       <TimelineDot $tone={a.tone ?? TONES[a.kind]}>
         <Icon icon={ICONS[a.kind]} />
       </TimelineDot>
-      {/* Real data has no sent body to show yet: the email is a plain row (docs/launch/gaps/people.md). */}
+      {/* Real data has no sent body to show yet: the email is a plain row (docs/launch/backend-needed.md, section 2). */}
       {a.kind === "email" && a.body ? (
         <EmailCollapsible>
           <EmailTrigger>
