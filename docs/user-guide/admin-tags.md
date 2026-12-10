@@ -76,6 +76,8 @@ An automatic email starts when that tag is added. That's expected. If you didn't
 
 Tags can't be merged. Tag everyone who has the old one with the other one (filter **People** by the old tag, select all, add the other tag), then delete the old one.
 
+> **Watch out:** adding the other tag counts as a new tag for each of those people. Any automatic email that starts when that tag is added will go to all of them. Check **Automatic emails** first, and check the **Outbox** after tagging.
+
 ## Related guides
 
 :::related
