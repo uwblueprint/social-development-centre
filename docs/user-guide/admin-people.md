@@ -201,7 +201,7 @@ When you change an email, they stay the same person. Their tags, note, activity,
 **If something goes wrong**
 
 - **Someone else already uses this email:** that address belongs to another person in Potluck. Search for it in **People**.
-- **We couldn't accept this email. Check it and try again.:** they're an admin. An admin's email is the address they sign in with, so it can't be changed here.
+- **An admin's email can't be changed here.:** an admin's email is the address they sign in with. To give an admin a new address, [invite them again](./admin-admins.md) with the new one, then remove the old one.
 - **Enter an email like name@example.com:** the address can't receive email (for example, it's missing the part after @).
 - **Enter a first name:** you changed their name and left the first name empty.
 - **Couldn't save. Try again in a moment.:** your connection dropped, or another admin changed this person while you had the window open. Nothing was saved. Open **Edit person** again and check what it shows now.
