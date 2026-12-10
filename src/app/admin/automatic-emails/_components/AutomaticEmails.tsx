@@ -94,10 +94,10 @@ function longText(e: AutomaticEmail): AutomaticEmail {
   };
 }
 
-/** The real emails in the design's terms, or null when the emails or the tags (needed to name them) didn't load. */
+/** The real emails in the design's terms, or null when the emails, or the tags or tiers (needed to name them), didn't load. */
 function loadReal(initial: RealInitial): { catalog: TagCatalog; emails: AutomaticEmail[] } | null {
-  if (!initial.emails || !initial.tags) return null;
-  const catalog = tagCatalog(initial.tags);
+  if (!initial.emails || !initial.tags || !initial.tiers) return null;
+  const catalog = tagCatalog(initial.tags, initial.tiers, initial.emails);
   return { catalog, emails: initial.emails.map((e) => toDesign(e, catalog)) };
 }
 

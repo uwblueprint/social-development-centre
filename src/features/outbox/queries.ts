@@ -3,6 +3,7 @@ import type { JSONContent } from "@tiptap/react";
 import { createClient } from "@/lib/supabase/server";
 import { defaultFooterDoc, type FooterDoc } from "@/features/email-footer/doc";
 import { getEmailFooter } from "@/features/email-footer/queries";
+import { GIFTED_MEMBERSHIP, GIFTED_TIER_ID } from "@/features/tiers/gifted";
 import type { DelayUnit, Member, Rule, Send, Template, Trigger } from "@/app/admin/outbox/_data";
 import { textToDoc } from "@/app/admin/outbox/_emailDoc";
 
@@ -83,7 +84,7 @@ export async function loadOutbox(): Promise<OutboxInitial> {
   const supabase = await createClient();
   const today = torontoToday();
 
-  const [upcomingR, notSentR, sentR, runR, tagsR, emailsR, footerR] = await Promise.allSettled([
+  const [upcomingR, notSentR, sentR, runR, tagsR, tiersR, emailsR, footerR] = await Promise.allSettled([
     allPages((from, to) => supabase.rpc("outbox_upcoming", { p_days: 30 }).order("occurrence_id").order("person_id").range(from, to)),
     allPages((from, to) => supabase.rpc("outbox_not_sent", { p_days: 30 }).order("send_id").range(from, to)),
     allPages((from, to) =>
@@ -97,6 +98,7 @@ export async function loadOutbox(): Promise<OutboxInitial> {
     ),
     supabase.from("email_runs").select("id").eq("run_on", today).not("finished_at", "is", null).limit(1),
     allPages((from, to) => supabase.from("tags").select("id, name").order("id").range(from, to)),
+    allPages((from, to) => supabase.from("tiers").select("id, name").order("id").range(from, to)),
     allPages((from, to) =>
       supabase
         .from("automatic_emails")
@@ -116,10 +118,10 @@ export async function loadOutbox(): Promise<OutboxInitial> {
   const ranToday = runR.status === "fulfilled" && !runR.value.error && (runR.value.data ?? []).length > 0;
   const afterSend = ranToday || torontoHour() >= 11;
 
-  const parts = { upcoming: upcomingR, "not sent": notSentR, "sent today": sentR, tags: tagsR, "automatic emails": emailsR };
+  const parts = { upcoming: upcomingR, "not sent": notSentR, "sent today": sentR, tags: tagsR, tiers: tiersR, "automatic emails": emailsR };
   for (const [what, r] of Object.entries(parts)) if (r.status === "rejected") warn(what, r.reason);
   const failed = {
-    list: [upcomingR, notSentR, tagsR, emailsR].some((r) => r.status === "rejected"),
+    list: [upcomingR, notSentR, tagsR, tiersR, emailsR].some((r) => r.status === "rejected"),
     calendar: sentR.status === "rejected",
   };
   if (failed.list) return { today, afterSend, members: [], templates: {}, sends: [], footer, failed };
@@ -128,18 +130,30 @@ export async function loadOutbox(): Promise<OutboxInitial> {
   const notSent = notSentR.status === "fulfilled" ? notSentR.value : [];
   const sent = sentR.status === "fulfilled" ? sentR.value.filter((r) => r.sent_at && dayOf(r.sent_at) === today) : [];
   const tagName = new Map((tagsR.status === "fulfilled" ? tagsR.value : []).map((t) => [t.id, t.name]));
+  const tierName = new Map([...(tiersR.status === "fulfilled" ? tiersR.value : []).map((t) => [t.id, t.name] as const), [GIFTED_TIER_ID, GIFTED_MEMBERSHIP] as const]);
   const emails = emailsR.status === "fulfilled" ? emailsR.value : [];
+  const tierIds = (e: { conditions: unknown }, key: "tiers" | "not_tiers") => {
+    const list = ((e.conditions ?? {}) as Record<string, unknown>)[key];
+    return Array.isArray(list) ? list.map(String) : [];
+  };
 
-  // Join dates and trigger dates for the member panel. Optional: without them "Member since" and the trigger date are left out.
+  // Join dates, tiers and trigger dates for the member panel. Optional: without them "Member since", their tier and the trigger date are left out.
   const livePeople = [...new Set([...upcoming, ...notSent].map((r) => r.person_id))];
   const liveOccurrences = [...new Set([...upcoming, ...notSent].map((r) => r.occurrence_id))];
-  const [joinedR, eventsR] = await Promise.allSettled([
-    inChunks(livePeople, (ids) => supabase.from("memberships").select("person_id, joined_at").in("person_id", ids)),
+  const giftedUsed = emails.some((e) => tierIds(e, "tiers").includes(GIFTED_TIER_ID));
+  const [joinedR, eventsR, giftsR] = await Promise.allSettled([
+    inChunks(livePeople, (ids) => supabase.from("memberships").select("person_id, joined_at, tier_id").in("person_id", ids)),
     inChunks(liveOccurrences, (ids) => supabase.from("email_occurrences").select("id, event_at").in("id", ids)),
+    inChunks(giftedUsed ? livePeople : [], (ids) =>
+      supabase.from("payments").select("person_id").eq("kind", "gift").gt("amount_cents", 0).in("person_id", ids),
+    ),
   ]);
   if (joinedR.status === "rejected") warn("join dates", joinedR.reason);
   if (eventsR.status === "rejected") warn("trigger dates", eventsR.reason);
+  if (giftsR.status === "rejected") warn("gifted memberships", giftsR.reason);
   const joined = new Map((joinedR.status === "fulfilled" ? joinedR.value : []).map((m) => [m.person_id, m.joined_at]));
+  const tierOf = new Map((joinedR.status === "fulfilled" ? joinedR.value : []).map((m) => [m.person_id, m.tier_id]));
+  const gifted = new Set((giftsR.status === "fulfilled" ? giftsR.value : []).map((g) => g.person_id));
   const eventDay = new Map((eventsR.status === "fulfilled" ? eventsR.value : []).map((o) => [o.id, daysFrom(today, dayOf(o.event_at))]));
 
   // People: from the Outbox rows themselves (names, email and tags), then anyone who only got an email today.
@@ -155,6 +169,7 @@ export async function loadOutbox(): Promise<OutboxInitial> {
   }) => {
     if (memberIndex.has(p.person_id)) return;
     const at = joined.get(p.person_id);
+    const tier = tierName.get(tierOf.get(p.person_id) ?? "");
     memberIndex.set(p.person_id, members.length);
     members.push({
       id: p.person_id,
@@ -166,6 +181,8 @@ export async function loadOutbox(): Promise<OutboxInitial> {
       email: p.email,
       tags: [...p.tags].sort((a, b) => a.localeCompare(b)),
       since: at ? daysFrom(today, dayOf(at)) : null,
+      ...(tier ? { tier } : {}),
+      ...(gifted.has(p.person_id) ? { gifted: true } : {}),
     });
   };
   const tagNames = (tags: { id: string; name: string }[] | null) => (tags ?? []).map((t) => t.name);
@@ -194,7 +211,15 @@ export async function loadOutbox(): Promise<OutboxInitial> {
     const rule: Rule = {
       trigger,
       delay: e.delay_amount > 0 ? { n: e.delay_amount, unit: e.delay_unit as DelayUnit } : null,
-      audience: { only: names(c.only), require: names(c.require), never: names(c.never) },
+      audience: {
+        only: names(c.only),
+        require: names(c.require),
+        never: names(c.never),
+        tiers: tierIds(e, "tiers")
+          .filter((id) => !tierIds(e, "not_tiers").includes(id))
+          .map((id) => tierName.get(id))
+          .filter((n): n is string => !!n),
+      },
     };
     templates[e.id] = {
       key: e.id,

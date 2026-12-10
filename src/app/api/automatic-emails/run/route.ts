@@ -10,6 +10,7 @@ import { expireMemberships } from "@/features/members/expire";
 import { fillMissingFees } from "@/features/payments/fees";
 import { isPayPalConfigured, listSubscriptionTransactions } from "@/features/payments/paypal";
 import { sendReferralInvites } from "@/features/referrals/invites";
+import { appOrigin } from "@/lib/appOrigin";
 import { createSecretClient } from "@/lib/supabase/secret";
 
 // Vercel's Hobby limit. Sends left when time runs out stay ready and go in the next run.
@@ -42,10 +43,11 @@ export async function GET(request: NextRequest) {
     return Response.json({ error: "Not configured" }, { status: 500 });
   }
   const sender = createSender(await savedReplyTo(supabase));
+  const origin = appOrigin(request.nextUrl.origin);
   const run = await runDailyEmails({
     supabase,
     sender,
-    origin: request.nextUrl.origin,
+    origin,
     forced,
     budgetMs: TIME_BUDGET_MS,
     loadFiles: deliveryFiles,
@@ -54,13 +56,13 @@ export async function GET(request: NextRequest) {
   if (run.error && !run.begun) return Response.json({ error: run.error }, { status: 500 });
   const { ready, sent, failed, held, left } = run;
 
-  const alerts = await sendAlertEmails(supabase, sender, request.nextUrl.origin, run.deadline);
+  const alerts = await sendAlertEmails(supabase, sender, origin, run.deadline);
   // Referral invites that couldn't be sent when their member asked for them, if there's time left.
-  const invites = Date.now() < run.deadline ? await sendReferralInvites(request.nextUrl.origin, supabase, sender) : null;
+  const invites = Date.now() < run.deadline ? await sendReferralInvites(origin, supabase, sender) : null;
 
   // Cancellation emails that couldn't be sent when the membership ended, on the same terms.
   const remaining = run.deadline - Date.now();
-  const cancellations = await sendCancellationEmails(request.nextUrl.origin, supabase, sender, remaining);
+  const cancellations = await sendCancellationEmails(origin, supabase, sender, remaining);
 
   // Memberships more than 30 days past their end date, if there's time left. Never fails the run.
   const expiry = await expireMemberships(supabase, run.deadline);

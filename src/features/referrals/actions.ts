@@ -1,6 +1,7 @@
 "use server";
 
 import { after } from "next/server";
+import { appOrigin } from "@/lib/appOrigin";
 import { requestOrigin } from "@/lib/requestOrigin";
 import { createClient } from "@/lib/supabase/server";
 import { copy } from "./copy";
@@ -45,7 +46,7 @@ export async function referFriend(token: string, values: ReferralValues): Promis
     case "limit":
       return { status: "limit" };
     case "emailed": {
-      const origin = await requestOrigin();
+      const origin = appOrigin(await requestOrigin());
       after(() => sendReferralInvites(origin));
       return { status: "emailed", friendName: row.friend_name };
     }
@@ -53,7 +54,7 @@ export async function referFriend(token: string, values: ReferralValues): Promis
       return {
         status: "message",
         friendName: row.friend_name,
-        link: new URL(friendLinkPath(row.referral_id), await requestOrigin()).toString(),
+        link: new URL(friendLinkPath(row.referral_id), appOrigin(await requestOrigin())).toString(),
         referredOn: row.referred_on ? onDate.format(new Date(row.referred_on)) : undefined,
       };
     }

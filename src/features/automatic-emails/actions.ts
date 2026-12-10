@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/features/auth/session";
+import { appOrigin } from "@/lib/appOrigin";
 import type { ActionState } from "@/lib/forms";
 import { requestOrigin } from "@/lib/requestOrigin";
 import type { Json } from "@/lib/supabase/database.types";
@@ -119,7 +120,7 @@ export async function sendAutomaticEmailTest(emailId: string, personId: string |
   const result = await sendTestEmail({
     supabase: await createClient(),
     sender: createSender(await savedReplyTo(createSecretClient())),
-    origin: await requestOrigin(),
+    origin: appOrigin(await requestOrigin()),
     to: admin.email,
     emailId,
     personId,

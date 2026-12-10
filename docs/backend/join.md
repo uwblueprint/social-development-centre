@@ -45,7 +45,7 @@ Three things send people to `/join`:
 - **Membership.** The tier, end date and renewal work as for any join: gift rows never set a tier or move an end date. One "payment received" (or refund) notification per charge, for the whole charge.
 - **Deploy order.** 1) apply `20261202002200_gift_plans.sql` and `20261202002210_gift_payments.sql` (safe with the old code running); 2) deploy the code; 3) run `supabase/after-deploy/20261202002290_gift_keys.sql`. Step 3 before step 2 breaks the old webhook's upserts.
 - **No going back past step 3.** Once step 3 has run, a deploy from before gifted memberships can't record payments (its upserts need the keys step 3 drops; PayPal retries for about three days). Roll forward, not back. Step 3 can't be run twice: a second run stops at the first missing index and changes nothing.
-- **Not built:** recording a gift with a manual payment (the dialog's "A gifted membership" stays hidden); keeping the gift when a member pays again from a payment update link (they get the plain plan); Automatic emails' "Gifted membership" audience (needs tier audiences first).
+- **Not built:** recording a gift with a manual payment (the dialog's "A gifted membership" stays hidden); keeping the gift when a member pays again from a payment update link (they get the plain plan).
 
 ## Not built
 

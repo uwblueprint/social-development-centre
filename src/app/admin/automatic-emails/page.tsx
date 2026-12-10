@@ -1,5 +1,5 @@
 import { requireAdmin } from "@/features/auth/session";
-import { getFallbacks, listAutomaticEmails, listTagOptions } from "@/features/automatic-emails/queries";
+import { getFallbacks, listAutomaticEmails, listTagOptions, listTierOptions } from "@/features/automatic-emails/queries";
 import { getEmailFooter } from "@/features/email-footer/queries";
 import { getReplyTo } from "@/features/reply-to/queries";
 import { DEMO_DATA } from "@/lib/demoData";
@@ -28,13 +28,14 @@ export default async function AutomaticEmailsPage({ searchParams }: PageProps<"/
     return <AutomaticEmails empty={"empty" in params} failSaves={"failSaves" in params} />;
   }
   await requireAdmin();
-  const [emails, tags, fallbacks, footer, replyTo] = await Promise.all([
+  const [emails, tags, tiers, fallbacks, footer, replyTo] = await Promise.all([
     settle("emails", listAutomaticEmails()),
     settle("tags", listTagOptions()),
+    settle("tiers", listTierOptions()),
     settle("fallbacks", getFallbacks()),
     settle("footer", getEmailFooter()),
     settle("reply-to", getReplyTo()),
   ]);
-  const initial: RealInitial = { emails, tags, fallbacks, footer, replyTo };
+  const initial: RealInitial = { emails, tags, tiers, fallbacks, footer, replyTo };
   return <AutomaticEmails empty={false} failSaves={false} initial={initial} />;
 }
