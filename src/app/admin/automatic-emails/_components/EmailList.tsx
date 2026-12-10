@@ -15,9 +15,8 @@ import { Tag } from "@/components/ui/Tag";
 import { TruncatedText } from "@/components/ui/TruncatedText";
 import { ListEmptyState, ListPage, ListPageHeader, ListPageToolbar } from "@/components/patterns/ListPage";
 import { SkipLinks } from "@/components/patterns/SkipLinks";
-import { DEMO_DATA } from "@/lib/demoData";
 import { GIFTED_MEMBERSHIP } from "@/features/tiers/gifted";
-import { type AutomaticEmail, TIERS, dayOf, displayName, effectiveAudience, isDiscardable, timingLabel } from "../_data";
+import { type AutomaticEmail, dayOf, displayName, effectiveAudience, isDiscardable, timingLabel } from "../_data";
 import { type TagList, useTags } from "./tags";
 import { hasOldAutomaticEmailsParams, readAutomaticEmailsParams, withQuery, writeAutomaticEmailsParams, type AutomaticEmailsView } from "@/lib/links";
 import { AudiencePills, TagPill } from "./AudiencePills";
@@ -30,7 +29,7 @@ import { SkeletonBlock } from "./Skeleton";
  *   every count is what its tab lists. Over 50 emails, a tab pages (kit Pagination).
  * - Tag chips, drawn like the editor's tags: click for "has it" (solid), double-click (or Delete) for
  *   "doesn't have it" (red ban). One tab stop; arrow keys move between chips (toolbar pattern).
- * - Tier chips after them (demo only, like the editor's tier rows), the same way. A person is on one tier, so
+ * - Tier chips after them, the same way. A person is on one tier, so
  *   "on it" picks one tier at a time; "not on it" can leave out several.
  * - The journey as it's set up: what starts it, then when. Each email is its own box. Drafts look the same; their tab is the difference.
  * - Keyboard: a skip link first; coming back from an email puts focus back on that email.
@@ -588,9 +587,7 @@ export function EmailList({
     const entries = Object.entries(f);
     edit({ tags: entries.filter(([, st]) => st === "has").map(([t]) => t), notTags: entries.filter(([, st]) => st === "not").map(([t]) => t) });
   };
-  // Tiers have no backend yet: the chips and their filter are demo only, like the editor's tier rows.
-  const tiersOn = DEMO_DATA;
-  const tierFilter: TierFilter = tiersOn ? { on: view.tier, not: view.notTier.filter((t) => t !== view.tier) } : { on: null, not: [] };
+  const tierFilter: TierFilter = { on: view.tier, not: view.notTier.filter((t) => t !== view.tier) };
   const setTierState = (t: string, state: "has" | "not" | null) => {
     const not = tierFilter.not.filter((x) => x !== t);
     edit({
@@ -634,7 +631,7 @@ export function EmailList({
      Home and End jump to the ends. */
   const chipsRef = useRef<HTMLDivElement>(null);
   // The chips' one tab stop: the first chosen tag, or All when none is.
-  const stopChip = tags.names.find((t) => filter[t]) ?? (tiersOn ? TIERS.map((t) => `tier:${t}`).find((k) => stateOf(k)) : undefined) ?? "*";
+  const stopChip = tags.names.find((t) => filter[t]) ?? tags.tiers.map((t) => `tier:${t}`).find((k) => stateOf(k)) ?? "*";
   const chipKeys = (event: KeyboardEvent<HTMLDivElement>) => {
     const chips = [...(chipsRef.current?.querySelectorAll<HTMLButtonElement>("[data-chip]") ?? [])];
     const at = chips.indexOf(document.activeElement as HTMLButtonElement);
@@ -917,11 +914,7 @@ export function EmailList({
         <Chips
           ref={chipsRef}
           role="toolbar"
-          aria-label={
-            tiersOn
-              ? "Filter by tag or tier. Choose tags and a tier to see the journey of someone with them. Press Delete or double-click to see emails that leave one out."
-              : "Filter by tag. Choose tags to see the journey of someone with all of them. Press Delete or double-click to see emails that leave a tag out."
-          }
+          aria-label="Filter by tag or tier. Choose tags and a tier to see the journey of someone with them. Press Delete or double-click to see emails that leave one out."
           onKeyDown={chipKeys}
         >
           <ChipButton $variant="ghost" data-chip="*" tabIndex={stopChip === "*" ? 0 : -1} aria-pressed={!filtering} onClick={clearFilters}>
@@ -945,28 +938,27 @@ export function EmailList({
               </ChipButton>
             );
           })}
-          {tiersOn &&
-            TIERS.map((t) => {
-              const key = `tier:${t}`;
-              const state = stateOf(key);
-              return (
-                <ChipButton
-                  key={key}
-                  $variant="ghost"
-                  data-chip={key}
-                  tabIndex={stopChip === key ? 0 : -1}
-                  aria-pressed={!!state}
-                  aria-label={`${t === GIFTED_MEMBERSHIP ? t : `${t} tier`}${state === "has" ? `: ${t === GIFTED_MEMBERSHIP ? "pays for one" : "on this tier"}` : state === "not" ? ": emails that leave it out" : ""}`}
-                  onClick={() => clickChip(key)}
-                >
-                  {/* Outlined like the tier pills on each email; solid when picked, as a picked tag is. */}
-                  <TierChip data-selected={state ? "" : undefined}>
-                    <Icon icon={state === "not" ? Ban : Layers} size={14} />
-                    {t}
-                  </TierChip>
-                </ChipButton>
-              );
-            })}
+          {tags.tiers.map((t) => {
+            const key = `tier:${t}`;
+            const state = stateOf(key);
+            return (
+              <ChipButton
+                key={key}
+                $variant="ghost"
+                data-chip={key}
+                tabIndex={stopChip === key ? 0 : -1}
+                aria-pressed={!!state}
+                aria-label={`${t === GIFTED_MEMBERSHIP ? t : `${t} tier`}${state === "has" ? `: ${t === GIFTED_MEMBERSHIP ? "pays for one" : "on this tier"}` : state === "not" ? ": emails that leave it out" : ""}`}
+                onClick={() => clickChip(key)}
+              >
+                {/* Outlined like the tier pills on each email; solid when picked, as a picked tag is. */}
+                <TierChip data-selected={state ? "" : undefined}>
+                  <Icon icon={state === "not" ? Ban : Layers} size={14} />
+                  {t}
+                </TierChip>
+              </ChipButton>
+            );
+          })}
         </Chips>
       )}
         {(["published", "drafts"] as const).map((t) => (

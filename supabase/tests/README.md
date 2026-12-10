@@ -16,6 +16,7 @@ A test file raises on the first failed check and prints each check that passes. 
 | `admin_notifications.test.sql` | The bell: every writer, seen and done, paging, the Outbox refresh, permissions |
 | `admin_alerts.test.sql` | Payment notifications and email alerts: recipients, digests, `record_admin_alert_sent` |
 | `date_trigger.test.sql` | Automatic emails sent once on a set date |
+| `automatic_email_tiers.test.sql` | Automatic emails by tier: `tiers`, `not_tiers`, no tier, archived tiers, "gifted", cancellation emails, what `validate_conditions` refuses |
 | `join_page.test.sql` | `get_join_page`, `publish_join_page` |
 | `link_survey_responses.test.sql` | Survey answers linked to the person who gave them |
 | `survey_intro.test.sql` | The survey's welcome letter: `save_survey_draft`, `publish_survey_draft`, `discard_survey_draft`, `survey_open` |
