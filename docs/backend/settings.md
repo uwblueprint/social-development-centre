@@ -43,4 +43,4 @@ Four things on the page work against the database: your name, delete account, th
 - Save button label: **Save** when only your name changed, **Save for all admins** when the reply-to, the footer or an alert changed.
 
 ## Community photo
-Moved to the Join page (28 Nov): [gaps/join-page.md](../launch/gaps/join-page.md), "Community photo".
+Moved to the Join page (28 Nov): [backend-needed.md](../launch/backend-needed.md#8-join-page-adminjoin-page-and-the-public-join-flow), "Community photo".

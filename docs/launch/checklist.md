@@ -1,6 +1,6 @@
 # Launch checklist
 
-Everything that has to be true before the admin portal goes live for SDC. Handoff is Wed 2 Dec 2026. Tick items off in the PR that does them. This page is the short list: the backend detail is in [backend-needed.md](./backend-needed.md), and the per-section detail in [gaps/](./gaps/README.md).
+Everything that has to be true before the admin portal goes live for SDC. Handoff is Wed 2 Dec 2026. Tick items off in the PR that does them. This page is the short list: the backend detail is in [backend-needed.md](./backend-needed.md), and the tests in [qa-test-plan.md](./qa-test-plan.md).
 
 ## Remove review-only tools
 
@@ -15,10 +15,10 @@ Everything that has to be true before the admin portal goes live for SDC. Handof
 
 ## Backend and data (blockers)
 
-- [ ] **Migrations.** Apply every migration in order: [migrations.md](./migrations.md). sdc-dev is missing only the community survey's three; production's state is unknown.
+- [ ] **Migrations.** Apply every migration in order: [backend-needed.md, section 14](./backend-needed.md#14-migrations-to-apply-in-order). sdc-dev is missing only the community survey's three; production's state is unknown.
 - [ ] **Email.** Set the SMTP settings in production: without them the daily run stops with an error (#104). Set the mailing address in the email footer ([backend-needed.md](./backend-needed.md), section 16).
 - [ ] **PayPal.** Live keys with Meagan; one sandbox join first (#106 has never run against PayPal); the fee back-fill; `memberships.ends_at` moved by payments ([backend-needed.md](./backend-needed.md), sections 8 and 17).
-- [ ] **Delete.** `delete_people` and `people.deleted_at`, so Delete does what the dialog says ([backend-needed.md](./backend-needed.md), section 2, item 1).
+- [ ] **Delete.** Delete takes the person off People and keeps their record and payments, as designed. `remove_member` also deletes their tags and notes, as the dialog says ([backend-needed.md](./backend-needed.md), section 2, item 1).
 - [ ] **Manual payments.** Manual payments with a tier and a method (cash, cheque or e-transfer), counted on Payments ([backend-needed.md](./backend-needed.md), sections 2 and 6).
 - [x] **Joining without signing in.** #106: Pay with PayPal on `/join`, a yearly plan per tier made the first time it's picked, membership once PayPal confirms. Not yet tried against PayPal (see PayPal, above).
 - [x] **Cancel rule.** Decided: cancelling ends the membership at once, as SDC asked on 27 Nov. #104 (`20261129000000_cancel_membership.sql`) does this everywhere: the cancel link (`/cancel/<token>`), an admin's cancel from People, and PayPal's own cancel.
@@ -34,7 +34,7 @@ What we promised SDC, what exists today, and how each missing piece gets built.
 **Owners:** Shallot owns what the email looks like and says. Jesse builds the sending. They work on it together with the technical leads.
 
 - **Exists:** nothing yet. The email is specced in [backend/system-emails.md](../backend/system-emails.md), section 4, "Your membership is cancelled", and marked Not built.
-- **What it is:** a fixed email the platform sends once per cancellation. It is not an automatic email trigger, and admins can't switch it off or edit it in Automatic emails. If SDC wants to say more, an admin writes a follow-up later themselves.
+- **What it is:** a fixed email the platform sends once per cancellation. It is not an automatic email trigger, and admins can't switch it off or edit it in Automatic emails. If SDC wants to say more, an admin writes a follow-up themselves.
 - **How to build it (S):**
   - Send it from all three places a membership is cancelled: `cancelByToken` (the cancel link), `cancelMemberships` (an admin's cancel from People) and PayPal's `CANCELLED` webhook when the member cancels in PayPal. All three end in `end_membership()`, which acts only the first time, so a cancel and PayPal's echo of it send one email.
   - Use the same key as the admin notification, `cancels:<person id>:<joined_at>`.
@@ -50,12 +50,12 @@ What we promised SDC, what exists today, and how each missing piece gets built.
 ### Gifted members show in the person panel (built on demo data, needs backend)
 
 - **Exists:** on demo data, gifted membership works like a tier: a grey "Gifted membership" tag beside the person's tier, a Tier filter option, and in Activity "Paid $25" followed by "Gifted $25" on the same day. The Join page has the "Support gifted memberships" checkbox, behind `giftEnabled`.
-- **Missing:** on real data it's hidden. #106 left gifts off on purpose, so no real payment is ever a gift. Turning them on needs everything under "Before gifts go live" in [gaps/gifted-memberships.md](./gaps/gifted-memberships.md). What People reads once gifts are recorded: section 0 there.
+- **Missing:** on real data it's hidden. #106 left gifts off on purpose, so no real payment is ever a gift. Turning them on needs everything in [backend-needed.md, Gifted memberships](./backend-needed.md#gifted-memberships), including what People reads once gifts are recorded.
 
 ### Gifted members can get their own automatic email (built on demo data, needs backend)
 
 - **Exists:** on demo data, "Gifted membership" is one more choice wherever an automatic email's tiers are picked (Tier, Exclude tier). No tag to keep in sync: whether someone gifted is read from their payments.
-- **Missing:** tier conditions for automatic emails don't exist on real data yet ([backend-needed.md](./backend-needed.md), section 5, item 1), and gifts aren't recorded (previous item). The SQL for the "gifted" value is in [gaps/gifted-memberships.md](./gaps/gifted-memberships.md), section 0.
+- **Missing:** tier conditions for automatic emails don't exist on real data yet ([backend-needed.md](./backend-needed.md), section 5, item 1), and gifts aren't recorded (previous item). The SQL for the "gifted" value is in [backend-needed.md, Gifted memberships](./backend-needed.md#gifted-memberships), item 4.
 
 ### PayPal integration with Meagan
 
@@ -63,12 +63,10 @@ Already on this list (PayPal, above). #106's join flow has never run against Pay
 
 ## Product decisions to close
 
-- [ ] The 10 open questions in [backend-needed.md](./backend-needed.md), section 22.
-- [ ] Every "Copy to confirm" item in the gaps files (`docs/launch/gaps/*.md`).
+- [ ] The 8 open questions in [backend-needed.md](./backend-needed.md#22-decisions-to-confirm-with-the-pm), section 22.
 
 ## Content
 
-- [ ] **Documentation tab.** Fill in the task-based user guides in `docs/user-guide/`, which the Documentation page shows (`admin-*.md`; none exist yet). Cover at least: adding and importing people, tags, automatic emails, the Outbox, cancel vs unsubscribe vs delete, renewal reminders and AGM notices. Then the file tracing in [backend-needed.md](./backend-needed.md), section 1, item 3.
 - [ ] **Join page content.** Publish the real benefits, next steps and tiers on `/admin/join-page`. The subheading shows exactly as written, price sentence included (PM, 1 Dec), so it must name the real price range: today's default says "$10 to $50 a year".
 - [ ] **Old Square page.** Take down the old Square membership page SDC found still live.
 
@@ -85,3 +83,10 @@ Already on this list (PayPal, above). #106's join flow has never run against Pay
 - [ ] Merge `gaurav/admin-launch` to `main` (PR #101), after review.
 - [ ] Hand the backend list to the backend engineer.
 - [ ] The QA plan and this checklist are shared with SDC (Suhanya, Sarah).
+
+## Documentation (the last step)
+
+Done after everything else on this list, so the guides describe what shipped.
+
+- [ ] **User guides.** Fill in the task-based guides in `docs/user-guide/` that the Documentation page shows (`admin-*.md`; none exist yet). Cover at least: adding and importing people, recording a payment, tags (including an Organisation tag), automatic emails (including renewal reminders and AGM notices), the Outbox (approve and edit), signup links, admins, email alerts, and cancel vs unsubscribe vs delete.
+- [ ] **File tracing.** Run `pnpm docs:screenshots` and add the `next.config.ts` tracing in [backend-needed.md](./backend-needed.md#1-shell), section 1, item 3. Check on a preview deploy.

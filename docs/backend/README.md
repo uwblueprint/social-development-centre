@@ -26,7 +26,7 @@ without Supabase credentials does the same, skips the sign-in redirect (`src/lib
 `getCurrentAdmin()` returns a placeholder admin. With credentials set, local development behaves like production: you
 sign in for real, and only an address in `public.admins` reaches the admin portal. A production build with credentials
 always shows real data. With demo data off, anything that has no backend yet is hidden, never faked; the list is in
-[../launch/gaps/](../launch/gaps/README.md).
+[backend-needed.md](../launch/backend-needed.md).
 
 ## 5. Accounts
 Only admins sign in. Members never do: everything they see is behind a link in an email that identifies them
@@ -46,7 +46,7 @@ No backend work. When there's no connection, what's on screen stays readable; su
 
 ## Feature requirements
 What each feature stores, the functions it calls and what is still to build. Launch status, what is hidden in
-production and the migrations to apply live in [../launch/](../launch/README.md), not here.
+production and the migrations to apply live in [../launch/backend-needed.md](../launch/backend-needed.md), not here.
 
 **Members and joining**
 - [People (member directory)](./member-directory.md): people, memberships, cancelling, email subscription, tags,

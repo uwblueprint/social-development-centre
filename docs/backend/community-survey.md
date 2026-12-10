@@ -2,7 +2,7 @@
 
 The questions SDC asks its people, again and again, by email. Admins edit a draft and publish it as a new version; an automatic email with the **Community survey link** chip gives each person a personal link; answers save one question at a time. The intake form's five questions are version 1 and every intake submission is a version 1 response.
 
-- Database: `supabase/migrations/20261126000000_community_survey.sql`, then `20261128000500_email_deliveries_survey_link.sql` (puts the survey link back into `email_deliveries()` after the refer link migration dropped it) and `20261129000100_link_survey_responses.sql` (links an intake response to a person added later with the same email). None of the three is on sdc-dev yet: [migrations](../launch/migrations.md).
+- Database: `supabase/migrations/20261126000000_community_survey.sql`, then `20261128000500_email_deliveries_survey_link.sql` (puts the survey link back into `email_deliveries()` after the refer link migration dropped it) and `20261129000100_link_survey_responses.sql` (links an intake response to a person added later with the same email). None of the three is on sdc-dev yet: [migrations](../launch/backend-needed.md#14-migrations-to-apply-in-order).
 - Shared types: `src/features/community-survey/model.ts`
 - Admin reads: `src/features/community-survey/queries.ts`. Admin writes: `actions.ts`. The public page: `public.ts`
 - Admin page `/admin/community-survey` (Answers, Sends, Questions, Responses). With `NEXT_PUBLIC_DEMO_DATA=1` it shows `DemoSurvey.tsx` on demo data. Public page `/survey/<token>`, open without sign-in (`src/features/auth/portals.ts`)

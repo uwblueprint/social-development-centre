@@ -8,7 +8,7 @@ Prototype" and the conditions prototype (Oct 2026).
 **Built:** storage, the draft / published / trash lifecycle, conditions, the daily run and the sender, the admin page
 (`/admin/automatic-emails`), the Outbox (`/admin/outbox`, [outbox.md](./outbox.md)) and the unsubscribe page
 ([unsubscribe.md](./unsubscribe.md)). What the page still hides in production, and what it needs:
-[Automatic emails launch gaps](../launch/gaps/automatic-emails.md).
+[backend-needed.md](../launch/backend-needed.md#5-automatic-emails-adminautomatic-emails).
 
 Migrations: `20261111000000_automatic_emails.sql`, `20261112000000_automatic_emails_editor.sql` (Must have, the
 subject as editor JSON, backup text, member details for sending), `20261119000000_outbox.sql`,
@@ -297,7 +297,7 @@ there). Reads in `src/features/automatic-emails/queries.ts`, writes in `actions.
 - **A draft's audience** ("N members will get this" for a draft): `automatic_email_preview(p_patch jsonb)`.
 - **Members missed while unpublished** (the republish dialog): `automatic_email_missed(p_id uuid)`.
 - **Send test to my inbox**: spec in
-  [Automatic emails launch gaps](../launch/gaps/automatic-emails.md).
+  [backend-needed.md](../launch/backend-needed.md#5-automatic-emails-adminautomatic-emails).
 - **One email's recipients**, past and future, if another page wants it. `outbox_upcoming()` stops at the days asked
   for, and nothing lists past sends per email. Proposal: `automatic_email_recipients(p_email_id)` →
   `{ person_id, first_name, last_name, due_on, status }`, admins only.
