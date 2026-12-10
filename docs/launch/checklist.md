@@ -15,7 +15,7 @@ Everything that has to be true before the admin portal goes live for SDC. Handof
 
 ## Backend and data (blockers)
 
-- [ ] **Migrations.** Apply every migration in order: [backend-needed.md, section 14](./backend-needed.md#14-migrations-to-apply-in-order). That list now runs to `20261203000610`. sdc-dev was last checked on 1 Dec and production's state is unknown; #129 says production recorded the payment update links migration as `20261202033603`.
+- [ ] **Migrations.** Apply every migration in order: [backend-needed.md, section 14](./backend-needed.md#14-migrations-to-apply-in-order). That list now runs to `20261208000100`. sdc-dev was last checked on 1 Dec and production's state is unknown; #129 says production recorded the payment update links migration as `20261202033603`.
 - [ ] **Email.** Set the SMTP settings in production: without them the daily run stops with an error (#104). Set the mailing address in the email footer ([backend-needed.md](./backend-needed.md), section 16).
 - [ ] **PayPal.** Live keys with Meagan; one sandbox join first (#106 has never run against PayPal); the fee back-fill; `memberships.ends_at` moved by payments ([backend-needed.md](./backend-needed.md), sections 8 and 17).
 - [x] **Delete.** Done on 1 Dec (#115). Delete takes the person off People and keeps their record and payments, as designed. `remove_member` also deletes their tags and notes, as the dialog says ([backend-needed.md](./backend-needed.md), section 2, item 1).
