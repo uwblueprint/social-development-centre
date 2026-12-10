@@ -58,9 +58,3 @@ async function isOnAdminList(email: string): Promise<boolean> {
   if (error) console.error("can_sign_in failed:", error.message);
   return data === true;
 }
-
-export async function requireMember(): Promise<Person> {
-  const person = await getSignedInPerson();
-  if (!person?.isMember) redirect(portals.member.signInPath);
-  return person;
-}

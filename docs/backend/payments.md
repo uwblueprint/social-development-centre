@@ -128,10 +128,6 @@ every webhook (de-duplicated by PayPal's event id) with its error, if processing
 Not included yet: a nightly sync from PayPal's Transaction Search API (catches payments made outside
 our button) and member reminder emails on a failed payment.
 
-**Left over from the members' area.** Members don't sign in any more, so nothing reaches these:
-`startSubscription`, `cancelMyMembership` and `resumeMyMembership` (`actions.ts`), `MembershipCard.tsx`
-(`src/app/page.tsx`), `/membership/thanks`, and `PLANS` with `PAYPAL_PLAN_ID_INDIVIDUAL` (`config.ts`).
-
 ## Before launch
 
 Launch status, the PayPal fixes still owed and the go-live steps with SDC are in

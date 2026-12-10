@@ -9,7 +9,7 @@ import { finishSignIn } from "./finish";
 import { emailSignInLink } from "./links";
 import { isPortal, portals, safeAdminPath, type Portal } from "./portals";
 
-export type SignInResult = "sent" | "invalid-email" | "not-allowed" | "rate-limited" | "failed";
+export type SignInResult = "sent" | "invalid-email" | "rate-limited" | "failed";
 
 /**
  * Admins only: members don't sign in. `next` is where the admin was going when they were asked to sign

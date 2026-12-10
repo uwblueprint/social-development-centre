@@ -4,28 +4,22 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { sendCancellationEmails } from "@/features/cancel-membership/email";
-import { requireAdmin, requireMember } from "@/features/auth/session";
+import { requireAdmin } from "@/features/auth/session";
 import { appOrigin } from "@/lib/appOrigin";
 import type { ActionState } from "@/lib/forms";
 import { requestOrigin } from "@/lib/requestOrigin";
 import { createClient } from "@/lib/supabase/server";
 import { createSecretClient } from "@/lib/supabase/secret";
-import { findPlan } from "./config";
 import { adminCopy, memberCopy, updatePaymentCopy } from "./copy";
 import {
   activateSubscription,
-  cancelSubscription,
   createSubscription,
-  getSubscription,
   isPayPalConfigured,
   PayPalError,
   stopSubscription,
 } from "./paypal";
 import { planFor } from "./plans";
 import { LIVE_STATUSES as LIVE } from "./types";
-
-/** Subscriptions a member can cancel: they're paying, or trying to. */
-const PAYING = ["active", "payment_problem", "suspended"];
 
 /**
  * Starting, cancelling and resuming a membership subscription. Every action checks who is signed in
@@ -51,113 +45,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // ---------- member ----------
 
-/**
- * The Pay / Resubscribe button. Form field: `plan`. In order:
- * - Cancelled, but before cancel_at: reactivate the same PayPal subscription. No PayPal page, no new charge.
- * - Cancelled, after cancel_at: end the old one for good in PayPal, then start anew.
- * - Pending (they went to PayPal before): ask PayPal what happened first, so nobody pays twice.
- * - Otherwise: create the subscription in PayPal and send the member to PayPal to approve it.
- */
-export async function startSubscription(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const member = await requireMember();
-  if (!isPayPalConfigured()) return { status: "error", message: memberCopy.errors.notConfigured };
-  const plan = findPlan(String(formData.get("plan") ?? ""));
-  if (!plan?.paypalPlanId) return { status: "error", message: memberCopy.errors.unknownPlan };
-
-  const db = secretClient();
-  const { data: live, error } = await db
-    .from("subscriptions")
-    .select("id, status, paypal_subscription_id, cancel_at")
-    .eq("person_id", member.id)
-    .in("status", LIVE)
-    .maybeSingle();
-  if (error) return failed("startSubscription lookup", error);
-
-  if (live?.status === "cancelling") {
-    const stillPaidFor = live.cancel_at !== null && new Date(live.cancel_at) > new Date();
-    if (stillPaidFor) {
-      const reactivated = await reactivate(db, live);
-      if (reactivated) return reactivated;
-      // PayPal wouldn't reactivate it (e.g. the member cancelled it in their PayPal account): start anew.
-    }
-    // Past the billing date: end the paused one for good (nothing else does yet), then start anew.
-    const ended = await endForGood(db, live, "Cancelled: billing date passed before resubscribing");
-    if (ended) return ended;
-  } else if (live?.status === "pending") {
-    const settled = await settlePending(db, live);
-    if (settled) return settled;
-  } else if (live) {
-    return { status: "error", message: memberCopy.errors.alreadyPaying };
-  }
-
-  const base = await requestOrigin();
-  let approveUrl: string;
-  try {
-    const created = await createSubscription({
-      planId: plan.paypalPlanId,
-      personId: member.id,
-      email: member.email,
-      returnUrl: `${base}/membership/thanks`,
-      cancelUrl: `${base}/`,
-    });
-    const saved = await db.from("subscriptions").insert({
-      person_id: member.id,
-      paypal_subscription_id: created.id,
-      paypal_plan_id: plan.paypalPlanId,
-      status: "pending",
-    });
-    // 23505: another tab started one at the same moment (one live subscription per member). The one
-    // we just created is never approved, so it can't charge anyone.
-    if (saved.error?.code === "23505") return { status: "error", message: memberCopy.errors.alreadyStarted };
-    if (saved.error) return failed("startSubscription save", saved.error);
-    approveUrl = created.approveUrl;
-  } catch (cause) {
-    return paypalFailed("startSubscription", cause, memberCopy.errors.paypalDown);
-  }
-  redirect(approveUrl);
-}
-
-/** Reactivates a paused subscription. Null when PayPal refuses (422), so the caller starts a new one. */
-async function reactivate(
-  db: Db,
-  live: { id: string; paypal_subscription_id: string },
-): Promise<ActionState | null> {
-  try {
-    await activateSubscription(live.paypal_subscription_id, "Resubscribed before the next billing date");
-  } catch (cause) {
-    if (cause instanceof PayPalError && cause.status === 422) {
-      console.error(`[payments] reactivate ${live.paypal_subscription_id} refused: ${cause.body}`);
-      return null;
-    }
-    return paypalFailed("reactivate", cause, memberCopy.errors.paypalDown);
-  }
-
-  let nextBillingAt: string | null = null;
-  try {
-    nextBillingAt = (await getSubscription(live.paypal_subscription_id)).billing_info?.next_billing_time ?? null;
-  } catch (cause) {
-    console.error(`[payments] couldn't refresh ${live.paypal_subscription_id}:`, cause);
-  }
-  const updated = await db
-    .from("subscriptions")
-    .update({
-      status: "active",
-      cancel_at: null,
-      cancelled_at: null,
-      cancelled_by: null,
-      failed_attempts: 0,
-      last_failed_at: null,
-      ...(nextBillingAt ? { next_billing_at: nextBillingAt } : {}),
-      updated_at: now(),
-    })
-    .eq("id", live.id);
-  if (updated.error) return failed("reactivate save", updated.error);
-
-  revalidatePath("/");
-  revalidatePath("/admin/payments");
-  return { status: "success", message: memberCopy.resubscribed };
-}
-
 /** Cancels it in PayPal for good and ends the membership. Null on success, or the error to show. */
 async function endForGood(
   db: Db,
@@ -182,56 +69,6 @@ async function endForGood(
   return null;
 }
 
-/**
- * The member went to PayPal before and we haven't heard how it ended. Ask PayPal:
- * - Active: they did pay. Mark it active and stop, so no second subscription is made.
- * - Approved but not active yet: cancel it so it never charges, then the caller starts a new one.
- * - Never approved (or gone): drop our row; the caller starts a new one.
- * Null when the caller should go on and start a new subscription.
- */
-async function settlePending(
-  db: Db,
-  live: { id: string; paypal_subscription_id: string },
-): Promise<ActionState | null> {
-  let paypalStatus: string | null = null;
-  let nextBillingAt: string | null = null;
-  try {
-    const subscription = await getSubscription(live.paypal_subscription_id);
-    paypalStatus = subscription.status;
-    nextBillingAt = subscription.billing_info?.next_billing_time ?? null;
-  } catch (cause) {
-    if (!(cause instanceof PayPalError && cause.status === 404)) {
-      return paypalFailed("settlePending lookup", cause, memberCopy.errors.paypalDown);
-    }
-  }
-
-  if (paypalStatus === "ACTIVE") {
-    const updated = await db
-      .from("subscriptions")
-      .update({ status: "active", next_billing_at: nextBillingAt, updated_at: now() })
-      .eq("id", live.id)
-      .eq("status", "pending");
-    if (updated.error) return failed("settlePending activate", updated.error);
-    revalidatePath("/");
-    revalidatePath("/admin/payments");
-    return { status: "success", message: memberCopy.alreadyActive };
-  }
-
-  if (paypalStatus === "APPROVED") {
-    try {
-      await cancelSubscription(live.paypal_subscription_id, "Replaced by a new subscription before it started");
-    } catch (cause) {
-      if (!(cause instanceof PayPalError && cause.status === 422)) {
-        return paypalFailed("settlePending cancel", cause, memberCopy.errors.paypalDown);
-      }
-    }
-  }
-
-  const removed = await db.from("subscriptions").delete().eq("id", live.id).eq("status", "pending");
-  if (removed.error) return failed("settlePending replace", removed.error);
-  return null;
-}
-
 /** Shared by the member's and an admin's Cancel. */
 function stopPayments(
   db: Db,
@@ -241,27 +78,6 @@ function stopPayments(
 ): Promise<ActionState | null> {
   const reason = who === "member" ? "Cancelled by the member" : "Cancelled by an SDC admin";
   return endForGood(db, live, reason, cancelledBy, who);
-}
-
-/** The member cancels: PayPal stops charging and their membership ends. */
-export async function cancelMyMembership(): Promise<ActionState> {
-  const member = await requireMember();
-  const db = secretClient();
-  const { data: live, error } = await db
-    .from("subscriptions")
-    .select("id, status, paypal_subscription_id, next_billing_at")
-    .eq("person_id", member.id)
-    .in("status", PAYING)
-    .maybeSingle();
-  if (error) return failed("cancelMyMembership lookup", error);
-  if (!live) return { status: "error", message: memberCopy.errors.nothingToCancel };
-
-  const stopped = await stopPayments(db, live, "member");
-  if (stopped) return stopped;
-
-  revalidatePath("/");
-  revalidatePath("/admin/payments");
-  return { status: "success" };
 }
 
 /**
@@ -303,21 +119,6 @@ export async function cancelByToken(token: string, reason?: string): Promise<"ca
   const origin = appOrigin(await requestOrigin());
   after(() => sendCancellationEmails(origin));
   return "cancelled";
-}
-
-/** Resumes a suspended subscription, after the member has fixed their payment method in PayPal. */
-export async function resumeMyMembership(): Promise<ActionState> {
-  const member = await requireMember();
-  const db = secretClient();
-  const { data: live, error } = await db
-    .from("subscriptions")
-    .select("id, paypal_subscription_id")
-    .eq("person_id", member.id)
-    .eq("status", "suspended")
-    .maybeSingle();
-  if (error) return failed("resumeMyMembership lookup", error);
-  if (!live) return { status: "error", message: memberCopy.errors.nothingToResume };
-  return resume(db, live);
 }
 
 /**

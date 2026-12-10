@@ -11,10 +11,9 @@ import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { SubmitButton } from "@/components/ui/SubmitButton";
-import { BSF_SUPPORT_EMAIL, SDC_CONTACT_EMAIL, SDC_MEMBERSHIP_URL, SDC_NEWSLETTER_URL } from "@/lib/contact";
+import { BSF_SUPPORT_EMAIL } from "@/lib/contact";
 import { normalizeEmail } from "@/lib/email";
 import { isSignedIn, sendSignInLink, type SignInResult } from "./actions";
-import { LinkButton } from "./AuthScreen";
 import { inboxesFor, suggestEmail } from "./emailHints";
 import { portals, safeAdminPath, type Portal } from "./portals";
 import {
@@ -49,7 +48,6 @@ type View =
       notice?: "resent" | FormNotice;
     }
   | { name: "signed-in" }
-  | { name: "not-member" }
   | { name: "expired" }
   | { name: "broken" }
   | { name: "no-access" }
@@ -102,14 +100,13 @@ export function SignIn({
   }
   const startOver = () => show({ name: "form" });
 
-  /** Sends a link and moves to the not-member or failed screen when that's the answer. */
+  /** Sends a link and moves to the failed screen when that's the answer. */
   async function send(email: string): Promise<SignInResult | "offline"> {
     if (!navigator.onLine) return "offline";
     const result = await sendSignInLink(portal, email, next).catch(() =>
       navigator.onLine ? ("failed" as const) : ("offline" as const),
     );
     if (result === "sent") rememberEmail(portal, email);
-    else if (result === "not-allowed") show({ name: "not-member" });
     else if (result === "failed") show({ name: "failed" });
     return result;
   }
@@ -170,8 +167,6 @@ export function SignIn({
       </Screen>
     );
   }
-
-  if (view.name === "not-member") return <NotOnMemberList onTryAgain={startOver} />;
 
   if (view.name === "expired") {
     return (
@@ -486,28 +481,6 @@ function LinkExpired({
             </Button>
           )}
         </Actions>
-      </Column>
-    </Screen>
-  );
-}
-
-function NotOnMemberList({ onTryAgain }: { onTryAgain: () => void }) {
-  return (
-    <Screen>
-      <Column>
-        <Heading emoji="🙋" title="This email isn’t on our member list">
-          You can become a member, or join our free newsletter to hear about opportunities in Waterloo Region
-        </Heading>
-        <Actions>
-          <LinkButton href={SDC_MEMBERSHIP_URL}>Become a member</LinkButton>
-          <LinkButton href={SDC_NEWSLETTER_URL} $variant="outline">
-            Join the free newsletter
-          </LinkButton>
-          <Button type="button" $variant="outline" $size="lg" onClick={onTryAgain}>
-            Try a different email
-          </Button>
-        </Actions>
-        <Note>Already a member? Contact us at {SDC_CONTACT_EMAIL} and we’ll update your email</Note>
       </Column>
     </Screen>
   );

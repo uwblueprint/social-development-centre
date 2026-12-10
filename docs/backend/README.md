@@ -3,7 +3,7 @@
 The UI is built so the backend plugs in at a few fixed seams. Nothing in `src/components/` fetches data.
 
 ## 1. Who is signed in
-`src/features/auth/session.ts`: `getSignedInPerson()` and `requireAdmin()`. The admin layout uses `getCurrentAdmin()` (`src/app/admin/_data/session.ts`), which wraps them. `requireMember()` is left from the old member area, which nobody can sign in to any more ([../auth.md](../auth.md)).
+`src/features/auth/session.ts`: `getSignedInPerson()` and `requireAdmin()`. The admin layout uses `getCurrentAdmin()` (`src/app/admin/_data/session.ts`), which wraps them.
 - Being an admin is decided by the database's `is_admin()`: a row in `public.admins` and a sign-in less than 7 days old. Pages, server actions and row-level security all use it, so they always agree. See [../auth.md](../auth.md).
 - Reading the session makes every admin route dynamic, so no admin page is prerendered or cached.
 
