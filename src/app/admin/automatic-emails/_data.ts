@@ -64,11 +64,7 @@ export interface Audience {
   require: string[];
   never: string[];
   joined: JoinedRule;
-  /**
-   * On any of these tiers (names). Demo only: the database's conditions have no tiers yet, so the editor lists no
-   * tiers on real data (docs/launch/gaps/automatic-emails.md). Optional, so emails saved before tiers
-   * (the demo keeps its emails for the tab) still read.
-   */
+  /** On any of these tiers (names). Optional, so emails saved before tiers (the demo keeps its emails for the tab) still read. */
   tiers?: string[];
   /** Not on any of these tiers. */
   notTiers?: string[];
@@ -113,6 +109,8 @@ export interface AutomaticEmail {
    * The screen keys the editor by it, so getting the real id doesn't rebuild the editor mid-typing.
    */
   clientKey?: string;
+  /** Real data: the tier ids the email loaded with, so a save writes the same ids back for the names still chosen. */
+  tierIds?: { tiers: string[]; notTiers: string[] };
 }
 
 /** The demo clock: today at noon, so send dates and the Join date default agree. Seed data is relative to it. On demo
@@ -329,6 +327,12 @@ export function defaultFor(unit: Unit) {
 export function daysNum(e: AutomaticEmail) {
   const s = String(e.days).trim();
   return /^\d+$/.test(s) && +s >= 1 ? +s : null;
+}
+/** A delay the save leaves out (patchFromEmail), so the database keeps the one before it. */
+export function delayRefused(e: AutomaticEmail) {
+  if (e.trigger === "on_date" || e.delay !== "days") return false;
+  const n = daysNum(e);
+  return n === null || n > DELAY_MAX[unitOf(e)];
 }
 // Calendar days until the send; weeks, months and years are approximated as 7, 30 and 365 days for the preview.
 function delayDays(e: AutomaticEmail) {

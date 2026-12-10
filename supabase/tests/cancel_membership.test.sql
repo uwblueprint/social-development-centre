@@ -83,8 +83,9 @@ select t.ok('counts only members', public.cancel_memberships(array[
 select t.ok('admin sees who cancelled it', (select source = 'admin' and cancelled_by = '10000000-0000-0000-0000-0000000000a1'
   from public.membership_cancellations where person_id = '10000000-0000-0000-0000-0000000000b2'));
 select t.ok('no notification for an admin cancel', (select count(*) = 2 from public.admin_notifications where type = 'cancels'));
-select public.remove_member('10000000-0000-0000-0000-0000000000b2');
-select t.ok('deleting from People clears the cancelled entry', (select count(*) = 0 from public.membership_cancellations
+select t.ok('remove_member refuses someone who cancelled (20261203000310)', t.raises(
+  $$select public.remove_member('10000000-0000-0000-0000-0000000000b2')$$, '22023'));
+select t.ok('and keeps the cancelled entry', (select count(*) = 1 from public.membership_cancellations
   where person_id = '10000000-0000-0000-0000-0000000000b2'));
 select t.ok('more than 200 refused', t.raises(
   $$select public.cancel_memberships(array(select gen_random_uuid() from generate_series(1, 201)))$$, '22023'));

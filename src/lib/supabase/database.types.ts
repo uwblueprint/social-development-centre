@@ -856,6 +856,7 @@ export type Database = {
           email_claimed_at: string | null
           email_settled_at: string | null
           email_superseded: boolean
+          ends_at: string | null
           id: string
           joined_at: string
           person_id: string
@@ -869,6 +870,7 @@ export type Database = {
           email_claimed_at?: string | null
           email_settled_at?: string | null
           email_superseded?: boolean
+          ends_at?: string | null
           id?: string
           joined_at: string
           person_id: string
@@ -882,6 +884,7 @@ export type Database = {
           email_claimed_at?: string | null
           email_settled_at?: string | null
           email_superseded?: boolean
+          ends_at?: string | null
           id?: string
           joined_at?: string
           person_id?: string
@@ -918,18 +921,21 @@ export type Database = {
           added_at: string
           added_by: string | null
           person_id: string
+          position: number | null
           tag_id: string
         }
         Insert: {
           added_at?: string
           added_by?: string | null
           person_id: string
+          position?: number | null
           tag_id: string
         }
         Update: {
           added_at?: string
           added_by?: string | null
           person_id?: string
+          position?: number | null
           tag_id?: string
         }
         Relationships: [
@@ -1231,6 +1237,54 @@ export type Database = {
           unsubscribe_why?: string | null
           unsubscribed_at?: string | null
           user_id?: string | null
+        }
+        Relationships: []
+      }
+      person_edits: {
+        Row: {
+          at: string
+          by_person_id: string | null
+          id: number
+          kind: string
+          moved: Json | null
+          person_id: string
+          save_id: string
+          suppressed_hash: string | null
+          suppressed_was: string | null
+          undoable: boolean
+          was: string
+          was_first_name: string | null
+          was_last_name: string | null
+        }
+        Insert: {
+          at?: string
+          by_person_id?: string | null
+          id?: never
+          kind: string
+          moved?: Json | null
+          person_id: string
+          save_id: string
+          suppressed_hash?: string | null
+          suppressed_was?: string | null
+          undoable?: boolean
+          was: string
+          was_first_name?: string | null
+          was_last_name?: string | null
+        }
+        Update: {
+          at?: string
+          by_person_id?: string | null
+          id?: never
+          kind?: string
+          moved?: Json | null
+          person_id?: string
+          save_id?: string
+          suppressed_hash?: string | null
+          suppressed_was?: string | null
+          undoable?: boolean
+          was?: string
+          was_first_name?: string | null
+          was_last_name?: string | null
         }
         Relationships: []
       }
@@ -2484,6 +2538,7 @@ export type Database = {
         Returns: undefined
       }
       resubscribe_by_token: { Args: { p_token: string }; Returns: string }
+      set_member_tag_order: { Args: { p_person_id: string; p_tag_ids: string[] }; Returns: string }
       set_tag_color: { Args: { p_color: string; p_tag_id: string }; Returns: string }
       set_membership_end: {
         Args: { p_ends_at: string; p_person_id: string }
@@ -2523,9 +2578,26 @@ export type Database = {
         Args: { p_person_ids: string[]; p_tag_id: string }
         Returns: number
       }
+      trim_ws: { Args: { p_text: string }; Returns: string }
+      undo_person_update: {
+        Args: { p_email: string; p_first_name: string; p_last_name: string; p_person_id: string }
+        Returns: string
+      }
       update_own_name: {
         Args: { p_first_name: string; p_last_name: string }
         Returns: undefined
+      }
+      update_person: {
+        Args: {
+          p_email: string
+          p_first_name: string
+          p_last_name: string
+          p_person_id: string
+          p_was_email: string
+          p_was_first_name: string
+          p_was_last_name: string
+        }
+        Returns: string
       }
       usable_email: { Args: { p_email: string }; Returns: boolean }
       assign_payment: {
@@ -2547,6 +2619,9 @@ export type Database = {
       }
       tier_change_return: { Args: { p_return_token: string }; Returns: Json }
       cancel_by_token: { Args: { p_reason?: string; p_token: string }; Returns: string }
+      expire_memberships: { Args: { p_limit?: number }; Returns: number }
+      membership_can_expire: { Args: { p_person_id: string }; Returns: boolean }
+      membership_expiry_due: { Args: { p_ends_at: string; p_now?: string }; Returns: boolean }
       cancel_memberships: { Args: { p_person_ids: string[] }; Returns: number }
       approve_send: {
         Args: { p_occurrence_id: string; p_person_id: string }

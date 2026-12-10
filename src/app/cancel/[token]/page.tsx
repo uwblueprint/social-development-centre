@@ -5,7 +5,7 @@ import { cancelCopy as copy } from "@/features/cancel-membership/copy";
 import { lookUpCancel } from "@/features/cancel-membership/load";
 import { loadPayLess } from "@/features/cancel-membership/payLess";
 import { cancelByToken } from "@/features/payments/actions";
-import { resubscribe, unsubscribe } from "@/features/unsubscribe/actions";
+import { resubscribe, unsubscribeInstead } from "@/features/unsubscribe/actions";
 import { lookUpUnsubscribe, parseToken } from "@/features/unsubscribe/load";
 import { LightOnly } from "@/features/unsubscribe/parts";
 
@@ -36,7 +36,7 @@ export default async function CancelPage({ params, searchParams }: PageProps<"/c
         person={emails.status === "found" ? emails.person : null}
         payLess={lookup.status === "found" && !lookup.member ? null : payLess}
         onCancel={cancelByToken.bind(null, token ?? "")}
-        onUnsubscribe={unsubscribe.bind(null, token ?? "")}
+        onUnsubscribe={unsubscribeInstead.bind(null, token ?? "")}
         onResubscribe={resubscribe.bind(null, token ?? "")}
         onSwitch={switchTierByToken.bind(null, token ?? "")}
       />

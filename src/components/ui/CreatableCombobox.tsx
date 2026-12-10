@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { styled } from "next-yak";
-import { isInvalid, keepOpenForBugBash, overlayMotion } from "./internal";
+import { isInvalid, overlayMotion } from "./internal";
 import { Popover as PopoverPrimitive } from "radix-ui";
 import { Command } from "cmdk";
 import { ChevronDown, Plus, Search } from "lucide-react";
@@ -338,7 +338,6 @@ function PopupCreatableCombobox({
       <input type="hidden" name={createFieldName} value={selected?.kind === "create" ? selected.label : ""} />
       <PopoverPrimitive.Portal>
         <Content
-          {...keepOpenForBugBash({})}
           align="start"
           sideOffset={6}
           onOpenAutoFocus={(event) => {
@@ -511,7 +510,6 @@ function InlineCreatableCombobox({
             sideOffset={6}
             onOpenAutoFocus={(event) => event.preventDefault()}
             onCloseAutoFocus={(event) => event.preventDefault()}
-            {...keepOpenForBugBash({})}
             onInteractOutside={(event) => {
               const inside = listAnchor?.current ?? anchorRef.current;
               if (inside?.contains(event.target as Node)) event.preventDefault();

@@ -7,7 +7,9 @@
 
 import type { TagColor as KitTagColor } from "@/components/ui/Tag";
 import type { DirectoryPerson, DirectoryTag, PersonDetail, PersonPayment, SendStatus, TimelineEntry } from "@/features/members/types";
-import { joinedTitle, tagLine, type ActivityItem, type Member, type Payment, type TagColor, type TierRef } from "./data";
+import type { ResponseDetail } from "@/features/community-survey/model";
+import { NOT_SENT_LABEL } from "@/features/emails/model";
+import { joinedTitle, newestFirst, tagLine, type ActivityItem, type Member, type Payment, type TagColor, type TierRef } from "./data";
 
 /** What the server hands the People page. A part that failed to load is null; the screen shows that part's error. */
 export interface PeopleInitial {
@@ -43,6 +45,7 @@ function toPayment(p: PersonPayment, gifted: Set<string>): Payment {
     id: p.id,
     amount: p.amountCents / 100,
     date: localDay(p.paidAt),
+    time: p.method !== "online" && localDay(p.recordedAt) === localDay(p.paidAt) ? p.recordedAt : p.paidAt,
     method: p.method,
     ...(p.note ? { note: p.note } : {}),
     ...(p.tier ? { tier: p.tier } : {}),
@@ -69,6 +72,8 @@ export function toMembers(people: DirectoryPerson[], payments: PersonPayment[]):
     lastName: p.lastName ?? "",
     email: p.email,
     joinedAt: localDay(p.joinedAt),
+    ...(p.endsAt ? { endsAt: p.endsAt } : {}),
+    ...(p.renewsOn ? { renewsOn: p.renewsOn } : {}),
     ...(p.cancelledAt ? { cancelledAt: localDay(p.cancelledAt) } : {}),
     subscribed: !p.unsubscribedAt,
     tags: p.tags.map((t) => t.name),
@@ -91,6 +96,14 @@ const sendStatus: Record<SendStatus, string> = {
   not_sent: "Not sent",
 };
 
+/** Why an email didn't go, for the reasons the Outbox already has words for. Any other reason shows "Not sent" alone. */
+const notSentWhy: Record<string, string> = {
+  unsubscribed: NOT_SENT_LABEL.unsubscribed,
+  bounced: NOT_SENT_LABEL.bounced,
+  no_longer_matched: NOT_SENT_LABEL["no-longer-matched"],
+  removed: NOT_SENT_LABEL["removed-by-admin"],
+};
+
 const unsubscribeHow: Record<string, string> = {
   self: "From an email’s unsubscribe link",
   admin: "By an admin",
@@ -102,38 +115,47 @@ const unsubscribeHow: Record<string, string> = {
 function toActivity(t: TimelineEntry, i: number, d: PersonDetail["member"]): ActivityItem | null {
   const id = `${t.kind}-${t.sendId ?? t.referralId ?? t.noteId ?? ""}-${t.at}-${i}`;
   const at = localDay(t.at);
+  const time = t.at;
   const referral = d.referrals.find((r) => r.id === t.referralId);
   const friend = referral ? (referral.name ?? referral.email) : "someone";
   switch (t.kind) {
     /* How they joined (signup link, added, imported) isn't stored yet: docs/launch/gaps/people.md. */
     case "joined":
-      return { id, kind: "joined", title: joinedTitle({ howJoined: "", referredBy: d.referredBy ? (d.referredBy.name ?? d.referredBy.email) : undefined }), at };
+      return { id, kind: "joined", title: joinedTitle({ howJoined: "", referredBy: d.referredBy ? (d.referredBy.name ?? d.referredBy.email) : undefined }), at, time };
     case "referred_someone":
-      return { id, kind: "referral", title: `Referred ${friend}`, at };
+      return { id, kind: "referral", title: `Referred ${friend}`, at, time };
     case "referral_joined":
-      return { id, kind: "referral", title: `${friend} joined from their invite`, at };
+      return { id, kind: "referral", title: `${friend} joined from their invite`, at, time };
     /* Not in Activity (PM, 28 Nov): the tier shows on each payment and in the header. */
     case "tier_chosen":
       return null;
-    case "email":
+    case "email": {
+      const reason = t.emailStatus === "not_sent" ? d.emails.find((e) => e.sendId === t.sendId)?.notSentReason : null;
+      const why = reason ? notSentWhy[reason] : undefined;
       return {
         id,
         kind: "email",
         title: t.body ?? "Email",
         at,
-        detail: t.emailStatus && t.emailStatus !== "sent" ? sendStatus[t.emailStatus] : undefined,
+        time,
+        detail: t.emailStatus && t.emailStatus !== "sent" ? [sendStatus[t.emailStatus], ...(why ? [why] : [])].join(" · ") : undefined,
       };
+    }
     case "cancelled":
-      return { id, kind: "cancelled", title: "Cancelled membership", at };
+      return { id, kind: "cancelled", title: "Cancelled membership", at, time };
     case "unsubscribed":
-      return { id, kind: "status", title: "Unsubscribed from emails", at, detail: t.body ? unsubscribeHow[t.body] : undefined };
+      return { id, kind: "status", title: "Unsubscribed from emails", at, time, detail: t.body ? unsubscribeHow[t.body] : undefined };
     case "resubscribed":
-      return { id, kind: "status", title: "Resubscribed", at };
+      return { id, kind: "status", title: "Resubscribed", at, time };
     case "bounced":
-      return { id, kind: "status", title: "An email bounced", at, detail: t.body ?? undefined };
+      return { id, kind: "status", title: "An email bounced", at, time, detail: t.body ?? undefined };
     /* Not in Activity (PM, 28 Nov): an admin editing the email shows as "Email edited" instead. */
     case "bounce_cleared":
       return null;
+    case "name_edited":
+      return { id, kind: "status", title: "Name edited", at, time, detail: `Was ${t.body || "blank"}${t.by ? ` · By ${t.by}` : ""}` };
+    case "email_edited":
+      return { id, kind: "status", title: "Email edited", at, time, detail: `Was ${t.body ?? ""}${t.by ? ` · By ${t.by}` : ""}` };
     default:
       return null;
   }
@@ -147,10 +169,21 @@ function toActivity(t: TimelineEntry, i: number, d: PersonDetail["member"]): Act
 const TAG_SAVE_MS = 2 * 60 * 1000;
 const isTag = (t: TimelineEntry) => t.kind === "tag_added" || t.kind === "tag_removed";
 
+const sameMoment = (t: TimelineEntry) => [t.kind, t.tagName, t.sendId, t.referralId, t.body].map((v) => v ?? "").join("\u0000");
+
+/** Newest first. Rows written at the same moment come in one fixed order, whatever order the database returned them in. */
+function byMoment(a: TimelineEntry, b: TimelineEntry): number {
+  const later = Date.parse(b.at) - Date.parse(a.at);
+  if (later) return later;
+  const x = sameMoment(a);
+  const y = sameMoment(b);
+  return x < y ? 1 : x > y ? -1 : 0;
+}
+
 /** The timeline (newest first) in Activity's words. Notes have their own section. */
 function activityOf(d: PersonDetail["member"]): ActivityItem[] {
   const out: ActivityItem[] = [];
-  const rows = d.timeline.filter((t) => t.kind !== "note");
+  const rows = d.timeline.filter((t) => t.kind !== "note").sort(byMoment);
   for (let i = 0; i < rows.length; i++) {
     const t = rows[i];
     if (!isTag(t)) {
@@ -165,22 +198,35 @@ function activityOf(d: PersonDetail["member"]): ActivityItem[] {
       (rows[j].kind === "tag_added" ? added : removed).push(rows[j].tagName ?? "");
       j++;
     }
-    out.push({ id: `tags-${t.at}-${i}`, kind: "tag", title: tagLine(added.reverse(), removed.reverse()), at: localDay(t.at), detail: t.by ? `By ${t.by}` : undefined });
+    out.push({ id: `tags-${t.at}-${i}`, kind: "tag", title: tagLine(added.reverse(), removed.reverse()), at: localDay(t.at), time: t.at, detail: t.by ? `By ${t.by}` : undefined });
     i = j - 1;
   }
   return out;
 }
 
-/** The list row with its panel's details: activity, the latest note, payments and referrals. */
+/** One Activity line per survey response; the answers are on the Community survey tab. */
+const surveyLines = (responses: ResponseDetail[]): ActivityItem[] =>
+  responses.map((r) => ({
+    id: `survey-${r.id}`,
+    kind: "survey",
+    title: r.completedAt ? "Filled in the community survey" : "Answered part of the community survey",
+    at: localDay(r.completedAt ?? r.lastActivityAt),
+    time: r.completedAt ?? r.lastActivityAt,
+    detail: `Version ${r.versionNumber}`,
+  }));
+
+/** The list row with its panel's details: activity, the latest note, payments, survey answers and referrals. */
 export function withDetail(m: Member, detail: PersonDetail): Member {
   const d = detail.member;
   const note = d.notes[0];
   const gifted = giftedCharges(detail.payments);
   return {
     ...m,
-    note: note ? { id: note.id, text: note.body, updatedAt: localDay(note.editedAt ?? note.createdAt), by: note.createdBy ?? "" } : undefined,
+    endsAt: d.endsAt ?? undefined,
+    note: note ? { id: note.id, text: note.body, updatedAt: localDay(note.editedAt ?? note.createdAt), by: (note.editedAt ? note.editedBy : note.createdBy) ?? "" } : undefined,
     payments: detail.payments.map((p) => toPayment(p, gifted)).sort(byNewestDate),
-    activity: activityOf(d),
+    activity: [...activityOf(d), ...surveyLines(detail.survey ?? [])].sort(newestFirst),
+    survey: detail.survey ?? undefined,
     referredBy: d.referredBy ? (d.referredBy.name ?? d.referredBy.email) : undefined,
     referrals: d.referrals.map((r) => r.name ?? r.email),
   };

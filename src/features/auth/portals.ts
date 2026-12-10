@@ -36,13 +36,13 @@ export function safeAdminPath(path: string | null | undefined): string | undefin
  * `next/image` fetches the file back through the proxy, gets the sign-in redirect instead of a PNG and
  * renders nothing, so the intake letter loses its logos and the 404 its illustration.
  */
-/** Where signed-out visitors are sent to sign in: the admin portal, the old member pages, and everything served to admins. */
-const PRIVATE = ["/admin", "/membership", "/api", "/documentation-assets", "/design", "/prototypes"];
+/** Where signed-out visitors are sent to sign in: the admin portal and everything served to admins. */
+const PRIVATE = ["/admin", "/api", "/documentation-assets", "/design", "/prototypes"];
 
 const PUBLIC_ASSETS = ["/brand/", "/illustrations/"];
 
 /**
- * The admin portal, the old member pages and the admin APIs need an admin session. Open to anyone: the sign-in pages, /auth, /goodbye, /refer, /survey, /unsubscribe, /cancel, /update-payment, public assets, the intake form and the join steps,
+ * The admin portal and the admin APIs need an admin session. Open to anyone: the sign-in pages, /auth, /goodbye, /refer, /survey, /unsubscribe, /cancel, /update-payment, public assets, the intake form and the join steps,
  * which are deliberately open to anyone with the link (docs/decisions/intake-form.md), and addresses that don't exist.
  */
 export function signInPathFor(pathname: string): string | null {

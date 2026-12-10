@@ -95,6 +95,8 @@ You have two jobs: to find out who can vote and to send the notice to every memb
 
 Membership lasts a year from the day someone joins. People who pay online renew automatically through PayPal. People who paid cash need to pay again.
 
+If nobody pays, the membership ends on its own 30 days after its end date. Potluck sends them no email about it, so your reminder is the only notice they get. See [A membership ended and nobody cancelled it](./admin-people.md#a-membership-ended-and-nobody-cancelled-it).
+
 Send each group its own reminder about a month before:
 
 1. [Write an automatic email](./admin-automatic-emails.md#write-a-new-automatic-email) for online payers: it starts when **a member joins**, then sends **After a delay** of **11 months**. Say "Your membership renews automatically on…". Under **Who gets it**, **Exclude** the **Paid cash** tag.
@@ -119,6 +121,8 @@ People say "take me off the list" and mean different things. Ask which one they 
 | Be removed from SDC's records | [Delete them](./admin-people.md#delete-someone-who-asks-to-be-forgotten) | It ends | Potluck deletes it for good (payments stay) |
 
 Members can also do the first two themselves from the links at the bottom of every email.
+
+A membership can also end without anyone asking: when its year is up and nobody is paying, it ends on its own 30 days after its end date. The person shows as **Cancelled**, with their history kept, and gets no email. See [A membership ended and nobody cancelled it](./admin-people.md#a-membership-ended-and-nobody-cancelled-it).
 
 :::diagram person-states
 This diagram shows what unsubscribe, cancel and delete each do. Only a delete can't be undone.
@@ -194,7 +198,7 @@ An organisation's membership covers two representatives who share one vote. Potl
 3. To find them later, filter **People** by that tag.
 
 ## Thank a group of members differently
-<!-- search: donor, major donor, leadership, gifted, sponsor, vip, thank you, special email, segment -->
+<!-- search: donor, major donor, leadership, gifted, gifted membership, sponsor, vip, thank you, special email, segment, tier -->
 
 For example, you can send a personal thank-you to people who gave $1,000 or more.
 
@@ -203,6 +207,8 @@ For example, you can send a personal thank-you to people who gave $1,000 or more
 3. Tick **Wait for approval before sending** so you can add a personal line to each one.
 
 From then on, tagging someone lines up their thank-you in the **Outbox**.
+
+People who support gifted memberships don't need a tag. Write an email that starts when **a member joins** and, under **Who gets it**, add **Gifted membership** to **Send to**. Add **Gifted membership** to **Exclude** on your usual welcome email, so they don't get both. See [Send an email to some tiers only](./admin-automatic-emails.md#send-an-email-to-some-tiers-only).
 
 ## Hand Potluck over to a new staff member
 <!-- search: new staff, handover, onboarding staff, give access, someone leaving, replace admin -->

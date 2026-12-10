@@ -33,9 +33,6 @@ Placeholder names the action ("Select a country"), not an example value. Option 
 ## Accessibility
 Both variants expose full listbox/combobox ARIA and keyboard support (arrows, type-ahead, Enter, Esc) via Radix/cmdk. The two triggers share identical styling so switching variants is invisible to users. Invalid state pairs border color with an error icon.
 
-## Review tool
-The list is kept open while the comment tool is used on it (`keepOpenForBugBashPointer`, pointer-only because Radix's Select takes no other outside handler). It goes with the tool before launch.
-
 ## Don't
 1. Hardcoding a native `<select>` — always use this component.
 2. Hiding unavailable options instead of marking them `disabled`.

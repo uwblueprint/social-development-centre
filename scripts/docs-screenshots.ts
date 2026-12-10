@@ -112,9 +112,6 @@ const DEMO_PERSON = "Dan Petrov";
 async function openPerson(p: Page, name = DEMO_PERSON) {
   await p.getByRole("row", { name: new RegExp(name) }).getByRole("cell").nth(1).click();
   await dialog(p).waitFor();
-  // Hidden in production (docs/launch/backend-needed.md).
-  await hide(dialog(p).getByRole("button", { name: "Edit person" }));
-  await hide(dialog(p).getByRole("tab", { name: /^Community survey/ }));
 }
 async function openOutboxEmail(p: Page) {
   await p.getByRole("button", { name: /^Chloe Martin,/ }).click();
@@ -217,6 +214,17 @@ const SHOTS: Shot[] = [
     region: () => ["viewport"],
   },
   {
+    guide: G.people, slug: "change-someones-name-or-email", url: "/admin/people",
+    act: async (p) => {
+      await openPerson(p);
+      await dialog(p).getByRole("button", { name: "Edit person" }).click();
+      await p.getByRole("heading", { name: "Edit person" }).waitFor();
+      await hideFields(p, ["Tier"]);
+    },
+    target: (p) => dialog(p).getByRole("textbox", { name: "Email" }),
+    region: (p) => [dialog(p)],
+  },
+  {
     guide: G.people, slug: "unsubscribe-someone-who-asks", url: "/admin/people",
     act: async (p) => {
       await openPerson(p);
@@ -279,6 +287,18 @@ const SHOTS: Shot[] = [
     act: newAutomaticEmail,
     target: (p) => btn(p, "Must have"),
     region: (p) => [p.getByRole("heading", { name: "Who gets it" }), btn(p, "Join date")],
+    pad: 24,
+  },
+  {
+    guide: G.emails, slug: "send-an-email-to-some-tiers-only", url: "/admin/automatic-emails",
+    act: async (p) => {
+      await newAutomaticEmail(p);
+      await p.getByRole("combobox", { name: "Send to" }).click();
+      await p.getByRole("option", { name: "Gifted membership" }).scrollIntoViewIfNeeded();
+    },
+    // The list closes when the box loses focus, so the box itself is the target.
+    target: (p) => p.getByRole("combobox", { name: "Send to" }),
+    region: (p) => [p.getByRole("heading", { name: "Who gets it" }), p.getByRole("listbox").last()],
     pad: 24,
   },
   {
@@ -446,13 +466,6 @@ const SHOTS: Shot[] = [
     act: async (p) => { await p.getByRole("textbox", { name: "Email footer" }).scrollIntoViewIfNeeded(); },
     target: (p) => p.getByRole("button", { name: /^Refer link/ }),
     region: (p) => [btn(p, "Bold"), p.getByRole("textbox", { name: "Email footer" })],
-    pad: 24,
-  },
-  {
-    guide: G.settings, slug: "turn-on-developer-mode", url: "/admin/settings",
-    act: async (p) => { await p.getByRole("switch", { name: "Developer mode" }).scrollIntoViewIfNeeded(); },
-    target: (p) => p.getByRole("switch", { name: "Developer mode" }),
-    region: (p) => [p.getByRole("combobox", { name: "Theme" }), p.getByRole("switch", { name: "Developer mode" })],
     pad: 24,
   },
 

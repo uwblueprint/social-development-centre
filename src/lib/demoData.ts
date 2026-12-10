@@ -20,5 +20,5 @@ export const DEMO_DATA =
  */
 export const NO_BACKEND = NO_KEYS && DEMO_DATA;
 
-/** The State lab and notifications lab: for reviewing in `pnpm dev`, never on a deployed build (the shareable demo included). */
+/** The State lab (`?lab=`): for `pnpm dev` and tests, never on a deployed build (the shareable demo included). */
 export const SHOW_LABS = DEMO_DATA && process.env.NODE_ENV !== "production";

@@ -28,7 +28,7 @@ import type { Recipient } from "@/features/automatic-emails/model";
 import { FooterContent } from "@/features/email-footer/FooterContent";
 import { addAttachment, removeAttachment, startAttachmentUpload, startImageUpload } from "@/features/automatic-emails/fileActions";
 import { putFile } from "@/features/automatic-emails/files";
-import { type AutomaticEmail, SEED, audienceSentence, displayName, effectiveAudience, isDiscardable, upcomingRecipients, missingAttachment, newEmail, timingPhrase } from "../_data";
+import { type AutomaticEmail, SEED, audienceSentence, defaultFor, delayRefused, displayName, effectiveAudience, isDiscardable, upcomingRecipients, missingAttachment, newEmail, timingPhrase } from "../_data";
 import { type RealInitial, type TagCatalog, tagCatalog, toDesign, toEligible, toPatch } from "../_real";
 import { EmailEditor, type RealEditor } from "./EmailEditor";
 import { Notice, Page, PageTitle } from "./parts";
@@ -94,10 +94,10 @@ function longText(e: AutomaticEmail): AutomaticEmail {
   };
 }
 
-/** The real emails in the design's terms, or null when the emails or the tags (needed to name them) didn't load. */
+/** The real emails in the design's terms, or null when the emails, or the tags or tiers (needed to name them), didn't load. */
 function loadReal(initial: RealInitial): { catalog: TagCatalog; emails: AutomaticEmail[] } | null {
-  if (!initial.emails || !initial.tags) return null;
-  const catalog = tagCatalog(initial.tags);
+  if (!initial.emails || !initial.tags || !initial.tiers) return null;
+  const catalog = tagCatalog(initial.tags, initial.tiers, initial.emails);
   return { catalog, emails: initial.emails.map((e) => toDesign(e, catalog)) };
 }
 
@@ -260,8 +260,14 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
     const latest = byKey(emailsRef.current, id);
     if (!latest || latest.state !== "draft") return true;
     const result = await saveAutomaticEmail(id, toPatch(latest, catalog));
-    if (result.ok) snapshot(latest);
-    return result.ok;
+    if (!result.ok) return false;
+    if (!delayRefused(latest)) {
+      snapshot(latest);
+      return true;
+    }
+    const last = lastSaved.current!.get(stableKey(latest));
+    snapshot({ ...latest, delay: last?.delay ?? "same", days: last?.days ?? defaultFor("days"), unit: last?.unit ?? "days", daysEdited: last?.daysEdited ?? false });
+    return false;
   }
   /** Real data: the email's database id, saving a new email first so a file has an email to belong to. */
   async function savedId(key: string): Promise<string | null> {
@@ -301,6 +307,10 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
       return Promise.resolve();
     }
     const e = byKey(emailsRef.current, key);
+    if (e && delayRefused(e)) {
+      setStatus(key, "error");
+      return Promise.resolve();
+    }
     if (e) snapshot(e);
     setStatus(key, "saved");
     if (manual && e) toast({ title: `“${displayName(e)}” saved as a draft`, description: "It won't send until you publish it." });
@@ -666,13 +676,15 @@ function Screen({ empty: emptyProp, failSaves: failSavesProp, initial }: { empty
       toast({ title: "Your latest changes didn't save." });
       return false;
     }
+    let message: string | undefined;
     try {
       const result = await sendAutomaticEmailTest(id, personId);
       if (result.status === "success") return true;
+      message = result.message;
     } catch (error) {
       console.error("Sending the test failed:", error);
     }
-    toast({ title: SOMETHING_WRONG });
+    toast({ title: message ?? SOMETHING_WRONG });
     return false;
   }
 

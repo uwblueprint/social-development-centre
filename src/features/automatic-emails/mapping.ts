@@ -29,7 +29,7 @@ export const AUTOMATIC_EMAIL_COLUMNS =
 type Counts = Pick<AutomaticEmail, "edited" | "approved" | "waiting">;
 const NO_COUNTS: Counts = { edited: 0, approved: 0, waiting: 0 };
 
-const KINDS: CondKind[] = ["only", "require", "never", "joined"];
+const KINDS: CondKind[] = ["only", "require", "never", "joined", "tier", "notTier"];
 const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const isDoc = (v: Json): v is JSONContent & Json =>
   typeof v === "object" && v !== null && !Array.isArray(v) && (v as { type?: unknown }).type === "doc";
@@ -39,11 +39,15 @@ function audienceFrom(conditions: Json): Audience {
   const joined = (c.joined ?? {}) as Record<string, unknown>;
   const op = joined.op === "before" || joined.op === "after" || joined.op === "between" ? joined.op : "any";
   return {
-    rows: ids(c.rows).filter((k): k is CondKind => (KINDS as string[]).includes(k)),
+    rows: ids(c.rows)
+      .map((k) => (k === "not_tier" ? "notTier" : k))
+      .filter((k): k is CondKind => (KINDS as string[]).includes(k)),
     only: ids(c.only),
     require: ids(c.require),
     never: ids(c.never),
     joined: { op, from: typeof joined.from === "string" ? joined.from : "", to: typeof joined.to === "string" ? joined.to : "" },
+    tiers: ids(c.tiers),
+    notTiers: ids(c.not_tiers),
   };
 }
 
@@ -78,11 +82,13 @@ export function emailFromRow(row: AutomaticEmailRow, counts: Counts = NO_COUNTS)
 
 /**
  * The whole draft as save_automatic_email's patch. Dates left blank are left out, as the database expects.
- * A delay over the unit's maximum (DELAY_MAX) is left out too, never clamped: the database would refuse it
- * and fail the whole save, and the editor blocks publishing until it's shortened (checkEmail).
+ * A delay that isn't a whole number from 1 to the unit's maximum (DELAY_MAX) is left out too, never clamped or
+ * rounded: the database would refuse it and fail the whole save. The editor shows "Not saved" while it's left out
+ * (delayRefused) and blocks publishing until it's shortened (checkEmail).
  */
 export function patchFromEmail(e: AutomaticEmail): Record<string, Json> {
-  const n = Number(e.days);
+  const days = String(e.days).trim();
+  const n = /^\d+$/.test(days) ? Number(days) : NaN;
   const amount = e.delay === "same" ? 0 : Number.isInteger(n) && n >= 1 && n <= DELAY_MAX[e.unit] ? n : null;
   const { op, from, to } = e.audience.joined;
   return {
@@ -94,11 +100,13 @@ export function patchFromEmail(e: AutomaticEmail): Record<string, Json> {
     send_on: e.sendOn || null,
     conditions: {
       version: 2,
-      rows: e.audience.rows,
+      rows: e.audience.rows.map((k) => (k === "notTier" ? "not_tier" : k)),
       only: e.audience.only,
       require: e.audience.require,
       never: e.audience.never,
       joined: { op, ...(from && { from }), ...(to && { to }) },
+      tiers: e.audience.tiers ?? [],
+      not_tiers: e.audience.notTiers ?? [],
     },
     mode: e.mode,
     send_to_unsubscribed: e.sendToUnsubscribed ?? false,

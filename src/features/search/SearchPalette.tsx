@@ -16,7 +16,7 @@ import {
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { searchDocs } from "@/features/documentation/search";
-import { DOC_LIMITS, docIntent, namesPlace, normalize, rank, scoreText, type Range } from "./rank";
+import { DOC_LIMITS, docIntent, namedBy, namesPlace, normalize, rank, scoreText, type Range } from "./rank";
 import { readRecent, saveRecent, type RecentResult, type ResultKind } from "./recent";
 import { settingsFor } from "./settings";
 import { arrive, emailHref, personHref } from "./targets";
@@ -201,7 +201,8 @@ export function SearchPalette({
 
   /**
    * Search results by group. Documentation shows only when the query asks for it (docIntent in rank.ts): first for
-   * a question or task, second after People for a person, and last for a page name.
+   * a question or task, second after People for a person (or after Automatic emails for an email's title), and last
+   * for a page name.
    */
   function searchGroups(q: string): { heading: string; results: Result[] }[] {
     const pageHits = rank(pages, q, PER_GROUP);
@@ -215,6 +216,11 @@ export function SearchPalette({
       peopleMatches: peopleHits.length,
       peopleLoaded: index.people.status === "ok",
       navMatch: namesPlace(q, [...pages, ...settings, ...actions].map((p) => p.label)),
+      named: namedBy(
+        q,
+        people.flatMap((p) => (p.name ? [p.name] : [])),
+        emails.map((e) => e.name),
+      ),
     });
     const { max, minScore } = DOC_LIMITS[intent];
     const docHits = searchDocs(docs, q, max * 2)
@@ -243,6 +249,7 @@ export function SearchPalette({
     };
     if (intent === "task") return [make.docs, make.pages, make.actions, make.settings, make.people, make.emails];
     if (intent === "person") return [make.people, make.docs, make.pages, make.actions, make.settings, make.emails];
+    if (intent === "email") return [make.emails, make.docs, make.pages, make.actions, make.settings, make.people];
     return [make.pages, make.actions, make.settings, make.people, make.emails, make.docs];
   }
 

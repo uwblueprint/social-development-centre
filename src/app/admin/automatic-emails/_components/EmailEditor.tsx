@@ -24,14 +24,13 @@ import { Select } from "@/components/ui/Select";
 import { TagCombobox } from "@/components/ui/TagCombobox";
 import { parseJoinedQuery } from "../_joinedQuery";
 import { Tag, type TagColor } from "@/components/ui/Tag";
-import { DateRulePicker, formatDateRule, monthOf, type DateRule } from "@/components/ui/DateRulePicker";
+import { DateRulePicker, formatDateRule, type DateRule } from "@/components/ui/DateRulePicker";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { EmailEditor as MessageEditor } from "@/app/design/email-editor";
 import { EmailEditor as ProductMessageEditor, type AttachmentItem } from "@/features/email-editor";
 import { attachmentKindOf } from "@/features/email-editor/components/Attachments";
 import type { StoredAttachment } from "@/features/automatic-emails/files";
 import { REFER_LINK_DEMO_TEXT } from "@/features/email-footer/doc";
-import { DEMO_DATA } from "@/lib/demoData";
 import { peopleHref } from "@/lib/links";
 import { sortTags } from "@/lib/sortTags";
 import type { Recipient } from "@/features/automatic-emails/model";
@@ -43,7 +42,6 @@ import {
   type CondKind,
   type JoinedRule,
   EVERYONE,
-  TIERS,
   TRIGGER_OPTIONS,
   audienceSentence,
   checkEmail,
@@ -747,23 +745,23 @@ export function EmailEditor({
       setRowOrder({ id: ek, base, added });
     }
   }
-  // Tiers have no backend yet: only the demo offers them (docs/launch/gaps/automatic-emails.md).
-  const tiersOn = DEMO_DATA && !real;
   // Tiers have no rows of their own: "tier" is shown in Send to, "notTier" in the Exclude row.
   const shownRows = [...(["joined", "require", "never", "tier", "notTier"] as CondKind[]).filter((k) => rowOrder.base.includes(k)), ...rowOrder.added]
     .filter((k) => a.rows.includes(k))
-    .flatMap((k): CondKind[] => (k === "tier" || (k === "notTier" && !tiersOn) ? [] : k === "notTier" ? ["never"] : [k]));
-  const orderedRows = [...new Set(shownRows)];
+    .flatMap((k): CondKind[] => (k === "tier" ? [] : k === "notTier" ? ["never"] : [k]));
   const showJoined = a.rows.includes("joined");
-  const showExclude = a.rows.includes("never") || (tiersOn && a.rows.includes("notTier"));
+  const [joinedDraft, setJoinedDraft] = useState<DateRule | null>(null);
+  const joinedRow = showJoined || joinedDraft !== null;
+  const orderedRows = [...new Set(joinedRow && !showJoined ? [...shownRows, "joined" as const] : shownRows)];
+  const showExclude = a.rows.includes("never") || a.rows.includes("notTier");
   const showRequire = a.rows.includes("require");
   // Focus moves into a tag box only when it was just added, not when an email opens with one.
   const [focusRow, setFocusRow] = useState<CondKind | null>(null);
   const sendTo = a.only.filter((t) => t !== triggerTag);
   const must = a.require.filter((t) => t !== triggerTag);
   const exclude = a.never.filter((t) => t !== triggerTag);
-  const inTiers = tiersOn ? (a.tiers ?? []) : [];
-  const notTiers = tiersOn ? (a.notTiers ?? []) : [];
+  const inTiers = a.tiers ?? [];
+  const notTiers = a.notTiers ?? [];
   // Every tag list shows in the one tag order (src/lib/sortTags.ts), however the tags were picked.
   const ordered = (list: string[]) => sortTags(list, (t) => t, tags.color);
   // One undo history for the whole audience section: both boxes, the Joined rule and where its pill sits.
@@ -832,7 +830,7 @@ export function EmailEditor({
   const setMust = (next: string[]) => setTagsIn("require", next);
   const setExclude = (next: string[]) => setBox("never", next);
   // Send to and Exclude hold tags and tiers in one box. A tier lives in one box only, as a tag does.
-  const tierValues = (list: string[]) => TIERS.filter((t) => list.includes(t)).map((t) => TIER + t);
+  const tierValues = (list: string[]) => tags.tiers.filter((t) => list.includes(t)).map((t) => TIER + t);
   function setBox(kind: "only" | "never", next: string[]) {
     const nextTags = next.filter((v) => !isTier(v));
     const nextTiers = next.filter(isTier).map(tierOf);
@@ -847,10 +845,8 @@ export function EmailEditor({
       only: kind === "only" ? nextTags : keep(a.only),
       require: keep(a.require),
       never: kind === "never" ? nextTags : keep(a.never),
-      ...(tiersOn && {
-        tiers: kind === "only" ? nextTiers : keepTiers(inTiers),
-        notTiers: kind === "never" ? nextTiers : keepTiers(notTiers),
-      }),
+      tiers: kind === "only" ? nextTiers : keepTiers(inTiers),
+      notTiers: kind === "never" ? nextTiers : keepTiers(notTiers),
     });
   }
   /** Moves a tier between Send to and Exclude as one undo step. */
@@ -877,24 +873,35 @@ export function EmailEditor({
     ];
   };
   const tierOptionsFor = (self: "tier" | "notTier") =>
-    tiersOn
-      ? TIERS.map((t) => ({
-          value: TIER + t,
-          label: t,
-          group: TIERS_GROUP,
-          look: { icon: Layers },
-          hint: self === "tier" && notTiers.includes(t) ? "Moves from Exclude" : self === "notTier" && inTiers.includes(t) ? "Moves from Send to" : undefined,
-        }))
-      : [];
+    tags.tiers.map((t) => ({
+      value: TIER + t,
+      label: t,
+      group: TIERS_GROUP,
+      look: { icon: Layers },
+      hint: self === "tier" && notTiers.includes(t) ? "Moves from Exclude" : self === "notTier" && inTiers.includes(t) ? "Moves from Send to" : undefined,
+    }));
   // A tier in Send to has the Layers icon; one in Exclude the red Ban, as on the list page.
   const sendToLook = (v: string) => (isTier(v) ? { icon: Layers } : undefined);
   const excludeLook = (v: string) => (isTier(v) ? { icon: Ban, iconTone: "danger" as const } : undefined);
   const sendToValue = [...tierValues(inTiers), ...ordered(sendTo)];
   const excludeValue = [...ordered(exclude), ...tierValues(notTiers)];
-  const tierCopy = tiersOn ? TAGS_TIERS_COPY : undefined;
+  const tierCopy = TAGS_TIERS_COPY;
   function setJoined(patch: Partial<JoinedRule>) {
     setAudience({ joined: { ...a.joined, ...patch } });
   }
+  function changeJoined(v: DateRule) {
+    if (!joinedDraft) return setJoined(v);
+    if (v.op !== joinedDraft.op) return setJoinedDraft({ op: v.op, from: "", to: "" });
+    setJoinedDraft(null);
+    setAudience({ rows: [...a.rows, "joined"], joined: v });
+  }
+  const addJoinedRef = useRef<HTMLButtonElement>(null);
+  const hadJoinedRow = useRef(joinedRow);
+  useEffect(() => {
+    const had = hadJoinedRow.current;
+    hadJoinedRow.current = joinedRow;
+    if (had && !joinedRow && document.activeElement === document.body) addJoinedRef.current?.focus();
+  }, [joinedRow]);
   const [sendToQuery, setSendToQuery] = useState("");
   const [joinedOpenRequest, setJoinedOpenRequest] = useState(false);
   const joinedQuery = parseJoinedQuery(sendToQuery, new Date());
@@ -919,7 +926,7 @@ export function EmailEditor({
       };
     const must_ = requireQueryRest(query);
     // Must have is tags only: a person has one tier.
-    if (must_ !== null) return { filter: must_, heading: "Add to Must have", icon: BadgeCheck, hide: [...must, ...tierValues(TIERS)], onPick: (t: string) => moveTag(t, "require") };
+    if (must_ !== null) return { filter: must_, heading: "Add to Must have", icon: BadgeCheck, hide: [...must, ...tierValues(tags.tiers)], onPick: (t: string) => moveTag(t, "require") };
     return null;
   };
   const joinedOption =
@@ -980,7 +987,7 @@ export function EmailEditor({
   function addRow(kind: CondKind) {
     if (kind === "joined") {
       setJoinedOpenRequest(true);
-      setAudience({ rows: [...a.rows, kind], joined: { op: "between", ...monthOf(new Date()) } });
+      setJoinedDraft({ op: "between", from: "", to: "" });
     } else {
       setFocusRow(kind);
       setAudience({ rows: [...a.rows, kind] });
@@ -998,6 +1005,7 @@ export function EmailEditor({
   const excludeOptions = [...tags.names.filter((t) => t !== triggerTag).map((t) => ({ value: t, label: t, hint: movesFrom(t, "never") })), ...tierOptionsFor("notTier")];
   const mustOptions = tags.names.filter((t) => t !== triggerTag).map((t) => ({ value: t, label: t, hint: movesFrom(t, "require") }));
 
+  const daysAtFocus = useRef(e.days);
   const sendsRow = (
     <SendsLine>
       <PickRow
@@ -1018,11 +1026,18 @@ export function EmailEditor({
             aria-label={`How many ${unitOf(e)}`}
             value={e.days}
             onKeyDown={(ev) => {
-              if (ev.key.length === 1 && !/\d/.test(ev.key) && !ev.ctrlKey && !ev.metaKey) ev.preventDefault();
+              if (ev.key.length === 1 && !/[\d.,+-]/.test(ev.key) && !ev.ctrlKey && !ev.metaKey) ev.preventDefault();
             }}
-            onChange={(ev) => onUpdate({ days: ev.target.value.replace(/\D/g, "").replace(/^0+/, ""), daysEdited: true })}
+            onFocus={() => {
+              daysAtFocus.current = e.days;
+            }}
+            onChange={(ev) => onUpdate({ days: ev.target.value, daysEdited: true })}
             onBlur={() => {
-              if (!/^[1-9]\d*$/.test(e.days)) onUpdate({ days: defaultFor(unitOf(e)) });
+              const typed = e.days.trim();
+              const whole = (s: string) => /^\d+$/.test(s) && Number(s) >= 1;
+              if (whole(typed)) onUpdate({ days: String(Number(typed)) });
+              else if (/^0*$/.test(typed) || !whole(daysAtFocus.current)) onUpdate({ days: defaultFor(unitOf(e)) });
+              else onUpdate({ days: daysAtFocus.current });
             }}
             disabled={ro}
           />
@@ -1076,7 +1091,7 @@ export function EmailEditor({
   const sendToText = sendToHint(sendTo, showJoined ? a.joined : null, inTiers);
   const excludeText = notTiers.length ? EXCLUDE_TAGS_TIERS_HINT : EXCLUDE_HINT;
   const rowNodes: Partial<Record<CondKind, React.ReactNode>> = {};
-  rowNodes.joined = showJoined && (
+  rowNodes.joined = joinedRow && (
       <ToBox>
         <Tooltip content={JOINED_HINT} pinOnClick={false}>
           <ToLabel tabIndex={0}><Icon icon={CalendarDays} size={14} />Join date</ToLabel>
@@ -1085,10 +1100,13 @@ export function EmailEditor({
         <ToField>
           <DateRulePicker
             label="Join date"
-            value={asDateRule(a.joined)}
-            onValueChange={(v) => setJoined(v)}
+            value={joinedDraft ?? asDateRule(a.joined)}
+            onValueChange={changeJoined}
             disabled={ro}
-            onOpenChange={groupJoined}
+            onOpenChange={(open) => {
+              groupJoined(open);
+              if (!open) setJoinedDraft(null);
+            }}
             openRequest={joinedOpenRequest}
             onOpenRequestHandled={() => setJoinedOpenRequest(false)}
           />
@@ -1194,7 +1212,7 @@ export function EmailEditor({
           </ToField>
         </ToBox>
         {orderedRows.map((k) => <Fragment key={k}>{rowNodes[k]}</Fragment>)}
-        {!ro && (!showJoined || !showExclude || !showRequire) && (
+        {!ro && (!joinedRow || !showExclude || !showRequire) && (
           <AddRow>
             {!showRequire && (
               <Button $variant="secondary" $size="sm" onClick={() => addRow("require")}>
@@ -1208,8 +1226,8 @@ export function EmailEditor({
                 Exclude
               </Button>
             )}
-            {!showJoined && (
-              <Button $variant="secondary" $size="sm" onClick={() => addRow("joined")}>
+            {!joinedRow && (
+              <Button ref={addJoinedRef} $variant="secondary" $size="sm" onClick={() => addRow("joined")}>
                 <Icon icon={Plus} size={14} />
                 Join date
               </Button>

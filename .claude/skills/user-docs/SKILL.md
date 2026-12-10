@@ -103,7 +103,7 @@ Only draw a diagram that answers a question staff ask ("when will it send?", "wh
 
 ## 7. The developer reference (`:::dev`)
 
-Each task ends with a `:::dev` block, hidden unless **Developer mode** is on:
+Each task ends with a `:::dev` block. It's for people reading the repo; the Documentation page hides it:
 
 ```markdown
 :::dev
@@ -134,4 +134,4 @@ Only list what you verified: every path must exist and every RPC must appear in 
 - [ ] Related guides as `:::related` cards, each with a reason.
 - [ ] No mention of meetings; no jargon outside dev blocks.
 - [ ] Search the home page for 3 phrases a staff member would type; the right section comes first.
-- [ ] Developer mode off (no dev blocks) and on (blocks show), at 1280px and 360px. `pnpm check` passes.
+- [ ] At 1280px and 360px. `pnpm check` passes.

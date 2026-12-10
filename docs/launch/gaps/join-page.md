@@ -119,7 +119,7 @@ The photo at the top of the referral page, and its alt text. One photo for the w
 
 ## Copy to confirm
 
-- Info tooltip, the PM's words as given: "When a member joins, edit the membership benefits and memberships when they try to join." ("and memberships" may have meant "and what happens next".)
+- Info tooltip, confirmed: "Edit what people see when they join: the benefits, what happens next and the tiers."
 - Sidebar: "Join page", tooltip "What people see when they join SDC."
 - Buttons: "Publish" / "Publishing…", "Add benefit", "Add step", "Add tier". Icon-only with a tooltip: "Remove".
 - Field labels "Heading", "Subheading". Rows have no visible labels: placeholders "Name", "Description" and "Amount", and screen-reader names like "Name of benefit 1", "Yearly amount of tier 1".

@@ -398,7 +398,7 @@ function OutboxScreen({ initial, initialTab, leaveToast }: OutboxScreenInnerProp
   /** Puts emails back as they were. */
   const restore = (prev: Send[]) => patchFields(new Map(prev.map((s) => [s.id, fieldsOf(s)])));
 
-  const { hold } = useHeldChanges();
+  const { hold } = useHeldChanges(real ? () => router.refresh() : undefined);
   /** An undo that has nothing to cancel (demo data): always in time. */
   const noHeld = () => true;
 

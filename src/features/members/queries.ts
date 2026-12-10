@@ -1,7 +1,8 @@
 import "server-only";
 import { displayName } from "@/features/people/person";
 import { createClient } from "@/lib/supabase/server";
-import { BILLING_STATUSES, isBilling } from "@/features/payments/types";
+import { BILLING_STATUSES, isBilling, renewalDay } from "@/features/payments/types";
+import { dayKey } from "@/lib/date";
 import type {
   DirectoryPerson,
   DirectoryTag,
@@ -59,7 +60,7 @@ export async function listTags(): Promise<TagSummary[]> {
 /** Everything on one member's page, or null if they aren't a member. */
 export async function getMember(personId: string): Promise<MemberDetail | null> {
   const supabase = await createClient();
-  const [person, timeline, emails, notes, referrals, referredBy] = await Promise.all([
+  const [person, timeline, emails, notes, referrals, referredBy, edits] = await Promise.all([
     supabase
       .from("people")
       .select(
@@ -72,7 +73,7 @@ export async function getMember(personId: string): Promise<MemberDetail | null> 
     supabase.from("member_email_history").select("*").eq("person_id", personId).order("send_at", { ascending: false }),
     supabase
       .from("member_notes")
-      .select("id, body, created_at, created_by, updated_at")
+      .select("id, body, created_at, created_by, updated_at, updated_by")
       .eq("person_id", personId)
       .is("deleted_at", null)
       .order("created_at", { ascending: false }),
@@ -86,8 +87,14 @@ export async function getMember(personId: string): Promise<MemberDetail | null> 
       .select("referrer:people!referrer_id(id, email, full_name)")
       .eq("referred_id", personId)
       .maybeSingle(),
+    supabase
+      .from("person_edits")
+      .select("kind, was, by_person_id, at")
+      .eq("person_id", personId)
+      .order("at", { ascending: false })
+      .order("id", { ascending: false }),
   ]);
-  for (const result of [person, timeline, emails, notes, referrals, referredBy]) {
+  for (const result of [person, timeline, emails, notes, referrals, referredBy, edits]) {
     if (result.error) throw result.error;
   }
   const p = person.data;
@@ -98,9 +105,27 @@ export async function getMember(personId: string): Promise<MemberDetail | null> 
 
   // Names for whoever wrote notes or tagged them, in one lookup.
   const authorIds = [
-    ...new Set([...(timeline.data ?? []).map((t) => t.by_person_id), ...(notes.data ?? []).map((n) => n.created_by)]),
+    ...new Set([
+      ...(timeline.data ?? []).map((t) => t.by_person_id),
+      ...(notes.data ?? []).flatMap((n) => [n.created_by, n.updated_by]),
+      ...(edits.data ?? []).map((e) => e.by_person_id),
+    ]),
   ].filter((id): id is string => id !== null);
   const names = await namesById(supabase, authorIds);
+  const edited = (edits.data ?? []).map(
+    (e): TimelineEntry => ({
+      at: e.at,
+      kind: e.kind === "email" ? "email_edited" : "name_edited",
+      tagName: null,
+      referralId: null,
+      noteId: null,
+      sendId: null,
+      emailStatus: null,
+      body: e.was,
+      by: e.by_person_id ? (names.get(e.by_person_id) ?? null) : null,
+      edited: false,
+    }),
+  );
 
   return {
     id: p.id,
@@ -133,21 +158,25 @@ export async function getMember(personId: string): Promise<MemberDetail | null> 
       createdAt: n.created_at,
       createdBy: n.created_by ? (names.get(n.created_by) ?? null) : null,
       editedAt: n.updated_at,
+      editedBy: n.updated_by ? (names.get(n.updated_by) ?? null) : null,
     })),
-    timeline: (timeline.data ?? []).map(
-      (t): TimelineEntry => ({
-        at: t.at!,
-        kind: t.kind as TimelineKind,
-        tagName: t.tag_name,
-        referralId: t.referral_id,
-        noteId: t.note_id,
-        sendId: t.send_id,
-        emailStatus: t.email_status as SendStatus | null,
-        body: t.body,
-        by: t.by_person_id ? (names.get(t.by_person_id) ?? null) : null,
-        edited: t.edited ?? false,
-      }),
-    ),
+    timeline: [
+      ...(timeline.data ?? []).map(
+        (t): TimelineEntry => ({
+          at: t.at!,
+          kind: t.kind as TimelineKind,
+          tagName: t.tag_name,
+          referralId: t.referral_id,
+          noteId: t.note_id,
+          sendId: t.send_id,
+          emailStatus: t.email_status as SendStatus | null,
+          body: t.body,
+          by: t.by_person_id ? (names.get(t.by_person_id) ?? null) : null,
+          edited: t.edited ?? false,
+        }),
+      ),
+      ...edited,
+    ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
     emails: (emails.data ?? []).map(
       (e): EmailHistoryEntry => ({
         sendId: e.send_id!,
@@ -211,16 +240,16 @@ async function everyRow<T>(
   }
 }
 
-/** Everyone on the People list with what the list shows: tags (in the order they were added), tier, payments, who referred them. */
+/** Everyone on the People list with what the list shows: tags (in the order an admin put them, then the order they were added), tier, payments, who referred them. */
 export async function listDirectory(): Promise<{ people: DirectoryPerson[]; payments: PersonPayment[] }> {
   const supabase = await createClient();
   const personColumns =
-    "id, email, first_name, last_name, unsubscribed_at, deleted_at, member_tags!member_tags_person_id_fkey(added_at, tag:tags(id, name))";
+    "id, email, first_name, last_name, unsubscribed_at, deleted_at, member_tags!member_tags_person_id_fkey(added_at, position, tag:tags(id, name))";
   const [members, cancellations, payments, referrals, failing, live] = await Promise.all([
     everyRow((from, to) =>
       supabase
         .from("memberships")
-        .select(`person_id, joined_at, tier:tiers(id, name), person:people!person_id(${personColumns})`)
+        .select(`person_id, joined_at, ends_at, tier:tiers(id, name), person:people!person_id(${personColumns})`)
         .order("person_id")
         .range(from, to),
     ),
@@ -250,9 +279,16 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
         .order("id")
         .range(from, to),
     ),
-    everyRow((from, to) => supabase.from("subscriptions").select("person_id, status, cancel_at").in("status", BILLING_STATUSES).order("id").range(from, to)),
+    everyRow((from, to) => supabase.from("subscriptions").select("person_id, status, cancel_at, next_billing_at").in("status", BILLING_STATUSES).order("id").range(from, to)),
   ]);
   const billed = new Set(live.filter(isBilling).map((s) => s.person_id));
+  const today = dayKey(new Date().toISOString());
+  const renewsOn = new Map(
+    live.flatMap((s) => {
+      const day = renewalDay(s, today, dayKey);
+      return s.person_id && day ? [[s.person_id, day] as const] : [];
+    }),
+  );
   const problemOf = new Map(
     failing.flatMap((s) =>
       s.person_id ? [[s.person_id, { status: s.status as "payment_problem" | "suspended", updateToken: s.update_token }] as const] : [],
@@ -275,16 +311,19 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
   });
 
   return {
-    people: [...members.filter((m) => !m.person.deleted_at).map((m) => ({ ...m, cancelled_at: null })), ...left].map(({ joined_at, cancelled_at, tier, person }) => ({
+    people: [...members.filter((m) => !m.person.deleted_at).map((m) => ({ ...m, cancelled_at: null })), ...left.map((c) => ({ ...c, ends_at: null }))].map(({ joined_at, ends_at, cancelled_at, tier, person }) => ({
       id: person.id,
       firstName: person.first_name,
       lastName: person.last_name,
       email: person.email,
       joinedAt: joined_at,
+      endsAt: ends_at,
+      renewsOn: (ends_at && renewsOn.get(person.id)) || null,
       unsubscribedAt: person.unsubscribed_at,
       tags: person.member_tags
-        .map(({ added_at, tag }) => ({ id: tag.id, name: tag.name, addedAt: added_at }))
-        .sort((a, b) => a.addedAt.localeCompare(b.addedAt) || a.name.localeCompare(b.name)),
+        .map(({ added_at, position, tag }) => ({ id: tag.id, name: tag.name, addedAt: added_at, position }))
+        .sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity) || a.addedAt.localeCompare(b.addedAt) || a.name.localeCompare(b.name))
+        .map(({ id, name, addedAt }) => ({ id, name, addedAt })),
       referredBy: referrerOf.get(person.id) ?? null,
       tier: tier ? { id: tier.id, name: tier.name } : null,
       cancelledAt: cancelled_at,
@@ -297,15 +336,16 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
 
 /**
  * Payments matched to a person, chargebacks included (negative, so a sum is what SDC kept, as on Payments); one
- * person's when `personId` is given.
+ * person's when `personId` is given. Canadian dollars only, as on Payments.
  */
 export async function listPayments(personId?: string): Promise<PersonPayment[]> {
   const supabase = await createClient();
   const rows = await everyRow((from, to) => {
     let query = supabase
       .from("payments")
-      .select("id, person_id, kind, amount_cents, currency, paid_at, method, note, paypal_transaction_id, tier:tiers(id, name)")
-      .not("person_id", "is", null);
+      .select("id, person_id, kind, amount_cents, currency, paid_at, created_at, method, note, paypal_transaction_id, tier:tiers(id, name)")
+      .not("person_id", "is", null)
+      .eq("currency", "CAD");
     if (personId) query = query.eq("person_id", personId);
     // Newest first, and on the same day the one recorded last first: People keeps this order within a day.
     return query.order("paid_at", { ascending: false }).order("created_at", { ascending: false }).order("id").range(from, to);
@@ -318,6 +358,7 @@ export async function listPayments(personId?: string): Promise<PersonPayment[]> 
     amountCents: p.amount_cents,
     currency: p.currency,
     paidAt: p.paid_at,
+    recordedAt: p.created_at,
     method: p.method as PersonPayment["method"],
     note: p.note,
     tier: p.tier ? { id: p.tier.id, name: p.tier.name } : null,

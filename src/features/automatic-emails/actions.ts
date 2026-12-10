@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/features/auth/session";
+import { appOrigin } from "@/lib/appOrigin";
 import type { ActionState } from "@/lib/forms";
 import { requestOrigin } from "@/lib/requestOrigin";
 import type { Json } from "@/lib/supabase/database.types";
@@ -119,12 +120,13 @@ export async function sendAutomaticEmailTest(emailId: string, personId: string |
   const result = await sendTestEmail({
     supabase: await createClient(),
     sender: createSender(await savedReplyTo(createSecretClient())),
-    origin: await requestOrigin(),
+    origin: appOrigin(await requestOrigin()),
     to: admin.email,
     emailId,
     personId,
     loadFiles: emailAttachments,
   });
   if (result !== "sent") console.error("[automatic-emails] test send not sent:", result);
+  if (result === "limit") return { status: "error", message: "You've sent 10 tests this hour. Try again later." };
   return { status: result === "sent" ? "success" : "error" };
 }

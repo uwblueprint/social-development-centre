@@ -73,13 +73,8 @@ const settle = async (page: Page) => {
 
 async function expectNoViolations(page: Page, include?: string) {
   await settle(page);
-  // Those tools also float over the screen's own controls on a phone; the real pages don't have them.
-  await page.addStyleTag({ content: '[class*="StateLabProvider_Floating"], [aria-label="Notifications lab"], nextjs-portal { display: none !important; }' });
-  // The State lab pills and the notifications lab are designers' tools around the screen, not the screen.
-  let builder = new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .exclude('[aria-label="Notifications lab"]')
-    .exclude('[class*="StateLabProvider_Floating"]');
+  await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+  let builder = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]);
   if (include) builder = builder.include(include);
   const results = await builder.analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.length} × ${v.help} (${v.nodes.map((n) => n.target.join(" ")).join(" | ")})`)).toEqual([]);
@@ -1557,6 +1552,21 @@ test.describe("public survey", () => {
     await expect(group.getByRole("checkbox").first()).toBeChecked();
   });
 
+  test("Other ticked with nothing typed is asked for before saving, not refused after", async ({ page }) => {
+    await begin(page);
+    await next(page).click();
+    await expect(heading(page)).toHaveText(QUESTIONS[1]);
+    await page.getByLabel("Other", { exact: true }).check();
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Answer this question" })).toContainText("Answer this question to continue.");
+    await expect(page.getByText("We couldn't save")).toHaveCount(0);
+    await expect(heading(page)).toHaveText(QUESTIONS[1]);
+    await page.getByRole("textbox", { name: "Other:" }).fill("Help with photography");
+    await expect(page.getByRole("alert").filter({ hasText: "Answer this question" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(heading(page)).toHaveText(QUESTIONS[2]);
+  });
+
   test("a required question blocks with an error until it's answered, and says what to do", async ({ page }) => {
     await begin(page);
     await next(page).click();
@@ -2115,6 +2125,7 @@ test.describe("accessibility (WCAG 2.2 AA)", () => {
           await page.getByRole("checkbox").first().check();
           await page.getByLabel("Other", { exact: true }).check();
           await expectNoViolations(page);
+          await page.getByRole("textbox", { name: "Other:" }).fill("Something else");
         }
         if (i === 2) {
           // The required question with its error showing.

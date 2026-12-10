@@ -86,12 +86,12 @@ Remove every step to leave this part off the thank-you page.
 | You… | People already on that tier |
 |---|---|
 | Change its price | They keep paying their old price. New members pay the new one. |
-| Rename it | They show the new name in People. Their PayPal receipt keeps the old name. |
+| Rename it | They show the new name in People. Potluck gives the tier its new name in PayPal too. |
 | Remove it | They keep it until they cancel. New people can't pick it. You can't bring a removed tier back, so add a new one instead. |
 
 :::dev
 - **Database:** `tiers`; removing archives the tier (rules applied inside `publish_join_page`), so People still shows it for those on it
-- **PayPal:** a yearly plan per tier and price is made the first time someone joins on it, then reused (`createYearlyPlan` in `src/features/payments/paypal.ts`); a rename doesn't rename its PayPal plan
+- **PayPal:** a yearly plan per tier and price is made the first time someone joins on it, then reused (`createYearlyPlan` in `src/features/payments/paypal.ts`); a rename renames its PayPal plans after the publish is saved (`renameTierPlans` in `src/features/payments/plans.ts`); if PayPal can't be reached the plan keeps its old name
 :::
 
 ## Troubleshooting

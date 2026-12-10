@@ -91,6 +91,8 @@ export interface Payment {
   amount: number;
   date: string;
   method: PaymentMethod;
+  /** Real data: the moment it was paid or, for one an admin recorded on the day it was paid, recorded. Orders Activity within a day. */
+  time?: string;
   note?: string;
   /**
    * A gifted membership: the extra amount a member chose to pay at sign-up. It goes into one pot that covers free
@@ -128,11 +130,23 @@ export interface ActivityItem {
   kind: ActivityKind;
   title: string;
   at: string;
+  /** Real data: the moment it happened (a timestamp), which orders the rows within a day. */
+  time?: string;
   detail?: string;
   /** Emails only: the message as sent, without the footer. */
   body?: string;
   /** Emails only: which email SDC sends this is (e.g. "monthly-update"), so repeats can be folded together. */
   template?: string;
+}
+
+/**
+ * Newest first. Within a day the stored times decide; without them (demo data), or at the same moment, "Joined" goes
+ * last since everything else follows it.
+ */
+export function newestFirst(a: Pick<ActivityItem, "kind" | "at" | "time">, b: Pick<ActivityItem, "kind" | "at" | "time">): number {
+  if (a.at !== b.at) return a.at < b.at ? 1 : -1;
+  const later = a.time && b.time ? Date.parse(b.time) - Date.parse(a.time) : 0;
+  return later || (a.kind === "joined" ? 1 : 0) - (b.kind === "joined" ? 1 : 0);
 }
 
 /** "A", "A and B", "A, B and C". */
@@ -157,8 +171,12 @@ export interface Member {
   firstName: string;
   lastName: string;
   email: string;
-  /** When they started. Memberships renew on their own, so there is no end date. */
+  /** When they started. */
   joinedAt: string;
+  /** `memberships.ends_at`. Unset for someone who isn't a member now. */
+  endsAt?: string;
+  /** Real data: the day PayPal charges their active subscription next. */
+  renewsOn?: string;
   /** Set when they cancelled: they leave the members list but stay findable. */
   cancelledAt?: string;
   /** Their PayPal payment failed (real data): the status and the token for the link that fixes it. */
@@ -242,6 +260,21 @@ export function formatMoney(n: number): string {
 
 export const fullName = (m: Pick<Member, "firstName" | "lastName" | "email">) =>
   [m.firstName, m.lastName].filter(Boolean).join(" ") || m.email;
+
+/** True for someone paying through PayPal: still a member with a subscription PayPal can bill (on demo data, their latest payment was online). The server enforces the same rule. */
+export function paysThroughPayPal(m: Member): boolean {
+  if (m.cancelledAt) return false;
+  if (m.payPalLive !== undefined) return m.payPalLive;
+  const latest = m.payments.reduce<Member["payments"][number] | undefined>((a, p) => (!a || p.date > a.date ? p : a), undefined);
+  return latest?.method === "online";
+}
+
+/** "Renews" with PayPal's next billing day for an active subscription (demo: whoever pays online), else "Ends" with the membership's end date. */
+export function membershipDateLine(m: Member): string | null {
+  if (!m.endsAt || m.cancelledAt) return null;
+  const renewsOn = m.payPalLive === undefined ? (paysThroughPayPal(m) ? m.endsAt : undefined) : m.renewsOn;
+  return renewsOn ? `Renews ${formatDate(renewsOn)}` : `Ends ${formatDate(m.endsAt)}`;
+}
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -328,6 +361,12 @@ function intakeOf(p: CastPerson): Intake | undefined {
 const droppable = new Set<string>();
 let activityCount = 0;
 const aid = () => `a${++activityCount}`;
+
+function nextAnniversary(joinedAt: string): string {
+  let end = addMonths(joinedAt, 12);
+  while (end < TODAY) end = addMonths(end, 12);
+  return end;
+}
 
 function build(p: CastPerson): Member {
   const first = p.first;
@@ -474,6 +513,7 @@ function build(p: CastPerson): Member {
     lastName: p.last,
     email: p.email,
     joinedAt: p.joinedAt,
+    endsAt: isCancelled(p) ? undefined : nextAnniversary(p.joinedAt),
     cancelledAt: isCancelled(p) ? p.cancelledAt : undefined,
     tier: tierRef ? { id: tierRef.id, name: tierRef.name } : undefined,
     subscribed: !p.unsubscribedAt,

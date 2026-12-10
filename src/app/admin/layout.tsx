@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   if (!(await getCurrentAdmin())) redirect("/login/admin");
 
-  // The State lab (pnpm dev on demo data only) lets a reviewer switch each page into its edge cases.
+  // The State lab (pnpm dev on demo data only): `?lab=` switches a page into its edge cases.
   const Lab = SHOW_LABS ? StateLabProvider : StateLabOff;
   return (
     <Lab>

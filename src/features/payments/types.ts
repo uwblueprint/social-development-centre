@@ -30,23 +30,12 @@ export const BILLING_STATUSES = ["active", "payment_problem", "suspended", "canc
 /** PayPal is billing it (has_live_subscription in SQL): a billing status, and not a cancelling one past its cancel_at. */
 export const isBilling = (row: { status: string; cancel_at: string | null }) => BILLING_STATUSES.includes(row.status) && !isPastCancelDate(row);
 
-/** A plan as the members' area shows it (no PayPal ids). */
-export interface PlanOption {
-  key: string;
-  name: string;
-  priceLabel: string;
-  /** False until its PayPal Plan id is set; the Pay button explains why it's off. */
-  available: boolean;
-}
-
-/** The signed-in member's own membership card. */
-export interface MyMembership {
-  status: PaymentStatus;
-  nextBillingAt: string | null;
-  lastFailedAt: string | null;
-  /** When a cancelling subscription ends for good; resubscribing before then keeps the same one. */
-  cancelAt: string | null;
-}
+/** The day (YYYY-MM-DD) an active subscription is charged next, when that's `today` or later. */
+export const renewalDay = (row: { status: string; next_billing_at: string | null }, today: string, dayOf: (iso: string) => string): string | null => {
+  if (row.status !== "active" || !row.next_billing_at) return null;
+  const day = dayOf(row.next_billing_at);
+  return day >= today ? day : null;
+};
 
 /** A row on the admin Payments page: a current member, or anyone with payment history. */
 export interface MemberPaymentRow {
