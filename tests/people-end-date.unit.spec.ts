@@ -3,6 +3,7 @@ import { membershipDateLine, type Member, type Payment } from "../src/app/admin/
 import { toMembers } from "../src/app/admin/people/real";
 import { dayKey } from "../src/lib/date";
 import type { DirectoryPerson } from "../src/features/members/types";
+import { renewalDay } from "../src/features/payments/types";
 
 /* Unit tests (no browser, no database) for the person panel's "Renews" / "Ends" line. */
 
@@ -73,4 +74,13 @@ test("demo data: the latest payment decides", () => {
   expect(membershipDateLine({ ...demo, payments: [paid("online", "2026-12-01"), paid("cash", "2025-12-01")] })).toBe("Renews Dec 1, 2027");
   expect(membershipDateLine({ ...demo, payments: [paid("cash", "2026-12-01"), paid("online", "2025-12-01")] })).toBe("Ends Dec 1, 2027");
   expect(membershipDateLine({ ...demo, payments: [] })).toBe("Ends Dec 1, 2027");
+});
+
+test("only an active subscription with a next charge today or later has a renewal day", () => {
+  const day = (status: string, next: string | null) => renewalDay({ status, next_billing_at: next }, "2026-12-09", dayKey);
+  expect(day("active", "2027-03-01T15:00:00Z")).toBe("2027-03-01");
+  expect(day("active", "2026-12-09T15:00:00Z")).toBe("2026-12-09");
+  expect(day("active", "2026-12-08T15:00:00Z")).toBeNull();
+  expect(day("active", null)).toBeNull();
+  for (const status of ["payment_problem", "suspended", "cancelling", "pending", "cancelled"]) expect(day(status, "2027-03-01T15:00:00Z"), status).toBeNull();
 });

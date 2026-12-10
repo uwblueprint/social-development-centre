@@ -27,7 +27,7 @@ function.
   the join trigger when it's false. `add_members` (import) always sets it false.
 - `memberships.ends_at`: 12 months after joining unless moved by `set_membership_end`. The person panel on People
   shows it as "Ends {date}", or "Renews {date}" with `subscriptions.next_billing_at` (Toronto's calendar) when their
-  subscription is `active` and has one. Nothing on the People screen sets it.
+  subscription is `active` and that day is today or later. Nothing on the People screen sets it.
 - Adding a member sends no sign-in link. Members never sign in ([../auth.md](../auth.md)).
 
 ## Cancelling

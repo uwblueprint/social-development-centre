@@ -1,7 +1,7 @@
 import "server-only";
 import { displayName } from "@/features/people/person";
 import { createClient } from "@/lib/supabase/server";
-import { BILLING_STATUSES, isBilling } from "@/features/payments/types";
+import { BILLING_STATUSES, isBilling, renewalDay } from "@/features/payments/types";
 import { dayKey } from "@/lib/date";
 import type {
   DirectoryPerson,
@@ -284,7 +284,10 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
   const billed = new Set(live.filter(isBilling).map((s) => s.person_id));
   const today = dayKey(new Date().toISOString());
   const renewsOn = new Map(
-    live.flatMap((s) => (s.status === "active" && s.person_id && s.next_billing_at && dayKey(s.next_billing_at) >= today ? [[s.person_id, dayKey(s.next_billing_at)] as const] : [])),
+    live.flatMap((s) => {
+      const day = renewalDay(s, today, dayKey);
+      return s.person_id && day ? [[s.person_id, day] as const] : [];
+    }),
   );
   const problemOf = new Map(
     failing.flatMap((s) =>

@@ -140,7 +140,7 @@ export interface DirectoryPerson {
   joinedAt: string;
   /** YYYY-MM-DD (`memberships.ends_at`). Null for someone who isn't a member now. */
   endsAt: string | null;
-  /** Their active PayPal subscription's next billing day in Waterloo Region (YYYY-MM-DD). Null without one. */
+  /** Their active PayPal subscription's next billing day in Waterloo Region (YYYY-MM-DD), today or later. Null without one. */
   renewsOn: string | null;
   unsubscribedAt: string | null;
   tags: { id: string; name: string; addedAt: string }[];
