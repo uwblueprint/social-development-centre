@@ -282,7 +282,10 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
     everyRow((from, to) => supabase.from("subscriptions").select("person_id, status, cancel_at, next_billing_at").in("status", BILLING_STATUSES).order("id").range(from, to)),
   ]);
   const billed = new Set(live.filter(isBilling).map((s) => s.person_id));
-  const renewsOn = new Map(live.flatMap((s) => (s.status === "active" && s.person_id && s.next_billing_at ? [[s.person_id, dayKey(s.next_billing_at)] as const] : [])));
+  const today = dayKey(new Date().toISOString());
+  const renewsOn = new Map(
+    live.flatMap((s) => (s.status === "active" && s.person_id && s.next_billing_at && dayKey(s.next_billing_at) >= today ? [[s.person_id, dayKey(s.next_billing_at)] as const] : [])),
+  );
   const problemOf = new Map(
     failing.flatMap((s) =>
       s.person_id ? [[s.person_id, { status: s.status as "payment_problem" | "suspended", updateToken: s.update_token }] as const] : [],
