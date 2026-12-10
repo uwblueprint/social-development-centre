@@ -112,8 +112,8 @@ test("the same name in both lists keeps each list's own id", () => {
 });
 
 test("a name added in the editor saves as the offered tier", () => {
-  const { catalog, design } = load({ tiers: [FRIEND], not_tiers: [OLD_GOLD] });
-  const edited = { ...design, audience: { ...design.audience, tiers: ["Friend", "Gold"], notTiers: [] } };
+  const { catalog, design } = load({ tiers: [FRIEND] });
+  const edited = { ...design, audience: { ...design.audience, tiers: ["Friend", "Gold"] } };
   expect(toPatch(edited, catalog).conditions).toEqual(conditions({ tiers: [FRIEND, NEW_GOLD] }));
 });
 
@@ -132,4 +132,24 @@ test("a tier named Gifted membership keeps its id; the gifted choice still saves
   const fresh = load({});
   const edited = { ...fresh.design, audience: { ...fresh.design.audience, tiers: ["Gifted membership"] } };
   expect(toPatch(edited, fresh.catalog).conditions).toEqual(conditions({ tiers: ["gifted"] }));
+});
+
+test("moving an archived tier to Exclude keeps its id, and moving it back restores it", () => {
+  const { catalog, design } = load({ tiers: [OLD_GOLD] });
+  const moved = { ...design, audience: { ...design.audience, tiers: [], notTiers: ["Gold"] } };
+  expect(toPatch(moved, catalog).conditions).toEqual(conditions({ not_tiers: [OLD_GOLD] }));
+  const back = { ...moved, audience: { ...moved.audience, tiers: ["Gold"], notTiers: [] } };
+  expect(toPatch(back, catalog).conditions).toEqual(conditions({ tiers: [OLD_GOLD] }));
+});
+
+test("two archived tiers with the same name move together", () => {
+  const { catalog, design } = load({ tiers: [FRIEND], not_tiers: [OLDER_GOLD, OLD_GOLD] });
+  const moved = { ...design, audience: { ...design.audience, tiers: ["Friend", "Gold"], notTiers: [] } };
+  expect(toPatch(moved, catalog).conditions).toEqual(conditions({ tiers: [FRIEND, OLDER_GOLD, OLD_GOLD] }));
+});
+
+test("a name in neither loaded list saves as the offered tier in either list", () => {
+  const { catalog, design } = load({ tiers: [FRIEND] });
+  const excluded = { ...design, audience: { ...design.audience, notTiers: ["Gold", "Gifted membership"] } };
+  expect(toPatch(excluded, catalog).conditions).toEqual(conditions({ tiers: [FRIEND], not_tiers: [NEW_GOLD, "gifted"] }));
 });
