@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { sendCancellationEmails } from "@/features/cancel-membership/email";
+import { appOrigin } from "@/lib/appOrigin";
 import { requestOrigin } from "@/lib/requestOrigin";
 import { requireAdmin } from "@/features/auth/session";
 import { normalizeEmail, usableEmail } from "@/lib/email";
@@ -541,7 +542,7 @@ export async function cancelMemberships(personIds: string[]): Promise<ActionStat
   const ended = await supabase.rpc("cancel_memberships", { p_person_ids: rest });
   refresh();
   // Whoever was cancelled, through PayPal above or here, is told.
-  const origin = await requestOrigin();
+  const origin = appOrigin(await requestOrigin());
   after(() => sendCancellationEmails(origin));
   if (ended.error) {
     console.error("cancel_memberships failed:", ended.error.message);

@@ -246,6 +246,7 @@ sdcentre@uwblueprint.org, the same Gmail account Supabase Auth uses for sign-in 
 | `CRON_SECRET` | Any long random string. Sensitive. Vercel sends it with each cron call. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` | `smtp.gmail.com`, `465`, `sdcentre@uwblueprint.org`. |
 | `SMTP_PASSWORD` | The Gmail app password. Sensitive, so Production and Preview only; set it in `.env` for local runs. |
+| `APP_ORIGIN` | Optional. This site's address, e.g. `https://potluck.example.org`, for links in emails (`appOrigin`, `src/lib/appOrigin.ts`). Unset, they use the address the request came to. |
 | `EMAIL_TEST_ALLOWLIST` | Preview and Development only: comma-separated addresses allowed to really receive mail. |
 
 **Bounces:** Gmail doesn't report bounces or spam complaints to us; they arrive as emails in the
