@@ -44,11 +44,12 @@ The number beside **People** shows how many match.
 :::
 
 ## See someone's details
-<!-- search: profile, panel, member details, history, activity, what happened, payments tab, emails tab -->
+<!-- search: profile, panel, member details, history, activity, what happened, payments tab, emails tab, renews, ends, end date, renewal date, expiry -->
 
 Select a person's name to open their panel. It has these parts:
 
 - The top shows their email (select it to copy), lifetime contribution and tier, with a **Gifted membership** tag if they paid for one.
+- Under that, a member has one date. **Renews** is the day PayPal charges them next. **Ends** is the day their membership is paid through: you see it for people who paid by cash, cheque or e-transfer or were added by hand, and when their PayPal payments have stopped or are failing.
 - **Tags** and **Note** show their tags and your team's note about them.
 - **Activity** lists everything that's happened with them, newest first. Search it with the box at the top.
 - **Emails** lists the emails Potluck has sent them or will send them.
@@ -82,6 +83,7 @@ Close it with **×** or **Esc**. Press **J** or **K** to move to the next or pre
 
 :::dev
 - **Screen:** `src/app/admin/people/MemberSheet.tsx`; opens with `?person=<id>` (Back closes it)
+- **Renews / Ends line:** `membershipDateLine` in `src/app/admin/people/data.ts`; `renewsOn` comes from `renewalDay` in `src/features/payments/types.ts` (an `active` subscription's `next_billing_at`), set in `listDirectory` in `src/features/members/queries.ts`; otherwise `memberships.ends_at`
 - **Action:** `loadPerson(id)` in `src/features/members/actions.ts` → `getMember` (views `member_timeline`, `member_email_history`, `member_notes`, `referrals`) + `listPayments(id)`
 - **Activity mapping:** `toActivity` / `activityOf` / `surveyLines` in `src/app/admin/people/real.ts` (tag rows by one admin within 2 minutes merge into one line; `tier_chosen` and `bounce_cleared` aren't shown); payment lines in `MemberSheet.tsx`
 - **Community survey tab:** `listPersonResponses` in `src/features/community-survey/queries.ts`, shown by `PersonSurveyResponses` in `src/features/community-survey/components/ResponseView.tsx`
@@ -299,7 +301,7 @@ This diagram shows what unsubscribe, cancel and delete each do. Only a delete ca
 ### A membership ended and nobody cancelled it
 <!-- search: expired, expiry, lapsed, ended on its own, cancelled by itself, didn't renew, not renewed, 30 days, paid cash last year, end date -->
 
-A membership lasts a year. When that year is up and nobody is paying for it, Potluck ends the membership on its own 30 days after its end date. This is usually someone who paid by cash, cheque or e-transfer, or was added by hand, and hasn't paid again.
+A membership lasts a year. When that year is up and nobody is paying for it, Potluck ends the membership on its own 30 days after its end date. This is usually someone who paid by cash, cheque or e-transfer, or was added by hand, and hasn't paid again. To see the date, open their panel and look for the **Ends** line at the top: when nobody is paying, the membership ends 30 days after it.
 
 - **What you see:** they show as **Cancelled** in **People**, with a **Cancelled membership** line in their **Activity**, the same as any cancel. Their history stays.
 - **It's silent:** they get no email, you get no notification, and automatic emails that start when **a member cancels** don't send.
