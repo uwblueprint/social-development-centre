@@ -15,7 +15,7 @@
 | Copy and download buttons (top right) | Copy everyone's email address, or download the list as a spreadsheet. | Both use the list as filtered. |
 | **Add person** and its arrow | Add one person, or (from the arrow) import a spreadsheet or make a signup link. | |
 | The list | It shows one line per person: name, email, tags and **Lifetime contribution** (everything they've paid, online or recorded by an admin). | Add or hide columns, like **Joined** or **Tier**, with **Show columns** at the right end of the headings. Your choice is remembered on this computer. |
-| The person's panel | It opens when you select a name and shows their details, tags, note, activity and payments. | See [See someone's details](#see-someones-details). |
+| The person's panel | It opens when you select a name and shows their details, tags, note, activity, payments and survey answers. | See [See someone's details](#see-someones-details). |
 
 :::dev
 - **Screen:** `src/app/admin/people/MemberDirectory.tsx` (list, search, filters); page `src/app/admin/people/page.tsx`
@@ -53,6 +53,7 @@ Select a person's name to open their panel. It has these parts:
 - **Activity** lists everything that's happened with them, newest first. Search it with the box at the top.
 - **Emails** lists the emails Potluck has sent them or will send them.
 - **Payments** lists every payment, newest first. Select **Record payment** there to [record a cash, cheque or e-transfer payment](./admin-payments.md#record-a-cash-cheque-or-e-transfer-payment).
+- **Community survey** shows their answers to the [community survey](./admin-community-survey.md). It says **No answers yet** until they answer.
 
 Close it with **×** or **Esc**. Press **J** or **K** to move to the next or previous person.
 
@@ -72,7 +73,9 @@ Close it with **×** or **Esc**. Press **J** or **K** to move to the next or pre
 | **Unsubscribed from emails** | They stopped getting emails. The line under it says how: **From an email's unsubscribe link**, **By an admin**, **Marked an email as spam** or **Imported from another tool**. |
 | **Resubscribed** | They started getting emails again. |
 | **An email bounced** | An email couldn't be delivered to their address. Check it's spelled right. |
-| **Cancelled membership** | Their membership ended, by them or by an admin. |
+| **Cancelled membership** | Their membership ended: they cancelled, an admin cancelled it, or it [ended on its own](#a-membership-ended-and-nobody-cancelled-it). |
+| **Name edited** / **Email edited** | An admin [changed their name or email](#change-someones-name-or-email). The line under it says what it was and who changed it. |
+| **Filled in the community survey** / **Answered part of the community survey** | They answered the survey. Select the line to see their answers on the **Community survey** tab. |
 | **Paid ${amount}** | They made a payment, and the line shows how they paid and the tier. |
 | **Gifted ${amount}** | They paid this much for gifted memberships. |
 | **Chargeback of ${amount}** | Their bank took a payment back. |
@@ -80,8 +83,8 @@ Close it with **×** or **Esc**. Press **J** or **K** to move to the next or pre
 :::dev
 - **Screen:** `src/app/admin/people/MemberSheet.tsx`; opens with `?person=<id>` (Back closes it)
 - **Action:** `loadPerson(id)` in `src/features/members/actions.ts` → `getMember` (views `member_timeline`, `member_email_history`, `member_notes`, `referrals`) + `listPayments(id)`
-- **Activity mapping:** `toActivity` / `activityOf` in `src/app/admin/people/real.ts` (tag rows by one admin within 2 minutes merge into one line; `tier_chosen` and `bounce_cleared` aren't shown); payment lines in `MemberSheet.tsx`
-- **Hidden in production:** the Community survey tab (`docs/launch/backend-needed.md`)
+- **Activity mapping:** `toActivity` / `activityOf` / `surveyLines` in `src/app/admin/people/real.ts` (tag rows by one admin within 2 minutes merge into one line; `tier_chosen` and `bounce_cleared` aren't shown); payment lines in `MemberSheet.tsx`
+- **Community survey tab:** `listPersonResponses` in `src/features/community-survey/queries.ts`, shown by `PersonSurveyResponses` in `src/features/community-survey/components/ResponseView.tsx`
 :::
 
 ## Add a person
@@ -94,7 +97,7 @@ Use this for someone who joined in person or paid by cash or e-transfer.
 3. If you like, pick or type **Tags** for them, like **Paid cash**.
 4. Select **Add person**.
 
-They're added and their panel opens. Their welcome emails start, so check the **Outbox** if you want to review them first.
+They're added and their panel opens. Their welcome emails start, so check the **Outbox** if you want to review them first. A message confirms it, with **Undo** for a few seconds. There's no **Undo** once they have a payment, or when you add back someone whose membership had ended.
 
 To record what they paid, select the **Payments** tab in their panel, then **Record payment**. See [Record a cash, cheque or e-transfer payment](./admin-payments.md#record-a-cash-cheque-or-e-transfer-payment).
 
@@ -114,6 +117,7 @@ Select Add person, fill in their name and email, then select Add person. They ap
 - **Action:** `addPerson(first, last, email)` in `src/features/members/actions.ts` → RPC `add_member` (join emails on), then `create_tag` / `tag_members` for tags picked
 - **Database:** `people`, `memberships`; logs `member_timeline`; queues `email_sends` for published "joins" emails; notifies admins (`notify_admins`)
 - **Errors:** duplicate email (case-insensitive) or an address that can't be emailed (`supabase/migrations/20261202000500_usable_email.sql`)
+- **Undo:** `removeMember` → RPC `remove_member`, which refuses someone with a payment or an earlier cancelled membership (`supabase/migrations/20261203000310_remove_member_keeps_history.sql`)
 - **Hidden in production:** Tier and First payment fields (`docs/launch/backend-needed.md`)
 :::
 
@@ -149,7 +153,7 @@ People are added with today's join date. Imported people **don't** get the welco
 
 Tags group people, like **Volunteer** or **Board**. Automatic emails use them to decide who gets what.
 
-**One person:** open their panel, select **Add tag** (or **Edit tags**), pick a tag or type a new name and press **Enter**, then select **Save tags** or close the panel.
+**One person:** open their panel, select **Add tag** (or **Edit tags**), pick a tag or type a new name and press **Enter**, then select **Save tags** or close the panel. While you're editing, drag a tag to change the order their tags show in.
 
 **Many people:** tick the box beside each person (or the box at the top for everyone in the list), select the tag button in the bar at the bottom, and pick tags to add or remove.
 
@@ -158,7 +162,7 @@ Tags group people, like **Volunteer** or **Board**. Automatic emails use them to
 > **Good to know:** Adding a tag can start an automatic email, if one starts when that tag is added. Check the **Outbox** after tagging a big group.
 
 :::dev
-- **Actions:** `createTag` → `create_tag`, `tagMembers` → `tag_members`, `untagMembers` → `untag_members` (`src/features/members/actions.ts`)
+- **Actions:** `createTag` → `create_tag`, `tagMembers` → `tag_members`, `untagMembers` → `untag_members`, `setMemberTagOrder` for the order (`src/features/members/actions.ts`)
 - **Behaviour:** panel tagging is one session; only the net change is saved when it ends. Bulk actions go in batches of 200
 :::
 
@@ -170,11 +174,46 @@ The note is shared with every admin. Use it for things like "Prefers phone calls
 1. Open their panel and select **Add note** (or **Edit note**).
 2. Type and select **Save note**.
 
-To remove a note, delete all its text and save. If two admins edit at the same time, the last save wins.
+To remove a note, delete all its text and save. If two admins edit at the same time, the last save wins. To see when the note last changed and who changed it, hover over **Edit note**.
 
 :::dev
 - **Actions:** `addNote` / `editNote` / `deleteNote` → RPCs `add_note`, `edit_note`, `delete_note`
 - **Database:** `member_notes`, revisions in `member_note_revisions`; the panel shows the latest note only
+:::
+
+## Change someone's name or email
+<!-- search: edit person, change email, new email address, fix name, typo, misspelled, rename, update details, pencil -->
+
+Use this when someone's name is misspelled or they have a new email address.
+
+1. Open their panel and select **Edit person** (the pencil).
+2. Change **First name**, **Last name** or **Email**.
+3. Select **Save changes**.
+
+A message says **Updated {name}'s details**, with **Undo** for a few seconds. Their **Activity** gets a **Name edited** or **Email edited** line that shows what it was and who changed it.
+
+When you change an email, they stay the same person. Their tags, note, activity, payments and survey answers stay with them, and what Potluck kept under the old address moves to the new one. Emails go to the new address from then on. Someone who unsubscribed stays unsubscribed.
+
+![The Edit person window, with First name, Last name and Email](img/admin-people/change-someones-name-or-email.png "This is the Edit person window. Change the email here when someone has a new address.")
+
+> **Good to know:** Some email changes have no **Undo**, for example when an email to the old address had bounced. Check the new address before you save.
+
+**If something goes wrong**
+
+- **Someone else already uses this email:** that address belongs to another person in Potluck. Search for it in **People**.
+- **An admin's email can't be changed here.:** an admin's email is the address they sign in with. To give an admin a new address, [invite them again](./admin-admins.md) with the new one, then remove the old one.
+- **Enter an email like name@example.com:** the address can't receive email (for example, it's missing the part after @).
+- **Enter a first name:** you changed their name and left the first name empty.
+- **Couldn't save. Try again in a moment.:** your connection dropped, or another admin changed this person while you had the window open. Nothing was saved. Open **Edit person** again and check what it shows now.
+
+:::dev
+- **Screen:** `EditDetailsDialog` in `src/app/admin/people/dialogs.tsx`, opened from `src/app/admin/people/MemberSheet.tsx`; saved in `src/app/admin/people/MemberDirectory.tsx`
+- **Action:** `updatePerson` in `src/features/members/actions.ts` → RPC `update_person` (`supabase/migrations/20261203000400_update_person.sql`); Undo is `undoPersonUpdate` → `undo_person_update`
+- **Database:** `people`; each change is a row in `person_edits`; `intake_submissions`, `join_requests` and `page_visits` kept under the old address move to the new one
+- **No Undo** (`updated_final`): the edit cleared a bounce, unlinked a sign-in, brought an unsubscribe, moved a join waiting on PayPal, or took an address that already had records
+- **Errors:** `email_taken`, `admin_email_locked`, `invalid_email`, `invalid_name`, `changed` (the stored name or email is no longer what the form opened with)
+- **Hidden in production:** the Tier field
+- **More:** `docs/backend/member-directory.md` ("Edit person")
 :::
 
 ## Copy emails or download a spreadsheet
@@ -216,6 +255,8 @@ Their membership and vote end right away, and PayPal stops charging them. There'
 
 To cancel several people, tick them and use **More actions** (⋯) in the bar at the bottom.
 
+> **Good to know:** A membership also ends on its own 30 days after its end date when nobody is paying for it. See [A membership ended and nobody cancelled it](#a-membership-ended-and-nobody-cancelled-it).
+
 :::dev
 - **Action:** `cancelMemberships(ids)`: live PayPal subscriptions → `cancelMemberSubscription` (PayPal cancel, then RPC `end_paid_membership`), then RPC `cancel_memberships`
 - **Database:** `membership_cancellations` (`supabase/migrations/20261129000000_cancel_membership.sql`)
@@ -254,6 +295,25 @@ This diagram shows what unsubscribe, cancel and delete each do. Only a delete ca
 2. Search by email instead of name. People sometimes join with a different spelling.
 3. If they joined online a minute ago, PayPal may still be confirming. Wait a few minutes and reload.
 4. If they're still missing, they were deleted, or never finished paying on PayPal.
+
+### A membership ended and nobody cancelled it
+<!-- search: expired, expiry, lapsed, ended on its own, cancelled by itself, didn't renew, not renewed, 30 days, paid cash last year, end date -->
+
+A membership lasts a year. When that year is up and nobody is paying for it, Potluck ends the membership on its own 30 days after its end date. This is usually someone who paid by cash, cheque or e-transfer, or was added by hand, and hasn't paid again.
+
+- **What you see:** they show as **Cancelled** in **People**, with a **Cancelled membership** line in their **Activity**, the same as any cancel. Their history stays.
+- **It's silent:** they get no email, you get no notification, and automatic emails that start when **a member cancels** don't send.
+- **Who it never happens to:** anyone with a PayPal subscription that isn't cancelled, even one with a payment problem, and anyone part-way through joining online.
+
+To keep someone, [record their payment](./admin-payments.md#record-a-cash-cheque-or-e-transfer-payment) before the 30 days are up: it covers another 12 months. If their membership has already ended, add them again with **Add person** and the same email. They keep their history and start a new year.
+
+:::dev
+- **Step:** `expireMemberships` in `src/features/members/expire.ts`, part of the daily run (`src/app/api/automatic-emails/run/route.ts`) → RPC `expire_memberships` (`supabase/migrations/20261203000600_membership_expiry.sql`); at most 200 a run
+- **Rule:** `membership_expiry_due` (more than 30 days past `memberships.ends_at`, Toronto dates) and `membership_can_expire` (no subscription in any status but `cancelled`, no join waiting in `join_requests`, not deleted)
+- **Writes:** `membership_cancellations` with `source = 'expired'`; no cancellation email, no "a member cancels" automatic email, no notification
+- **Turn it off:** `MEMBERSHIP_EXPIRY=off` in the environment
+- **More:** `docs/backend/member-directory.md` ("Expiry")
+:::
 
 ### The page won't scroll after closing a window
 <!-- search: scroll, stuck, frozen, can't click, page won't move -->

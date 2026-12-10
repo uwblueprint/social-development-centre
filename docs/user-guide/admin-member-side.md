@@ -276,7 +276,7 @@ Each answer saves as they go, so they can close the page and come back to the sa
 |---|---|---|
 | PayPal receipt | PayPal | It's sent each time they pay. |
 | Your automatic emails | Potluck sends these from the emails you wrote | It's sent when their trigger happens, about 10:30 am. You can review them in the [Outbox](./admin-outbox.md) first. |
-| **Your SDC membership is cancelled** | Potluck | It's sent right after a membership ends, however it ended. |
+| **Your SDC membership is cancelled** | Potluck | It's sent right after a membership is cancelled. It isn't sent when a membership [ends on its own](./admin-people.md#a-membership-ended-and-nobody-cancelled-it). |
 | Invite from a friend | Potluck | It goes only to the friend, and only once. |
 
 SDC doesn't send members anything else on its own, such as tier change or payment emails, so a member who asks "where's my receipt?" should check their PayPal.

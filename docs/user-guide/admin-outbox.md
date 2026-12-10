@@ -34,7 +34,7 @@ This diagram shows how one person's automatic email reaches them and the labels 
 <!-- search: approve, review, check email, waiting for review, personal touch, before it sends -->
 
 1. Under **For review**, select an email. It opens on the right, exactly as the person will see it, footer included.
-2. Under **Why this email**, check why this person is getting it.
+2. Under **Why this email**, check why this person is getting it. It names what they matched, like **On the Supporter tier**, **Pays for a gifted membership** or **Has Volunteer**.
 3. Select **Approve**.
 
 It's scheduled for the next 10:30 am send. A message at the bottom confirms it, with **Undo** for a few seconds.
