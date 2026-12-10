@@ -56,6 +56,7 @@ import {
   fullName,
   giftsGiven,
   hasGiftedMembership,
+  membershipDateLine,
   paymentKind,
   methodLabel,
   newestFirst,
@@ -1007,6 +1008,7 @@ function MemberPanel({
   const activityFailed = lab.sectionFailed || lab.is("activity-failed");
   const surveyFailed = lab.is("survey-failed") || Boolean(detail?.surveyFailed);
   const name = fullName(m) || "No name";
+  const dateLine = membershipDateLine(m);
   // Slow loading: the header comes from list data, so it is instant. The sections are fetched, on first open
   // and again for each member stepped to (this panel is keyed by member, so the delay starts afresh).
   const fetching = useLabDelay(MEMBER_LOAD_FOR, lab.slowLoading);
@@ -1109,6 +1111,7 @@ function MemberPanel({
                 </>
               )}
             </HeaderValue>
+            {dateLine && <Muted data-membership-date="">{dateLine}</Muted>}
           </>
         )}
         <HeaderBanner>

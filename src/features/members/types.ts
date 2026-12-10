@@ -138,6 +138,8 @@ export interface DirectoryPerson {
   lastName: string | null;
   email: string;
   joinedAt: string;
+  /** YYYY-MM-DD (`memberships.ends_at`). Null for someone who isn't a member now. */
+  endsAt: string | null;
   unsubscribedAt: string | null;
   tags: { id: string; name: string; addedAt: string }[];
   /** The referrer's name, or their email when there's no name. */

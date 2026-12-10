@@ -248,7 +248,7 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
     everyRow((from, to) =>
       supabase
         .from("memberships")
-        .select(`person_id, joined_at, tier:tiers(id, name), person:people!person_id(${personColumns})`)
+        .select(`person_id, joined_at, ends_at, tier:tiers(id, name), person:people!person_id(${personColumns})`)
         .order("person_id")
         .range(from, to),
     ),
@@ -303,12 +303,13 @@ export async function listDirectory(): Promise<{ people: DirectoryPerson[]; paym
   });
 
   return {
-    people: [...members.filter((m) => !m.person.deleted_at).map((m) => ({ ...m, cancelled_at: null })), ...left].map(({ joined_at, cancelled_at, tier, person }) => ({
+    people: [...members.filter((m) => !m.person.deleted_at).map((m) => ({ ...m, cancelled_at: null })), ...left.map((c) => ({ ...c, ends_at: null }))].map(({ joined_at, ends_at, cancelled_at, tier, person }) => ({
       id: person.id,
       firstName: person.first_name,
       lastName: person.last_name,
       email: person.email,
       joinedAt: joined_at,
+      endsAt: ends_at,
       unsubscribedAt: person.unsubscribed_at,
       tags: person.member_tags
         .map(({ added_at, position, tag }) => ({ id: tag.id, name: tag.name, addedAt: added_at, position }))

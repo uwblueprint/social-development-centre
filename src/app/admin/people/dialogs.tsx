@@ -21,7 +21,7 @@ import { Label } from "@/components/ui/Label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/RadioGroup";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
-import { NO_TIER, TODAY, fullName, methodLabel, parseAmount, type Member, type PaymentMethod, type TagColor, type TierRef } from "./data";
+import { NO_TIER, TODAY, fullName, methodLabel, parseAmount, paysThroughPayPal, type Member, type PaymentMethod, type TagColor, type TierRef } from "./data";
 import { validEmail } from "./csv";
 import { TagPicker } from "./TagPicker";
 import { sortTagNames } from "@/lib/sortTags";
@@ -100,13 +100,6 @@ const methodOptions = (["etransfer", "cash", "cheque"] as const).map((k) => ({ v
 /** The Tier select's choices: "No tier" first (prospects, people added by hand), then the tiers in their order. */
 const NONE = "none";
 const tierOptions = (tiers: TierRef[]) => [{ value: NONE, label: NO_TIER }, ...tiers.map((t) => ({ value: t.id, label: t.name }))];
-/** True for someone paying through PayPal: still a member with a subscription PayPal can bill (on demo data, their latest payment was online). The server enforces the same rule. */
-export function paysThroughPayPal(m: Member): boolean {
-  if (m.cancelledAt) return false;
-  if (m.payPalLive !== undefined) return m.payPalLive;
-  const latest = m.payments.reduce<Member["payments"][number] | undefined>((a, p) => (!a || p.date > a.date ? p : a), undefined);
-  return latest?.method === "online";
-}
 const tierLock = (paypal: boolean): { disabled: true; disabledReason: string } | { disabled?: false } => (paypal ? { disabled: true, disabledReason: PAYPAL_TIER_REASON } : {});
 /** A tier with what it costs a year, so the amount can start from it. */
 type PricedTier = TierRef & { price?: number };
