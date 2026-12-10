@@ -416,7 +416,7 @@ export async function addPerson(
 }
 
 export type PersonFields = { firstName: string; lastName: string; email: string };
-export type UpdatePersonCode = "failed" | "session" | "first_name" | "email" | "email_taken" | "email_refused" | "changed" | "gone";
+export type UpdatePersonCode = "failed" | "session" | "first_name" | "email" | "email_taken" | "email_refused" | "admin_email_locked" | "changed" | "gone";
 /** `final`: the edit can't be undone (it cleared a bounce, brought an unsubscribe, unlinked a sign-in or moved a join waiting on PayPal). */
 export type UpdatePersonResult = ActionState<{ code?: UpdatePersonCode; unchanged?: boolean; final?: boolean }>;
 
@@ -457,7 +457,7 @@ export async function updatePerson(personId: string, next: PersonFields, was: Pe
   }
   if (data === "invalid_email") return refuse("email");
   if (data === "email_taken") return refuse("email_taken");
-  if (data === "admin_email_locked") return refuse("email_refused");
+  if (data === "admin_email_locked") return refuse("admin_email_locked");
   if (data === "changed") return refuse("changed");
   /* A join of theirs is completing in PayPal at this moment: nothing was saved, and saving again in a moment works. */
   if (data === "busy") return refuse("failed");

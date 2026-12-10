@@ -54,8 +54,7 @@ import {
  * keep it; a new name or amount applies to new members only.
  */
 
-/** The PM's words (27 Nov), as given. To confirm: "and memberships" may have meant "and what happens next". */
-const ABOUT = "When a member joins, edit the membership benefits and memberships when they try to join.";
+const ABOUT = "Edit what people see when they join: the benefits, what happens next and the tiers.";
 
 /* ---------- Layout (Settings' column, sections and rows: src/app/admin/settings/parts.tsx) ---------- */
 

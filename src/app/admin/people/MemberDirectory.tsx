@@ -3475,6 +3475,7 @@ function Directory({ initial }: { initial?: PeopleInitial }) {
                 if (code === "email") return { fields: { email: "Enter an email like name@example.com" } };
                 if (code === "email_taken") return { fields: { email: "Someone else already uses this email" } };
                 if (code === "email_refused") return { fields: { email: "We couldn't accept this email. Check it and try again." } };
+                if (code === "admin_email_locked") return { fields: { email: "An admin's email can't be changed here." } };
                 if (code === "session") return { message: DIALOG_SESSION_EXPIRED };
                 if (code === "failed") return { message: DIALOG_SAVE_FAILED };
                 close();
