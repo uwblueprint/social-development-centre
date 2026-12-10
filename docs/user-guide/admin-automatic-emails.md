@@ -50,7 +50,7 @@ Potluck saves as you type; **Saved as a draft** shows at the top. It stays a dra
 :::
 
 ## Choose who gets an email
-<!-- search: who gets it, audience, send to, must have, exclude, join date, segment, tags, filter recipients, examples -->
+<!-- search: who gets it, audience, send to, must have, exclude, join date, segment, tags, tier, by tier, gifted membership, filter recipients, examples -->
 
 Under **Who gets it**:
 
@@ -58,6 +58,8 @@ Under **Who gets it**:
 - **Must have:** The email goes to people with *every one* of these tags.
 - **Exclude:** The email goes to people with *none* of these tags. **Exclude always wins.**
 - **Join date:** The email goes only to people who joined before, after or between the dates you pick.
+
+**Send to** and **Exclude** also take tiers. See [Send an email to some tiers only](#send-an-email-to-some-tiers-only).
 
 Leave everything empty to send to every member. Rows combine: someone must pass every row you fill in.
 
@@ -83,6 +85,31 @@ Say you have four members:
 | **Send to:** Volunteer, Board · **Exclude:** Do not contact | Ana, Ben | Cara has a Board tag, but Exclude wins. |
 | **Send to:** Board · **Join date:** after 1 Jan 2026 | Board members who joined after 1 Jan 2026 | Both rows must be true. |
 
+### Send an email to some tiers only
+<!-- search: tier, tiers, by tier, exclude tier, skip a tier, gifted membership, gifted, supporters, membership level, only one tier -->
+
+Use this to write to the people on one tier, or to leave a tier out.
+
+1. Under **Who gets it**, select the **Send to** box (or add an **Exclude** row).
+2. Scroll past the tags to **Tiers**, or type the tier's name.
+3. Pick one or more tiers. They show beside the tags, with their own icon.
+
+![The Send to list open, with tags first and then Tiers: Friend, Supporter, Sustainer, Champion and Gifted membership](img/admin-automatic-emails/send-an-email-to-some-tiers-only.png "Tiers come after the tags in the Send to list. Gifted membership is the last one.")
+
+- **A tier in Send to:** the email goes only to people on one of those tiers. If **Send to** also has tags, they need one of the tiers *and* one of the tags.
+- **A tier in Exclude:** people on that tier don't get the email. Exclude always wins.
+- **Gifted membership** is in the same list. It means people who paid for a gifted membership when they joined, whatever tier they're on.
+- **People with no tier**, like someone you added by hand with no payment recorded, never match a tier in **Send to**, and are never left out by a tier in **Exclude**.
+
+A tier can be in **Send to** or **Exclude**, not both: picking it in one takes it out of the other. **Must have** takes tags only.
+
+For example, to thank people who support gifted memberships with their own welcome email:
+
+| Email | Send to | Exclude | Who gets it |
+|---|---|---|---|
+| Welcome, and thank you for the gift | **Gifted membership** | | New members who paid for a gifted membership |
+| Welcome to SDC | | **Gifted membership** | Every other new member, including people with no tier |
+
 **Common mistakes**
 
 - **Using Must have when you mean Send to.** "Volunteers and board members" usually means *either*: use **Send to**.
@@ -92,10 +119,11 @@ Say you have four members:
 The number beside **Who gets it** (like **2 members will get this**) shows who is lined up for a published email. It only shows when someone qualifies. Select it to see who.
 
 :::dev
-- **Stored in** `automatic_emails.conditions` (`only` = Send to, `require` = Must have, `never` = Exclude, `joined`); checked by `automatic_email_matches()` in `prepare_due_sends` / `outbox_upcoming`. Only members match
+- **Stored in** `automatic_emails.conditions` (`only` = Send to, `require` = Must have, `never` = Exclude, `joined`, `tiers` = tiers in Send to, `not_tiers` = tiers in Exclude); checked by `automatic_email_matches()` in `prepare_due_sends` / `outbox_upcoming`. Only members match
+- **Tiers:** stored as tier ids and read from `memberships.tier_id` (`supabase/migrations/20261208000100_automatic_email_tiers.sql`); `"gifted"` stands for Gifted membership (a `payments` row of kind `gift` above zero; `src/features/tiers/gifted.ts`). An email that starts when a member cancels uses the tier of the membership they cancelled
 - **Tag emails:** the starting tag is ignored in its own lists
 - **Count:** published emails only; drafts show no count
-- **Not available:** sending by tier (use a tag per tier); see `docs/launch/backend-needed.md`
+- **More:** `docs/backend/automatic-emails.md`
 :::
 
 ## Send a test to yourself
@@ -183,7 +211,7 @@ From the list, select **More actions** (⋯) beside an email:
 ### Someone who should have got this email didn't
 <!-- search: didn't get, not received, missing email, why not, should have got -->
 
-1. Check they match **Who gets it**: compare their tags with the rows, and remember **Exclude** wins.
+1. Check they match **Who gets it**: compare their tags and tier with the rows, and remember **Exclude** wins. Someone with no tier never matches a tier in **Send to**.
 2. Check the timing: the email only reaches people whose trigger happened *after* it was published.
 3. Check they're subscribed, unless the email is a required notice.
 4. Look in the [Outbox](./admin-outbox.md#someone-didnt-get-an-email): it may be waiting for review.
