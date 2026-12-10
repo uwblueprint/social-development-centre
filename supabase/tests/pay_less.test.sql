@@ -1,4 +1,4 @@
--- Tests for 20261203000100_pay_less.sql and 20261203000110_pay_less_requests.sql. Each check raises if it fails.
+-- Tests for 20261210000100_pay_less.sql and 20261210000110_pay_less_requests.sql. Each check raises if it fails.
 
 create schema t;
 grant usage on schema t to public;
