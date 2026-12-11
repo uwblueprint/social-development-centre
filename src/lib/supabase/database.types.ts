@@ -2083,6 +2083,60 @@ export type Database = {
         }
         Relationships: []
       }
+      tier_change_requests: {
+        Row: {
+          amount_cents: number
+          expires_at: string
+          id: string
+          paypal_plan_id: string
+          requested_at: string
+          return_token: string
+          starts: number
+          subscription_id: string
+          tier_id: string
+          window_started_at: string
+        }
+        Insert: {
+          amount_cents: number
+          expires_at?: string
+          id?: string
+          paypal_plan_id: string
+          requested_at?: string
+          return_token?: string
+          starts?: number
+          subscription_id: string
+          tier_id: string
+          window_started_at?: string
+        }
+        Update: {
+          amount_cents?: number
+          expires_at?: string
+          id?: string
+          paypal_plan_id?: string
+          requested_at?: string
+          return_token?: string
+          starts?: number
+          subscription_id?: string
+          tier_id?: string
+          window_started_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tier_change_requests_subscription_id_fkey"
+            columns: ["subscription_id"]
+            isOneToOne: true
+            referencedRelation: "subscriptions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tier_change_requests_tier_id_fkey"
+            columns: ["tier_id"]
+            isOneToOne: false
+            referencedRelation: "tiers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tier_plans: {
         Row: {
           created_at: string
@@ -2554,6 +2608,16 @@ export type Database = {
         Args: { p_cancelled_by?: string; p_reason?: string; p_source?: string; p_subscription_id: string }
         Returns: undefined
       }
+      apply_tier_change: {
+        Args: { p_amount_cents: number; p_currency: string; p_subscription_id: string }
+        Returns: boolean
+      }
+      pay_less_offer: { Args: { p_token: string }; Returns: Json }
+      request_tier_change: {
+        Args: { p_paypal_plan_id: string; p_tier_id: string; p_token: string }
+        Returns: Json
+      }
+      tier_change_return: { Args: { p_return_token: string }; Returns: Json }
       cancel_by_token: { Args: { p_reason?: string; p_token: string }; Returns: string }
       expire_memberships: { Args: { p_limit?: number }; Returns: number }
       membership_can_expire: { Args: { p_person_id: string }; Returns: boolean }

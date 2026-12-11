@@ -41,6 +41,10 @@ marks it `cancelled` and ends the membership (`end_membership`), which records i
 notifies admins. Only the first call acts, so a late PayPal event can't end a membership they have since
 restarted. If a subscription we cancelled goes live in PayPal afterwards, the webhook cancels it there.
 
+### Paying less
+
+"Pay less instead" on the cancel page moves a subscription to the next tier down with PayPal's revise call, approved by the payer on paypal.com. The tier changes here when PayPal first charges the lower amount: [unsubscribe.md](./unsubscribe.md), "Pay less instead".
+
 ### Paying twice
 
 Someone who already pays can't start a second subscription, and if two joins for one person both go active,

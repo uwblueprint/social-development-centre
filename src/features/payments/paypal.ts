@@ -207,6 +207,35 @@ export function getSubscription(id: string): Promise<PayPalSubscription> {
   return call("GET", `/v1/billing/subscriptions/${encodeURIComponent(id)}`);
 }
 
+/**
+ * Asks PayPal to move a subscription to another plan from its next billing date. Returns the page where the payer
+ * approves it. The same `requestId` again is the same request to PayPal, not a second one.
+ */
+export async function reviseSubscriptionPlan(input: {
+  id: string;
+  planId: string;
+  requestId: string;
+  returnUrl: string;
+  cancelUrl: string;
+}): Promise<string | null> {
+  const revised = await call<Pick<PayPalSubscription, "links">>(
+    "POST",
+    `/v1/billing/subscriptions/${encodeURIComponent(input.id)}/revise`,
+    {
+      plan_id: input.planId,
+      application_context: {
+        brand_name: PAYPAL_BRAND_NAME,
+        locale: "en-CA",
+        shipping_preference: "NO_SHIPPING",
+        return_url: input.returnUrl,
+        cancel_url: input.cancelUrl,
+      },
+    },
+    input.requestId,
+  );
+  return revised?.links?.find((link) => link.rel === "approve")?.href ?? null;
+}
+
 /** `reason` is kept on the subscription in PayPal, up to 128 characters. */
 export async function cancelSubscription(id: string, reason: string): Promise<void> {
   await call("POST", `/v1/billing/subscriptions/${encodeURIComponent(id)}/cancel`, { reason: reason.slice(0, 128) });

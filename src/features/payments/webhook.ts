@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import { FAILED_ATTEMPTS_BEFORE_SUSPEND } from "./config";
 import { completeJoin } from "@/features/join/complete";
-import { recordMoneyBack, recordSale, type Refund, type Sale } from "./money";
+import { applyTierChange, recordMoneyBack, recordSale, type Refund, type Sale } from "./money";
 import { getSubscription, PayPalError, stopSubscription, suspendSubscription, type PayPalSubscription } from "./paypal";
 
 /**
@@ -170,7 +170,8 @@ async function subscriptionEnded(db: Db, paypalId: string): Promise<void> {
 
 /** A subscription payment went through: record it and clear any payment problem. */
 async function saleCompleted(db: Db, sale: Sale): Promise<void> {
-  const subscription = sale.billing_agreement_id ? await findSubscription(db, sale.billing_agreement_id) : null;
+  let subscription = sale.billing_agreement_id ? await findSubscription(db, sale.billing_agreement_id) : null;
+  if (subscription) subscription = await applyTierChange(db, sale, subscription);
   await recordSale(db, sale, subscription);
   // Recorded either way. A paused (cancelling) one only goes back to active through RE-ACTIVATED.
   if (!subscription || subscription.status === "cancelled" || subscription.status === "cancelling") return;

@@ -70,6 +70,9 @@ export const cancelCopy = {
       choose: "Continue", // Shallot.
       // The accessible name, so screen readers can tell the cards' Continue buttons apart. Starts with the visible label (WCAG 2.5.3).
       chooseLabel: (tier: string) => `Continue with ${tier}`,
+      notConfirmed:
+        "PayPal hasn't confirmed your change yet. Reload in a minute, or go back.", // Not in doc.
+      goBack: "Go back", // Not in doc.
     },
     continueToCancel: "Continue to cancel", // Not in doc.
   },
@@ -92,6 +95,13 @@ export const cancelCopy = {
       </>
     ), // Not in doc.
     confirm: "Confirm plan change", // Not in doc.
+    changeTo: (tier: string, date: ReactNode, amount: ReactNode) => (
+      <>
+        From <strong>{date}</strong>, your membership will be <strong>{tier}</strong> at <strong>{amount}</strong> a year.
+      </>
+    ), // Not in doc.
+    paypalNext: "Next, PayPal will ask you to approve this change.", // Not in doc.
+    failed: "We couldn't change your plan. Check your connection and try again.", // Not in doc.
     keepHeading: "Keep your plan", // Not in doc.
     keep: (tier: string, amount: ReactNode) => (
       <>
